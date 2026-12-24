@@ -845,213 +845,8 @@ function solarWing(s: Solid, root: number, panels: number, width: number, length
   }
 }
 
-/** An avionics box: a finned lid, a connector plate, bolted feet. */
-function avionics(s: Solid, at: Vec3, size: Vec3, material: HeroMaterial): void {
-  const [x, y, z] = at;
-  const [l, w, h] = size;
-  s.box([x, y, z + h / 2], size, material, { bevel: 0.008 });
-  const fins = Math.max(3, Math.round(l / 0.024));
-  for (let k = 0; k < fins; k++) {
-    const along = x - l / 2 + ((k + 0.5) / fins) * l;
-    s.box([along, y + w * 0.08, z + h + 0.007], [0.007, w * 0.66, 0.016], material, {
-      bevel: 0.002,
-    });
-  }
-  s.box([x, y - w / 2 - 0.004, z + h * 0.45], [l * 0.7, 0.012, h * 0.5], steel, { bevel: 0.003 });
-  s.bolts(
-    [x - l * 0.22, y - w / 2 - 0.01, z + h * 0.45],
-    [x + l * 0.22, y - w / 2 - 0.01, z + h * 0.45],
-    STBD,
-    3,
-    0.008,
-    copper
-  );
-}
-
-/** Three reaction wheels in their drums, each leaning its own way. */
-function wheels(s: Solid, at: Vec3, reach: number): void {
-  for (let k = 0; k < 3; k++) {
-    const angle = (k / 3) * Math.PI * 2 + 0.5;
-    const out: Vec3 = [Math.cos(angle), Math.sin(angle), 0];
-    const from = add(at, out, reach);
-    s.turned(
-      from,
-      [out[0] * 0.45, out[1] * 0.45, 1],
-      [
-        [-0.02, 0.04],
-        [0, 0.05],
-        [0.028, 0.05],
-        [0.036, 0.042],
-        [0.036, 0.018],
-        [0.048, 0.014],
-      ],
-      (band) => (band < 2 ? carbon : band === 2 ? steel : band === 3 ? bone : copper),
-      { caps: [null, copper] }
-    );
-  }
-}
-
-/** A propellant bottle sunk to its waist in the blanket, held down by a strap. */
-function bottle(s: Solid, at: Vec3, radius: number): void {
-  s.turned(
-    at,
-    UP,
-    [
-      [-0.01, radius * 1.16],
-      [0.012, radius * 1.16],
-      [0.014, radius],
-      [radius * 0.5, radius * 0.88],
-      [radius * 0.82, radius * 0.6],
-      [radius, radius * 0.24],
-      [radius * 1.12, radius * 0.2],
-    ],
-    (band) => (band < 2 ? steel : band === 5 ? copper : bone),
-    { caps: [null, copper], crease: 0.6 }
-  );
-  s.boltRing(add(at, UP, 0.013), UP, radius * 1.08, 8, 0.006, mech);
-}
-
-/** Two sensor heads that each swing in a yoke of their own to follow the ground. */
-function gimbal(s: Solid, at: Vec3, dir: Vec3): void {
-  s.turned(
-    at,
-    UP,
-    [
-      [0, 0.05],
-      [0.016, 0.05],
-      [0.022, 0.034],
-      [0.034, 0.034],
-    ],
-    (band) => (band < 1 ? steel : mech)
-  );
-  const middle = add(at, UP, 0.082);
-  for (const side of [-1, 1]) {
-    s.box([at[0], at[1] + side * 0.047, at[2] + 0.06], [0.034, 0.012, 0.08], steel, {
-      bevel: 0.004,
-    });
-  }
-  const n = unit(dir);
-  s.turned(
-    add(middle, n, -0.042),
-    n,
-    [
-      [0, 0.018],
-      [0.012, 0.036],
-      [0.034, 0.042],
-      [0.058, 0.037],
-      [0.066, 0.024],
-      [0.086, 0.028],
-      [0.08, 0.02],
-    ],
-    (band) => (band < 3 ? enamel : band === 3 ? copper : carbon),
-    { caps: [mech, lens], crease: 0.6 }
-  );
-}
-
-/** Nine cameras fanned along the track, each looking at the same ground from its own angle. */
-function cameraFan(s: Solid, at: Vec3, radius: number): void {
-  const spread = 62;
-  const arc: Vec2[] = [];
-  for (let k = 0; k <= 12; k++) {
-    const angle = ((-spread - 14 + ((spread + 14) * 2 * k) / 12) * Math.PI) / 180;
-    arc.push([at[0] + Math.sin(angle) * radius, at[2] + Math.cos(angle) * radius]);
-  }
-  s.plate(
-    [...arc, [at[0] + radius * 0.5, at[2] - 0.01], [at[0] - radius * 0.5, at[2] - 0.01]],
-    'xz',
-    at[1] - 0.03,
-    at[1] + 0.03,
-    bone,
-    { bevel: 0.006, edge: steel }
-  );
-  for (let k = 0; k < 9; k++) {
-    const angle = ((-spread + (spread * 2 * k) / 8) * Math.PI) / 180;
-    const out: Vec3 = [Math.sin(angle), 0, Math.cos(angle)];
-    s.turned(
-      add(at, out, radius - 0.012),
-      out,
-      [
-        [0, 0.02],
-        [0.034, 0.02],
-        [0.04, 0.024],
-        [0.052, 0.024],
-        [0.048, 0.016],
-      ],
-      (band) => (band < 1 ? (k === 4 ? amber : carbon) : steel),
-      { sides: 14, caps: [null, lens] }
-    );
-  }
-}
-
-/** A cross-track scanner: a mirror drum turning in a slot across a white housing. */
-function scanDrum(s: Solid, at: Vec3, size: Vec3): void {
-  const [x, y, z] = at;
-  const [l, w, h] = size;
-  s.box([x, y, z + h * 0.32], [l, w, h * 0.64], bone, { bevel: 0.014 });
-  s.box([x - l * 0.34, y, z + h * 0.72], [l * 0.32, w, h * 0.4], bone, { bevel: 0.012 });
-  s.box([x + l * 0.4, y, z + h * 0.7], [l * 0.2, w, h * 0.34], enamel, { bevel: 0.01 });
-  const drum: Vec3 = [x + l * 0.06, y - w * 0.42, z + h * 0.7];
-  s.turned(
-    drum,
-    PORT,
-    [
-      [0, h * 0.18],
-      [0.01, h * 0.3],
-      [w * 0.36, h * 0.3],
-      [w * 0.38, h * 0.24],
-      [w * 0.46, h * 0.24],
-      [w * 0.48, h * 0.3],
-      [w * 0.83, h * 0.3],
-      [w * 0.84, h * 0.18],
-    ],
-    (band) => (band === 3 ? lens : band === 1 || band === 5 ? steel : copper),
-    { caps: [mech, mech] }
-  );
-  s.vent([x + l * 0.02, y - w / 2 - 0.0005, z + h * 0.3], FORE, STBD, [l * 0.55, h * 0.3], 7);
-}
-
-/** Two boresighted telescopes strapped side by side. */
-function twinBarrels(s: Solid, at: Vec3, dir: Vec3, radius: number, length: number): void {
-  const n = unit(dir);
-  for (const side of [-1, 1]) {
-    const from: Vec3 = [at[0], at[1] + side * radius * 1.12, at[2]];
-    s.turned(
-      from,
-      n,
-      [
-        [0, radius * 0.7],
-        [0.012, radius * 0.92],
-        [length * 0.62, radius * 0.92],
-        [length * 0.64, radius * 1.08],
-        [length, radius * 1.08],
-        [length * 0.98, radius * 0.86],
-        [length * 0.7, radius * 0.8],
-      ],
-      (band) => (band < 2 ? (side === 1 ? bone : enamel) : band < 4 ? steel : rubber),
-      { caps: [mech, lens] }
-    );
-    s.ring(add(from, n, length * 0.3), n, radius * 0.95, 0.006, carbon);
-  }
-  s.box(add(at, n, length * 0.3), [0.05, radius * 1.3, radius * 0.9], mech, { bevel: 0.008 });
-}
-
-/** A run of harness over the blanket, tied down along the way. */
-function harness(s: Solid, z: number, run: readonly Vec2[], material: HeroMaterial = copper): void {
-  s.pipe(
-    run.map(([x, y], k): Vec3 => [x, y, z + (k === 0 || k === run.length - 1 ? 0 : 0.011)]),
-    0.0085,
-    material
-  );
-  for (const [x, y] of run.slice(1, -1)) {
-    s.box([x, y, z + 0.01], [0.026, 0.026, 0.018], bone, { bevel: 0.004 });
-  }
-}
-
-/** What the long side of a bus shows between its frames. */
-type Flank = 'hatch' | 'louvre' | 'ports';
-
-/** A blanketed bus: crumpled gold foil in a steel frame, taped at its seams. */
-function bus(s: Solid, size: Vec3, flank: Flank): void {
+/** A blanketed bus: crumpled gold foil in a steel frame, with equipment on its faces. */
+function bus(s: Solid, size: Vec3): void {
   const [hx, hy, hz] = [size[0] / 2, size[1] / 2, size[2] / 2];
   s.box([0, 0, 0], [size[0] - 0.012, size[1] - 0.012, size[2] - 0.012], foil, { bevel: 0.03 });
   for (const y of [-hy, hy]) {
@@ -1072,47 +867,22 @@ function bus(s: Solid, size: Vec3, flank: Flank): void {
       }
     }
   }
-  // The blanket is cut in sheets: tape over each seam, and a tab where a buckle holds it.
-  for (const share of [-0.34, 0.31]) {
-    s.mark([size[0] * share, 0, hz - 0.0052], PORT, UP, [size[1] * 0.94, 0.017], bone);
-    s.pair(() => {
-      s.mark([size[0] * share, hy - 0.0052, 0], UP, PORT, [size[2] * 0.9, 0.017], bone);
-      s.box([size[0] * share, hy - 0.004, -hz * 0.55], [0.034, 0.008, 0.024], steel, {
-        bevel: 0.003,
-      });
-    });
-  }
+  // Equipment decks: a radiator and avionics boxes on top, a service panel on each flank.
+  s.box([hx * 0.38, 0, hz + 0.012], [size[0] * 0.42, size[1] * 0.66, 0.026], bone, {
+    bevel: 0.007,
+  });
+  s.vent([hx * 0.38, 0, hz + 0.025], FORE, UP, [size[0] * 0.34, size[1] * 0.5], 10);
+  s.greeble([-hx * 0.45, 0, hz - 0.004], FORE, UP, [size[0] * 0.4, size[1] * 0.68], 9, 5, 0.06);
   s.pair(() => {
-    const [w, h] = [size[0] * 0.5, size[2] * 0.5];
-    if (flank === 'louvre') {
-      // Thermal blinds in a white frame, half of them open.
-      s.box([size[0] * 0.02, hy + 0.004, 0], [w * 1.16, 0.016, h * 1.2], bone, { bevel: 0.006 });
-      s.vent([-w * 0.27, hy + 0.0125, 0], FORE, PORT, [w * 0.5, h * 0.94], 9);
-      s.vent([w * 0.31, hy + 0.0125, 0], UP, PORT, [h * 0.94, w * 0.5], 6);
-    } else if (flank === 'ports') {
-      // A test plate: round umbilical ports, and the red-tagged covers over two of them.
-      s.box([0, hy + 0.004, 0], [w * 1.1, 0.014, h * 0.8], carbon, { bevel: 0.005 });
-      for (let k = 0; k < 5; k++) {
-        const x = -w * 0.42 + k * w * 0.21;
-        s.turned(
-          [x, hy + 0.01, 0.012],
-          PORT,
-          [
-            [0, 0.026],
-            [0.01, 0.026],
-            [0.016, 0.02],
-            [0.008, 0.016],
-          ],
-          (band) => (k % 3 === 1 ? amber : band < 2 ? steel : copper),
-          { sides: 16, caps: [null, k % 3 === 1 ? amber : rubber] }
-        );
-      }
-      label(s, 'TEST', [-w * 0.3, hy + 0.0118, -h * 0.28], AFT, PORT, 0.022);
-    } else {
-      s.box([0, hy + 0.006, 0], [w * 1.12, 0.018, h * 1.12], carbon, { bevel: 0.006 });
-      s.hatch([-w * 0.26, hy + 0.0152, 0], FORE, PORT, [w * 0.44, h * 0.68], enamel);
-      s.vent([w * 0.3, hy + 0.0152, 0], FORE, PORT, [w * 0.36, h * 0.68], 6);
-    }
+    s.box([0, hy + 0.006, 0], [size[0] * 0.56, 0.018, size[2] * 0.56], carbon, { bevel: 0.006 });
+    s.hatch(
+      [-size[0] * 0.13, hy + 0.0152, 0],
+      FORE,
+      PORT,
+      [size[0] * 0.22, size[2] * 0.34],
+      enamel
+    );
+    s.vent([size[0] * 0.15, hy + 0.0152, 0], FORE, PORT, [size[0] * 0.18, size[2] * 0.34], 6);
   });
   // Attitude jets at two corners, a star tracker at a third.
   for (const [x, y] of [
@@ -1272,29 +1042,13 @@ function instrument(
   );
 }
 
-/** A radiator laid on the top deck, white side out. */
-function radiator(s: Solid, at: Vec3, size: Vec2): void {
-  s.box([at[0], at[1], at[2] + 0.012], [size[0], size[1], 0.026], bone, { bevel: 0.007 });
-  s.vent([at[0], at[1], at[2] + 0.025], FORE, UP, [size[0] * 0.82, size[1] * 0.78], 10);
-}
-
 /** Wings hinge toward the viewer, so their cells show. */
 const WING_TILT = 34;
 
 const SATELLITES = {
   /** One long wing to port, a scanner drum and a calibration door. */
   'eo-landsat-7'(s: Solid) {
-    bus(s, [0.66, 0.36, 0.36], 'hatch');
-    radiator(s, [0.15, 0, 0.18], [0.24, 0.25]);
-    wheels(s, [-0.19, 0.07, 0.178], 0.062);
-    avionics(s, [-0.23, -0.09, 0.176], [0.11, 0.09, 0.05], carbon);
-    avionics(s, [-0.07, -0.095, 0.176], [0.12, 0.075, 0.034], bone);
-    harness(s, 0.176, [
-      [-0.29, 0.13],
-      [-0.06, 0.12],
-      [-0.035, -0.02],
-      [-0.16, -0.05],
-    ]);
+    bus(s, [0.66, 0.36, 0.36]);
     telescope(s, 0.34, 0.135, 0.3, bone);
     // The calibration door, swung open over the aperture.
     s.within({ at: [0.63, 0, 0.17], turn: [0, -38, 0] }, () => {
@@ -1312,41 +1066,20 @@ const SATELLITES = {
   },
   /** A tall instrument stack with one wing on a boom. */
   'eo-terra'(s: Solid) {
-    bus(s, [0.92, 0.36, 0.3], 'louvre');
-    // Along the top, aft to fore: two pointing telescopes, nine fanned cameras, the scanner.
-    twinBarrels(s, [-0.36, -0.055, 0.148], [0.24, -0.1, 1], 0.05, 0.17);
-    cameraFan(s, [-0.1, -0.07, 0.17], 0.115);
-    gimbal(s, [-0.17, 0.1, 0.15], [0.3, -0.5, 1]);
-    gimbal(s, [-0.02, 0.1, 0.15], [-0.35, -0.7, 0.8]);
-    scanDrum(s, [0.24, -0.01, 0.148], [0.27, 0.26, 0.17]);
-    harness(s, 0.15, [
-      [-0.4, 0.13],
-      [-0.25, 0.145],
-      [0.05, 0.15],
-      [0.1, 0.04],
-    ]);
-    instrument(s, [-0.3, 0, -0.15], [0.16, 0.24, 0.1], foil, 0.05);
-    instrument(s, [0.0, 0, -0.15], [0.3, 0.3, 0.17], enamel, 0.09);
+    bus(s, [0.92, 0.36, 0.3]);
+    instrument(s, [-0.27, 0, -0.15], [0.22, 0.28, 0.16], foil, 0.062);
+    instrument(s, [0.0, 0, -0.15], [0.24, 0.3, 0.22], enamel, 0.082);
+    instrument(s, [0.28, 0, -0.15], [0.22, 0.26, 0.14], bone, 0.056);
     telescope(s, 0.47, 0.1, 0.16, bone);
-    s.within({ at: [0.02, 0, 0.02], turn: [0, WING_TILT, 0] }, () =>
+    s.within({ at: [-0.32, 0, 0.04], turn: [0, WING_TILT, 0] }, () =>
       solarWing(s, 0.27, 5, 0.38, 0.19)
     );
-    // The dish stands off the tail on its own boom, so nothing sits in front of the wing.
-    s.truss([-0.45, -0.03, 0.02], [-0.7, -0.1, 0.16], 0.03, 4, 0.007, steel);
-    dish(s, [-0.72, -0.105, 0.19], [-0.15, -0.75, 0.72], 0.16);
+    s.truss([0.28, -0.05, 0.16], [0.38, -0.08, 0.4], 0.03, 3, 0.007, steel);
+    dish(s, [0.39, -0.085, 0.42], [0.8, -0.35, 0.5], 0.155);
   },
   /** A big tilted microwave dish spinning over a squat bus. */
   'eo-aqua'(s: Solid) {
-    bus(s, [0.66, 0.4, 0.28], 'ports');
-    scanDrum(s, [-0.19, -0.09, 0.138], [0.22, 0.17, 0.13]);
-    bottle(s, [-0.24, 0.11, 0.136], 0.062);
-    bottle(s, [-0.09, 0.12, 0.136], 0.045);
-    harness(s, 0.138, [
-      [-0.28, 0.01],
-      [-0.02, 0.02],
-      [0.03, 0.14],
-      [0.12, 0.15],
-    ]);
+    bus(s, [0.66, 0.4, 0.28]);
     s.turned(
       [0.2, 0, 0.14],
       UP,
@@ -1368,15 +1101,7 @@ const SATELLITES = {
   },
   /** A box with one wing, a magnetometer boom and twin dishes: it never leaves its spot. */
   'eo-goes-16'(s: Solid) {
-    bus(s, [0.46, 0.44, 0.52], 'louvre');
-    avionics(s, [-0.12, -0.12, 0.256], [0.13, 0.11, 0.05], bone);
-    wheels(s, [-0.11, 0.09, 0.258], 0.058);
-    harness(s, 0.256, [
-      [-0.19, -0.04],
-      [-0.02, -0.03],
-      [0.03, -0.17],
-      [0.1, -0.18],
-    ]);
+    bus(s, [0.46, 0.44, 0.52]);
     s.within({ at: [-0.02, 0, 0.05], turn: [0, WING_TILT, 0] }, () =>
       solarWing(s, 0.3, 4, 0.44, 0.22)
     );
@@ -1409,15 +1134,7 @@ const SATELLITES = {
   },
   /** The bus-sized one: a long slab antenna folded along its keel. */
   'eo-envisat'(s: Solid) {
-    bus(s, [1.1, 0.32, 0.32], 'hatch');
-    cameraFan(s, [-0.13, -0.05, 0.175], 0.09);
-    bottle(s, [-0.1, 0.1, 0.156], 0.042);
-    harness(s, 0.156, [
-      [-0.27, 0.1],
-      [-0.18, 0.02],
-      [0.0, 0.03],
-      [0.06, -0.09],
-    ]);
+    bus(s, [1.1, 0.32, 0.32]);
     // The radar slab: five tiles of slotted waveguide on a truss under the keel.
     s.within({ at: [0, 0, -0.25], turn: [0, 0, 18] }, () => {
       for (let i = 0; i < 5; i++) {
@@ -1433,12 +1150,27 @@ const SATELLITES = {
     s.within({ at: [-0.46, 0, 0.05], turn: [0, WING_TILT, 0] }, () =>
       solarWing(s, 0.24, 5, 0.34, 0.2)
     );
-    scanDrum(s, [0.17, -0.02, 0.158], [0.21, 0.23, 0.15]);
-    s.box([0.42, -0.02, 0.24], [0.18, 0.22, 0.15], enamel, { bevel: 0.02 });
-    twinBarrels(s, [0.42, 0.01, 0.25], [1, 0, 0.12], 0.05, 0.2);
+    for (const [x, m] of [
+      [0.42, enamel],
+      [0.18, bone],
+    ] as const) {
+      s.box([x, -0.02, 0.25], [0.19, 0.22, 0.16], m, { bevel: 0.02 });
+      s.turned(
+        [x + 0.095, -0.02, 0.26],
+        FORE,
+        [
+          [0, 0.055],
+          [0.03, 0.06],
+          [0.055, 0.066],
+          [0.05, 0.052],
+        ],
+        (band) => (band < 2 ? steel : rubber),
+        { caps: [null, lens] }
+      );
+    }
     dish(s, [-0.36, -0.06, 0.3], [-0.2, -0.75, 0.7], 0.13);
     s.rod([-0.36, -0.02, 0.17], [-0.36, -0.05, 0.29], 0.013, steel);
-    label(s, 'ENV', [-0.46, -0.1572, -0.02], FORE, STBD, 0.036, carbon);
+    label(s, 'ENV', [-0.36, -0.162, -0.02], FORE, STBD, 0.06, carbon);
   },
   /** All telescope: a fat barrel with a short collar of wings. */
   'eo-worldview-3'(s: Solid) {

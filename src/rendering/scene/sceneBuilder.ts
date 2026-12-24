@@ -15,7 +15,13 @@ import { cargoCapacity } from '../../../shared/economy';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
 import { isResourceTapUtility } from '../../../shared/shipUtilities';
 import { TERRAIN } from '../../../shared/terrainConfig';
-import type { AsteroidMaterial, ImpactEvent, LootData, Position } from '../../../shared-types';
+import type {
+  AsteroidMaterial,
+  ImpactEvent,
+  LootData,
+  Position,
+  Velocity,
+} from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
 import { rockBreakHoldMs } from '../../constants/rock-break';
 import { cameraMotionAllowed } from '../../constants/user-preferences';
@@ -35,13 +41,20 @@ import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
-import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
+import {
+  CONTOUR_LOCK_LOOK,
+  dustStreak,
+  FLOOR_LIGHT,
+  floorReliefFor,
+  sheenDrift,
+} from './floorLook';
 import { FloorCrossings, FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
 import { emitFurnaces } from './furnaceScene';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { MeteorScene } from './meteorScene';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
+import { RailStreaks } from './railStreaks';
 import { RockEffects, SMOKE, SPARK } from './rockEffects';
 import { rockForms } from './rockForms';
 import { mineralLook, rockMineralId } from './rockMinerals';
@@ -49,7 +62,7 @@ import { pushFloorLight, pushLine, pushMesh, pushRock, type SceneFrame } from '.
 import { CREW_LOOK, type CrewRole, hexToRgb, type Rgb } from './shading';
 import { ShipScene } from './shipScene';
 import { emitTerrainSpiders } from './spiderScene';
-import { StreamlineTrails } from './streamlines';
+import { StreamlineTrails, streamlineColor } from './streamlines';
 
 interface SceneInputs {
   localPlayer: Player;
@@ -110,8 +123,6 @@ const LOOT_LOOK = { identity: hexToRgb(PALETTE.LOOT), gloss: 0.9, albedo: 0.85 }
 const SALVAGE_LOOK = { identity: hexToRgb(PALETTE.LASER_LOCAL), gloss: 1, albedo: 0.8 } as const;
 const EO_GLOSS = 0.8;
 const FIRE = hexToRgb('#FDBA74');
-/** What a furnace throws up as it takes a rock: the reward's gold, never the danger red. */
-const SWALLOW = hexToRgb('#FFB52E');
 const DANGER = hexToRgb(PALETTE.DANGER);
 /** Sparks thrown off a ridden rail burn teal-white at the core; the lip's dust is pale rock. */
 const RAIL_CORE: Rgb = [0.9, 1.35, 1.3];
@@ -156,7 +167,7 @@ const COURT_EMITTER = {
   alpha: 0.8,
   occlusion: 0,
 } as const;
-const BLAST_RING = { color: FIRE, halfWidth: 1.2, glow: 6, alpha: 0.9, occlusion: 0 };
+const BLAST_RING = { color: DANGER, halfWidth: 1.2, glow: 6, alpha: 0.95, occlusion: 0 } as const;
 const BLAST_SEGMENTS = 40;
 const COURT_DASH = 10;
 const COURT_GAP = 5;
@@ -217,18 +228,11 @@ function lootMesh(drop: LootData): MeshId {
   return 'loot-crate';
 }
 
-/**
- * A shot drop's shock front, racing out to the reach that shoves rocks and thinning as it goes, at
- * effect height so it reads over every body. It hurts nobody, so it burns ember, never danger red.
- */
-function emitBlastFront(frame: SceneFrame, x: number, y: number, reach: number, age: number): void {
-  if (!frame.isVisible(x, y, reach + 8)) {
+/** A loot blast's danger ring, at effect height so it reads over every body. */
+function emitDangerRing(frame: SceneFrame, x: number, y: number, radius: number): void {
+  if (!frame.isVisible(x, y, radius + 8)) {
     return;
   }
-  const left = 1 - age;
-  const radius = reach * (1 - 0.75 * left ** 3);
-  BLAST_RING.halfWidth = 0.4 + 2 * left;
-  BLAST_RING.alpha = 0.9 * left;
   const step = (Math.PI * 2) / BLAST_SEGMENTS;
   for (let i = 0; i < BLAST_SEGMENTS; i++) {
     const a = i * step;
@@ -255,6 +259,8 @@ function shipPoolShare(frame: SceneFrame): number {
 /** The share of its light a partner's ride throws, so the pilot's own rail always leads. */
 const PARTNER_RIDE_LIGHT = 0.6;
 const partnerLight: Rgb = [0, 0, 0];
+const flightVelocity: Velocity = { x: 0, y: 0 };
+const streakColor: Rgb = [0, 0, 0];
 
 /** How far off screen (world units) a partner's ride still lights the floor in view. */
 const PARTNER_RIDE_REACH = 900;
@@ -309,6 +315,7 @@ export class SceneBuilder {
   private readonly meteorScene = new MeteorScene(() => this.random());
   private flameCarry = 0;
   private readonly streamlines = new StreamlineTrails();
+  private readonly streaks = new RailStreaks();
   /** Where the camera was last frame, for the star dust's speed streak. */
   private readonly lastCamera = { seen: false, x: 0, y: 0 };
   /** The local pilot's hold on the contours: a new lock pulses, a released or broken one fades. */
@@ -337,8 +344,8 @@ export class SceneBuilder {
   };
 
   /**
-   * A rock left the belt in front of the player. Fed to a furnace, it goes up
-   * in golden flame at once; shot apart, it is held white-hot through the break's
+   * A rock left the belt in front of the player. Fed to a furnace, it bursts in
+   * danger-red at once; shot apart, it is held white-hot through the break's
    * hold and then shatters into shards of its mineral. `motion` is the
    * break's own report of the rock's drift (px per tick) and spin (rad per
    * tick), which the shards, sparks and smoke carry on.
@@ -361,7 +368,7 @@ export class SceneBuilder {
     nowMs: number
   ): void {
     this.queuedBreaks += 1;
-    const color = furnace ? SWALLOW : mineralLook(roid.material).identity;
+    const color = furnace ? DANGER : mineralLook(roid.material).identity;
     const holdSeconds = furnace ? 0 : rockBreakHoldMs(0) / 1000;
     this.strikes.add('break', roid.position, roid.r, 1, color, holdSeconds);
     if (furnace) {
@@ -489,6 +496,7 @@ export class SceneBuilder {
     const viewport = { width: view.width / view.zoom, height: view.height / view.zoom };
     const viewCenter = { x: view.centerX, y: view.centerY };
     frame.contours = visibleContourLayers(viewCenter, viewport, 1);
+    sheenDrift(this.still ? 0 : frame.time, frame.sheenDrift);
     const terrain = currentTerrainFloor();
     frame.floor = terrain ? floorReliefFor(terrain.heights) : null;
     this.lockFocus(frame, ship, focus, dtMs / 1000);
@@ -523,18 +531,25 @@ export class SceneBuilder {
     const ended = (time - ride.endedAt) / (ride.broke ? look.breakSeconds : look.releaseSeconds);
     // A broken rail stutters as it dies; one let go fades smoothly.
     const stutter = ride.broke && !this.still ? 0.55 + 0.45 * Math.cos(ended * Math.PI * 9) : 1;
-    const fading = !ride.locked && ended >= 0 && ended < 1 ? (1 - ended) ** 2 * stutter : 0;
+    const dying = ride.broke ? (1 - ended) ** 2 * stutter : 1 - ended;
+    const fading = !ride.locked && ended >= 0 && ended < 1 ? dying : 0;
     let strength = 0;
+    out.dark = this.still ? 0 : ride.dark(time);
+    out.darkShare = 0;
     if (ride.locked) {
       strength = 1;
       out.level = ride.level;
     } else if (level !== null) {
       const breath = Math.sin(time * Math.PI * 2 * look.candidateHz);
       strength = look.candidate + look.candidateSwing * breath;
-      if (level === ride.level) {
-        strength = Math.max(strength, fading);
+      if (fading > 0) {
+        // The rail let go drains first; what it leaves breathes on as the next capture.
+        out.darkShare = level === ride.level ? strength / Math.max(strength, fading) : 0;
+        strength = level === ride.level ? Math.max(strength, fading) : fading;
+        out.level = ride.level;
+      } else {
+        out.level = level;
       }
-      out.level = level;
     } else if (fading > 0) {
       strength = fading;
       out.level = ride.level;
@@ -558,10 +573,10 @@ export class SceneBuilder {
     out.color[0] = crew[0];
     out.color[1] = crew[1];
     out.color[2] = crew[2];
-    if (ride.locked && !this.still) {
+    if (!this.still && (ride.locked || out.dark > 0)) {
       const { spacing, speed, gain } = look.flow;
       out.flowAt = (time * speed) % spacing;
-      out.flowStrength = gain * ride.charge(time) * ridePace(ship);
+      out.flowStrength = gain * ride.charge(time) * ridePace(ship) * Math.min(1, strength);
     }
     if (pulsing) {
       out.pulseReach = look.pulseReach * (1 - (1 - pulse) ** 2);
@@ -723,8 +738,8 @@ export class SceneBuilder {
   }
 
   /**
-   * Every pilot pushes a pressure wake through the floor and plucks the contours it crosses, and
-   * leaves streamlines while riding the current.
+   * Every pilot pushes a pressure wake through the floor and plucks the contours it crosses. One
+   * riding the current also leaves streamlines, and streaks on the lines beside it.
    */
   private wakes(frame: SceneFrame, inputs: SceneInputs): void {
     const localId = inputs.localPlayer.id;
@@ -742,6 +757,13 @@ export class SceneBuilder {
       if (riding !== null && ship.contourLock === null) {
         const speed = Math.hypot(ship.velocity.x, ship.velocity.y) * GAME.FPS;
         this.crossings.note(player.id, time, ship.position, speed, color);
+      }
+      if (riding !== null) {
+        flightVelocity.x = ship.velocity.x * GAME.FPS;
+        flightVelocity.y = ship.velocity.y * GAME.FPS;
+        const strength = riding * ridePace(ship);
+        streamlineColor(color, 0.45, streakColor);
+        this.streaks.emit(frame, ship.position, flightVelocity, strength, streakColor);
       }
       this.streamlines.record(
         player.id,
@@ -813,7 +835,7 @@ export class SceneBuilder {
     const atlas = meshAtlas().entries;
     const blast = LootField.getInstance().getBlast();
     if (blast && Number.isFinite(blast.radius) && blast.radius > 0) {
-      emitBlastFront(frame, blast.position.x, blast.position.y, blast.radius, blast.age);
+      emitDangerRing(frame, blast.position.x, blast.position.y, blast.radius);
     }
     // Only rare pickups float; ordinary drops never read the motion preferences.
     let still: boolean | undefined;
@@ -1056,12 +1078,12 @@ export class SceneBuilder {
   }
 
   private bursts(frame: SceneFrame): void {
-    // A furnace swallows a rock in a fountain of golden sparks with a smoke poof.
+    // A furnace swallows a rock in danger-red with a smoke poof.
     for (const rock of this.pendingBreaks) {
-      const count = Math.min(64, 26 + Math.round(rock.radius * 0.8));
+      const count = Math.min(48, 14 + Math.round(rock.radius * 0.6));
       for (let i = 0; i < count; i++) {
         const angle = this.random() * Math.PI * 2;
-        const speed = 40 + this.random() * 240;
+        const speed = 40 + this.random() * 160;
         this.particle(
           frame,
           PARTICLE_KIND.spark,
@@ -1070,9 +1092,9 @@ export class SceneBuilder {
           rock.vx + Math.cos(angle) * speed,
           rock.vy + Math.sin(angle) * speed,
           0.45 + this.random() * 0.4,
-          i % 3 === 0 ? 3.2 : 2.2,
+          2.2,
           0.6,
-          i % 4 === 0 ? FIRE : SWALLOW,
+          DANGER,
           1,
           3.2
         );

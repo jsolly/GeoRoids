@@ -25,7 +25,7 @@ interface RockView {
 /**
  * The radar's field: every charted rock as a faint disc at its own size, all in one path, so the
  * dial shows the gaps a ship fits through and matches the belt on screen without a countable
- * mark. A rock the HUD is calling burns red.
+ * mark. A rock on course for the hull burns red.
  */
 export class RadarRocks {
   private shown: Roid[] = [];
@@ -58,7 +58,7 @@ export class RadarRocks {
     let closing = false;
     ctx.beginPath();
     for (const threat of collisionCourse.threats()) {
-      if (threat.kind === 'rock' && threat.called) {
+      if (threat.kind === 'rock') {
         this.disc(ctx, threat, view, 1);
         closing = true;
       }

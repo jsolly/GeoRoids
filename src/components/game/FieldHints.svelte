@@ -64,7 +64,7 @@
     gap: 8px;
     width: min(460px, calc(100vw - 24px));
     transform: translateX(-50%);
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     pointer-events: none;
   }
   .field-hints.is-touch {
@@ -84,7 +84,6 @@
     font-weight: 600;
     line-height: 1.35;
     text-align: center;
-    white-space: nowrap;
   }
   @media (orientation: landscape) and (max-height: 500px) {
     .field-hints.is-touch {

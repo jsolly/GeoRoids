@@ -211,7 +211,7 @@ stingers. They are rendered and budgeted; wire them by calling `playCue` or `pla
 | Resource Tap ejection and pickup | `tap-eject`, `loot-pickup` | Crystal phrase (see Resource orchestration) |
 | Loot break | `loot-break` | Light glassy burst |
 | Satellite collect, equip, break | `satellite-collect`, `satellite-equip`, `satellite-break` | Confirming arpeggio, seated click, crunch |
-| Contour lock, release, break, flick, blocked flick | `contour-*` | Heavy coupling clunk with a low end that briefly ducks the score; unlatch and rush of air when the pilot lets go; a crack, a falling twang and loose sparks when the rail is lost; swish; dull refusal |
+| Contour lock, release, break, flick, blocked flick | `contour-*` | Bright snap over a heavy coupling clunk with a low end that briefly ducks the score, so the catch is brighter than the release; quieter unlatch and rush of air when the pilot lets go; a crack, a falling twang and loose sparks when the rail is lost; swish; dull refusal |
 | Riding a contour rail | loop | `contour-hum`, a magnetic hum on the rail's chord shimmering eight times a second with sparse electric ticks, for as long as the lock holds, rising in pitch, level and brightness with the hull's share of the rail's top speed, swelling as the ride charges over its first two seconds and straining upward through a bend |
 | Boost Coupling ignition | `boost` | Rocket ignition with a rising tail |
 | Scout scan | `scan` | Sweeping sonar ping |

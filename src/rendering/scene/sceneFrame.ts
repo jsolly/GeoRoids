@@ -59,7 +59,7 @@ export const RIBBON_VERTEX = 8;
 /** A ribbon segment is two triangles. */
 export const RIBBON_SEGMENT_VERTICES = 6;
 
-/** One swell of the floor's surge: its start x, y and end x, y | light r, g, b, radius | height, 0, 0, 0. */
+/** One swell of the floor's surge: its start x, y and end x, y | light r, g, b, radius | height at start and end, light at start and end. */
 export const SURGE_ROW = 12;
 
 export interface SceneCapacity {
@@ -514,7 +514,9 @@ export const SURGE_EDGE = 2.2;
 /**
  * Add one swell of the floor's surge, a ridge from (`fromX`, `fromY`) to (`toX`, `toY`), or a dome
  * where the two are one point: ground `height` world units up along its middle, falling off as a
- * gaussian of `radius`, lit `light` strong in `color`. Swells out of view are skipped.
+ * gaussian of `radius`, lit `light` strong in `color`. Height and light run evenly from their
+ * values at the start to those at the end, so ridges laid end to end show no step where they join.
+ * Swells out of view are skipped.
  */
 export function pushSurge(
   frame: SceneFrame,
@@ -525,7 +527,9 @@ export function pushSurge(
   radius: number,
   height: number,
   color: Readonly<Rgb>,
-  light: number
+  light: number,
+  fromHeight = height,
+  fromLight = light
 ): void {
   const reach = radius * SURGE_EDGE + Math.hypot(toX - fromX, toY - fromY) / 2;
   if (!frame.isVisible((fromX + toX) / 2, (fromY + toY) / 2, reach)) {
@@ -541,11 +545,14 @@ export function pushSurge(
   d[o + 1] = fromY;
   d[o + 2] = toX;
   d[o + 3] = toY;
-  d[o + 4] = color[0] * light;
-  d[o + 5] = color[1] * light;
-  d[o + 6] = color[2] * light;
+  d[o + 4] = color[0];
+  d[o + 5] = color[1];
+  d[o + 6] = color[2];
   d[o + 7] = radius;
-  d[o + 8] = height;
+  d[o + 8] = fromHeight;
+  d[o + 9] = height;
+  d[o + 10] = fromLight;
+  d[o + 11] = light;
   frame.surgeCount += 1;
 }
 

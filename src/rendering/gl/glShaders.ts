@@ -517,10 +517,11 @@ export const SURGE_VERTEX = `${HEADER}
 uniform vec4 u_view; // centre x, y, 2 * zoom / width, -2 * zoom / height
 layout(location = 0) in vec4 i_run; // start x, y, end x, y
 layout(location = 1) in vec4 i_light; // r, g, b, radius
-layout(location = 2) in vec4 i_height;
+layout(location = 2) in vec4 i_ends; // height at start and end, light at start and end
 out vec2 v_at; // radii along the ridge from its start, and off it
 flat out float v_length;
-flat out vec4 v_swell;
+flat out vec3 v_light;
+flat out vec4 v_ends;
 void main() {
   float radius = i_light.w;
   vec2 run = i_run.zw - i_run.xy;
@@ -528,7 +529,8 @@ void main() {
   vec2 along = len > 1e-3 ? run / len : vec2(1.0, 0.0);
   v_length = len / radius;
   v_at = mix(vec2(-${glslFloat(SURGE_EDGE)}), vec2(v_length + ${glslFloat(SURGE_EDGE)}, ${glslFloat(SURGE_EDGE)}), vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)));
-  v_swell = vec4(i_light.rgb, i_height.x / ${glslFloat(FLOOR_SURGE.heightUnit)});
+  v_light = i_light.rgb;
+  v_ends = vec4(i_ends.xy / ${glslFloat(FLOOR_SURGE.heightUnit)}, i_ends.zw);
   vec2 world = i_run.xy + (along * v_at.x + vec2(-along.y, along.x) * v_at.y) * radius;
   gl_Position = vec4((world - u_view.xy) * u_view.zw, 0.0, 1.0);
 }`;
@@ -536,12 +538,15 @@ void main() {
 export const SURGE_FRAGMENT = `${HEADER}
 in vec2 v_at;
 flat in float v_length;
-flat in vec4 v_swell;
+flat in vec3 v_light;
+flat in vec4 v_ends;
 out vec4 outColor;
 void main() {
   // A gaussian that reaches exactly zero at the quad's edge.
-  vec2 off = vec2(v_at.x - clamp(v_at.x, 0.0, v_length), v_at.y);
-  outColor = v_swell * max(0.0, (exp(-dot(off, off)) - 0.0079) / 0.9921);
+  float along = clamp(v_at.x, 0.0, v_length);
+  vec2 off = vec2(v_at.x - along, v_at.y);
+  vec2 swell = mix(v_ends.xz, v_ends.yw, v_length > 0.0 ? along / v_length : 1.0);
+  outColor = vec4(v_light * swell.y, swell.x) * max(0.0, (exp(-dot(off, off)) - 0.0079) / 0.9921);
 }`;
 
 /** Particles: closed-form motion from their spawn rows. */

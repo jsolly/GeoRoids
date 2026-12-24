@@ -116,6 +116,8 @@ const lightStrokes = new LightStrokes();
 const GROUND_FALLOFF = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => [at, (1 - at * at) ** 4] as const);
 /** Steps of lock strength the twin re-strokes the locked rail in, per unit of light. */
 const LOCK_STEPS = 12;
+/** The locked rail's glow, as this many strokes one inside the next, so it falls off without an edge. */
+const LOCK_GLOW_RINGS = 6;
 /** The twin gathers the surge's light into a picture this many CSS pixels to a pixel. */
 const SURGE_CSS = 4;
 /** Only swells at least this wide (world units) light the ink: a wake's many narrow ones light the ground alone. */
@@ -150,14 +152,15 @@ function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number
     if (square > 4.8) {
       continue;
     }
-    const share = Math.exp(-square);
-    const light =
-      share * Math.max(rows[o + 4] as number, rows[o + 5] as number, rows[o + 6] as number);
+    const fromLight = rows[o + 10] as number;
+    const strength = fromLight + ((rows[o + 11] as number) - fromLight) * t;
+    const hue = Math.max(rows[o + 4] as number, rows[o + 5] as number, rows[o + 6] as number);
+    const light = Math.exp(-square) * strength * hue;
     if (light > most) {
       most = light;
-      out[0] = ((rows[o + 4] as number) * share) / light;
-      out[1] = ((rows[o + 5] as number) * share) / light;
-      out[2] = ((rows[o + 6] as number) * share) / light;
+      out[0] = (rows[o + 4] as number) / hue;
+      out[1] = (rows[o + 5] as number) / hue;
+      out[2] = (rows[o + 6] as number) / hue;
     }
   }
   return most;
@@ -382,14 +385,20 @@ export class CanvasSceneRenderer {
       const runX = ((rows[o + 2] as number) - (rows[o] as number)) * scale;
       const runY = ((rows[o + 3] as number) - (rows[o + 1] as number)) * scale;
       const reach = (rows[o + 7] as number) * scale * 1.6;
+      const fromLight = rows[o + 10] as number;
+      const toLight = rows[o + 11] as number;
+      const most = Math.max(fromLight, toLight);
+      if (most <= 0) {
+        continue;
+      }
       const glow = field.createRadialGradient(0, 0, 0, 0, 0, reach);
       for (const [at, share] of GLOW_FALLOFF) {
         glow.addColorStop(
           at,
           colorStyle(
-            (rows[o + 4] as number) * share * SURGE_GROUND,
-            (rows[o + 5] as number) * share * SURGE_GROUND,
-            (rows[o + 6] as number) * share * SURGE_GROUND
+            (rows[o + 4] as number) * most * share * SURGE_GROUND,
+            (rows[o + 5] as number) * most * share * SURGE_GROUND,
+            (rows[o + 6] as number) * most * share * SURGE_GROUND
           )
         );
       }
@@ -397,11 +406,13 @@ export class CanvasSceneRenderer {
       // A ridge is a row of domes, near enough together at this resolution to read as one.
       const domes = Math.ceil(Math.hypot(runX, runY) / (reach * 0.4));
       for (let n = 0; n <= domes; n++) {
-        const share = domes > 0 ? n / domes : 0;
+        const share = domes > 0 ? n / domes : 1;
+        field.globalAlpha = (fromLight + (toLight - fromLight) * share) / most;
         field.setTransform(1, 0, 0, 1, x + runX * share, y + runY * share);
         field.fillRect(-reach, -reach, reach * 2, reach * 2);
       }
     }
+    field.globalAlpha = 1;
     field.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
     const across = (width * SURGE_CSS) / view.zoom;
@@ -570,9 +581,13 @@ export class CanvasSceneRenderer {
       for (const segment of run) {
         ctx.lineTo(segment.bx, segment.by);
       }
-      ctx.lineWidth = Math.max((lit.halfWidth + lit.glow) * 2 * widthScale, pixel);
-      ctx.strokeStyle = colorStyle(r, g, b, lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.6);
-      ctx.stroke();
+      const glow = (lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.9) / LOCK_GLOW_RINGS;
+      ctx.strokeStyle = colorStyle(r, g, b, glow);
+      for (let ring = 1; ring <= LOCK_GLOW_RINGS; ring++) {
+        const across = lit.halfWidth + (lit.glow * 1.3 * ring) / LOCK_GLOW_RINGS;
+        ctx.lineWidth = Math.max(across * 2 * widthScale, pixel);
+        ctx.stroke();
+      }
       ctx.lineWidth = Math.max(lit.halfWidth * 2 * widthScale, pixel);
       ctx.strokeStyle = colorStyle(r, g, b, lit.alpha);
       ctx.stroke();

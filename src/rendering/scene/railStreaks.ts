@@ -3,7 +3,8 @@
  * lines beside it, bending as each one bends, so the whole flank of the slope reads as flowing.
  * A streamline leaves abreast of the hull, is fullest a little behind it and tapers to nothing, and gleams
  * run back along it. It reaches no farther back than the ride began and never leaves its line,
- * so none of them cross. The farther a line lies from the hull, the fainter and thinner its light.
+ * so none of them cross. The farther a line lies from the hull, the fainter and thinner its light,
+ * and the later in the ride it lights, so the flow opens outward from the hull.
  */
 
 import { sampleSurface } from '../../../shared/heightfield';
@@ -13,6 +14,7 @@ import type { Position, Velocity } from '../../../shared-types';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { pushRibbonCurve, type RibbonKnot, type SceneFrame } from './sceneFrame';
 import type { Rgb } from './shading';
+import { streamlineColor } from './streamlines';
 
 const STREAK = {
   /** The lines that carry one, in levels from the hull's own: hairlines lie at the halves. */
@@ -28,6 +30,15 @@ const STREAK = {
   farShare: 0.45,
   crest: 0.16,
   step: 12,
+  /**
+   * How fast the flow opens outward over the lines (world units per second), and how long a line
+   * takes to light once it has reached it, so none shows first as a loose tick.
+   */
+  openSpeed: 240,
+  lightSeconds: 0.4,
+  /** How far it has cooled from ice white to violet abreast of the hull and at its tail. */
+  coolFrom: 0.45,
+  coolTo: 1,
   /** Peak brightness, half width (world units), and how far off its line, toward the hull, it runs. */
   alpha: 1,
   halfWidth: 2.7,
@@ -50,10 +61,12 @@ export class RailStreaks {
   private readonly rail = new LockedRail();
   private readonly point: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
   private readonly surface = { height: 0, slopeX: 0, slopeY: 0 };
+  private readonly fresh: Rgb = [0, 0, 0];
+  private readonly cooled: Rgb = [0, 0, 0];
 
   /**
    * Add the streaks round a hull at `velocity` (world units per second), `strength` 0..1 of a full
-   * ride that has lasted `ridden` seconds.
+   * ride that has lasted `ridden` seconds, flown by the pilot of `color`.
    */
   emit(
     frame: SceneFrame,
@@ -69,7 +82,8 @@ export class RailStreaks {
     }
     const { height } = sampleSurface(getTerrainField(), x, y, this.surface);
     const own = Math.round((height / TERRAIN.CONTOUR_INTERVAL) * 2) / 2;
-    const length = speed * Math.min(ridden, STREAK.seconds);
+    streamlineColor(color, STREAK.coolFrom, this.fresh);
+    streamlineColor(color, STREAK.coolTo, this.cooled);
     for (const offset of STREAK.lines) {
       const level = own + offset;
       if (!this.rail.locate(frame.contours, level, x, y)) {
@@ -78,14 +92,17 @@ export class RailStreaks {
       const { tangent } = this.rail;
       const away = Math.hypot(tangent.x - x, tangent.y - y);
       const heading = (velocity.x * tangent.tx + velocity.y * tangent.ty) / speed;
+      const lit = ridden - away / STREAK.openSpeed;
       const combed = (Math.abs(heading) - STREAK.along) / (STREAK.fully - STREAK.along);
-      if (away < STREAK.least || away > STREAK.most || combed <= 0) {
+      if (away < STREAK.least || away > STREAK.most || combed <= 0 || lit <= 0) {
         continue;
       }
       const near = 1 - away / STREAK.most;
-      const peak = STREAK.alpha * strength * Math.min(1, combed) * near ** 0.7;
+      const risen = Math.min(1, lit / STREAK.lightSeconds) ** 2;
+      const peak = STREAK.alpha * strength * Math.min(1, combed) * near * risen;
+      const length = speed * Math.min(lit, STREAK.seconds);
       const reach = length * (STREAK.farShare + (1 - STREAK.farShare) * near);
-      this.streak(frame, x, y, level, heading < 0 ? -1 : 1, reach, peak, near, color);
+      this.streak(frame, x, y, level, heading < 0 ? -1 : 1, reach, peak, near);
     }
   }
 
@@ -98,10 +115,9 @@ export class RailStreaks {
     way: number,
     length: number,
     peak: number,
-    near: number,
-    color: Readonly<Rgb>
+    near: number
   ): void {
-    const { point } = this;
+    const { point, fresh, cooled } = this;
     const { tangent } = this.rail;
     const count = Math.ceil(length / STREAK.step);
     if (count < 2) {
@@ -132,9 +148,9 @@ export class RailStreaks {
       const gleam = 1 + STREAK.gleam * Math.exp(-((off / STREAK.gleamLength) ** 2));
       to.halfWidth = STREAK.halfWidth * (0.55 + 0.45 * near) * (0.2 + 0.8 * full);
       to.heat = 0;
-      to.r = color[0];
-      to.g = color[1];
-      to.b = color[2];
+      to.r = fresh[0] + (cooled[0] - fresh[0]) * t;
+      to.g = fresh[1] + (cooled[1] - fresh[1]) * t;
+      to.b = fresh[2] + (cooled[2] - fresh[2]) * t;
       to.alpha = peak * full * gleam;
       if (n > 0 && (from.alpha > 0.004 || to.alpha > 0.004)) {
         pushRibbonCurve(frame, from, to);

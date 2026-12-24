@@ -58,7 +58,7 @@ const STREAMLINE = {
       offset: 1.02,
       aft: 0.45,
       spread: 18,
-      alpha: 1.15,
+      alpha: 1,
       halfWidth: 0.14,
       cruise: 0.9,
     },
@@ -68,7 +68,7 @@ const STREAMLINE = {
   fullAt: 0.07,
   /** The white-hot core shows on samples younger than this (s), at most this strong. */
   hotSeconds: 0.12,
-  hot: 0.45,
+  hot: 0.32,
   /**
    * Speed (world units per second) at which a ribbon is at full brightness and
    * width; slower ribbons dim and thin toward `slowShare`, faster ones grow to `fastShare`.
@@ -115,8 +115,8 @@ const STREAMLINE = {
    * off the wing, cooling to the violet of contour speed along the ribbon, with a share of the
    * pilot's color so partners' wakes stay theirs.
    */
-  young: hexToRgb('#DCE4FF'),
-  old: hexToRgb('#8B6CFF'),
+  young: hexToRgb('#CBD2FF'),
+  old: hexToRgb('#7B5CFF'),
   crewShare: 0.28,
   /** Share of a ribbon's life over which it has cooled. */
   coolShare: 0.45,

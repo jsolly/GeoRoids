@@ -65,7 +65,7 @@ import { pushFloorLight, pushLine, pushMesh, pushRock, type SceneFrame } from '.
 import { CREW_LOOK, type CrewRole, hexToRgb, type Rgb } from './shading';
 import { ShipScene } from './shipScene';
 import { emitTerrainSpiders } from './spiderScene';
-import { StreamlineTrails, streamlineColor } from './streamlines';
+import { StreamlineTrails } from './streamlines';
 
 interface SceneInputs {
   localPlayer: Player;
@@ -263,7 +263,6 @@ function shipPoolShare(frame: SceneFrame): number {
 const PARTNER_RIDE_LIGHT = 0.6;
 const partnerLight: Rgb = [0, 0, 0];
 const flightVelocity: Velocity = { x: 0, y: 0 };
-const streakColor: Rgb = [0, 0, 0];
 
 /** How far off screen (world units) a partner's ride still lights the floor in view. */
 const PARTNER_RIDE_REACH = 900;
@@ -952,14 +951,13 @@ export class SceneBuilder {
         color
       );
       if (riding !== null) {
-        streamlineColor(color, 0.3, streakColor);
         this.streaks.emit(
           frame,
           ship.position,
           flightVelocity,
           riding * ridePace(ship),
           this.streamlines.ridden(player.id, time),
-          streakColor
+          color
         );
       }
     }

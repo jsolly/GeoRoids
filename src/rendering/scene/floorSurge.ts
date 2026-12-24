@@ -44,18 +44,23 @@ export const FLOOR_SURGE = {
   tilt: 1.35,
   /**
    * The ground and its contours bow away from a crest: world units moved per unit of the field's
-   * slope, and the most any point moves, so a line bends round a swell and springs back.
+   * slope, and the most any point moves, so a line bends round a swell and springs back. The slope
+   * is taken across `bowSpan` world units either way, wider than the narrowest swell, so a line
+   * that meets a crest at a shallow angle leans over it in one curve and never hooks.
    */
-  bow: 14,
-  bowMost: 8,
+  bow: 18,
+  bowMost: 7,
+  bowSpan: 24,
   /** Light on the ground: a share that falls anywhere, and one that follows how lit the relief is. */
-  ground: 0.07,
-  relief: 2.1,
+  ground: 0.08,
+  relief: 2.5,
   /** Extra light a crest catches as a swell passes under it. */
   crest: 1.5,
-  /** Ground light past `glare` rolls off within `glareRoom` more, so a flash keeps its color. */
-  glare: 0.19,
-  glareRoom: 0.12,
+  /**
+   * Ground light rolls off toward this from the first, so a swell keeps its soft shoulders and its
+   * color however bright it is: a hard ceiling would flatten it to a patch with an edge.
+   */
+  glare: 0.44,
   /** How far the ink turns to the swell's color, and how much brighter it burns. */
   inkTint: 0.85,
   inkGain: 3.4,
@@ -85,12 +90,15 @@ export function floorPace(speed: number): number {
 export const WAKE_SECONDS = 1.3;
 
 /**
- * A swell drawn along a line, point by point: each piece runs from the last point to the next, so
- * the ground rises as one smooth ridge and the contours beside it bend without a ripple.
+ * A swell drawn along a line, point by point: each piece runs from the last point to the next, its
+ * height and light too, so the ground rises as one smooth ridge and the contours beside it bend
+ * without a ripple.
  */
 class SwellRun {
   private x = 0;
   private y = 0;
+  private height = 0;
+  private light = 0;
   private joined = false;
 
   /** The next point begins a new ridge. */
@@ -109,9 +117,13 @@ class SwellRun {
   ): void {
     const fromX = this.joined ? this.x : x;
     const fromY = this.joined ? this.y : y;
-    pushSurge(frame, fromX, fromY, x, y, radius, height, color, light);
+    const fromHeight = this.joined ? this.height : height;
+    const fromLight = this.joined ? this.light : light;
+    pushSurge(frame, fromX, fromY, x, y, radius, height, color, light, fromHeight, fromLight);
     this.x = x;
     this.y = y;
+    this.height = height;
+    this.light = light;
     this.joined = true;
   }
 }
@@ -125,8 +137,8 @@ const WAKE = {
    */
   armOffset: 0.95,
   armSpread: 0.4,
-  armRadius: 0.5,
-  armGrowth: 16,
+  armRadius: 0.75,
+  armGrowth: 22,
   armHeight: 20,
   armLight: 1.5,
   /** The lit furrow between them, straight behind the engines: its width, how fast that grows, its light. */
@@ -225,7 +237,7 @@ const BOW = {
   lead: 0.16,
   arc: 1.15,
   pieces: 8,
-  radius: 0.62,
+  radius: 1.15,
   height: 18,
   light: 0.72,
   /** The light thrown on ahead: seconds of flight it reaches, its width at each end, its strength. */
@@ -330,15 +342,17 @@ const RIDE = {
   drainReach: 900,
   drainEdge: CONTOUR_LOCK_LOOK.drainEdge,
   /**
-   * And the light it held is slung on ahead down the rail: how far it runs, the tail it drags, its
-   * width, swell and strength (world units).
+   * And the light it held is slung on ahead down the rail: how far it runs, the tail it drags, how
+   * softly its head comes up, its width, swell and strength (world units). Narrow, so it is the
+   * line that burns and not a patch of ground.
    */
   slingReach: 1300,
-  slingTail: 380,
-  slingStep: 24,
-  slingRadius: 30,
-  slingHeight: 22,
-  slingLight: 1.5,
+  slingTail: 420,
+  slingHead: 90,
+  slingStep: 18,
+  slingRadius: 24,
+  slingHeight: 14,
+  slingLight: 1.1,
   /** Break: seconds, how far the shudder runs, its light and swell. */
   breakSeconds: 0.55,
   breakReach: 420,
@@ -564,17 +578,10 @@ export class RideSurge {
         run.lift();
         continue;
       }
-      const share = (1 - back / RIDE.slingTail) ** 1.5 * left;
+      const head = Math.min(1, back / RIDE.slingHead);
+      const share = head * head * (3 - 2 * head) * (1 - back / RIDE.slingTail) ** 1.5 * left;
       const light = RIDE.slingLight * share;
-      run.to(
-        frame,
-        point.x,
-        point.y,
-        RIDE.slingRadius * (0.5 + 0.5 * share),
-        RIDE.slingHeight * share,
-        color,
-        light
-      );
+      run.to(frame, point.x, point.y, RIDE.slingRadius, RIDE.slingHeight * share, color, light);
     }
   }
 
@@ -869,10 +876,10 @@ const FLOOR_SURGE_GLSL = `
 uniform highp sampler2D u_surge;
 uniform highp vec4 u_surgeStep;
 vec2 surgeBow(vec2 uv) {
-  vec2 reach = u_surgeStep.xy * 2.0;
+  vec2 reach = u_surgeStep.xy / u_surgeStep.zw * ${glslFloat(FLOOR_SURGE.bowSpan * 2)};
   float dx = textureLod(u_surge, uv + vec2(reach.x, 0.0), 0.0).a - textureLod(u_surge, uv - vec2(reach.x, 0.0), 0.0).a;
   float dy = textureLod(u_surge, uv - vec2(0.0, reach.y), 0.0).a - textureLod(u_surge, uv + vec2(0.0, reach.y), 0.0).a;
-  vec2 bow = vec2(dx, dy) / (u_surgeStep.zw * 2.0) * ${glslFloat(FLOOR_SURGE.heightUnit * FLOOR_SURGE.bow)};
+  vec2 bow = vec2(dx, dy) * ${glslFloat((FLOOR_SURGE.heightUnit * FLOOR_SURGE.bow) / (FLOOR_SURGE.bowSpan * 2))};
   return -bow / (1.0 + length(bow) / ${glslFloat(FLOOR_SURGE.bowMost)});
 }`;
 
@@ -895,7 +902,5 @@ vec3 surgeGround(vec3 light, vec3 ground, float cavity) {
   float lit = dot(ground, vec3(0.3, 0.5, 0.2));
   vec3 glow = light * (${glslFloat(FLOOR_SURGE.ground)} + ${glslFloat(FLOOR_SURGE.relief)} * lit)
     * (1.0 + ${glslFloat(FLOOR_SURGE.crest)} * max(0.0, -cavity));
-  float over = max(0.0, max(glow.r, max(glow.g, glow.b)) - ${glslFloat(FLOOR_SURGE.glare)});
-  float kept = ${glslFloat(FLOOR_SURGE.glare)} + ${glslFloat(FLOOR_SURGE.glareRoom)} * (1.0 - exp(-over / ${glslFloat(FLOOR_SURGE.glareRoom)}));
-  return over > 0.0 ? glow * (kept / (over + ${glslFloat(FLOOR_SURGE.glare)})) : glow;
+  return glow / (1.0 + max(glow.r, max(glow.g, glow.b)) * ${glslFloat(1 / FLOOR_SURGE.glare)});
 }`;

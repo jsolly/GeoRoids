@@ -61,7 +61,7 @@ const RELIEF = {
   gentle: 2.6,
   gentleSlope: 0.0007,
   /** Light every face gets, and the key light's share on a flat face (flat total: their sum). */
-  ambient: 0.34,
+  ambient: 0.4,
   direct: 0.76,
   /** Warm lift on a slope facing the key light beyond a flat face's light, per unit of extra light. */
   keyLift: [0.046, 0.044, 0.05] as Rgb,

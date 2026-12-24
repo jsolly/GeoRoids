@@ -177,6 +177,20 @@ float rockNoise(vec2 q, uint seed) {
   float d = rockHash(seed + (x + 1u) * 131u, y + 1u);
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
+// Which way rockNoise rises at q, each way over a unit.
+vec2 rockSlope(vec2 q, uint seed) {
+  vec2 i = floor(q);
+  vec2 t = q - i;
+  vec2 u = t * t * (3.0 - 2.0 * t);
+  vec2 rise = 6.0 * t * (1.0 - t);
+  uint x = uint(int(i.x) + 4096);
+  uint y = uint(int(i.y) + 4096);
+  float a = rockHash(seed + x * 131u, y);
+  float b = rockHash(seed + (x + 1u) * 131u, y);
+  float c = rockHash(seed + x * 131u, y + 1u);
+  float d = rockHash(seed + (x + 1u) * 131u, y + 1u);
+  return rise * vec2(mix(b - a, d - c, u.y), mix(c - a, d - b, u.x));
+}
 // Small facets broken into a big face: one cell of a jittered mosaic, its tilt, its edges and joints.
 struct RockChip {
   vec2 tilt;   // -1..1 each way
@@ -231,7 +245,7 @@ float g_wear;
 float g_heat;
 float g_along;
 float g_near;     // distance to the nearest edge
-vec4 g_beyond;    // and the plane past it
+vec4 g_beyond;    // and the side past it
 float g_joint;    // distance to the next nearest
 bool g_dim;       // the nearest edge does not burn
 float g_valley;   // distance to the nearest valley, ridge, burning seam and faint one
@@ -282,9 +296,10 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   float cover = clamp(at.rim * sizePx + 0.5, 0.0, 1.0);
   g_crossed = abs(at.rim) * sizePx < 1.2;
   if (cover <= 0.0) { return vec4(0.0); }
-  bool bite = at.plane.w >= ${f(ROCK_BITE_TAG)};
-  bool matrix = !bite && at.plane.w >= ${f(ROCK_MATRIX_TAG)};
-  float tone = fract(at.plane.w);
+  float tag = rockTag(at.side);
+  bool bite = tag >= ${f(ROCK_BITE_TAG)};
+  bool matrix = !bite && tag >= ${f(ROCK_MATRIX_TAG)};
+  float tone = fract(tag);
   float r = min(length(p), 1.0);
   vec3 ident = ROCK_IDENTITY[m];
   vec3 hot = ROCK_VEIN_COLOR[m];
@@ -292,8 +307,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // This point of the rock, in body axes, and its face: the way out, along the grain and across it.
   vec3 eye = vec3(p, at.height);
   vec3 body = eye * g_turn;
-  vec3 out3 = normalize(vec3(-at.plane.xy, 1.0));
-  vec3 outward = out3 * g_turn;
+  vec3 outward = normalize(rockOut(at.side));
+  vec3 out3 = g_turn * outward;
   vec3 axis = rockRow(form, at.block).xyz;
   vec3 along3 = axis - outward * dot(axis, outward);
   if (dot(along3, along3) < 0.02) { along3 = cross(outward, vec3(outward.y, outward.z, outward.x) + 0.1); }
@@ -321,7 +336,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   g_along = along;
   g_near = 1e6;
   g_joint = 1e6;
-  g_beyond = at.plane;
+  g_beyond = at.side;
   g_dim = false;
   g_valley = 1e6;
   g_ridge = 1e6;
@@ -341,7 +356,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // What lies past the nearest edge, of a face or of a chip on it: its normal and its tones.
   bool face = edgePx < chipPx;
   float nearest = min(edgePx, chipPx);
-  float pastTone = face ? fract(g_beyond.w) : tone;
+  float beyondTag = rockTag(g_beyond);
+  float pastTone = face ? fract(beyondTag) : tone;
   float pastChip = face ? chip.tone : chip.past.z;
   float fineEdge = 9.0;
   float fineTone = 0.5;
@@ -380,8 +396,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
       pits -= (away.x * viewAcross + away.y * viewAlong) / dish * inside * 0.8 * detail;
       pitShade = 1.0 - 0.35 * inside * detail;
     }
-    float h0 = rockNoise(q * 9.0, seed + 3u);
-    pits -= ((rockNoise(q * 9.0 + vec2(0.4, 0.0), seed + 3u) - h0) * viewAcross + (rockNoise(q * 9.0 + vec2(0.0, 0.4), seed + 3u) - h0) * viewAlong) * 0.7 * detail;
+    vec2 grain = rockSlope(q * 9.0, seed + 3u);
+    pits -= (grain.x * viewAcross + grain.y * viewAlong) * 0.28 * detail;
   }
   pits += normalize(eye - hit + 1e-4) * ripple * 0.5;
   // The whole mass turns away toward its outline.
@@ -396,12 +412,18 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   // Chips on a face seen nearly edge-on are squeezed under a pixel: their edges would only sparkle.
   float open = smoothstep(0.08, 0.3, out3.z);
   float beyondFace = face ? beyond : 0.0;
-  float torn = mix(float(bite), step(${f(ROCK_BITE_TAG)}, g_beyond.w), beyondFace);
-  float dark = mix(float(matrix), step(${f(ROCK_MATRIX_TAG)}, g_beyond.w) - step(${f(ROCK_BITE_TAG)}, g_beyond.w), beyondFace);
-  vec3 past = normalize(face ? normalize(vec3(-g_beyond.xy, 1.0)) + pits : out3 + pastLean + (nearest == fineEdge ? vec3(0.0) : fineLean) + pits);
+  float torn = mix(float(bite), step(${f(ROCK_BITE_TAG)}, beyondTag), beyondFace);
+  float dark = mix(float(matrix), step(${f(ROCK_MATRIX_TAG)}, beyondTag) - step(${f(ROCK_BITE_TAG)}, beyondTag), beyondFace);
   float shade = fract(tone + chip.tone * 0.62 + fineTone * 0.25);
-  float pastShade = fract(pastTone + pastChip * 0.62 + pastFine * 0.25);
-  vec3 c = mix(rockFace(n, shade, m), rockFace(past, pastShade, m), beyond);
+  vec3 c = rockFace(n, shade, m);
+  vec3 past = n;
+  float pastShade = shade;
+  // Only a worn edge's width from it does the far side show at all.
+  for (bool near = nearest < 1.8 || beyond > 0.0; near; near = false) {
+    past = normalize(face ? normalize(g_turn * rockOut(g_beyond)) + pits : out3 + pastLean + (nearest == fineEdge ? vec3(0.0) : fineLean) + pits);
+    pastShade = fract(pastTone + pastChip * 0.62 + pastFine * 0.25);
+    c = mix(c, rockFace(past, pastShade, m), beyond);
+  }
   shade = mix(shade, pastShade, beyond);
   float chipTone = mix(chip.tone, pastChip, beyond);
   vec3 between = normalize(mix(n, past, beyond));

@@ -29,7 +29,7 @@ A big rock breaks into a few tumbling fragments that keep its drift and spin, fl
 
 ## Mining sound
 
-With Sound Effects on, every laser hit a durable deposit survives plays a directional chip from the rock, so you can tell a shot landed without watching it. Ice, crystal, metal and rubble each ring differently when hit and when they break; a bigger rock breaks lower with a longer rattle, and big rocks and towed rocks smashed into others add a blast and briefly pull the music down. Each chip on a deposit rings a little higher as the rock wears down, and a worn rock goes on groaning and cracking between your shots, faster as it nears its break; rocks your wingmen break sound a layer behind your own. A hard knock thuds by how hard it hit, and grinding along a rock is one steady scrape. Only rocks on screen are audible.
+With Sound Effects on, every laser hit a durable deposit survives plays a directional chip from the rock, so you can tell a shot landed without watching it. Ice, crystal, metal and rubble each ring differently when hit and when they break; a bigger rock breaks lower with a longer rattle, and big rocks and towed rocks smashed into others add a blast and briefly pull the music down. Each chip on a deposit rings a little higher as the rock wears down, and a worn rock goes on groaning and cracking between your shots, faster as it nears its break; rocks your wingmen break are dull and off to the side, so the loud ones are yours. A hard knock thuds by how hard it hit, and grinding along a rock is one steady scrape. Only rocks on screen are audible.
 
 ## Colossal deposits
 

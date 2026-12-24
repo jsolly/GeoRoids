@@ -2,20 +2,50 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-spin-small",
-      "case": "desktop-spin-small",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-heading-game",
+      "case": "heading-game",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     },
     {
-      "id": "command-phone-spin-small",
-      "case": "phone-spin-small",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 45
+      "id": "command-heading-server",
+      "case": "heading-server",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-loot-game",
+      "case": "loot-game",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-stage-game",
+      "case": "stage-game",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-ribbon-game",
+      "case": "ribbon-game",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-releasecap-server",
+      "case": "releasecap-server",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-oldabeam-server",
+      "case": "oldabeam-server",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798106600590,
-  "target": "f96af65c121b9257394e0cddf098f9f70cda27ba"
+  "collect": "results",
+  "command": "mkdir -p results\nnode mut.mjs ${REMOTE_CASE%%-*} || exit 9\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  *-server) TEST_SUITE=server $run ;;\n  *) npm run build && TEST_SUITE=e2e $run tests/game ;;\nesac",
+  "askedAt": 1798106668770,
+  "target": "6d601d4e4a7409f675cf1363d46525b71861fb9e with uncommitted edits"
 }

@@ -28,7 +28,9 @@
   {#each rows as row (row.id)}
     {@const shown = compare ? row.next : row.current}
     <div class={['stat', compare && `is-${row.verdict}`]} data-stat={row.id}>
-      <dt>{row.label}</dt>
+      <dt>
+        {row.label}{#if row.note && !compare}<small>{row.note}</small>{/if}
+      </dt>
       <dd>
         <span class="value">
           {#if compare && row.verdict !== 'same'}
@@ -51,6 +53,7 @@
         >
           <span class="fill base"></span>
           {#if compare && row.verdict !== 'same'}<span class="fill change"></span>{/if}
+          {#if row.stockFill !== null}<span class="stock" style:--stock={row.stockFill}></span>{/if}
         </span>
       </dd>
     </div>
@@ -69,10 +72,25 @@
   }
   dt {
     color: #a9b8cc;
-    font-size: 0.74rem;
+    font-size: 0.8rem;
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
+  }
+  dt small {
+    margin-left: 0.5rem;
+    color: #a9b8cc;
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  /* Two columns of systems on a phone leave no room for the notes. */
+  @media (max-width: 760px), (max-height: 520px) {
+    dt small {
+      display: none;
+    }
   }
   dd {
     display: grid;
@@ -94,8 +112,8 @@
   }
   .unit,
   .was {
-    color: #8294ac;
-    font-size: 0.8rem;
+    color: #a9b8cc;
+    font-size: 0.86rem;
   }
   .delta {
     margin-left: auto;
@@ -124,8 +142,9 @@
     }
     dt {
       overflow: hidden;
-      font-size: 0.64rem;
-      letter-spacing: 0.02em;
+      font-size: 0.75rem;
+      letter-spacing: 0;
+      text-transform: none;
       white-space: nowrap;
     }
     dd {
@@ -160,6 +179,15 @@
     position: absolute;
     inset: 0 auto 0 0;
     display: block;
+  }
+  /* Where the ship stood as built: a notch the refits are read against. */
+  .stock {
+    position: absolute;
+    inset-block: 0;
+    left: calc(var(--stock) * 100% - 1px);
+    width: 2px;
+    background: #f8fafc;
+    box-shadow: 0 0 0 1px rgb(2 6 23 / 80%);
   }
   /* The equipped share is the ship's teal; a change paints only the gained or lost span. */
   .fill.base {

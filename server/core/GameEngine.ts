@@ -186,7 +186,7 @@ export class GameEngine {
     () => this.resolveToolFlights(),
     () => this.furnaceDeliveries.advance(),
     (frame) => this.asteroidField.advanceFixtureSeeding(frame),
-    (_frame, now) => this.asteroidHitFeedback.emit(this.laserCombat.advance(now)),
+    () => this.asteroidHitFeedback.emit(this.laserCombat.advance()),
     () => this.contactCombat.advance(),
     (_frame, now) => this.surgeRings.advance(now),
     () => this.cargoOffload.advance(),
@@ -234,24 +234,18 @@ export class GameEngine {
       apply: (id, owner, cause, damage) => this.asteroidMining.apply(id, owner, cause, damage),
     },
     probes: {
-      targetsIn: (hosts) => this.surveyProbeManager.targetsIn(hosts),
       damage: (id, damage) => this.surveyProbeManager.damage(id, damage),
     },
     terrain: {
       getBodies: () => this.spiderManager.getBodies(),
-      findLaserHit: (start, end) => this.spiderManager.findLaserHit(start, end),
-      getBody: (id) => this.spiderManager.getBody(id),
-      resolveLaserHit: (start, end, damage) =>
-        this.spiderManager.resolveLaserHit(start, end, damage),
+      strike: (id, damage) => this.spiderManager.strike(id, damage),
     },
     crawlers: {
-      findLaserHit: (start, end) => this.beltCrawlers.findLaserHit(start, end),
-      getBody: (id) => this.beltCrawlers.getBody(id),
-      resolveLaserHit: (start, end, damage) =>
-        this.beltCrawlers.resolveLaserHit(start, end, damage),
+      boltTargets: () => this.beltCrawlers.boltTargets(),
+      strike: (id, damage) => this.beltCrawlers.strike(id, damage),
     },
     hives: {
-      targetsNear: (position, radius) => this.hives.targetsNear(position, radius),
+      boltBodiesNear: (position, radius) => this.hives.boltBodiesNear(position, radius),
       hit: (id, owner, damage, now) => this.hives.hit(id, owner, damage, now),
     },
     pickups: {
@@ -277,8 +271,8 @@ export class GameEngine {
     (id, from, source, target, count) =>
       this.contourBridges.noteHop(id, from, source, target, count, this.gameTime),
     {
-      probe: (actor, pose, incoming, tick) =>
-        this.contactCombat.poseContact(actor, pose, incoming, tick, false),
+      probe: (actor, pose, incoming, tick, behind) =>
+        this.contactCombat.probePose(actor, pose, incoming, tick, behind),
       commit: (actor, pose, incoming, tick) => {
         this.contactCombat.poseContact(actor, pose, incoming, tick, true);
       },

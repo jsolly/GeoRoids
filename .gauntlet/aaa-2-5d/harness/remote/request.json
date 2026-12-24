@@ -2,32 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-1",
-      "case": "1",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-2",
-      "case": "2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-3",
-      "case": "3",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-4",
-      "case": "4",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "command",
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=$REMOTE_CASE/4",
-  "askedAt": 1798155084314,
-  "target": "f4ad47c53c8752b26d88e979250cb8f34507e7ac"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases desktop-perf,phone-perf,desktop-fly-turns",
+  "askedAt": 1798155148657,
+  "target": "f4ad47c53c8752b26d88e979250cb8f34507e7ac",
+  "beside": "76bba24130737cf8423e5c3a473e1d569290856e"
 }

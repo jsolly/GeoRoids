@@ -413,6 +413,26 @@ simple shapes moved the score by 0.1, so change the method, not the paint:
 - That a refit is hard to feel in flight belongs to the gameplay wave.
 - The title uses the same hull: keep one set of models for both.
 
+## The title after its round 7 (2026-12-24)
+
+Round 7 scored 7.6 (round 6: 7), won 5 of 11 and tied one. The still screen wins;
+the losses are the ignition (four sets) and the hull seen close (two). Round 8:
+
+- **Ignition as one continuous shot.** A low rear or nose-on camera, engine cores
+  filling about a third of the frame, the blast lighting the whole hull, the pad and
+  the partner ship. Legs fold, the ship lifts and lunges past the lens with a pad
+  shockwave and dust on the audio hit, and only then the chase shot. The dark hold
+  is about 0.25 s, never 0.7.
+- **The hull is the hangar's.** Its round 7 models the hero parts and quietens the
+  surface. Do not repaint hulls here; merge that branch when its round is built, and
+  spend this round on light, camera and effects.
+- Landing: the detailed hull and the play ship must agree in outline, paint and size
+  when one replaces the other. Merge the ships branch (round 8 changed the play
+  hulls) and match the hand-over to it.
+- Small: the partner ship lit in sky blue with a lit cockpit; the phone caption off
+  the tagline and the ship; the Scout whole at 390 px; no empty foreground during
+  the swap; the button clear of the crew status at 1024x768; ultrawide layout.
+
 **Keep the judges blind.** The harness shows one to-do list to every agent of this
 session, critics included, and it named past work on this game. Nobody creates
 tasks in it (`TaskCreate`): keep your list in your own scratch folder.

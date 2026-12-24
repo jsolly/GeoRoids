@@ -232,6 +232,9 @@ export const actions = {
   },
 
   wingmen(ctx, step) {
+    for (const name of step.targets ?? []) {
+      stagedRockId(ctx, name);
+    }
     ctx.session.setWingmen({
       mode: step.mode ?? 'follow',
       fire: step.fire === true,

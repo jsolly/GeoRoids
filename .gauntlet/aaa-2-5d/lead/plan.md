@@ -200,7 +200,22 @@ Each builder takes its own row in its next round.
   meteor triangle and countdown overlap the 'METEOR INCOMING' banner; on a
   phone held sideways a crewmate's hull ring crosses the storm line.
 - Physics (approved and merged 2026-12-24, F4e 60b1f98). One follow-up round,
-  after the next preview, takes what its review left:
+  F4f, started 2026-12-24, takes what its review left:
+  - Bolts in flight stand still for a frame and then jump, on everyone's
+    screen, whenever a snapshot arrives late or an extra one is sent (tow
+    throw, purchase, refit, join): `AuthoritativeProjectileField.reconcileShip`
+    puts each bolt where the snapshot has it and ignores the snapshot's age.
+    With snapshots 0 to 2 frames late, 167 of 595 frames were uneven.
+    An independent check (2026-12-24) found a second way in: a snapshot that
+    arrives while a repaint is overdue is measured against a page clock that has
+    not caught up, so passing `ticksLate` alone cures only part (live play on a
+    Mac: 27% uneven steps before, 7% after; 59% and 29% on late frames, some
+    backwards). What did better in a small model: leave bolts alone when the
+    snapshot arrives, and place them at the next repaint, after
+    `netClock.catchUp`, at snapshot position + velocity x (clock frame + newest
+    receipt - snapshot tick), which may be negative. Bounces, rocks in the way
+    and very late snapshots are untried. The reviewer must test pages that draw
+    late as well as snapshots that arrive late.
   - A refused pose must log its bounce, contact allowance and steps flown
     (`acceptFreePose`): one honest pilot was refused once in a live run at
     150 ms and nobody can say why.
@@ -318,6 +333,109 @@ no two builders edit it:
 - Then one larger event every 6 to 10 s at rest; the phone's partner ship
   smaller and off the hero; rocks out of the stats column.
 - 'Two pilots against the world' becomes the tagline, on phones too.
+
+## Ships after their round 7 (2026-12-24)
+
+Round 7 scored 7.5 (round 6: 6.8) and won 8 of 12. Real materials were the
+right call; keep going that way. In round 8:
+
+- **Measure first.** Round 7 skipped the frame-time check that its plan asked
+  for. Compare 5cbb1413 with the ships branch on a Mac before adding anything,
+  and again at the end: at most 1.5 ms a frame in all.
+- Close-up surface: the shaded side lifted by a cool fill so that nothing goes
+  black, highlights that differ for paint, metal and glass and slide as the ship
+  banks, light wear and heat stains, a soft rim in place of the hard white line.
+- A ship at rest stays alive: idle glow in each nozzle, a lit canopy, running
+  lights, and a kick on relaunch.
+- A blow flashes the struck side, not the whole hull in flat gold.
+- The HUD builder owns panels and badges over crew ships; audio owns engines.
+
+## The floor after its round 6 (2026-12-24)
+
+Round 6 scored 7.8, won 11 of 12 and tied one: the best verdict yet. Round 7:
+
+- **Ordinary cruise on gentle ground** is the last weak picture (brightness 24 of
+  255 against 44 on a lock ride). Give gentle terrain the relief light that steep
+  terrain has, and make major contours heavier than minor ones. Add no new layer.
+- **A dark hard-edged polygon after a ship's death** covered the floor for over a
+  second. The lead's frame-rate work (f96af65) replaced the wreck's hard shadow
+  slabs with a short soft one, so merge the lead first, then look for it again on
+  desktop and phone before changing anything.
+- Lock: cut or re-anchor the plume and wake on the lock frame, so that the 45
+  degree snap leaves no scorch or twigs; streamlines follow the contours they run
+  beside. A rail that ends in a rock shows it ahead. A refused lock says so at the
+  ship, once a press.
+- Stay within 0.5 ms a frame of what the round 6 join measures on a Mac.
+- The rail's own sound belongs to audio, conduits' brightness near Town Square to
+  the floor, tags and banners there to the HUD.
+
+Ships round 8 draws desktop flight about 11% larger (`playfieldCamera.ts`, up to
+1.55x): every piece is judged with it once it is joined.
+
+## The HUD after its round 6 (2026-12-24)
+
+Round 6 scored 7.4 (round 5: 6.5), won 9 of 13 and tied 2. Round 7:
+
+- **Near death the HUD is hardest to read.** Below about 35% hull the pilot panel
+  stays at least 90% solid whatever passes behind it, the hull figure is near-white
+  on a red plate and half as big again, and the hull arc pulses between full and
+  60%, never to nothing.
+- Reward text clears the player's hull on desktop and phone. A new warning closes
+  the old one first (DODGED or HIT). The threat arc sits tight on the own hull. A
+  callout ends with the life it belongs to.
+- Quieter in a busy field: partner tags dim while the player is being hit, and
+  Contour Lock is not outlined while idle. One goal first, the rest on demand.
+- Black see-through wedges seen live on the desktop are most likely the old
+  headlight shadows that the lead replaced (f96af65): merge the lead, look again.
+- The furnace's answer to a rich haul (light on the ground and the hub) is the
+  floor's and the ships' light, driven by the HUD's payout moment: the HUD exposes
+  the moment, it does not draw the world.
+
+## The hangar after its round 6 (2026-12-24)
+
+Round 6 scored 7.5 (round 5: 7.4), won 8 of 11 and tied one. Everything about the
+screen wins; every loss is the model seen close. Two rounds of finer paint on
+simple shapes moved the score by 0.1, so change the method, not the paint:
+
+- **Model the parts that fill the frame** (engine bells, winch, dish, laser barrels,
+  wing edges, then the fuselage) as real meshes in headless Blender
+  (docs/asset-pipeline.md): round silhouettes, bevelled edges, closed ends, layered
+  structure under the skins, and soft occlusion baked in. Ship compact meshes the
+  existing hero pass draws. Prove one part beside the reference crop before the rest.
+- Then calm the surface: large quiet painted areas, medium panel breaks, small
+  clusters of machinery; no dark outline round every plate; the underside never
+  falls to black.
+- Swap: the old part leaves before the new one docks with a clunk. The chosen part
+  stays in view for the whole camera move, in about 550 ms. The preview shows the
+  real part, not a teal wash; on a phone a tap on the card previews, FIT commits.
+- The title's agility figure follows the fitted engine. Satellites compare with the
+  one in orbit or each other. Phone part titles get their own strip.
+- That a refit is hard to feel in flight belongs to the gameplay wave.
+- The title uses the same hull: keep one set of models for both.
+
+## The title after its round 7 (2026-12-24)
+
+Round 7 scored 7.6 (round 6: 7), won 5 of 11 and tied one. The still screen wins;
+the losses are the ignition (four sets) and the hull seen close (two). Round 8:
+
+- **Ignition as one continuous shot.** A low rear or nose-on camera, engine cores
+  filling about a third of the frame, the blast lighting the whole hull, the pad and
+  the partner ship. Legs fold, the ship lifts and lunges past the lens with a pad
+  shockwave and dust on the audio hit, and only then the chase shot. The dark hold
+  is about 0.25 s, never 0.7.
+- **The hull is the hangar's.** Its round 7 models the hero parts and quietens the
+  surface. Do not repaint hulls here; merge that branch when its round is built, and
+  spend this round on light, camera and effects.
+- Landing: the detailed hull and the play ship must agree in outline, paint and size
+  when one replaces the other. Merge the ships branch (round 8 changed the play
+  hulls) and match the hand-over to it.
+- Small: the partner ship lit in sky blue with a lit cockpit; the phone caption off
+  the tagline and the ship; the Scout whole at 390 px; no empty foreground during
+  the swap; the button clear of the crew status at 1024x768; ultrawide layout.
+
+**Keep the judges blind.** The harness shows one to-do list to every agent of this
+session, critics included, and it named past work on this game. Nobody creates
+tasks in it (`TaskCreate`): keep your list in your own scratch folder.
 
 ## Cleaning up the shared scratchpad
 

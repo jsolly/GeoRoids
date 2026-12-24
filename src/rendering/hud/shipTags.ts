@@ -398,7 +398,7 @@ export class ShipTags {
     ctx.restore();
   }
 
-  /** `force` is 0..1 how heavy the blow was: a scratch blinks the ring, a crash throws sparks. */
+  /** One thin ring that swells with `force`, 0..1: the lit hull itself shows how hard the blow was. */
   private hitRing(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -412,31 +412,8 @@ export class ShipTags {
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(x, y, r + 2 + 12 * t * force, 0, Math.PI * 2);
-    ctx.strokeStyle = hexToRgba(ink, 0.75 * fade);
+    ctx.strokeStyle = hexToRgba(ink, 0.5 * fade);
     ctx.lineWidth = 1 + 2 * fade * force;
-    ctx.stroke();
-    if (force < 0.4) {
-      return;
-    }
-    // A white-hot flash on the ring itself for the first instant of the hit.
-    if (t < 0.35) {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 244, 240, ${(0.9 * (1 - t / 0.35)).toFixed(3)})`;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    // Eight short sparks thrown out from the ring.
-    ctx.strokeStyle = hexToRgba(ink, fade);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      const inner = r + 6 + 10 * t;
-      const outer = inner + 7 * fade + 2;
-      ctx.moveTo(x + Math.cos(a) * inner, y + Math.sin(a) * inner);
-      ctx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer);
-    }
     ctx.stroke();
   }
 

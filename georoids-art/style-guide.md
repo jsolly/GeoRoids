@@ -445,8 +445,8 @@ the eye must land on it before any ring, name or trail. Its numbers live in
 - **Marking.** Each pilot also wears a marking of their own, in their color across the cream
   block of both wings or prongs (`PILOT_MARKS`): plain cream, a bar, a half block, a slash or two
   bars, so wingmen tell apart without hue. It goes with the callsign color.
-- **Labels.** A sound ship (90% hull or more) wears no ring, and a hit's ring is as loud as
-  the blow: a graze shows its figure and a faint thin ring, never a hull arc. A hurt hull's arc is a 2 px line
+- **Labels.** A sound ship (90% hull or more) wears no ring. A hit's ring is one thin line that
+  swells with the blow and never hides the hull, which tells the blow itself. A hurt hull's arc is a 2 px line
 that drops to under half strength about a second and a half after the hit, until the hull is
 critical. A partner's
   name takes the first side of their hull that is clear of their exhaust, their line of fire

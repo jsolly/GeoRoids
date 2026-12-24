@@ -810,7 +810,7 @@ export class CanvasStageRenderer {
       rockSolidLight(
         rock.mineral,
         turned(light, [lean[0] / long, lean[1] / long, lean[2] / long]) as [number, number, number],
-        face.tone,
+        face.jitter,
         stageRimEdge(turned(view.lightFrame, world)[2]),
         rock.glow,
         this.shaded

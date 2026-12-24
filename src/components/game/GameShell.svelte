@@ -81,7 +81,6 @@
       },
       contourLock: {
         label: 'CONTOUR LOCK',
-        pad: 'Lock',
         name: 'Contour Lock',
         active: false,
         disabled: true,
@@ -422,7 +421,6 @@
         }
       }
       ready={startup.kind === 'ready'}
-      {joining}
       leaving={joining || menuLeaving}
       onleft={() => {
         menuLeaving = false;
@@ -485,11 +483,11 @@
           }
         }}
       >
-        <span class="radar-map-label hud-slab">Open map</span>
+        <span class="radar-map-label">Open map</span>
       </button>
       <!-- The hint draws above the performance collector, so it steps aside for any overlay. -->
       <p
-        class="radar-map-hint hud-slab"
+        class="radar-map-hint"
         class:is-visible={radarHintVisible && view.overlay === null}
         aria-hidden="true"
       >
@@ -658,14 +656,17 @@
     outline: none;
   }
   .radar-map-label {
-    --hud-cut: 6px;
     position: absolute;
     left: 50%;
     bottom: 10px;
     transform: translateX(-50%);
     padding: 2px 8px;
+    border-radius: 999px;
+    background: rgb(11 18 32 / 85%);
     color: var(--foreground);
-    font: 600 11px var(--font-display);
+    font:
+      600 11px system-ui,
+      sans-serif;
     white-space: nowrap;
     opacity: 0;
     transition: opacity 160ms ease;
@@ -676,7 +677,6 @@
     opacity: 1;
   }
   .radar-map-hint {
-    --hud-cut: 7px;
     position: fixed;
     /* Above the in-play performance collector (10000), which a phone's hint would otherwise
        run under to its left. */
@@ -686,8 +686,13 @@
     transform: translate(-100%, 6px);
     margin: 0;
     padding: 6px 12px;
+    border: 1px solid rgb(167 139 250 / 45%);
+    border-radius: 8px;
+    background: rgb(11 18 32 / 88%);
     color: var(--foreground);
-    font: 600 13px var(--font-display);
+    font:
+      12px system-ui,
+      sans-serif;
     white-space: nowrap;
     opacity: 0;
     pointer-events: none;
@@ -719,7 +724,7 @@
     padding: 10px 20px;
     --hud-rim: rgb(251 191 36 / 90%);
     color: #fde68a;
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 700;
   }

@@ -13,7 +13,7 @@ import { ROCK_FACE_GLSL } from '../scene/rockLight';
 import { ROCK_LIGHT, ROCK_MINERAL_GLSL } from '../scene/rockMinerals';
 import { glslFloat, SHADING_GLSL } from '../scene/shading';
 import type { StageView } from './stageCamera';
-import { FIRE_GLSL, FIRE_NOISE_SIZE, fireNoise, type StageFire } from './stageFire';
+import { FIRE_GLSL, FIRE_NOISE_SIZE, fireNoise, PLUME_BOX, type StageFire } from './stageFire';
 import {
   FLOOR_INK,
   FLOOR_INK_FLOATS,
@@ -50,7 +50,7 @@ float grain() {
 const ROCK_VERTEX = `${HEADER}
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
-layout(location = 2) in vec4 a_info; // facet tone, way to the border, its burn, its hairline
+layout(location = 2) in vec4 a_info; // facet jitter, way to the border, its burn, its hairline
 layout(location = 3) in float a_reach;
 uniform mat4 u_viewProjection;
 uniform mat4 u_model;
@@ -60,7 +60,7 @@ uniform mat3 u_viewFrame;
 flat out vec3 v_normal;
 flat out vec3 v_facing; // the same normal seen from the camera
 flat out vec2 v_seam;
-flat out float v_tone;
+flat out float v_jitter;
 out vec2 v_border; // way to the border, reach from the rock's middle
 out vec3 v_point;
 void main() {
@@ -68,7 +68,7 @@ void main() {
   v_normal = normalize(u_lightFrame * (u_rotation * a_normal));
   v_facing = normalize(u_viewFrame * (u_rotation * a_normal));
   v_seam = a_info.zw;
-  v_tone = a_info.x;
+  v_jitter = a_info.x;
   v_border = vec2(a_info.y, a_reach);
   v_point = a_position;
 }`;
@@ -89,7 +89,7 @@ uniform mat3 u_lightFrame;
 flat in vec3 v_normal;
 flat in vec3 v_facing;
 flat in vec2 v_seam;
-flat in float v_tone;
+flat in float v_jitter;
 in vec2 v_border;
 in vec3 v_point;
 out vec4 outColor;
@@ -98,7 +98,7 @@ void main() {
   float px = v_border.x * u_look.z;
   vec3 out3 = normalize(u_lightFrame * (u_rotation * v_point));
   vec3 n = normalize(v_normal + out3 * ${glslFloat(ROCK_ROUND)});
-  vec3 lit = rockSolid(n, v_tone, stageRimEdge(v_facing.z), u_look.x, m);
+  vec3 lit = rockSolid(n, v_jitter, stageRimEdge(v_facing.z), u_look.x, m);
   // Hollows near the middle of the lump sit in its own shade.
   lit *= mix(${glslFloat(ROCK_HOLLOW)}, 1.0, smoothstep(0.55, 0.95, v_border.y));
   // A thin catch of light where two cut faces meet, and the seams that burn there.
@@ -274,20 +274,40 @@ flat out float v_radius;
 flat out vec4 v_look;
 flat out vec4 v_lit;
 flat out vec2 v_rise;
-void main() {
-  bool jet = i_lit.a < 0.0;
+/** A plume in true perspective, so one that blows at the lens widens toward it: \`v_local\` in bell radii. */
+void jet() {
   vec4 ca = u_viewProjection * vec4(i_a.xyz, 1.0);
   vec4 cb = u_viewProjection * vec4(i_b.xyz, 1.0);
-  float radius = i_a.w * u_focal / max(1.0, (ca.w + cb.w) * 0.5);
-  float len;
-  float t;
-  if (segmentQuad(i_a.xyz, i_b.xyz, radius * (jet ? 2.4 : 1.55), a_corner, v_local, len, t)) {
-    v_length = len;
-    v_radius = radius;
-    v_look = vec4(i_look.xyz, i_b.w);
-    v_lit = i_lit;
-    v_rise = vec2((i_a.z - i_look.w) / i_a.w, u_climb);
+  if (ca.w <= 1.0 || cb.w <= 1.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
   }
+  vec2 half_ = u_viewport * 0.5;
+  vec2 d = (cb.xy / cb.w - ca.xy / ca.w) * half_;
+  float px = length(d);
+  vec2 dir = px > 1e-4 ? d / px : vec2(1.0, 0.0);
+  float along = distance(i_a.xyz, i_b.xyz) / i_a.w;
+  float x = mix(-${glslFloat(PLUME_BOX.before)}, along, a_corner.x);
+  float y = a_corner.y * ${glslFloat(PLUME_BOX.across)};
+  vec4 c = mix(ca, cb, x / along);
+  c.xy += vec2(-dir.y, dir.x) * y * i_a.w * u_focal / half_;
+  gl_Position = c;
+  v_local = vec2(x, y);
+  v_length = along;
+  v_radius = 1.0;
+}
+void main() {
+  v_look = vec4(i_look.xyz, i_b.w);
+  v_lit = i_lit;
+  if (i_lit.a < 0.0) {
+    jet();
+    return;
+  }
+  vec4 middle = u_viewProjection * vec4(i_a.xyz, 1.0);
+  float t;
+  v_radius = i_a.w * u_focal / max(1.0, middle.w);
+  v_rise = vec2((i_a.z - i_look.w) / i_a.w, u_climb);
+  segmentQuad(i_a.xyz, i_a.xyz, v_radius * 1.55, a_corner, v_local, v_length, t);
 }`;
 
 const FIRE_FRAGMENT = `${HEADER}

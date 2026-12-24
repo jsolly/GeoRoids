@@ -1,42 +1,38 @@
 {
-  "kind": "play",
+  "kind": "capture",
   "jobs": [
     {
-      "id": "play",
+      "id": "desktop-title-screen",
+      "profile": "desktop",
+      "scenario": "title-screen",
+      "runner": "macos-15",
+      "minutes": 15
+    },
+    {
+      "id": "desktop-title-launch-hauler",
+      "profile": "desktop",
+      "scenario": "title-launch-hauler",
+      "runner": "macos-15",
+      "minutes": 15
+    },
+    {
+      "id": "phone-title-screen",
+      "profile": "phone",
+      "scenario": "title-screen",
+      "runner": "macos-15",
+      "minutes": 15
+    },
+    {
+      "id": "phone-title-launch-hauler",
+      "profile": "phone",
+      "scenario": "title-launch-hauler",
       "runner": "macos-15",
       "minutes": 15
     }
   ],
-  "port": null,
   "stackArgs": [],
-  "command": "'bash' 'both.sh' 'cut'",
-  "askedAt": 1798100532953,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "ab9ddedc530f287d0d19ce73a6fa83c0f2aee1b4 with uncommitted edits"
+  "captureArgs": [],
+  "drawCrew": false,
+  "askedAt": 1798100687087,
+  "target": "eb1fdd246a513cfb2ba0008edd03482fa9f930e3"
 }

@@ -187,8 +187,8 @@ if the bolt misses, the beds come straight back. The break itself then cuts
 whatever chips, shots and cracks still sound (`chokes`).
 
 **So does a smash, every time.** A third of a second before a towed rock strikes another, on the course both hold
-(`updateSmashHush`), the score and the tow's own rumble step down 14 dB (`hushForSmash`), and
-come back on the blow.
+(`updateSmashHush`), the score and the tow's own rumble step down 14 dB (`hushForSmash`), the tails of the
+line's creaks and of any whoosh are cut (`SMASH_CHOKES`), and the score comes back on the blow.
 
 A layer may bend with the event's `intensity`, which a break carries as the
 square root of the rock's share of a colossal one (so an ordinary 30-unit

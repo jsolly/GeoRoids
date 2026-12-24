@@ -10,7 +10,7 @@
   "port": 4480,
   "stackArgs": [],
   "command": "'bash' 'go.sh' '/tmp/claude-0/s/855914813762/scratchpad/freezes/title-tree'",
-  "askedAt": 1798140511566,
+  "askedAt": 1798140560189,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/warm",
     "folders": [

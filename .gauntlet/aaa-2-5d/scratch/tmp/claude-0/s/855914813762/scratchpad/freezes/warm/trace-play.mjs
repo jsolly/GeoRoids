@@ -82,7 +82,7 @@ await cdp.send('Profiler.enable');
 await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
 const traceFile = join(HERE, `trace-${profile}-${tag}.json`);
 await browser.startTracing(observer.page, { path: traceFile, screenshots: false, categories: [
-  '-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline', 'skia', 'skia.shaders', 'skia.gpu', 'disabled-by-default-skia', 'disabled-by-default-skia.gpu', 'disabled-by-default-skia.shaders', 'blink.user_timing', 'v8', 'loading', 'gpu.angle', 'gpu' ] });
+  '-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-skia.shaders', 'blink.user_timing', 'v8', 'loading', 'gpu.angle', 'gpu' ] });
 await cdp.send('Profiler.start');
 const phases = [];
 const phase = async (name) => { phases.push({ name, at: await observer.page.evaluate((n) => { performance.mark(`phase:${n}`); return performance.timeOrigin + performance.now(); }, name) }); log('phase', name); };

@@ -2,56 +2,56 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-none-1001",
-      "case": "none-1001",
+      "id": "command-0of8-1",
+      "case": "0of8-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-1101",
-      "case": "none-1101",
+      "id": "command-1of8-1",
+      "case": "1of8-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-1201",
-      "case": "none-1201",
+      "id": "command-2of8-1",
+      "case": "2of8-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-2001",
-      "case": "none-2001",
+      "id": "command-3of8-1",
+      "case": "3of8-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-2051",
-      "case": "none-2051",
+      "id": "command-4of8-1",
+      "case": "4of8-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-2101",
-      "case": "none-2101",
+      "id": "command-5of8-1",
+      "case": "5of8-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-2151",
-      "case": "none-2151",
+      "id": "command-6of8-1",
+      "case": "6of8-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-none-2201",
-      "case": "none-2201",
+      "id": "command-7of8-1",
+      "case": "7of8-1",
       "runner": "ubuntu-24.04",
       "minutes": 25
     }
   ],
   "collect": "results",
   "command": "mkdir -p results; FUZZ=${REMOTE_CASE#*-}:50 python3 zz-mut.py ${REMOTE_CASE%%-*} > results/m.txt 2>&1; tail -3 results/m.txt",
-  "askedAt": 1798125773182,
+  "askedAt": 1798125773183,
   "target": "3c97e92d70914ef638f5b6aa7ac28cff5e02658e with uncommitted edits"
 }

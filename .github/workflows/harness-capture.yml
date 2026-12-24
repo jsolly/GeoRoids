@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"command-none-1001","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-1101","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-1201","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-2001","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-2051","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-2101","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-2151","runner":"ubuntu-24.04","minutes":55},{"id":"command-none-2201","runner":"ubuntu-24.04","minutes":55}]
+        job: [{"id":"command-0of8-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-1of8-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-2of8-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-3of8-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-4of8-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-5of8-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-6of8-1","runner":"ubuntu-24.04","minutes":55},{"id":"command-7of8-1","runner":"ubuntu-24.04","minutes":55}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

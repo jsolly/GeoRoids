@@ -18,6 +18,8 @@ function normalize3(x: number, y: number, z: number): Rgb {
 
 /** Direction toward the one world-fixed key light, upper left, about 35° above the plane. */
 export const KEY_LIGHT: Readonly<Rgb> = normalize3(-0.55, -0.62, 0.58);
+/** Share of the vignette a body escapes; the floor under it takes it whole. */
+export const VIGNETTE_BODY_SHARE = 0.92;
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/u;
 /** Rim lights silhouette faces turned toward the lower right, away from the key. */
 export const RIM_DIRECTION = (() => {

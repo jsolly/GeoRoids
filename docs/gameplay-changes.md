@@ -105,7 +105,9 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   hive sac or, once it has bounced, hull on its path. Keep that one function for
   both, and keep it sweeping a bolt past each rock in the rock's own frame
   (`startBesideRock`): a rock drifts as far in a tick as a bolt flies, so a test
-  of the bolt's step alone lets a face pass over the bolt unseen. A rock is
+  of the bolt's step alone lets a face pass over the bolt unseen. Both sides also
+  sweep a new shot from the hull's rim to the muzzle (`rockBeforeMuzzle`): the
+  guns stand out past the hull, so a small rock at the nose lies behind them. A rock is
   often drawn at another tick than the bolt nearing it, so the bolt leans over
   by that drift as it closes and meets the face the pilot sees
   (`RockMotion.leanInto`); everything else is met where it is drawn. A snapshot

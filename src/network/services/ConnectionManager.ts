@@ -1221,7 +1221,12 @@ export class ConnectionManager {
 
   /** Fly the shot at once, and ask the server for it; a page with no server to ask just flies it. */
   private sendShootEvent(laser: Laser): void {
-    const requestId = this.boltMotion.fire(laser);
+    const player = PlayerManager.getInstance().getLocalPlayer();
+    const ship = player?.ship;
+    if (!ship) {
+      throw new Error('A shot was fired with no local ship to fire it');
+    }
+    const requestId = this.boltMotion.fire(laser, ship);
     if (
       !this.state.isConnected ||
       !this.state.socket ||
@@ -1231,13 +1236,10 @@ export class ConnectionManager {
       return;
     }
 
-    const player = PlayerManager.getInstance().getLocalPlayer();
-    const ship = player?.ship;
     if (
-      !player ||
       !this.localPlayerId ||
       player.id !== this.localPlayerId ||
-      !ship?.lasers.includes(laser) ||
+      !ship.lasers.includes(laser) ||
       ship.exploding ||
       ship.health <= 0
     ) {

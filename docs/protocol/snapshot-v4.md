@@ -759,7 +759,11 @@ pilot. The browser stores its guest key locally; see
 Optional asteroid `phenomenon` metadata is preserved on first creation and
 complete/delta updates. `playerProjectiles` carries stable process-unique shot
 IDs, geometry, bounded fractional energy, bounce count, and age. The client
-flies each keyed row's bolt itself (`src/network/prediction/boltMotion.ts`). Reflection energy uses finite
+flies each keyed row's bolt itself (`src/network/prediction/boltMotion.ts`). A shot leaves the
+muzzle, a third of the hull's radius out from the hull, and a plain rock anywhere between the two, or
+around the muzzle, swallows it at once whichever way it points (`rockBeforeMuzzle` in
+`shared/boltFlight.ts`). Around a muzzle inside a mirror, only the nearest face can throw the shot
+back, and only when the shot heads in. Reflection energy uses finite
 numbers in [0,8]; sequences, epochs, and bounce counters remain integers. Core
 upgrades carry bounded charges and expiry.
 

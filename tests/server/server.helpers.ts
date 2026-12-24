@@ -2039,7 +2039,7 @@ export class PredictingClient {
   fire(): Laser {
     const laser = createLaser(this.ship);
     this.ship.lasers.push(laser);
-    const requestId = this.bolts.fire(laser);
+    const requestId = this.bolts.fire(laser, this.ship);
     this.send('shoot', {
       laserStart: { ...laser.position },
       laserDirection: { ...laser.velocity },

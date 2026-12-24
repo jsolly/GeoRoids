@@ -280,21 +280,24 @@ function nearestFaceNormal(point: Position, polygon: readonly Position[]): Posit
   return normal;
 }
 
-/** What a flight that starts inside a rock's outline meets: the face it is nearest, if it heads in. */
+/**
+ * What a flight that starts inside a rock's outline meets: the rock, whichever way it heads. A
+ * mirror has only faces to throw it back, so there it meets the nearest, and only if it heads in.
+ */
 function impactFromInside(
   start: Position,
   direction: Position,
-  { asteroid, points }: PreparedAsteroid
+  { asteroid, points, mirror }: PreparedAsteroid
 ): AsteroidImpact | null {
   const normal = nearestFaceNormal(start, points);
-  return direction.x * normal.x + direction.y * normal.y >= 0
+  return mirror && direction.x * normal.x + direction.y * normal.y >= 0
     ? null
     : { asteroidId: asteroid.id, point: { ...start }, normal, distance: 0 };
 }
 
 /**
- * The first face a flight enters `prepared` through. Leaving a face is never an impact, and a
- * flight that starts inside and heads deeper has struck the rock already.
+ * The first face a flight enters `prepared` through, or the blow it starts with inside
+ * (`impactFromInside`). Leaving a face is never an impact.
  */
 function polygonImpact(
   start: Position,

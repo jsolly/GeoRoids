@@ -10,7 +10,11 @@ import { controlBlock, createHeightfield, createHeightGrid } from '../../../shar
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import type { ShipKitId } from '../../../shared-types';
-import { marchHeightGrid, traceContourRails } from '../../physics/terrain/contours';
+import {
+  type MarchedGround,
+  marchHeightGrid,
+  traceContourRails,
+} from '../../physics/terrain/contours';
 import {
   CONTOUR_INK,
   type ContourInkStyle,
@@ -212,24 +216,21 @@ const FLOOR_CELLS = 170;
 /** The contour floor around the world origin, from the world's own heightfield and contour interval, in play's ink. */
 export function stageFloorLines(): StageFloor {
   const field = createHeightfield(TERRAIN.DEFAULT_SEED, WORLD_BOUNDARY);
-  const bounds = { cx: 0, cy: 0, radius: FLOOR_RADIUS };
-  const grid = createHeightGrid(field, FLOOR_CELLS, bounds);
-  const levels = marchHeightGrid(field, grid, FLOOR_CELLS, TERRAIN.CONTOUR_INTERVAL, bounds);
+  const region = { cx: 0, cy: 0, radius: FLOOR_RADIUS };
+  const grid = createHeightGrid(field, FLOOR_CELLS, region);
+  const levels = marchHeightGrid(field, grid, FLOOR_CELLS, TERRAIN.CONTOUR_INTERVAL, region);
   // Play's own curves, so no corner shows where the chase runs low over the floor.
-  const tracing = traceContourRails(
-    {
-      field,
-      controls: controlBlock(field, bounds),
-      originX: -FLOOR_RADIUS,
-      originY: -FLOOR_RADIUS,
-      cell: (2 * FLOOR_RADIUS) / FLOOR_CELLS,
-      gridSize: FLOOR_CELLS,
-      heights: grid.heights,
-    },
-    levels
-  );
-  while (!tracing.next().done) {
-    // The whole floor at once: the stage is drawn whole or not at all.
+  const ground: MarchedGround = {
+    field,
+    controls: controlBlock(field, region),
+    originX: -FLOOR_RADIUS,
+    originY: -FLOOR_RADIUS,
+    cell: (2 * FLOOR_RADIUS) / FLOOR_CELLS,
+    gridSize: FLOOR_CELLS,
+    heights: grid.heights,
+  };
+  for (const _line of traceContourRails(ground, levels)) {
+    // The title is loading: the floor is wanted whole, not a line at a time.
   }
   let total = 0;
   for (const level of levels) {

@@ -1457,10 +1457,7 @@
       display: none;
     }
     .is-long .module-render {
-      height: 3.1rem;
-    }
-    .module-card.is-long {
-      gap: 0.2rem;
+      height: 4.4rem;
     }
     .is-long .module-stats :global(.stat-bars) {
       grid-template-columns: minmax(0, 1fr);

@@ -1,43 +1,27 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-desktop-title-screen",
+      "case": "desktop-title-screen",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 25
+    },
+    {
+      "id": "command-phone-title-screen",
+      "case": "phone-title-screen",
+      "runner": "macos-15",
+      "minutes": 25
+    },
+    {
+      "id": "command-desktop-title-launch-hauler",
+      "case": "desktop-title-launch-hauler",
+      "runner": "macos-15",
+      "minutes": 25
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'bash' 'both.sh' 'wv'",
-  "askedAt": 1798101691088,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/wvS"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "045a6c3ffad16eb8f80d3db9f7acafac25d2793f with uncommitted edits"
+  "collect": "results",
+  "command": "node \"$HARNESS_DIR/stepped.mjs\" --checkout \"$PWD\" --out results --profiles \"${REMOTE_CASE%%-*}\" --scenarios \"${REMOTE_CASE#*-}\"",
+  "askedAt": 1798101974948,
+  "target": "8f4e55031e4fe6a8905985d96e25b2d37f180215"
 }

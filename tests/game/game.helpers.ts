@@ -529,14 +529,6 @@ export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
 }
 
-/** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */
-export async function hudCalls(page: Page): Promise<{ incoming: string; loss: string }> {
-  const [incoming, loss] = await Promise.all(
-    ['#incoming-readout', '#loss-readout'].map((id) => page.locator(id).textContent())
-  );
-  return { incoming: incoming ?? '', loss: loss ?? '' };
-}
-
 const COMPASS = [
   'east',
   'south-east',

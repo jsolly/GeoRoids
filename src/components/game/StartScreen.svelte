@@ -22,7 +22,6 @@
     view,
     playerName = $bindable(''),
     ready,
-    joining,
     leaving,
     onleft,
     initializationError,
@@ -37,7 +36,6 @@
     view: GameMenuView;
     playerName: string;
     ready: boolean;
-    joining: boolean;
     /** The panels peel off the stage: from the press until they are gone. */
     leaving: boolean;
     /** They have gone, or cannot be seen going. */
@@ -69,7 +67,7 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (ready && !joining) {
+    if (ready && !leaving) {
       onjoin(playerName);
     }
   }
@@ -103,7 +101,7 @@
   data-motion={view.preferences.motion ? 'on' : 'off'}
   aria-labelledby="game-title"
 >
-  <form onsubmit={submit} class="layout" aria-busy={joining}>
+  <form onsubmit={submit} class="layout" aria-busy={leaving}>
     <!-- The hero shot frames itself in this window (read by the title stage); a drag here turns
          the ship. The partner's tag follows the second ship through the stage's own variables. -->
     <div
@@ -128,6 +126,10 @@
       <h1 id="game-title" class="sr-only">GeoRoids</h1>
       <TitleWordmark />
       <p class="tagline">Two pilots against the world</p>
+      {#if crewFlying}
+        <!-- A phone has no room for the tag beside the partner's ship: the crew is named here. -->
+        <p class="brand-crew" aria-hidden="true"><span class="live-dot"></span>{flying}</p>
+      {/if}
     </header>
 
     <div class="tools">
@@ -148,7 +150,7 @@
       </Button>
       <div id="title-settings" class="settings" class:open={settingsOpen}>
         <p class="settings-title" aria-hidden="true">Settings</p>
-        <Preferences preferences={view.preferences} disabled={joining} {onpreference} />
+        <Preferences preferences={view.preferences} disabled={leaving} {onpreference} />
         <a href="/wiki/" class="manual-link">
           <BookIcon aria-hidden="true" /><span>Field manual</span>
         </a>
@@ -159,7 +161,7 @@
       <ShipPicker
         selectedKit={view.selectedKit}
         portraits={view.portraits}
-        disabled={joining}
+        disabled={leaving}
         {onselectship}
       />
       <ShipSpec kit={view.selectedKit} loadout={view.loadout} />
@@ -168,7 +170,7 @@
         type="button"
         variant="outline"
         class="hangar-key"
-        disabled={!ready || joining}
+        disabled={!ready || leaving}
         onclick={onhangar}
       >
         <WrenchIcon aria-hidden="true" />
@@ -198,17 +200,17 @@
           maxlength={20}
           autocomplete="nickname"
           placeholder={view.fallbackName}
-          disabled={joining}
+          disabled={leaving}
           aria-describedby={joinError ? 'join-error' : undefined}
           class="pilot-input"
         />
       </div>
-      <button id="start-game" type="submit" class="enter" disabled={!ready || joining}>
+      <button id="start-game" type="submit" class="enter" disabled={!ready || leaving}>
         <span class="enter-chevrons" aria-hidden="true">
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
         </span>
         <span class="enter-label">
-          {joining ? 'Launching…' : ready ? 'Enter Universe' : 'Preparing game…'}
+          {leaving ? 'Launching…' : ready ? 'Enter Universe' : 'Preparing game…'}
         </span>
         <span class="enter-chevrons flip" aria-hidden="true">
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
@@ -332,6 +334,7 @@
       0 1px 2px #030712;
     white-space: nowrap;
     transform: translate(var(--partner-x, -100vw), var(--partner-y, 0)) translate(-50%, -100%);
+    opacity: var(--partner-shown, 1);
     pointer-events: none;
   }
   .partner-tag.live .partner-note {
@@ -364,6 +367,9 @@
     letter-spacing: 0.02em;
     text-shadow: 0 1px 8px rgb(3 7 18 / 90%);
     white-space: nowrap;
+  }
+  .brand-crew {
+    display: none;
   }
 
   .tools {
@@ -785,15 +791,35 @@
     .dock {
       gap: 0 18px;
     }
-  }
-  /* Too narrow for it beside the launch: the tag over the partner's ship says who is out there. */
-  @media (max-width: 1000px) {
+    /* Too narrow for it beside the launch: the tag over the partner's ship says who is out there. */
     .crew-text {
       position: absolute;
       width: 1px;
       height: 1px;
       overflow: hidden;
       clip-path: inset(50%);
+    }
+  }
+  /* A very wide screen: the menu stands nearer the ship and grows with the glass. */
+  @media (min-aspect-ratio: 2 / 1) and (min-width: 1700px) {
+    .layout {
+      grid-template-columns: clamp(500px, 25vw, 760px) minmax(0, 1fr);
+      padding-left: max(32px, 7vw);
+      background: linear-gradient(
+        90deg,
+        rgb(3 7 18 / 84%) 0,
+        rgb(3 7 18 / 62%) 30vw,
+        rgb(3 7 18 / 0%) 46vw
+      );
+    }
+    .bay,
+    .tools {
+      zoom: 1.2;
+    }
+    .dock {
+      margin-left: -7vw;
+      padding-right: 7vw;
+      padding-left: 7vw;
     }
   }
   /* A short window: the ship's bay gives up its air before anything else does. */
@@ -843,12 +869,18 @@
     .turn-cue span {
       display: none;
     }
-    /* The ship below it is small here: whose it is matters, not which. */
     .partner-tag {
-      font-size: 0.82rem;
-    }
-    .partner-ship {
       display: none;
+    }
+    .brand-crew {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0;
+      color: #6ee7b7;
+      font-size: 0.92rem;
+      font-weight: 600;
+      text-shadow: 0 1px 6px #030712;
     }
     .tagline {
       font-size: clamp(0.88rem, 4.1vw, 1rem);
@@ -897,9 +929,6 @@
       font-weight: 700;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-    }
-    .layout:has(.settings.open) .partner-tag {
-      visibility: hidden;
     }
     .manual-link {
       justify-content: center;
@@ -1048,7 +1077,6 @@
 
   /* A small phone upright: the shot is short, so it goes to the ships alone. */
   @media (max-width: 760px) and (max-height: 700px) {
-    .partner-note,
     .turn-cue {
       display: none;
     }

@@ -1,35 +1,69 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-desktop-hud-eight",
+      "case": "desktop-hud-eight",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-hud-eight",
+      "case": "phone-hud-eight",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-desktop-hud-busy",
+      "case": "desktop-hud-busy",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-hud-busy",
+      "case": "phone-hud-busy",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-desktop-hud-rescue",
+      "case": "desktop-hud-rescue",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-hud-rescue",
+      "case": "phone-hud-rescue",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-desktop-hud-downed",
+      "case": "desktop-hud-downed",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-hud-downed",
+      "case": "phone-hud-downed",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-desktop-hud-haul",
+      "case": "desktop-hud-haul",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-hud-haul",
+      "case": "phone-hud-haul",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     }
   ],
-  "port": 4460,
-  "stackArgs": [],
-  "command": "'node' 'play.mjs'",
-  "askedAt": 1798123012891,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-r10-ships/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-r10-ships/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "98c602e31e8d6ad31905613390cbc74e6a746b34"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798123031281,
+  "target": "b72287aa7c39999876e46e8ab50defa7238a8dd1"
 }

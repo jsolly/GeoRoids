@@ -71,7 +71,7 @@ const FPS = 60;
 /** The stepped game server's own first instant (server/core/ServerClock.ts), so clocks agree. */
 const EPOCH = Date.UTC(2026, 0, 1);
 /** Sound the page can hold: the join, the staging and the longest scenario fit well inside it. */
-const AUDIO_SECONDS = 300;
+const AUDIO_SECONDS = 240;
 /** Longest a page may take to load before its first frame, in real time. */
 const LOAD_MS = 120_000;
 const RAW_FPS = ['-framerate', String(FPS)];
@@ -127,6 +127,7 @@ class SteppedPilot extends Pilot {
     await this.context.addInitScript(installSteppedAudio, { maxSeconds: AUDIO_SECONDS });
     if (recorded) {
       await this.context.addInitScript(installCueLog);
+      await this.context.addInitScript(installHudLog);
       await this.context.addInitScript(`window.__readGameState = ${readGameState}`);
     }
     await this.context.addInitScript(installEventLog, WATCHED_EVENTS);
@@ -324,6 +325,77 @@ async function post(url, body) {
   return answer;
 }
 
+/** In the page: every word and plate painted on the HUD canvas this frame, in CSS pixels. */
+function installHudLog() {
+  const log = { words: [], plates: [] };
+  window.__hudLog = log;
+  const proto = CanvasRenderingContext2D.prototype;
+  const hud = (ctx) => ctx.canvas.id === 'gameCanvas';
+  const dpr = (ctx) => ctx.canvas.width / ctx.canvas.clientWidth;
+  let box = null;
+  const extend = (ctx, ...points) => {
+    const m = ctx.getTransform();
+    const k = dpr(ctx);
+    for (const [x, y] of points) {
+      const px = (m.a * x + m.c * y + m.e) / k;
+      const py = (m.b * x + m.d * y + m.f) / k;
+      box ??= [px, py, px, py];
+      box = [Math.min(box[0], px), Math.min(box[1], py), Math.max(box[2], px), Math.max(box[3], py)];
+    }
+  };
+  const wrap = (name, before) => {
+    const native = proto[name];
+    proto[name] = function (...args) {
+      if (hud(this)) {
+        before(this, args);
+      }
+      return native.apply(this, args);
+    };
+  };
+  wrap('beginPath', () => {
+    box = null;
+  });
+  wrap('moveTo', (ctx, [x, y]) => extend(ctx, [x, y]));
+  wrap('lineTo', (ctx, [x, y]) => extend(ctx, [x, y]));
+  wrap('roundRect', (ctx, [x, y, w, h]) => extend(ctx, [x, y], [x + w, y + h]));
+  wrap('arc', (ctx, [x, y, r]) => extend(ctx, [x - r, y - r], [x + r, y + r]));
+  const PLATES = {
+    'rgba(0, 0, 6, 0.42)': 'panel',
+    'rgba(3, 8, 20, 0.82)': 'name',
+    'rgba(3, 6, 16, 0.86)': 'threat',
+    'rgba(28, 2, 10, 0.86)': 'threat',
+    'rgba(3, 6, 16, 0.94)': 'threat',
+    'rgba(4, 8, 20, 0.88)': 'edge',
+    'rgba(4, 8, 20, 0.72)': 'edge',
+    'rgba(20, 0, 6, 0.92)': 'hull',
+    'rgba(20, 10, 2, 0.72)': 'rescue',
+  };
+  wrap('fill', (ctx) => {
+    const style = String(ctx.fillStyle);
+    const hit = Object.keys(PLATES).find((ink) => {
+      const [r, g, b, a] = ink.match(/[\d.]+/gu).map(Number);
+      const have = style.match(/[\d.]+/gu)?.map(Number) ?? [];
+      return have[0] === r && have[1] === g && have[2] === b && Math.abs((have[3] ?? 1) - a) < 0.01;
+    });
+    if (hit !== undefined && box !== null && ctx.globalAlpha > 0.05) {
+      log.plates.push([PLATES[hit], ...box.map(Math.round), Number(ctx.globalAlpha.toFixed(2))]);
+    }
+  });
+  wrap('fillText', (ctx, [text, x, y]) => {
+    if (ctx.globalAlpha < 0.05) {
+      return;
+    }
+    const m = ctx.getTransform();
+    const k = dpr(ctx);
+    log.words.push([
+      String(text),
+      Math.round((m.a * x + m.e) / k),
+      Math.round((m.d * y + m.f) / k),
+      Math.round((Number.parseFloat(/([\d.]+)px/u.exec(ctx.font)?.[1] ?? '0') * m.a * 10) / k) / 10,
+    ]);
+  });
+}
+
 /** Evaluated in the page each recorded frame: where things are, to check motion against. */
 function readFrame() {
   const state = window.__readGameState(700);
@@ -331,6 +403,7 @@ function readFrame() {
   const { of } = window.__boltIds;
   const bolts = [];
   const network = window.gameController?.getNetworkManager?.();
+  const hud = { words: window.__hudLog.words.splice(0), plates: window.__hudLog.plates.splice(0) };
   for (const { ship } of network?.getAllPlayers?.() ?? []) {
     for (const bolt of ship.lasers ?? []) {
       if (!of.has(bolt)) {
@@ -347,6 +420,7 @@ function readFrame() {
       players: state.players.map(({ name, x, y }) => [name, x, y]),
       rocks: state.rocks.map(({ id, x, y, health }) => [id, x, y, health]),
       bolts,
+      hud,
       clientTick: network?.netClock?.frame ?? null,
       cues: window.__harnessCues?.cues.length ?? 0,
     }
@@ -474,7 +548,7 @@ class Recorder {
       return false;
     }
     this.firstFrame ??= frame;
-    this.frames.push({ frame, gameTime: world.gameTime, staged: world.staged, ...state });
+    this.frames.push({ frame, gameTime: world.gameTime, staged: world.staged, meteors: world.meteors, ...state });
     this.costs.push({
       inClip,
       total: performance.now() - started,

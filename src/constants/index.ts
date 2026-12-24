@@ -108,6 +108,10 @@ export const VISUAL = {
   CONTOUR_ALPHA: 0.28,
   CONTOUR_INDEX_ALPHA: 0.42,
   CONTOUR_INDEX_EVERY: 3,
+  // Neutral iso-tangent under each live shot. Terrain answers; shots stay amber on top.
+  CONTOUR_LASER_LENGTH: 20,
+  CONTOUR_LASER_STROKE_WIDTH: 2,
+  CONTOUR_LASER_ALPHA: 0.5,
 } as const;
 
 // ============================================================================

@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "macos-15",
       "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4450,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'd' 'r8' 'r8twin'",
-  "askedAt": 1798088442415,
+  "command": "'node' 'play.mjs' 'desktop'",
+  "askedAt": 1798088576115,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r8/tool",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-p1f-r6/play",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r8/tool"
+      "/tmp/claude-0/s/855914813762/scratchpad/crit-p1f-r6/play"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/wt-p1-floor",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "9d48469c3c1c8b87c019376819da6cc4e5fe0435 with uncommitted edits"
+  "target": "03a316872f46bdaef6649989aa48b7627489cace"
 }

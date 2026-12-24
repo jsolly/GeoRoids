@@ -594,6 +594,34 @@ test('A pilot whose page hangs for a second or three is back on the crew’s clo
   }
 });
 
+test('A pilot whose machine takes longer to catch up than the time it missed, then catches up at once, flies on and is never put back', async () => {
+  const world = await testWorld({
+    seed: 62,
+    scene: {
+      pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const scout = world.pilot('Scout');
+  const client = new PredictingClient(scout, await scout.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 60, () => thrustX(1));
+  // The page misses a second, then takes a second and a quarter to fly it: its poses trickle in
+  // slower than the time they were flown for, and it falls further behind all the while.
+  client.labour(60, 75);
+  await flyTogether(world, [client], 60, () => thrustX(1));
+  // The machine frees up: the next paint flies all it owes in one frame, and every one after it.
+  client.labour(1);
+  await flyTogether(world, [client], 150, () => thrustX(1));
+
+  expect(client.epochs.size).toBe(1);
+  const own = actor(latestFrame(scout), scout.id);
+  expect(own.playerMotion?.mode).toBe('free');
+  // She has flown every step but the quarter second the page dropped, still in flight at the end.
+  const cruising = Math.hypot(own.velocity.x, own.velocity.y);
+  expect(own.position.x - FIELD.x).toBeGreaterThan(cruising * 200);
+});
+
 test('A pilot who locks a rail just as the network holds their poses for a second keeps the ride when they all land at once', async () => {
   const seed = 43;
   ensureTerrain(seed);
@@ -678,7 +706,7 @@ test('A pilot knocked off a rail whose page then hangs for five seconds is put b
   expect(client.epochs.size).toBe(2);
 });
 
-test('A pilot knocked off a rail while their page is behind is put back once, then flies the steps it owes', async () => {
+test('A pilot knocked off a rail while their page is behind is put back once, then flies on from there', async () => {
   // The page paints twice: past a rock whose news the network still holds, then, just after the
   // server read those poses and threw the hull clear, everything it has owed since.
   for (const { oneWay, paintEvery, heldFor } of [

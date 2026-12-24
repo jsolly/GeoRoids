@@ -373,6 +373,27 @@ export class Pilot {
     await this.page.mouse.up();
   }
 
+  /** One step of the `carve` action: hold its heading now, and shoot ahead when a shot is due. */
+  async carve({ headingAt, fireEveryMs }, lastShot) {
+    const state = await this.state();
+    if (!state?.ship) {
+      return lastShot;
+    }
+    const heading = headingAt();
+    const ahead = {
+      x: state.ship.x + Math.cos(heading) * 200,
+      y: state.ship.y + Math.sin(heading) * 200,
+    };
+    await this.brake(false);
+    await this.steerToward(state, ahead);
+    if (Date.now() - lastShot < fireEveryMs) {
+      return lastShot;
+    }
+    const shotAt = Date.now();
+    await this.fire(state, ahead);
+    return shotAt;
+  }
+
   /** Use the equipped ship tool (E on desktop, the ability button or own-ship tap on phone). */
   async tool() {
     if (this.touch) {

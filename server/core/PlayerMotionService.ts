@@ -241,13 +241,17 @@ interface Session {
   epochAt: number;
   poseAt: number;
   /**
-   * Simulation steps its poses may still fly. A step is worth whatever the pose that spends it
-   * may fly in one, so steps earned in free flight carry a hull that has locked a faster rail since.
+   * Simulation steps of lead its poses may still fly. A step is worth whatever the pose that spends
+   * it may fly in one, so steps earned in free flight carry a hull that has locked a faster rail
+   * since.
    */
   poseCredit: number;
-  /** Steps earned above the lead, spendable only by poses released together. */
-  burstCredit: number;
-  burstAt: number;
+  /**
+   * Steps of server time beyond the lead that no pose has been flown for yet: how far the pilot's
+   * page and link are behind. Every pose uses up its own step of them, whether the hull moved or
+   * not, so a pilot who hovers has none to jump with.
+   */
+  unflown: number;
   wasAlive: boolean;
   hopCount: number;
   hopAt: number;
@@ -263,20 +267,7 @@ interface Session {
 /** Kicks kept apart for a pilot whose poses have yet to feel them; past this the oldest join. */
 const MAX_UNFELT_KICKS = 64;
 
-/**
- * Buffered 60 Hz poses released after a network hold or server stall land
- * within the transport jitter window. Credit earned across the gap stays
- * spendable for that long after it was last earned or drawn on, and then
- * expires, so hovering cannot bank a jump. Under loss one hold often follows
- * another: a lost segment holds every pose behind it, and the next hold can
- * release a run of poses flown during the first gap more than this window
- * later. So a release keeps the unspent credit, and every pose that draws on
- * it restarts its clock. Held credit never exceeds what a live link can hold
- * (`LINK_HOLD_FRAMES`).
- */
-const BURST_CREDIT_MS = PLAYER_MOTION.poseLeadFrames * GAME_TICK_MS;
-
-/** The most steps a pilot's poses can be flown for while one hold keeps them from the server. */
+/** The most steps a live link can hold a pilot's poses for, so the furthest behind they can be. */
 const LINK_HOLD_FRAMES = CONNECTION_STALE_TIMEOUT_MS / GAME_TICK_MS;
 
 /**
@@ -513,8 +504,7 @@ export class PlayerMotionService {
       epochAt: now,
       poseAt: now,
       poseCredit: PLAYER_MOTION.poseLeadFrames,
-      burstCredit: 0,
-      burstAt: now,
+      unflown: 0,
       wasAlive: true,
       hopCount: 0,
       hopAt: -Infinity,
@@ -581,7 +571,7 @@ export class PlayerMotionService {
       this.sockets.delete(old);
     }
     if (session.actor.contourTransit) {
-      this.handoff(session, now, 0);
+      this.placeAfresh(session, now);
     }
     session.actor.contourLock = null;
     session.actor.velocity = capMotionVelocity(
@@ -617,7 +607,7 @@ export class PlayerMotionService {
     session.disconnectedUntil = now + PLAYER_MOTION.reconnectGraceMs;
     session.actor.thrusting = false;
     if (session.actor.contourTransit) {
-      this.handoff(session, now, 0);
+      this.placeAfresh(session, now);
     }
     session.actor.contourLock = null;
     session.actor.velocity = capMotionVelocity(
@@ -641,18 +631,11 @@ export class PlayerMotionService {
    * without waiting out a round trip. A `carried` hull stays the server's
    * until its ride opens the next epoch.
    *
-   * A hull placed afresh, by a ride, a new life or a new socket, starts with
-   * `travel` steps to fly. One stopped in flight, by a blow or a refused pose,
-   * passes none and keeps the travel it has earned and not flown, no more and
-   * no less: its page may still be behind, and flies the steps it owes from
-   * the new epoch the moment it paints.
+   * A hull stopped in flight, by a blow or a refused pose, keeps the travel it
+   * has earned and not flown, no more and no less, so refused poses mint none.
+   * One the server placed somewhere else starts over (`placeAfresh`).
    */
-  private handoff(
-    session: Session,
-    now: number,
-    travel?: number,
-    mode: 'handoff' | 'carried' = 'handoff'
-  ): void {
+  private handoff(session: Session, now: number, mode: 'handoff' | 'carried' = 'handoff'): void {
     delete session.actor.contourTransit;
     session.actor.contourLock = null;
     const speed = this.legalSpeed(session.actor);
@@ -663,19 +646,26 @@ export class PlayerMotionService {
     session.ack = 0;
     this.flyFromRow(session);
     session.epochAt = now;
-    if (travel !== undefined) {
-      this.grantTravel(session, now, travel);
-    }
     session.actor.thrusting = false;
     this.publish(session);
   }
 
-  /** Forget the travel earned so far: the hull may fly `steps`, and what passes from `now`. */
-  private grantTravel(session: Session, now: number, steps: number): void {
+  /**
+   * Hand the hull back where the server put it: at the end of a ride, in a new
+   * life or for a new socket. Its page flies only the steps due since then,
+   * whatever it owed before (`NetClock.owedSince`), so what its poses may fly
+   * is counted from now.
+   */
+  private placeAfresh(session: Session, now: number): void {
+    this.handoff(session, now);
+    this.restartTravel(session, now);
+  }
+
+  /** Forget the travel earned so far: the hull may fly the lead, and what passes from `now`. */
+  private restartTravel(session: Session, now: number): void {
     session.poseAt = now;
-    session.poseCredit = steps;
-    session.burstCredit = 0;
-    session.burstAt = now;
+    session.poseCredit = PLAYER_MOTION.poseLeadFrames;
+    session.unflown = 0;
   }
 
   /** Call on authoritative death/respawn even if both occur between service ticks. */
@@ -692,7 +682,7 @@ export class PlayerMotionService {
       this.legalSpeed(session.actor)
     );
     this.clearHarpoon(session.actor);
-    this.handoff(session, now, PLAYER_MOTION.poseLeadFrames);
+    this.placeAfresh(session, now);
   }
 
   private removeSession(session: Session): void {
@@ -860,15 +850,11 @@ export class PlayerMotionService {
     const creditedMs = Math.min(CONNECTION_STALE_TIMEOUT_MS, elapsedMs - blockedMs) + blockedMs;
     const elapsedFrames = (creditedMs * GAME.FPS) / 1000;
     const blockedFrames = (blockedMs * GAME.FPS) / 1000;
-    // A pose after a silence longer than the jitter window is a hold releasing.
-    const released = elapsedFrames > PLAYER_MOTION.poseLeadFrames;
-    if (!released && now - session.burstAt > BURST_CREDIT_MS) {
-      session.burstCredit = 0;
-    }
-    const reserveCap = Math.max(session.burstCredit, LINK_HOLD_FRAMES + blockedFrames);
-    // Spend elapsed travel before capping unused jitter credit. Capping first
-    // rejects ordinary flight whenever updates are more than 150 ms apart.
-    const steps = session.poseCredit + Math.min(reserveCap, session.burstCredit + elapsedFrames);
+    const unflown = Math.min(
+      Math.max(session.unflown, LINK_HOLD_FRAMES + blockedFrames),
+      session.unflown + elapsedFrames
+    );
+    const steps = session.poseCredit + unflown;
     // Each held pose spends the step it flew. One pose alone spends at most what
     // a page flies at once after a stall, so a silence cannot be spent on a jump.
     const credit =
@@ -934,18 +920,10 @@ export class PlayerMotionService {
     }
     const remaining = Math.max(0, steps - displacement / travelSpeed);
     session.poseCredit = Math.min(PLAYER_MOTION.poseLeadFrames, remaining);
-    // Buffered poses released together all arrive with zero elapsed time, so
-    // the first one must not be the only pose able to spend the gap they were
-    // held for. Excess above the lead stays for one jitter window; its clock
-    // starts when the excess first appears, at each hold's release, and
-    // whenever a pose draws on it. Growth is bounded by what a live link can
-    // hold plus any blocked server time this pose was credited; a reserve already
-    // earned carries over until it is spent or expires.
-    const excess = Math.min(reserveCap, remaining - session.poseCredit);
-    if (excess > 0 && (session.burstCredit <= 0 || released || excess < session.burstCredit)) {
-      session.burstAt = now;
-    }
-    session.burstCredit = excess;
+    // A page that hung, or a link that held its poses, is behind by the steps no pose has been
+    // flown for, and stays so until it flies them, however slowly and in however many bursts they
+    // come. So each pose takes its own step off that, and time never does.
+    session.unflown = Math.max(0, Math.min(unflown - flownSteps, remaining - session.poseCredit));
     session.poseAt = now;
     if (session.knockback) {
       session.knockback.steps += flownSteps;
@@ -1062,7 +1040,7 @@ export class PlayerMotionService {
     const session = this.sessions.get(actorId);
     if (session) {
       delete session.knockback;
-      this.handoff(session, now, 0, 'carried');
+      this.handoff(session, now, 'carried');
     }
   }
 
@@ -1071,7 +1049,7 @@ export class PlayerMotionService {
     const session = this.sessions.get(actorId);
     if (session) {
       delete session.knockback;
-      this.handoff(session, now, 0);
+      this.placeAfresh(session, now);
     }
   }
 
@@ -1106,7 +1084,7 @@ export class PlayerMotionService {
     session.ack = 0;
     this.flyFromRow(session);
     session.epochAt = now;
-    this.grantTravel(session, now, PLAYER_MOTION.poseLeadFrames);
+    this.restartTravel(session, now);
   }
 
   private placeFixtureSession(session: Session, position: Position, now: number): boolean {
@@ -1135,8 +1113,11 @@ export class PlayerMotionService {
       if (blow) {
         actor.velocity = { x: actor.velocity.x + blow.x, y: actor.velocity.y + blow.y };
       }
-      // A bridge was flying the hull, so its page owes no steps of its own.
-      this.handoff(session, now, actor.contourTransit ? 0 : undefined);
+      if (actor.contourTransit) {
+        this.placeAfresh(session, now);
+      } else {
+        this.handoff(session, now);
+      }
     } else if (blow) {
       this.kick(actorId, now, blow);
     }
@@ -1351,7 +1332,7 @@ export class PlayerMotionService {
       const alive = this.alive(session.actor);
       if (alive !== session.wasAlive) {
         session.wasAlive = alive;
-        this.handoff(session, now, PLAYER_MOTION.poseLeadFrames);
+        this.placeAfresh(session, now);
       }
       this.publish(session);
     }

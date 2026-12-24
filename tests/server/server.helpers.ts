@@ -1197,8 +1197,8 @@ export async function drawnShot(
 
 /** `rocksWithHoles` looks over a rock at this many points each way. */
 const HOLE_LOOKS = 24;
-/** The rolls it is seen through, in radians: as far as its lists hold and a little on, on each side of it. */
-const HOLE_ROLLS = [0, 2, 4].flatMap((side) => [0, 0.02, 0.045, 0.07].map((step) => side + step));
+/** The rolls it is seen through, in radians: six sides, and each again a little on, near where its lists stop holding. */
+const HOLE_ROLLS = [0, 1, 2, 3, 4, 5].flatMap((side) => [side, side + 0.045]);
 
 /**
  * Which of `rocks` and `meteors` a pilot's screen would draw with holes in, by id, over a few short

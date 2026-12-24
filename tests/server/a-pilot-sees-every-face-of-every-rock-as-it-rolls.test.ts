@@ -6,19 +6,29 @@ import { rock } from '../helpers/rocks';
 import { rocksWithHoles } from './server.helpers';
 
 const MINERALS = ['ice', 'metal', 'rubble', 'crystal'] as const;
-/** From a break's small fragment to a colossal deposit. */
-const SIZES = [12, 30, ROID.SIZE, ROID.COLOSSAL_SIZE];
+/**
+ * From a break's small fragment to a colossal deposit, and how many differently shaped rocks of
+ * each: a hole once showed on only one worn rock in thirty, and the larger ones wear the most pits.
+ */
+const SIZES = [
+  { size: 12, shapes: 1 },
+  { size: 30, shapes: 1 },
+  { size: ROID.SIZE, shapes: 4 },
+  { size: ROID.COLOSSAL_SIZE, shapes: 4 },
+];
 /** Whole, and worn past each of the points where it loses a chunk. */
 const HEALTHS = [1, 0.6, 0.4, 0.1];
 const HERE = { x: 0, y: 0 };
 
 test('A pilot sees every face of every rock, whatever its mineral, size and wear, as it rolls, and none has a hole in it', () => {
   const rocks = MINERALS.flatMap((mineral) =>
-    SIZES.flatMap((size) =>
-      HEALTHS.map((health) => {
-        const whole = rock(`${mineral}-${size}-at-${health}`, mineral, size, HERE);
-        return { ...whole, health: whole.maxHealth * health };
-      })
+    SIZES.flatMap(({ size, shapes }) =>
+      HEALTHS.flatMap((health) =>
+        Array.from({ length: shapes }, (_, shape) => {
+          const whole = rock(`${mineral}-${size}-at-${health}-${shape}`, mineral, size, HERE);
+          return { ...whole, health: whole.maxHealth * health };
+        })
+      )
     )
   );
   const { material: _, ...bare } = rock('of-no-mineral', 'metal', ROID.SIZE, HERE);

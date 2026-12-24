@@ -299,15 +299,14 @@ export class AsteroidManager {
    * Turn `rocks` out of the courses they are on: `change` writes their positions, velocities and
    * spins in place, and says whether it did. Everything outside the belt pass that turns a rock goes
    * through here (a hull's blow, a cargo's, a blast), so a pilot whose page has not heard of it may
-   * still bounce off the course the rock left (`coursesAt`). `landed` is the tick the turn belongs
-   * to, when a late pose tells of it. Each rock turned leaves its rail, joins the pair tests and is
+   * still bounce off the course the rock left (`coursesAt`). Each rock turned leaves its rail, joins the pair tests and is
    * re-filed, keeping the swept pose the belt pass recorded so tool flights still see where it came
    * from. A pinball bumper never turns.
    */
-  public turn(rocks: readonly AsteroidData[], change: () => boolean, landed?: number): boolean {
+  public turn(rocks: readonly AsteroidData[], change: () => boolean): boolean {
     const loose = rocks.filter((rock) => !rockIsAnchored(rock));
     for (const rock of loose) {
-      this.pasts.note(rock, landed);
+      this.pasts.note(rock);
     }
     if (!change()) {
       return false;

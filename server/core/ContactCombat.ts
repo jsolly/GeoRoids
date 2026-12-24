@@ -11,7 +11,7 @@ import {
   shipBodyInto,
 } from '../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../shared/physics/contact';
-import { fragmentSizeAt, rockThereAt } from '../../shared/physics/fragments';
+import { rockThereAt } from '../../shared/physics/fragments';
 import { hullImpactDamage, IMPACT, rockBreaksOnImpact } from '../../shared/physics/impact';
 import { type DriftingRock, driftRock } from '../../shared/physics/rockStep';
 import {
@@ -28,7 +28,7 @@ import { hullRadiusForKit } from '../../shared/shipKits';
 import type { AsteroidData, Velocity } from '../../shared-types';
 import { towedCargoId } from './BeltPhysics';
 import type { GameEntity } from './EntityManager';
-import type { PoseFlight, PoseKinematics } from './PlayerMotionService';
+import type { PoseKinematics } from './PlayerMotionService';
 import type { RockCourse } from './RockPasts';
 import type { AppliedAsteroidHit, CombatBroadcast, CombatSink, ContactCombatInputs } from './types';
 
@@ -52,28 +52,16 @@ function ramsRocks(actor: GameEntity): boolean {
 
 /**
  * One hull at one rock, from the first pose that shows them touching until none has for
- * `BUMP_COOLDOWN_FRAMES`. However often they touch meanwhile, one rock can only throw a hull so fast.
+ * `BUMP_COOLDOWN_FRAMES`. However often they touch meanwhile, one rock can only throw a hull so fast,
+ * and it is one ram.
  */
 interface Meeting {
   /** The frame a pose last showed them touching. */
   at: number;
-  /**
-   * The fastest the hull came at the rock of its own: its speed before their first touch, or what
-   * its engine makes, in px a tick.
-   */
-  from: number;
-  /** The fastest the rock was going at any of them. */
-  rockSpeed: number;
-  /** How many of the server's kicks the hull had felt: another begins the meeting afresh. */
-  readonly kicked: number;
+  /** The hull's speed before their first touch, in px a tick. */
+  readonly from: number;
   /** Whether the hull has rammed the rock yet, as the server has it. */
   rammed: boolean;
-}
-
-/** How a hull came at a rock: its velocity before, and the fastest its own engine flies it there. */
-interface Approach {
-  readonly velocity: Velocity;
-  readonly cruise: number;
 }
 
 /** What a ram read from a pose leaves for the next frame: damage and a break. */
@@ -233,7 +221,8 @@ export class ContactCombat {
   public poseContact(
     actor: GameEntity,
     pose: PoseKinematics,
-    { incoming, tick, cruise }: PoseFlight,
+    incoming: Velocity,
+    tick: number,
     commit: boolean
   ): number | undefined {
     if (!ramsRocks(actor)) {
@@ -247,14 +236,7 @@ export class ContactCombat {
       for (const course of this.inputs.rocks.coursesAt(tick, id, row)) {
         if (rockThereAt(course.rock, tick)) {
           const body = this.rockAt(course, tick);
-          const left = this.bounceSpeed(
-            actor,
-            pose,
-            { velocity: incoming, cruise },
-            id,
-            body,
-            commit
-          );
+          const left = this.bounceSpeed(actor, pose, incoming, id, body, commit);
           fastest = left === undefined ? fastest : Math.max(fastest ?? 0, left);
         }
       }
@@ -288,21 +270,19 @@ export class ContactCombat {
       const body = this.rockAt({ ...rock, rock, frame: now }, now - rewind);
       const contact = this.contact;
       const share = { x: velocity.x, y: velocity.y };
-      const came = { velocity: share, cruise };
       const bounced = pose.bounced?.includes(rock.id) === true;
       // Before the blow slows the rock.
       const left = bounced
-        ? this.bounceSpeed(actor, pose, { velocity, cruise }, rock.id, body, commit)
+        ? this.bounceSpeed(actor, pose, velocity, rock.id, body, commit)
         : undefined;
       if (left !== undefined) {
         fastest = Math.max(fastest ?? 0, left);
       }
-      const rockSpeed = Math.hypot(body.velocity.x, body.velocity.y);
       const met = resolvePoseContact(hull, pose, velocity, actor, body, bounced, contact);
       if (met === 'none') {
         if (left !== undefined && commit) {
           // Still the same meeting, however long the rock pushes.
-          this.meet(actor, pose, came, rock.id, rockSpeed).rammed = true;
+          this.meet(actor, rock.id, share, true).rammed = true;
         }
         continue;
       }
@@ -312,7 +292,7 @@ export class ContactCombat {
       }
       // Poses already in flight when the blow landed still sit at the rock;
       // the rock takes their share, but one meeting is one ram.
-      const meeting = this.meet(actor, pose, came, rock.id, rockSpeed);
+      const meeting = this.meet(actor, rock.id, share, true);
       const fresh = !meeting.rammed;
       meeting.rammed = true;
       // A contact the browser missed left no bounce in the pose: the hull's
@@ -338,7 +318,7 @@ export class ContactCombat {
           rock.angularVelocity = drift.angularVelocity;
           return true;
         };
-        this.inputs.rocks.turn([rock], carried, tick);
+        this.inputs.rocks.turn([rock], carried);
       }
       if (!fresh) {
         continue;
@@ -354,7 +334,7 @@ export class ContactCombat {
     return fastest;
   }
 
-  /** The rock on `course` as a body where its free drift has it on `tick`, as big as it is then. */
+  /** The rock on `course` as a body where its free drift has it on `tick`. */
   private rockAt(course: RockCourse, tick: number): ContactBody {
     // A copy: the row itself stays where it is.
     const { rock, position, velocity } = course;
@@ -366,8 +346,7 @@ export class ContactCombat {
     drift.angularVelocity = course.angularVelocity;
     drift.fragment = rock.fragment;
     driftRock(drift, tick - course.frame);
-    const size = rock.fragment ? fragmentSizeAt(rock.fragment, tick) : rock.size;
-    const body = asteroidBodyInto(this.poseRock, { ...rock, size }, rockIsAnchored(rock));
+    const body = asteroidBodyInto(this.poseRock, rock, rockIsAnchored(rock));
     body.position = drift.position;
     body.velocity = drift.velocity;
     body.spin = drift.angularVelocity;
@@ -375,17 +354,16 @@ export class ContactCombat {
   }
 
   /**
-   * The fastest `actor`'s hull, that `came` at the rock so before `pose`,
-   * can have left a bounce off rock `id`, met as `body` (`fastestBounce`), or undefined when the
-   * pose is not beside it. Nor can one meeting ever give the hull more than twice the rock's speed:
-   * in the rock's own frame no bounce leaves a hull faster than it came. Without that a page could
-   * claim bounce after bounce off one rock, each a little faster than the last. With `commit` the
-   * meeting is remembered.
+   * The fastest `actor`'s hull, going `velocity` before `pose`, can have left a bounce off rock
+   * `id`, met as `body` (`fastestBounce`), or undefined when the pose is not beside it. Nor can one
+   * meeting ever give the hull more than twice the rock's speed: in the rock's own frame no bounce
+   * leaves a hull faster than it came. Without that a page could claim bounce after bounce off one
+   * rock, each a little faster than the last. With `commit` the meeting is remembered.
    */
   private bounceSpeed(
     actor: GameEntity,
     pose: PoseKinematics,
-    came: Approach,
+    velocity: Velocity,
     id: string,
     body: ContactBody,
     commit: boolean
@@ -398,54 +376,33 @@ export class ContactCombat {
     }
     const hull = shipBodyInto(
       this.poseHull,
-      { position, velocity: came.velocity, loadout: actor.loadout },
+      { position, velocity, loadout: actor.loadout },
       actor.kitId,
       radius
     );
-    const rockSpeed = Math.hypot(body.velocity.x, body.velocity.y);
-    const meeting = commit
-      ? this.meet(actor, pose, came, id, rockSpeed)
-      : this.meetingOf(actor, pose, came, id, rockSpeed);
+    const { from } = this.meet(actor, id, velocity, commit);
     return Math.min(
-      fastestBounce(hull, came.velocity, body),
-      meeting.from + 2 * Math.max(meeting.rockSpeed, rockSpeed)
+      fastestBounce(hull, velocity, body),
+      from + 2 * Math.hypot(body.velocity.x, body.velocity.y)
     );
   }
 
-  /** The meeting `pose` belongs to: the one under way, or the one its hull begins as it `came`. */
-  private meetingOf(
-    actor: GameEntity,
-    pose: PoseKinematics,
-    came: Approach,
-    id: string,
-    rockSpeed: number
-  ): Meeting {
-    const running = this.meetings.get(`${actor.id}|${id}`);
-    const kicked = pose.kicked ?? 0;
-    if (running && kicked <= running.kicked) {
-      return { ...running, from: Math.max(running.from, came.cruise) };
-    }
-    return {
-      at: this.inputs.frame(),
-      from: Math.max(Math.hypot(came.velocity.x, came.velocity.y), came.cruise),
-      rockSpeed,
-      kicked,
-      rammed: running?.rammed ?? false,
+  /**
+   * The meeting of `actor`'s hull with rock `id` that is under way, or the one the hull begins at
+   * `velocity`. With `commit` it is remembered as touching now.
+   */
+  private meet(actor: GameEntity, id: string, velocity: Velocity, commit: boolean): Meeting {
+    const pair = `${actor.id}|${id}`;
+    const now = this.inputs.frame();
+    const meeting = this.meetings.get(pair) ?? {
+      at: now,
+      from: Math.hypot(velocity.x, velocity.y),
+      rammed: false,
     };
-  }
-
-  /** `meetingOf`, remembered as touching now. */
-  private meet(
-    actor: GameEntity,
-    pose: PoseKinematics,
-    came: Approach,
-    id: string,
-    rockSpeed: number
-  ): Meeting {
-    const meeting = this.meetingOf(actor, pose, came, id, rockSpeed);
-    meeting.at = this.inputs.frame();
-    meeting.rockSpeed = Math.max(meeting.rockSpeed, rockSpeed);
-    this.meetings.set(`${actor.id}|${id}`, meeting);
+    if (commit) {
+      meeting.at = now;
+      this.meetings.set(pair, meeting);
+    }
     return meeting;
   }
 

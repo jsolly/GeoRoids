@@ -20,7 +20,6 @@ import {
   LOOT_BLAST,
 } from '../../shared/lootBlast';
 import { breakDebris } from '../../shared/physics/fragments';
-import { rockIsAnchored } from '../../shared/physics/shipContact';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { SURVEY_PROBE } from '../../shared/surveyProbe';
 import { WORLD } from '../../shared/world';
@@ -419,7 +418,6 @@ export class LaserCombat {
       .query(spatialQueryBounds(origin, LOOT_BLAST.RADIUS + LOOT_BLAST.SMALL_ROID_MAX))) {
       if (
         asteroid.boost?.phase === 'burning' ||
-        rockIsAnchored(asteroid) ||
         !isSmallRoid(asteroid.size) ||
         !inBlastRadius(origin, asteroid.position, asteroid.size)
       ) {

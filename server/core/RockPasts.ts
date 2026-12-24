@@ -12,12 +12,6 @@ export interface RockCourse {
   readonly angularVelocity: number;
 }
 
-/** A course a rock has left. */
-interface PastCourse extends RockCourse {
-  /** The tick the rock left it: the blow's own, which a late pose lands ticks before it is read. */
-  readonly until: number;
-}
-
 /**
  * How far news of a rock may be from the tick a page flies: a page that has not heard of a turn
  * flies on with the old course this long after it, and one that owes steps still flies them, this
@@ -39,14 +33,14 @@ const SAME_COURSE_PX = 0.01;
  */
 export class RockPasts {
   /** Oldest rock first: one something happens to moves to the end. */
-  private readonly pasts = new Map<string, PastCourse[]>();
+  private readonly pasts = new Map<string, RockCourse[]>();
 
   /** `frame` reads the world's current simulation tick. */
   constructor(private readonly frame: () => number) {}
 
-  /** `rock` leaves the course its row holds, on tick `until`. */
-  note(rock: AsteroidData, until = this.frame()): void {
-    this.keep({ ...this.current(rock), until });
+  /** `rock` leaves the course its row holds. */
+  note(rock: AsteroidData): void {
+    this.keep(this.current(rock));
   }
 
   /**
@@ -57,11 +51,9 @@ export class RockPasts {
   settled(rock: AsteroidData, speed: number): void {
     const scale = speed / Math.hypot(rock.velocity.x, rock.velocity.y);
     const velocity = { x: rock.velocity.x * scale, y: rock.velocity.y * scale };
-    const frame = this.frame() - 1;
     this.keep({
       rock,
-      frame,
-      until: frame,
+      frame: this.frame() - 1,
       position: { x: rock.position.x - velocity.x, y: rock.position.y - velocity.y },
       velocity,
       angularVelocity: rock.angularVelocity,
@@ -78,7 +70,7 @@ export class RockPasts {
     };
   }
 
-  private keep(past: PastCourse): void {
+  private keep(past: RockCourse): void {
     const oldest = this.frame() - KEPT_TICKS;
     for (const [id, pasts] of this.pasts) {
       if ((pasts.at(-1)?.frame ?? oldest) > oldest) {
@@ -113,7 +105,7 @@ export class RockPasts {
       if (past.frame >= tick - NEWS_TICKS && began <= tick + NEWS_TICKS) {
         courses.push(past);
       }
-      began = past.until;
+      began = past.frame;
     }
     if (row && began <= tick + NEWS_TICKS) {
       courses.push(this.current(row));

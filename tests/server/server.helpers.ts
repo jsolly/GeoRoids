@@ -189,7 +189,7 @@ export function serverTick(engine: GameEngine): number {
 }
 
 /** One frame as a pilot's client decoded and applied it, with the stamps the wire carried. */
-interface AppliedFrame {
+export interface AppliedFrame {
   readonly version: unknown;
   readonly kind: unknown;
   readonly tick: number;

@@ -273,9 +273,10 @@ export class GameEngine {
       this.contourBridges.noteHop(id, from, source, target, count, this.gameTime),
     {
       flownFor: (tick, behind) => this.contactCombat.flownFor(tick, behind),
-      probe: (actor, pose, flight) => this.contactCombat.poseContact(actor, pose, flight, false),
-      commit: (actor, pose, flight) => {
-        this.contactCombat.poseContact(actor, pose, flight, true);
+      probe: (actor, pose, incoming, tick) =>
+        this.contactCombat.poseContact(actor, pose, incoming, tick, false),
+      commit: (actor, pose, incoming, tick) => {
+        this.contactCombat.poseContact(actor, pose, incoming, tick, true);
       },
     }
   );

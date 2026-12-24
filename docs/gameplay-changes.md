@@ -40,9 +40,12 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   server repeats those contacts (`ContactCombat.poseContact`), never guesses
   one from a changed velocity, and widens
   the pose envelope only from contacts and tows it computes itself, against its
-  rocks on exactly the pose's own tick and on any course the browser may not
-  have heard they left (`RockPasts`): a rock is noted before a hull, another rock
-  or a break turns it. A bounce that leaves the hull no faster than its own
+  rocks on exactly the pose's own tick and on any course the browser may still
+  have them on (`RockPasts`). Anything new outside the belt pass that turns a
+  rock goes through `AsteroidManager.turn`, and anything that takes hold of one
+  calls `taken`, or a pilot who bounced off the course it left is put back. The
+  tick, like the bounce, is the pilot's word: meet rocks only on the tick
+  `ContactCombat.flownFor` allows, never on the pose's own. A bounce that leaves the hull no faster than its own
   flight could be lets it outrun nothing (`Ship.takeBlow`), because the server
   allows it nothing for one either; a held
   contact never opens an epoch, so a pilot pressed against a rock steers away

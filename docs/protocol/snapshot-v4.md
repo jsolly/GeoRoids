@@ -211,11 +211,19 @@ server's rock could give that hull (`fastestBounce` in
 `server/core/ContactCombat.ts`), which also covers a rock that carries the hull
 along and leaves the server's own contact nothing to resolve. A browser also
 meets a rock on the course it knew until word of what turned it, a hull, another
-rock or a break, arrives, so a named bounce is judged against those courses too
-(`server/core/RockPasts.ts`): each counts for the poses flown up to
-`SHIP_CONTACT.MAX_REWIND_TICKS` after the rock left it, however long the link held
-them. A pose may say it was flown no further back than the steps its pilot is
-behind (`tests/server/the-server-never-fights-an-honest-pilot.test.ts`). A bounce
+rock, a break, a loot blast, a cable or a boost, arrives, so a named bounce is
+judged against every course the page may have the rock on (`RockPasts.coursesAt` in
+`server/core/RockPasts.ts`), run to the pose's tick: any it left at most
+`MAX_CATCH_UP_TICKS` before, however long the link held the pose, and none it
+took up more than that after, which would put the rock where it never was. The
+server takes a pose's tick as at most `PLAYER_MOTION.poseLeadFrames` ahead of its
+own, and no further back than the steps its pilot is behind
+(`ContactCombat.flownFor`,
+`tests/server/the-server-never-fights-an-honest-pilot.test.ts`), so a forged tick
+neither reaches a rock that is not there nor costs the server time. Nor do
+bounces add up: from their first touch until they have been apart for a while,
+one rock can give a hull no more than twice the rock's own speed on top of the
+speed it came with. A bounce
 that leaves the hull no faster than its own flight could needs no allowance and
 earns none: the browser flies it on under the terrain's limit. So a
 pose that overlaps a rock while claiming a speed its earlier velocity could not

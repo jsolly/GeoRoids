@@ -1295,6 +1295,36 @@ test('A parked pilot a boulder hits on their own screen, though it has just brok
   expect(client.epochs.size).toBe(1);
 });
 
+test('A parked pilot a boulder hits on their own screen, though a crewmate has just shot it to pieces, is thrown and flies on', async () => {
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [
+        { name: 'Parked', kit: 'scout', at: FIELD },
+        { name: 'Shooter', kit: 'scout', at: { x: FIELD.x - 170, y: FIELD.y + 100 } },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const [parked, shooter] = [world.pilot('Parked'), world.pilot('Shooter')];
+  const client = new PredictingClient(parked, await parked.frame(), ONE_WAY_FRAMES);
+  const gunner = new PredictingClient(shooter, await shooter.frame(), 0);
+  const clients = [client, gunner] as const;
+  await flyTogether(world, clients, 40, (each) => (each === gunner ? face(Math.PI / 2) : hold));
+  gunner.fire();
+  // The bolt crosses the boulder's path just as it comes by.
+  await flyTogether(world, clients, 12, () => hold);
+  world.addRock({ ...INCOMING, material: 'rubble', size: 16 });
+  await flyTogether(world, clients, 11, () => hold);
+  // The boulder is in pieces on the server, and still on its way on the pilot's screen.
+  expect(latestFrame(parked).state.asteroids.some((row) => row.id === 'boulder')).toBe(false);
+  expect(client.diagnostics.report().localContacts).toBe(0);
+  await flyTogether(world, clients, 60, () => hold);
+  expect(client.diagnostics.report().localContacts).toBeGreaterThan(0);
+  expect(client.epochs.size).toBe(1);
+});
+
 test('A parked pilot a boulder hits on their own screen, though a Hauler’s cable has just caught it, is thrown and flies on', async () => {
   const world = await testWorld({
     seed: 61,

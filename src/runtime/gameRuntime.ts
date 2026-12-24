@@ -38,6 +38,7 @@ import {
 } from '../input/touchControls';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { readStoredResumeName } from '../network/services/resumeCredential';
+import { prepareTerrain } from '../physics/terrain/terrainSession';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
 import { crewCallsigns } from '../rendering/crewCallsigns';
 import { hullScale } from '../rendering/scene/shipScene';
@@ -108,6 +109,9 @@ interface GameRuntimeHosts {
 }
 
 let activeRuntime: (() => void) | undefined;
+
+/** Every new pilot arrives round the middle of the world. */
+const TOWN_SQUARE = { x: 0, y: 0 } as const;
 
 /** How long the HUD takes to arrive with the launch's landing (`index.css`, `body[data-launch]`). */
 const HUD_ARRIVAL_MS = 1500;
@@ -227,6 +231,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     const controller = GameController.getInstance();
     cleanup.push(() => controller.detachRuntime());
     controller.attachRuntime();
+    prepareTerrain(TOWN_SQUARE);
 
     const fallbackName = generatePilotNickname();
     const initialName = readStoredResumeName() ?? '';

@@ -427,6 +427,7 @@ const PAD_MIRROR = { share: 0.62, fade: 1.9 } as const;
 const SHADOW_REACH = 1.3;
 
 export class GlStageRenderer {
+  readonly corner = 'bottom left';
   private readonly pass: HeroPass;
   private readonly rock;
   private readonly line;

@@ -290,10 +290,15 @@ const PHASE: Readonly<Record<ShipKitId, number>> = { scout: 0, hauler: 1.7 };
 /** The two pads ride a wide carousel: the far one stands this many hull radii behind the near one. */
 const PAD_GAP = { wide: 6.6, compact: 7.6 } as const;
 /**
- * The pads pass each other this many hull radii to each side, close enough that both hulls stay in
- * the shot; on a wide screen the pass swings `clear` further right, away from the menu's column.
+ * The pads pass each other this many hull radii to the left and the right, close enough that both
+ * hulls stay in the shot. On a wide screen the whole pass swings right, away from the menu's column.
  */
-const PAD_PASS = { side: 1.72, clear: 0.35 } as const;
+const PAD_PASS = {
+  wide: { left: 0.55, right: 2.4 },
+  compact: { left: 1.72, right: 1.72 },
+} as const;
+/** The more a passing hull's rim and fill are lit, so it never crosses the shot as a black shape. */
+const PASS_LIGHT = { rim: 1.5, fill: 1.8, warm: 1 } as const;
 /** How far off straight behind the partner's pad stands (to the left is negative), in radians. */
 const PARTNER_BEARING = { wide: -0.24, compact: -0.13 } as const;
 
@@ -626,7 +631,7 @@ const CAMERA = {
    * At rest the lens never stands still: it swings round the ship and rides up and down, so the
    * ship, the partner's pad, the moon and the foundry slide past each other.
    */
-  driftAzimuth: 0.17,
+  driftAzimuth: 0.12,
   driftElevation: 0.016,
   driftDolly: 0.05,
 } as const;
@@ -1028,11 +1033,19 @@ const WINGMAN = {
 /** The rocks beside the flight path stand this much closer in on a phone. */
 const CRUISE_COMPACT = 0.7;
 
+/** The quiet pool of floor behind the hero: how far back its middle lies and how wide it is, in hull radii. */
+const QUIET = { back: 2.3, radius: 2.4 } as const;
+
 const SPIN_SECONDS = 0.8;
 /** A drag turns the ship by this much a pixel; let go, it keeps turning for about this long. */
-const TURN = { perPixel: 0.0085, coastSeconds: 0.55, most: 9 } as const;
-/** Left alone this long, a turned ship eases back to its best side, over about `seconds`. */
-const TURN_BACK = { after: 1.1, seconds: 0.55 } as const;
+const TURN = { perPixel: 0.0085, coastSeconds: 0.12, most: 9 } as const;
+/** Left alone this long, a turned ship eases back to its best side: a second after the hand lets go it is home. */
+const TURN_BACK = { after: 0.2, seconds: 0.2 } as const;
+/**
+ * The camera's drift gives way while the ship is held, so the hand turns the ship and nothing else:
+ * it is home within a second, stays `rests` seconds, and drifts off again over about `resumes`.
+ */
+const DRIFT_GIVES = { seconds: 0.22, rests: 3, resumes: 4 } as const;
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
@@ -1329,7 +1342,9 @@ export class TitleStageScene {
   private crewLit = 0;
   private held = false;
   /** Seconds since the player last turned the ship. */
-  private untouched = 0;
+  private untouched = Number.POSITIVE_INFINITY;
+  /** How much of the camera's resting drift is on. */
+  private drifting = 1;
   /** Floor-light rows the frame's ink carries; rebuilt every frame. */
   private readonly lights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   private arrival: StageArrival = DEFAULT_ARRIVAL;
@@ -1382,6 +1397,7 @@ export class TitleStageScene {
   /** Take hold of the chosen ship, or let it coast. */
   hold(held: boolean): void {
     this.held = held;
+    this.untouched = 0;
     if (held) {
       this.yawSpeed = 0;
     } else if (!this.motion) {
@@ -1482,8 +1498,8 @@ export class TitleStageScene {
     // Coming and going the two keep close to the front, so the shot is never without a hull.
     const back = 2 * middle * ((1 - Math.cos(angle)) / 2) ** 1.8;
     const across = Math.sin(angle);
-    const side =
-      ((compact ? 0 : PAD_PASS.clear * Math.abs(across)) - across ** 3 * PAD_PASS.side) * HERO;
+    const pass = compact ? PAD_PASS.compact : PAD_PASS.wide;
+    const side = -(across ** 3) * (across > 0 ? pass.left : pass.right) * HERO;
     const [c, n] = [Math.cos(bearing), Math.sin(bearing)];
     return [c * back - n * side, n * back + c * side];
   }
@@ -1549,6 +1565,14 @@ export class TitleStageScene {
       if (motion && this.untouched > TURN_BACK.after) {
         this.yaw *= Math.exp(-dt / TURN_BACK.seconds);
       }
+    }
+    if (launch === null) {
+      const still = this.held || this.untouched < DRIFT_GIVES.rests;
+      this.drifting = lerp(
+        still ? 0 : 1,
+        this.drifting,
+        Math.exp(-dt / (still ? DRIFT_GIVES.seconds : DRIFT_GIVES.resumes))
+      );
     }
     // Once it has handed over, the hull it dissolves off turns and sails with play's own.
     this.arrivalHeading = lerpAngle(
@@ -1709,7 +1733,14 @@ export class TitleStageScene {
       }
       // Swung away from the front, a ship falls back into silhouette and air.
       const away = chosen ? 0 : smooth((dive - 0.02) / 0.12);
-      const idle = blendMood(WAITING, CHOSEN, Math.max(lit, awake * 0.42, away * 0.7));
+      const standing = blendMood(WAITING, CHOSEN, Math.max(lit, awake * 0.42, away * 0.7));
+      const crossing = Math.sin(carousel) ** 2;
+      const idle: HeroMood = {
+        ...standing,
+        rim: standing.rim * (1 + PASS_LIGHT.rim * crossing),
+        fill: standing.fill * (1 + PASS_LIGHT.fill * crossing),
+        warm: standing.warm + PASS_LIGHT.warm * crossing,
+      };
       const lights = blendMood(
         idle,
         DARK,
@@ -2116,6 +2147,10 @@ export class TitleStageScene {
     }
     const veil = path ? this.veil(view, path, shipAt, dive) : null;
     const shimmer = this.shimmer(view, viewport, home, since, seconds);
+    const behind = [
+      home[0] - Math.cos(TOWARD_CAMERA) * QUIET.back * HERO,
+      home[1] - Math.sin(TOWARD_CAMERA) * QUIET.back * HERO,
+    ] as const;
     const moon = moonDisc(viewport, rest, view, this.projected);
     const far = this.padAt(other, carousel, viewport.compact);
     const tag = projectPoint(
@@ -2139,12 +2174,15 @@ export class TitleStageScene {
       ink: {
         focusX: lerp(focus[0], shipAt[0], diveEase),
         focusY: lerp(focus[1], shipAt[1], diveEase),
-        fadeRadius: lerp(1000, 2400, diveEase) * STAGE_SCALE,
+        fadeRadius: lerp(520, 2100, diveEase) * STAGE_SCALE,
         ringX: home[0],
         ringY: home[1],
         ringRadius: loose > 0 ? loose * 1300 * STAGE_SCALE : 0,
         ringWidth: 70 * STAGE_SCALE,
         ringStrength: loose > 0 ? 1.4 * Math.exp(-loose * 2.2) : 0,
+        shadeX: behind[0],
+        shadeY: behind[1],
+        shadeRadius: Math.max(1, QUIET.radius * HERO * (1 - smooth(dive / 0.12))),
         alpha: 1 - 0.75 * hush,
         lights: this.lights,
         lightCount,
@@ -3085,11 +3123,17 @@ export class TitleStageScene {
       // A phone's narrow shot would lose the foundry off its edge to the whole swing.
       azimuth:
         rest.azimuth +
-        CAMERA.driftAzimuth * (viewport.compact ? 0.6 : 1) * Math.sin((drift * Math.PI * 2) / 26),
+        CAMERA.driftAzimuth *
+          this.drifting *
+          (viewport.compact ? 0.6 : 1) *
+          Math.sin((drift * Math.PI * 2) / 26),
       // Up from the canon's lowest and back, never under it.
       elevation:
-        rest.elevation + CAMERA.driftElevation * (1 - Math.cos((drift * Math.PI * 2) / 19)),
-      distance: rest.distance * (1 + CAMERA.driftDolly * Math.sin((drift * Math.PI * 2) / 15)),
+        rest.elevation +
+        CAMERA.driftElevation * this.drifting * (1 - Math.cos((drift * Math.PI * 2) / 19)),
+      distance:
+        rest.distance *
+        (1 + CAMERA.driftDolly * this.drifting * Math.sin((drift * Math.PI * 2) / 15)),
     };
     if (flight === null) {
       return drifting;

@@ -431,7 +431,7 @@ export function drawPilotPanel(
     drawValue(
       ctx,
       // Over the intake the ship has arrived and the rock has not: say which is still to come.
-      pilot.tow.inZone ? 'IN THE ZONE' : `→ ${pilot.tow.destination}`,
+      pilot.tow.inZone ? (compact ? 'IN ZONE' : 'IN THE ZONE') : `→ ${pilot.tow.destination}`,
       cursor,
       y + statusY,
       m.valuePx - 1,

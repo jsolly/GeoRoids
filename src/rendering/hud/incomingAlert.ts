@@ -82,6 +82,10 @@ export class IncomingAlert {
       return;
     }
     if (this.verdict !== null) {
+      // The blow can land a frame or more before what it took is told.
+      if (this.verdict === 'hit' && localHit.at() >= this.verdictAt - STRUCK_MS) {
+        this.lost = lossText();
+      }
       const sore = this.verdict === 'dodged' && now - localHit.at() < SORE_MS;
       if (this.verdict === 'hit' && hullCalled) {
         this.reset();
@@ -120,7 +124,7 @@ export class IncomingAlert {
       }
       this.verdict = struck ? 'hit' : 'dodged';
       this.verdictAt = now;
-      this.lost = struck ? lossText() : '';
+      this.lost = struck && now - localHit.at() < STRUCK_MS ? lossText() : '';
     }
   }
 
@@ -297,7 +301,7 @@ export class IncomingAlert {
   }
 }
 
-/** What the blow just took, after the word HIT; nothing while its price is still on the way. */
+/** What the last blow took, after the word HIT. */
 function lossText(): string {
   const parts = [
     ...(localHit.hull >= 0.5 ? [`−${Math.round(localHit.hull)} HULL`] : []),

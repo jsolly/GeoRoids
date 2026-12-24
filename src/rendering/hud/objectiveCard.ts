@@ -11,6 +11,7 @@ import {
   ringGauge,
   segmentedBar,
   shortCount,
+  valueFont,
 } from './hudStyle';
 import { asteroidMapInk } from './resourceMapMark';
 
@@ -62,7 +63,9 @@ const PHONE = {
   row: 24,
   icon: 5.5,
   labelPx: 12,
-  countPx: 14,
+  countPx: 14.5,
+  /** The word after the count. */
+  wordPx: 11,
   segments: 9,
 } as const;
 
@@ -262,18 +265,32 @@ export class ObjectiveCard {
     requirementIcon(ctx, goal, x + m.icon, cy, m.icon * (1 + 0.55 * swell(fed)));
 
     const left = goal.need - goal.have;
+    const missing = jump.gain <= 0 && left > 0;
     const count =
       jump.gain > 0
         ? `+${shortCount(jump.gain)}`
-        : left > 0
-          ? `${shortCount(left)} ${compact ? 'MORE' : 'TO GO'}`
+        : missing
+          ? `${shortCount(left)}${compact ? '' : ' TO GO'}`
           : 'DONE';
     const countPx = m.countPx * (jump.gain > 0 ? 1.12 + 0.3 * swell(fed) : 1);
     const countInk = jump.gain > 0 ? ink : left > 0 ? HUD_INK.text : ACCENT;
-    drawValue(ctx, count, right, cy, countPx, countInk, 'right', 800);
     const name = goal.kind === 'points' ? 'Score' : goal.kind;
-    const label = compact || jump.gain > 0 || left <= 0 ? name : `Bring ${name}`;
-    drawLabel(ctx, label, x + m.icon * 2 + 6, cy, m.labelPx, ink);
+    const label = compact || !missing ? name : `Bring ${name}`;
+    const labelX = x + m.icon * 2 + 6;
+    const labelEnd = labelX + drawLabel(ctx, label, labelX, cy, m.labelPx, ink);
+    let countRight = right;
+    if (compact && missing) {
+      // The word stands small after the figure, and gives way first when the two run out of room.
+      ctx.font = valueFont(countPx, 800);
+      const figure = ctx.measureText(count).width;
+      ctx.font = valueFont(PHONE.wordPx, 700);
+      const word = ctx.measureText('MORE').width + 4;
+      if (labelEnd + 5 + figure + word <= right) {
+        drawValue(ctx, 'MORE', right, cy + 1, PHONE.wordPx, HUD_INK.text, 'right', 700);
+        countRight = right - word;
+      }
+    }
+    drawValue(ctx, count, countRight, cy, countPx, countInk, 'right', 800);
 
     segmentedBar(ctx, x, top + m.gaugeY, right - x, m.gaugeH, jump.shown, ink, {
       segments: m.segments,

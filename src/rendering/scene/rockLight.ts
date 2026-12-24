@@ -569,8 +569,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   float fine = smoothstep(${f(L.hairFromPixels)}, ${f(L.hairFullPixels)}, sizePx);
   c += (seam * bead + hot * hair * fine * (0.55 + 0.6 * lit)) * inside * (1.0 - 0.65 * dark);
 
-  // Beaten gold loses its polish: soot and dark bruises spread from the struck side.
-  if (m == ${ROCK_MINERAL.metal}) { c *= mix(vec3(1.0), vec3(0.5, 0.38, 0.28), min(1.0, wear * 1.2) * (0.25 + 0.75 * step(0.42, chipTone))); }
+  // Beaten gold is bruised in patches, to a deep bronze: the rest keeps its shine, so it stays gold.
+  if (m == ${ROCK_MINERAL.metal}) { c *= mix(vec3(1.0), vec3(0.62, 0.46, 0.2), min(1.0, wear * 1.2) * (0.12 + 0.88 * step(0.66, chipTone))); }
 
   for (bool worn = wear > 0.0 || wearHeat > 0.0; worn; worn = false) {
     // Cracks tear through the rock from the struck side, ragged, widest near it. What shows in
@@ -599,13 +599,14 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
       // Just outside the crack: the edge it was torn along.
       float torn = smoothstep(drawn * 0.5, drawn * 0.5 + 0.8, d) * (1.0 - smoothstep(drawn * 0.5 + 0.8, drawn * 0.7 + 2.2, d));
       if (rent) {
-        // Metal tears: a dark rent whose lips stand up, white-hot once it gapes, molten at the bottom in the end.
+        // Metal tears: a black rent with white-hot patches along its lips, and in the end molten metal
+        // pooling along it from side to side. Never lines inside lines: they would read as wood grain.
         float heat = smoothstep(0.38, 0.6, wear);
         float molten = smoothstep(0.6, 0.82, wear);
-        float vein = 1.0 - smoothstep(0.0, drawn * 0.34, d);
+        float pooled = smoothstep(0.42, 0.62, rockNoise(flat2 * 4.4, seed + 43u)) * gape;
         c *= 1.0 - 0.6 * lip * gape;
-        c = mix(c, vec3(0.03, 0.01, 0.002) + mix(vec3(0.5, 0.03, 0.0), vec3(1.3, 0.4, 0.04), vein * mottle * 1.4) * vein * molten, core * min(1.0, gape * 1.8));
-        c += mix(ROCK_LIT[m] * 0.3 * lit, vec3(1.5, 0.95, 0.5), heat * 0.8) * torn * gape;
+        c = mix(c, mix(vec3(0.03, 0.01, 0.002), vec3(1.75, 0.42, 0.03), molten * pooled), core * min(1.0, gape * 1.8));
+        c += mix(ROCK_LIT[m] * 0.3 * lit, vec3(1.5, 0.95, 0.5) * pooled, heat) * torn * gape * (1.0 - molten * pooled);
       } else if (gap) {
         // Crystal goes dark where it parts: a black gap with one thin cold edge.
         c *= 1.0 - 0.6 * lip * gape;

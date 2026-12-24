@@ -720,13 +720,13 @@ node remote/remote.mjs run --checkout /home/user/wt-p3-rocks --beside gauntlet/a
 `frame-times.mjs` plays both builds on one GitHub Mac, taken turn about, six
 times each (`--takes`), and films nothing. For each case it prints the middle,
 lowest and highest take of each build: frames a second, frame time p50, p95 and
-p99, longest frame, long page tasks and the page's own work a frame.
+p99, longest frame, long page tasks, and the page's own work a frame and a second.
 `DIR/comparison.md` holds the tables and `DIR/takes.json` every take.
 
 **What it proves:** that one build is slower than the other. It says so only
-where every take of one build lies beyond every take of the other. "None seen"
-does not prove the builds equal: the number beside it is the largest change
-these takes could have missed.
+where every take of one build lies beyond every take of the other. No difference
+does not prove the builds equal: the headline names how much more page work a
+frame these takes could have missed, and the last column says it for each row.
 
 **What it cannot tell you:** a player's frame rate. This is a virtual Mac with
 three cores that also runs the server and the crew. It is no phone and no
@@ -740,18 +740,31 @@ player's computer.
 - The other pilots in a staged scene are real game pages of the same build, joined
   and flown by the harness as in every capture. Nobody sees them, so they draw
   nothing and run at half the frame rate. The report says how often each fired.
-- Read "page work a frame" first: it moves even while every frame still fits in
-  16.7 ms, and it is the steadiest row. On 2026-12-23 a copy that wasted 8 ms a
-  frame was called worse by this row in `desktop-perf`, `desktop-smash-crew`,
-  `phone-perf` and `phone-smash-crew` (+6.1 to +8.6 ms), and a build against
-  itself showed no difference in any. Frames a second never told them apart.
-  A change of less than about 5 ms a frame can go unseen.
+- Read the two page-work rows first: they move even while every frame still fits
+  in 16.7 ms. **Page work a second** is the steadier one, because the work a frame
+  takes swings with the frame rate from take to take.
+- **Page work a second cannot help once the page's thread is full** (near 1000 ms a
+  second, as on `perf.mjs`'s phone with its 4x slowdown). It can rise no further, and
+  page work a frame then only follows the frame rate; look at frames a second. The
+  headline says so when it happens.
+- **How small a change shows** is in the headline of each run. On 2026-12-24 a build
+  against itself could have hidden 2.5 to 4.1 ms of page work a frame in
+  `desktop-perf` and 1.2 ms in `desktop-smash-crew`. A copy that wasted 6 ms a frame
+  was called worse by page work a second in all four runs of the first and both of
+  the second; page work a frame alone missed one. `phone-perf` and
+  `phone-smash-crew` were only tried with 8 ms, which showed. Frames a second never
+  told the builds apart.
 - Slower work on the graphics card shows only once frames come late, and those rows
   swing widely from take to take.
-- It refuses to run without a graphics card, and exits 1 if any take failed. A
-  difference is not a failure.
-- Now and then two equal builds will still seem to differ (about 1 case in 90, in
-  a simulation). Run a surprising result again.
+- A take whose scene missed a step, such as a smash whose cargo broke on a stray
+  rock before it reached the target, showed other work than a whole one. It is
+  thrown out, listed with its step and length, and tried again at once: up to
+  five tries for each take asked for, over the whole case. The report also gives
+  the length of the takes it kept.
+- It refuses to run without a graphics card, and exits 1 if any take failed or a
+  case ran out of tries before it had every take. A difference is not a failure.
+- Now and then two equal builds will still seem to differ (at most 1 case in 57 by
+  chance alone). Run a surprising result again.
 
 ## Concurrency and worktrees
 

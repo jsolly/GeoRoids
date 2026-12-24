@@ -11,8 +11,9 @@
 //                 scenarios.mjs, with its crew
 //
 // Nothing is filmed. Writes takes.json (every take, failed ones too) and comparison.md, which it
-// also prints. A software renderer is refused. Exits 1 when any take failed, never because the
-// builds differ.
+// also prints. A software renderer is refused. A take whose scene missed a step is thrown out and
+// tried again, up to TRIES_PER_TAKE tries for each take asked for. Exits 1 when a take failed or a
+// case ran out of tries, never because the builds differ.
 import { cpSync, existsSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -36,17 +37,28 @@ import {
 } from './util.mjs';
 
 const PORTS = { old: 4310, new: 4320 };
-/** In a simulation two equal builds seemed to differ in 1 of 90 cases at 6 takes, 23 at 5 and 6 at 4. */
+/**
+ * Chance alone puts every take of one build beyond the other's in at most 1 of 57 cases at 6 takes
+ * (eight rows, each 2 in 924), 1 of 15 at 5 and 1 of 4 at 4.
+ */
 const FEWEST_TAKES = 5;
+/** Enough for 6 whole takes where 6 of 10 miss, as smash-crew did while its crew rocks could break. */
+const TRIES_PER_TAKE = 5;
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/iu;
 /** Only a headed Chromium held 60 frames a second on GitHub's Macs. */
 const HEADED = true;
 /** One fixed sharpness: the game would otherwise draw a slower build in fewer pixels. */
 const PAGE_OPTIONS = '?performance=1&renderDpr=2';
 
+const FRAME_RATE = 'Frames a second';
+const WORK_A_FRAME = 'Page work a frame, ms';
+const WORK_A_SECOND = 'Page work a second, ms';
+/** Past this many ms of work a second the page's thread is as good as full. */
+const FULL_THREAD_MS = 900;
+
 /** What is compared; `worse` is the direction that means a slower build. */
 const MEASURES = [
-  { name: 'Frames a second', worse: -1, read: (take) => take.fps },
+  { name: FRAME_RATE, worse: -1, read: (take) => take.fps },
   { name: 'Frame time p50, ms', worse: 1, read: (take) => take.frameMs.p50 },
   { name: 'Frame time p95, ms', worse: 1, read: (take) => take.frameMs.p95 },
   { name: 'Frame time p99, ms', worse: 1, read: (take) => take.frameMs.p99 },
@@ -56,11 +68,16 @@ const MEASURES = [
     worse: 1,
     read: (take) => take.longTasks.totalMs / take.seconds,
   },
-  { name: 'Page work a frame, ms', worse: 1, read: (take) => take.pageWorkMs },
+  { name: WORK_A_FRAME, worse: 1, read: (take) => take.pageWorkMs },
+  // The work a frame takes swings with the frame rate from take to take; this hardly does.
+  { name: WORK_A_SECOND, worse: 1, read: (take) => take.pageWorkMs * take.fps },
 ];
 
 /** Playing a build at 60 frames a second in a software renderer says nothing about its speed. */
 async function requireGraphicsCard() {
+  if (process.platform === 'linux' && !process.env.DISPLAY) {
+    throw new Error('No graphics card: this Linux machine has no display. Use a Mac.');
+  }
   const { browser } = await launchBrowser({ headed: HEADED });
   try {
     const page = await browser.newPage();
@@ -151,15 +168,16 @@ async function takeScene(name, profile, urls, serverPort) {
       capture: async () => undefined,
       mark: () => undefined,
     };
-    const notes = [];
+    let missed;
     const stopTiming = await timeFrames(observer);
     for (const step of scenario.steps) {
       const { reason } = (await actions[step.action](ctx, step)) ?? {};
       if (reason !== undefined) {
-        notes.push(`${step.action}: ${reason}`);
+        missed = `${step.action}: ${reason}`;
+        break;
       }
     }
-    summary = { ...(await stopTiming()), notes };
+    summary = { ...(await stopTiming()), ...(missed === undefined ? {} : { missed }) };
     summary.crew = { shots: session.wingmen.map((pilot) => pilot.shots) };
   } finally {
     pageErrors = (await session.close()).errors;
@@ -167,7 +185,10 @@ async function takeScene(name, profile, urls, serverPort) {
   return { ...summary, pageErrors };
 }
 
-/** One take of a case on one build, on a fresh world from the same seed. */
+/**
+ * One take of a case on one build, on a fresh world from the same seed. `missed` names the step its
+ * scene did not get done: such a take showed other work than a whole one and is not compared.
+ */
 async function take({ profile, scene }, build) {
   const { serverPort } = await restartServer(PORTS[build]);
   const baseUrl = `http://127.0.0.1:${PORTS[build]}/`;
@@ -246,57 +267,137 @@ function pageErrorLines(takes) {
   });
 }
 
-function report({ id }, takes, failures) {
+/** The longest and shortest of these takes, and the middle one, in seconds. */
+function lengthOf(takes) {
+  const { low, middle, high } = spreadOf(takes.map(({ seconds }) => seconds));
+  return `${middle.toFixed(1)} s (${low.toFixed(1)} to ${high.toFixed(1)})`;
+}
+
+/**
+ * How much more page work a frame could have gone unseen: what the sharper of the two work rows
+ * could miss, with work a second spread over the frames of the slowest take. Null once a page's
+ * thread is full: its work a second then cannot grow, and its work a frame only follows the rate.
+ */
+function hiddenWork(rows) {
+  const row = (wanted) => rows.find(({ name }) => name === wanted);
+  const second = row(WORK_A_SECOND);
+  if (Math.max(second.before.middle, second.after.middle) > FULL_THREAD_MS) {
+    return null;
+  }
+  const { before, after } = row(FRAME_RATE);
+  return Math.min(row(WORK_A_FRAME).hidden, second.hidden / Math.min(before.low, after.low));
+}
+
+function headline(rows) {
+  const differing = rows.filter(({ verdict }) => verdict !== null);
+  if (differing.length > 0) {
+    return `The builds differ in: ${differing.map(({ name }) => name.toLowerCase()).join('; ')}.`;
+  }
+  const hidden = hiddenWork(rows);
+  return hidden === null
+    ? "No difference seen between the builds, but the page's thread was full, so extra page work shows only as a lower frame rate. The last column says how large a change these takes could miss."
+    : `No difference of more than about ${hidden.toFixed(1)} ms of page work a frame. A smaller one could have been missed; the last column says how large a change each row could miss.`;
+}
+
+function report({ id }, { takes, all, wanted }) {
+  const builds = Object.keys(takes);
   const lines = [`## ${id}`, ''];
-  const enough = ['old', 'new'].every((build) => takes[build].length >= FEWEST_TAKES);
-  if (enough) {
+  for (const build of builds) {
+    if (takes[build].length < wanted) {
+      const tried = all.filter((entry) => entry.build === build && entry.number > 0).length;
+      lines.push(
+        `FAILED: ${takes[build].length} of ${wanted} whole takes of ${build}; ${tried} of its ${wanted * TRIES_PER_TAKE} tries used.`,
+        ''
+      );
+    }
+  }
+  if (builds.every((build) => takes[build].length >= FEWEST_TAKES)) {
     const rows = compare(takes);
-    const differing = rows.filter(({ verdict }) => verdict !== null);
     lines.push(
-      differing.length === 0
-        ? 'No difference seen between the builds. The last column says how large a change these takes could miss.'
-        : `The builds differ in: ${differing.map(({ name }) => name.toLowerCase()).join('; ')}.`,
+      headline(rows),
       '',
       table(rows),
       '',
-      `${takes.old.length} takes of old, ${takes.new.length} of new. ${crewLine(takes)}`
+      `${takes.old.length} takes of old, ${takes.new.length} of new. ${crewLine(takes)}`,
+      '',
+      `Take length: old ${lengthOf(takes.old)}, new ${lengthOf(takes.new)}.`
     );
   } else {
     lines.push(
       `Not compared: ${takes.old.length} good takes of old and ${takes.new.length} of new, and it takes ${FEWEST_TAKES} of each.`
     );
   }
-  lines.push(...pageErrorLines(takes));
-  for (const { build, number, error } of failures) {
-    lines.push('', `FAILED: ${build} take ${number}: ${error.split('\n')[0]}`);
+  lines.push(...missedLines(all), ...pageErrorLines(takes));
+  for (const { build, number, error } of all) {
+    if (error !== undefined) {
+      lines.push('', `FAILED: ${build} take ${number}: ${error.split('\n')[0]}`);
+    }
   }
   return lines.join('\n');
 }
 
-/** Old then new, then new then old, so a machine that slows down or speeds up favours neither. */
-async function measure(what, count) {
+/** The takes thrown out because their scene missed a step; the warm-up is not among them. */
+function missedLines(all) {
+  const missed = all.filter((entry) => entry.missed !== undefined && entry.number > 0);
+  return missed.length === 0
+    ? []
+    : [
+        '',
+        `Thrown out, ${missed.length} takes with a missed step:`,
+        '',
+        ...missed.map(
+          ({ build, number, seconds, missed: step }) =>
+            `- ${build} take ${number}, after ${seconds.toFixed(1)} s: ${step}`
+        ),
+      ];
+}
+
+/**
+ * Old then new, then new then old, so a machine that slows down or speeds up favours neither. A
+ * take with a missed step is tried again at once, in its own turn.
+ */
+async function measure(what, wanted) {
   const takes = { old: [], new: [] };
   const all = [];
-  // Take 0 warms the machine and is left out: the first take of a job was usually the slowest.
-  for (let number = 0; number <= count; number++) {
-    for (const build of number % 2 === 0 ? ['old', 'new'] : ['new', 'old']) {
+  const tries = { old: 0, new: 0 };
+  /** False once this build has no tries left. */
+  const turn = async (build, number) => {
+    while (number === 0 || tries[build] < wanted * TRIES_PER_TAKE) {
+      tries[build] += number === 0 ? 0 : 1;
       const entry = { case: what.id, build, number };
       all.push(entry);
+      const name = `${what.id} ${build} ${number === 0 ? 'warm-up' : `take ${number}`}`;
       try {
         Object.assign(entry, await take(what, build));
-        if (number > 0) {
-          takes[build].push(entry);
-        }
-        log(
-          `${what.id} ${build} ${number === 0 ? 'warm-up' : `take ${number}`}: ${entry.fps} fps, p50 ${entry.frameMs.p50} p95 ${entry.frameMs.p95} p99 ${entry.frameMs.p99} max ${entry.frameMs.max} ms, page work ${entry.pageWorkMs} ms a frame, load ${entry.load.toFixed(1)}`
-        );
       } catch (error) {
         entry.error = error.stack ?? String(error);
-        log(`${what.id} ${build} take ${number} FAILED: ${entry.error}`);
+        log(`${name} FAILED: ${entry.error}`);
+        return true;
+      }
+      log(
+        `${name}: ${entry.seconds} s, ${entry.fps} fps, p50 ${entry.frameMs.p50} p95 ${entry.frameMs.p95} p99 ${entry.frameMs.p99} max ${entry.frameMs.max} ms, page work ${entry.pageWorkMs} ms a frame, load ${entry.load.toFixed(1)}`
+      );
+      if (entry.missed !== undefined) {
+        log(`${name} THROWN OUT: ${entry.missed}`);
+      } else if (number > 0) {
+        takes[build].push(entry);
+      }
+      if (entry.missed === undefined || number === 0) {
+        return true;
+      }
+    }
+    return false;
+  };
+  // Take 0 warms the machine and is left out: the first take of a job was usually the slowest.
+  for (let number = 0; number <= wanted; number++) {
+    for (const build of number % 2 === 0 ? ['old', 'new'] : ['new', 'old']) {
+      if (!(await turn(build, number))) {
+        log(`${what.id} stops here: ${build} has used its ${tries[build]} tries`);
+        return { takes, all, wanted };
       }
     }
   }
-  return { takes, all };
+  return { takes, all, wanted };
 }
 
 async function main() {
@@ -311,6 +412,7 @@ async function main() {
   const renderer = await requireGraphicsCard();
   const all = [];
   const reports = [];
+  let short = false;
   try {
     for (const [build, checkout] of Object.entries(builds)) {
       await startStack({ checkout, 'client-port': PORTS[build] });
@@ -318,8 +420,8 @@ async function main() {
     for (const what of cases) {
       const measured = await measure(what, count);
       all.push(...measured.all);
-      const failures = measured.all.filter(({ error }) => error !== undefined);
-      reports.push(report(what, measured.takes, failures));
+      short ||= Object.values(measured.takes).some((list) => list.length < count);
+      reports.push(report(what, measured));
     }
   } finally {
     for (const [build, port] of Object.entries(PORTS)) {
@@ -334,7 +436,7 @@ async function main() {
   const text = `${reports.join('\n\n')}\n\nMachine: ${cpus().length} cores, ${renderer}.\n`;
   writeFileSync(join(out, 'comparison.md'), text);
   process.stdout.write(`\n${text}`);
-  if (all.some(({ error }) => error !== undefined)) {
+  if (short || all.some(({ error }) => error !== undefined)) {
     process.exitCode = 1;
   }
 }

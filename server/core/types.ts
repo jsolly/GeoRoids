@@ -72,10 +72,7 @@ export type ContactCombatInputs = {
     PlayerMotionService,
     'releaseContourLock' | 'kick' | 'kickedVelocity' | 'clientFlies'
   >;
-  readonly rocks: Pick<
-    AsteroidManager,
-    'spatialIndex' | 'getAsteroid' | 'pasts' | 'wake' | 'refileContact'
-  >;
+  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'turn' | 'coursesAt'>;
   readonly mining: Pick<AsteroidMining, 'apply'>;
   readonly damage: Pick<ShipDamage, 'apply'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
@@ -381,7 +378,7 @@ export type WorldDiscoveryInputs = {
 
 export type ToolFlightInputs = {
   readonly actors: Pick<EntityManager, 'getAllEntities'>;
-  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid'>;
+  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'taken'>;
   readonly spiders: Pick<TerrainSpiderManager, 'getBodies'>;
   readonly hives: Pick<HiveEncounters, 'bodiesNear'>;
   readonly probes: Pick<SurveyProbeManager, 'advanceFlight' | 'pulseNow'>;
@@ -439,7 +436,10 @@ export type LaserCombatInputs = {
   readonly actors: Pick<EntityManager, 'getEntity' | 'getAllEntities'>;
   readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'isCharging'>;
   readonly motion: Pick<PlayerMotionService, 'legalSpeed'>;
-  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'recordMiningHit'>;
+  readonly rocks: Pick<
+    AsteroidManager,
+    'spatialIndex' | 'getAsteroid' | 'recordMiningHit' | 'turn'
+  >;
   readonly mining: Pick<AsteroidMining, 'damageFor' | 'hit' | 'apply'>;
   readonly probes: Pick<SurveyProbeManager, 'damage'>;
   readonly terrain: Pick<TerrainSpiderManager, 'getBodies' | 'strike'>;

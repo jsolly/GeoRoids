@@ -20,6 +20,7 @@ import {
   LOOT_BLAST,
 } from '../../shared/lootBlast';
 import { breakDebris } from '../../shared/physics/fragments';
+import { rockIsAnchored } from '../../shared/physics/shipContact';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { SURVEY_PROBE } from '../../shared/surveyProbe';
 import { WORLD } from '../../shared/world';
@@ -391,48 +392,25 @@ export class LaserCombat {
     return hit.applied ? { ...hit, contact: at } : null;
   }
 
+  /** Shooting a drop consumes it and pushes nearby small asteroids. Crew hulls are safe. */
   private blastLoot(shooterId: string, lootId: string): void {
-    const blast = this.explodeLoot(shooterId, lootId);
-    if (blast.success && blast.origin) {
-      this.pendingLootBlasts.push({
-        lootId,
-        position: { ...blast.origin },
-        radius: LOOT_BLAST.RADIUS,
-        shooterId,
-      });
-    }
-  }
-
-  /**
-   * Shooting a drop consumes it and pushes nearby small asteroids. Crew hulls are safe.
-   */
-  private explodeLoot(
-    playerId: string,
-    lootId: string
-  ): {
-    success: boolean;
-    origin?: Position;
-    pushedAsteroidIds: string[];
-  } {
-    const empty = { success: false, pushedAsteroidIds: [] as string[] };
-    const shooter = this.inputs.actors.getEntity(playerId);
+    const shooter = this.inputs.actors.getEntity(shooterId);
     if (
       !shooter ||
       shooter.exploding ||
       shooter.health <= 0 ||
       shooter.respawnTimer !== undefined
     ) {
-      return empty;
+      return;
     }
 
     const loot = this.inputs.loot.get(lootId);
     if (!loot || !lootStopsBolts(loot) || !inLootArmRange(shooter.position, loot.position)) {
-      return empty;
+      return;
     }
 
     this.inputs.loot.remove(lootId);
     const origin = loot.position;
-    const pushedAsteroidIds: string[] = [];
 
     // Blast reach is bounded: a rock qualifies only when `size <= SMALL_ROID_MAX`
     // and within `RADIUS + size`, so nothing beyond their sum can be pushed.
@@ -441,18 +419,25 @@ export class LaserCombat {
       .query(spatialQueryBounds(origin, LOOT_BLAST.RADIUS + LOOT_BLAST.SMALL_ROID_MAX))) {
       if (
         asteroid.boost?.phase === 'burning' ||
+        rockIsAnchored(asteroid) ||
         !isSmallRoid(asteroid.size) ||
         !inBlastRadius(origin, asteroid.position, asteroid.size)
       ) {
         continue;
       }
-      const impulse = blastPush(origin, asteroid.position);
-      asteroid.velocity.x += impulse.x;
-      asteroid.velocity.y += impulse.y;
-      pushedAsteroidIds.push(asteroid.id);
+      this.inputs.rocks.turn([asteroid], () => {
+        const impulse = blastPush(origin, asteroid.position);
+        asteroid.velocity.x += impulse.x;
+        asteroid.velocity.y += impulse.y;
+        return true;
+      });
     }
-
-    return { success: true, origin, pushedAsteroidIds };
+    this.pendingLootBlasts.push({
+      lootId,
+      position: { ...origin },
+      radius: LOOT_BLAST.RADIUS,
+      shooterId,
+    });
   }
 
   private validatePosition(position: Position): Position | null {

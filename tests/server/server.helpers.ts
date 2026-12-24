@@ -55,6 +55,7 @@ import type {
   ServerEntityData,
   ServerGameSnapshot,
   TowEvent,
+  Velocity,
 } from '../../shared-types';
 import type { Laser } from '../../src/entities/laser/Laser';
 import { createLaser } from '../../src/entities/laser/laserUtils';
@@ -2168,6 +2169,50 @@ export class PredictingClient {
     const due = Math.max(this.played + this.latency, this.sentUntil);
     this.outbox.push({ due, type, data });
   }
+}
+
+/** What a pose from a tampered page says of one step. */
+interface ForgedPose {
+  position: Position;
+  velocity: Velocity;
+  /** The tick it says it was flown for. */
+  motionTick: number;
+  /** The rocks it says the hull bounced off. */
+  bounced: readonly string[];
+}
+
+/**
+ * `pilot`'s page is tampered with: it sends one pose a frame, each saying what `claim` makes of its
+ * step, for `frames` frames or until the server refuses one. Returns the speed of each it accepted.
+ */
+export async function forgePoses(
+  world: TestWorld,
+  pilot: Pilot,
+  frames: number,
+  claim: (step: number) => ForgedPose
+): Promise<number[]> {
+  const motion = actor(await pilot.frame(), pilot.id).playerMotion;
+  if (!motion) {
+    throw new Error(`${pilot.name} has no motion session`);
+  }
+  const accepted: number[] = [];
+  for (let step = 1; step <= frames; step += 1) {
+    const pose = claim(step);
+    pilot.send('update', {
+      id: pilot.id,
+      motionEpoch: motion.epoch,
+      motionSequence: motion.ack + step,
+      angle: 0,
+      thrusting: true,
+      ...pose,
+    });
+    if (actor(await pilot.frame(), pilot.id).playerMotion?.epoch !== motion.epoch) {
+      break;
+    }
+    await world.step(1);
+    accepted.push(Math.hypot(pose.velocity.x, pose.velocity.y));
+  }
+  return accepted;
 }
 
 /**

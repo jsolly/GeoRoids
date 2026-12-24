@@ -119,8 +119,18 @@ type FreePose = Pick<GameEntity, 'position' | 'velocity' | 'angle' | 'thrusting'
   kicked?: number;
 };
 
-/** Where a pose puts its hull, and the rocks it says the hull bounced off. */
-export type PoseKinematics = Pick<FreePose, 'position' | 'bounced'>;
+/** Where a pose puts its hull, the rocks it says the hull bounced off, and the kicks it has felt. */
+export type PoseKinematics = Pick<FreePose, 'position' | 'bounced' | 'kicked'>;
+
+/** What the server knows of the step a pose flew, for the contacts it shows. */
+export interface PoseFlight {
+  /** The hull's velocity before the pose. */
+  readonly incoming: Velocity;
+  /** The tick the pose meets the rocks on (`PoseContactPort.flownFor`). */
+  readonly tick: number;
+  /** The fastest the hull flies there under its own power. */
+  readonly cruise: number;
+}
 
 /**
  * Ship-on-rock contact for client-flown hulls, read from the poses this
@@ -131,25 +141,17 @@ export type PoseKinematics = Pick<FreePose, 'position' | 'bounced'>;
  */
 interface PoseContactPort {
   /**
-   * The fastest `actor` can be moving after the contacts this pose shows, or
-   * undefined when it touches nothing. `incoming` is the hull's velocity
-   * before the pose, and `behind` the most steps its page can be behind.
-   * Changes nothing.
+   * The tick a pose that says it was flown for `tick` meets the rocks on, when its page can be at
+   * most `behind` steps behind.
    */
-  probe(
-    actor: GameEntity,
-    pose: PoseKinematics,
-    incoming: Velocity,
-    tick: number | undefined,
-    behind: number
-  ): number | undefined;
+  flownFor(tick: number | undefined, behind: number): number;
+  /**
+   * The fastest `actor` can be moving after the contacts this pose shows, or
+   * undefined when it touches nothing. Changes nothing.
+   */
+  probe(actor: GameEntity, pose: PoseKinematics, flight: PoseFlight): number | undefined;
   /** Apply the same contacts to the rocks, once the pose is accepted. */
-  commit(
-    actor: GameEntity,
-    pose: PoseKinematics,
-    incoming: Velocity,
-    tick: number | undefined
-  ): void;
+  commit(actor: GameEntity, pose: PoseKinematics, flight: PoseFlight): void;
 }
 
 /**
@@ -353,14 +355,14 @@ const BLOCKED_SPAN_RETENTION_MS = 30_000;
  */
 export class PlayerMotionService {
   constructor(
-    private readonly onHop?: (
+    private readonly onHop: (
       actorId: string,
       from: Position,
       source: ContourLockState,
       target: ContourLockState,
       count: number
     ) => void,
-    private readonly contacts?: PoseContactPort
+    private readonly contacts: PoseContactPort
   ) {}
   private readonly sessions = new Map<string, Session>();
   private readonly tokens = new Map<string, Session>();
@@ -439,17 +441,14 @@ export class PlayerMotionService {
     position = actor.position
   ): number {
     const session = this.sessions.get(actor.id);
-    return Math.max(
-      this.feltSpeed(actor, 0, locked, position),
-      session ? fastestKicked(actor.velocity, session.unfelt) : 0
-    );
-  }
-
-  /** `legalSpeed` without the kicks no pose has felt yet, `steps` flown past the last pose read. */
-  private feltSpeed(actor: GameEntity, steps: number, locked: boolean, position: Position): number {
     const normal = this.flightSpeed(actor, locked, position);
-    const impulse = this.sessions.get(actor.id)?.knockback;
-    return impulse ? Math.max(normal, knockbackSpeed(impulse, steps)) : normal;
+    return session
+      ? Math.max(
+          normal,
+          session.knockback ? knockbackSpeed(session.knockback, 0) : 0,
+          fastestKicked(actor.velocity, session.unfelt)
+        )
+      : normal;
   }
 
   /** The fastest a hull flies under its own power here, with no knockback. */
@@ -884,7 +883,18 @@ export class PlayerMotionService {
     // Only the speed the server itself computes for the bounce widens the
     // envelope; the pose's own claim never does.
     const incoming = { x: session.actor.velocity.x, y: session.actor.velocity.y };
-    const contactSpeed = this.contacts?.probe(session.actor, pose, incoming, pose.tick, steps);
+    // The client samples terrain before its final movement step. Include that
+    // point and the last accepted position so current exits and turns do not
+    // trigger a correction; displacement is still bounded by server-time credit.
+    const cruise = Math.max(
+      this.flightSpeed(session.actor, candidate !== null, session.actor.position),
+      this.flightSpeed(session.actor, candidate !== null, {
+        x: pose.position.x - pose.velocity.x,
+        y: pose.position.y - pose.velocity.y,
+      })
+    );
+    const flight = { incoming, tick: this.contacts.flownFor(pose.tick, steps), cruise };
+    const contactSpeed = this.contacts.probe(session.actor, pose, flight);
     // The kicks this pose is the first to feel, on the velocity the server
     // held before it: the server's own figures, like a contact's.
     const felt = session.unfelt.filter((kick) => kick.count <= (pose.kicked ?? 0));
@@ -895,16 +905,9 @@ export class PlayerMotionService {
         ? 0
         : contactSpeed + fastestKicked({ x: 0, y: 0 }, felt) + SHIP_CONTACT.SPEED_TOLERANCE;
     const flownSteps = pose.sequence - session.ack - (standsStill(session.actor, pose) ? 1 : 0);
-    // The client samples terrain before its final movement step. Include that
-    // point and the last accepted position so current exits and turns do not
-    // trigger a correction; displacement is still bounded by server-time credit.
-    const normalSpeed = Math.max(
-      this.feltSpeed(session.actor, flownSteps, candidate !== null, session.actor.position),
-      this.feltSpeed(session.actor, flownSteps, candidate !== null, {
-        x: pose.position.x - pose.velocity.x,
-        y: pose.position.y - pose.velocity.y,
-      })
-    );
+    const normalSpeed = session.knockback
+      ? Math.max(cruise, knockbackSpeed(session.knockback, flownSteps))
+      : cruise;
     const speed = Math.max(normalSpeed, contactAllowance, kickAllowance);
     const velocity = Math.hypot(pose.velocity.x, pose.velocity.y);
     const displacement = Math.hypot(
@@ -964,7 +967,7 @@ export class PlayerMotionService {
     if (changingRail && candidate && previousLock && candidate.height !== previousLock.height) {
       const hops = comboSettled(session.combo, 0) ? 1 : (session.combo?.hops ?? 0) + 1;
       session.combo = { hops, flown: flownSteps, time: PLAYER_MOTION.poseLeadFrames + unflown };
-      this.onHop?.(session.actor.id, { ...session.actor.position }, previousLock, candidate, hops);
+      this.onHop(session.actor.id, { ...session.actor.position }, previousLock, candidate, hops);
     }
     session.actor.position = { x: pose.position.x, y: pose.position.y };
     session.actor.velocity = { x: pose.velocity.x, y: pose.velocity.y };
@@ -986,7 +989,7 @@ export class PlayerMotionService {
     }
     this.publish(session);
     if (contactSpeed !== undefined) {
-      this.contacts?.commit(session.actor, pose, incoming, pose.tick);
+      this.contacts.commit(session.actor, pose, flight);
     }
     return { ok: true, blockedMs };
   }

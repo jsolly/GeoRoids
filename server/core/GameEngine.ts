@@ -227,6 +227,7 @@ export class GameEngine {
       spatialIndex: () => this.asteroidManager.spatialIndex(),
       getAsteroid: (id) => this.asteroidManager.getAsteroid(id),
       recordMiningHit: (id, owner) => this.asteroidManager.recordMiningHit(id, owner),
+      turn: (rocks, change) => this.asteroidManager.turn(rocks, change),
     },
     mining: {
       damageFor: (owner) => this.asteroidMining.damageFor(owner),
@@ -271,10 +272,10 @@ export class GameEngine {
     (id, from, source, target, count) =>
       this.contourBridges.noteHop(id, from, source, target, count, this.gameTime),
     {
-      probe: (actor, pose, incoming, tick, behind) =>
-        this.contactCombat.probePose(actor, pose, incoming, tick, behind),
-      commit: (actor, pose, incoming, tick) => {
-        this.contactCombat.poseContact(actor, pose, incoming, tick, true);
+      flownFor: (tick, behind) => this.contactCombat.flownFor(tick, behind),
+      probe: (actor, pose, flight) => this.contactCombat.poseContact(actor, pose, flight, false),
+      commit: (actor, pose, flight) => {
+        this.contactCombat.poseContact(actor, pose, flight, true);
       },
     }
   );

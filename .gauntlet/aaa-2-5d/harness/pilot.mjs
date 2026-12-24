@@ -34,6 +34,7 @@ export class Pilot {
     this.lastState = null;
     this.errors = [];
     this.joinFailures = 0;
+    this.shots = 0;
   }
 
   get touch() {
@@ -355,6 +356,7 @@ export class Pilot {
    * finger rests on its own button, which the game's canvas gestures ignore, so it stays.
    */
   async fire(state, world) {
+    this.shots++;
     if (this.touch) {
       await this.releaseSteer();
       const toward = world ?? {

@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { launchBrowser } from '/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness/browser.mjs';
-const browser = await launchBrowser();
+const { browser } = await launchBrowser();
+execFileSync('node', ['bundle-bench.mjs', 'bundle.js', 'field.json'], { cwd: import.meta.dirname, stdio: 'inherit' });
 const page = await browser.newPage();
 page.on('pageerror', (e) => console.error('pageerror', e.message));
 await page.setContent('<canvas id="c"></canvas>');

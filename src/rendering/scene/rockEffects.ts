@@ -82,11 +82,11 @@ const PIT_VENT = { dustRate: 9, emberRate: 20 } as const;
 const MAX_PENDING = 32;
 /** A server hit report within this long of a landed bolt is that bolt's. */
 const LANDED_MS = 700;
-/** Lights thrown by blows and breaks: reach past the rock's radius, brightness (`floor`: the share of it on the floor) and life. */
+/** Lights thrown by blows and breaks: reach past the rock's radius, brightness and life. */
 const BLOW_LIGHT = {
-  hit: { reach: 90, reachPerRadius: 1.8, intensity: 1.3, floor: 0.9, lifeMs: 170 },
-  knock: { reach: 120, reachPerRadius: 1.6, intensity: 1.7, floor: 0.9, lifeMs: 320 },
-  break: { reach: 230, reachPerRadius: 4.2, intensity: 2.7, floor: 1.6, lifeMs: 1500 },
+  hit: { reach: 90, reachPerRadius: 1.8, intensity: 1.3, lifeMs: 170 },
+  knock: { reach: 120, reachPerRadius: 1.6, intensity: 1.7, lifeMs: 320 },
+  break: { reach: 230, reachPerRadius: 4.2, intensity: 2.7, lifeMs: 1500 },
 } as const;
 
 /** A thrown light is white this long, falls from its flash this fast, then burns on at this share of it. */
@@ -332,8 +332,6 @@ export class RockEffects {
     y: number;
     reach: number;
     intensity: number;
-    /** How strong it falls on the floor, as a share of what the bodies take. */
-    floor: number;
     color: Readonly<Rgb>;
     /** Null until the first frame draws it. */
     bornMs: number | null;
@@ -557,7 +555,7 @@ export class RockEffects {
     y: number,
     radius: number,
     mineral: RockMineralId,
-    look: (typeof BLOW_LIGHT)[keyof typeof BLOW_LIGHT],
+    look: { reach: number; reachPerRadius: number; intensity: number; lifeMs: number },
     strength: number
   ): void {
     if (this.lights.length >= MAX_PENDING) {
@@ -568,7 +566,6 @@ export class RockEffects {
       y,
       reach: look.reach + radius * look.reachPerRadius,
       intensity: look.intensity * strength,
-      floor: look.floor,
       color: lifted(rockSurface(mineral).veinColor, 0.15),
       bornMs: null,
       lifeMs: look.lifeMs,
@@ -594,7 +591,7 @@ export class RockEffects {
       pushBurstLight(frame, light.x, light.y, light.reach, intensity, color);
       const reach = light.reach * 1.25;
       // Only the bodies take the white of the flash; the floor stays dark enough to read the shards on.
-      const floor = { color: light.color, reach, intensity: intensity * light.floor };
+      const floor = { color: light.color, reach, intensity: intensity * 0.9 };
       pushFloorLight(frame, light.x, light.y, floor, true);
     }
     this.lights.length = kept;

@@ -4,21 +4,21 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 30
     }
   ],
-  "port": 4470,
+  "port": 4340,
   "stackArgs": [],
-  "command": "'node' 'run/preview.cjs'",
-  "askedAt": 1798117135246,
+  "command": "'node' 'play.mjs' 'phone'",
+  "askedAt": 1798117150680,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/pv-r6/run",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r10-b/phone",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/pv-r6/run"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-audio-r10-b/phone"
     ],
     "links": [
       [
-        "/home/user/GeoRoids",
+        "/home/user/wt-audio",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "f3a446dd74838759fc63373c6cb1ee25f39967bc"
+  "target": "3f044d6fe470f11bf84fdac21749122bd7b47f5d"
 }

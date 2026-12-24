@@ -266,11 +266,13 @@ const DECK_COURSES = [
   { plates: 1, near: 0.565, far: 0.665, step: 0.02 },
 ] as const;
 /** How steeply every plate faces the fire: enough to catch its light, and the key light, by side. */
-const DECK_PITCH = 0.42;
+const DECK_PITCH = 0.17;
+/** How far the well's corners lie from the fire. */
+const WELL = 0.486;
 /** The coals the hearth stands in, ring by ring: slabs, and where they lie. */
 const DECK_COALS = [
-  { slabs: 13, near: 0.27, far: 0.375, gap: 0.013 },
-  { slabs: 17, near: 0.39, far: 0.505, gap: 0.007 },
+  { slabs: 13, near: 0.27, far: 0.355, gap: 0.008 },
+  { slabs: 17, near: 0.365, far: WELL, gap: 0.0045 },
 ] as const;
 
 /** A fixed 0..1 for every `n`, stirred enough that neighbours differ. */
@@ -307,7 +309,7 @@ function townDeckMesh(builder: MeshBuilder): Point2[] {
     const [outX, outY] = [Math.cos(facing), Math.sin(facing)];
     addSheet(builder, patch(i, 0.49, 0.995, [0, 0], [1, 0]), () => 0.03, MESH_MATERIAL.seam);
     // Fire runs in along the middle of the side: broad at the well, a thread at the rim.
-    const channel = (reach: number) => 0.034 - 0.022 * ((reach - 0.5) / 0.5);
+    const channel = (reach: number) => 0.022 - 0.013 * ((reach - 0.5) / 0.5);
     const [mouth, tail] = [channel(0.5), channel(0.97)];
     const [inLeft, outLeft] = [
       patch(i, 0.5, 0.97, [0.5, -mouth], [0.5, mouth]),
@@ -323,7 +325,7 @@ function townDeckMesh(builder: MeshBuilder): Point2[] {
       for (const [c, { plates, near, far, step }] of DECK_COURSES.entries()) {
         const home = i * 31 + half * 7 + c * 3;
         const cut = 0.5 + (wearOf(home) - 0.5) * 0.24;
-        const bank = 0.045;
+        const bank = 0.034;
         for (let k = 0; k < plates; k++) {
           const from = plates > 1 && k > 0 ? half * 0.5 + cut * 0.5 : half * 0.5;
           const to = plates > 1 && k === 0 ? half * 0.5 + cut * 0.5 : half * 0.5 + 0.5;
@@ -345,26 +347,30 @@ function townDeckMesh(builder: MeshBuilder): Point2[] {
         }
       }
     }
-    addSheet(builder, patch(i, 0.525, 0.553, [0, 0], [1, 0]), () => 0.1, MESH_MATERIAL.ember);
+    addSheet(builder, patch(i, 0.533, 0.553, [0, 0], [1, 0]), () => 0.1, MESH_MATERIAL.ember);
     addPlate(
       builder,
-      patch(i, 0.485, 0.522, [0, 0], [1, 0]),
+      patch(i, 0.49, 0.527, [0, 0], [1, 0]),
       0.01,
       () => 0.12,
       0.4,
       MESH_MATERIAL.metal
     );
   }
-  addSheet(builder, regular(16, 0.51), () => 0, MESH_MATERIAL.ember);
+  addSheet(builder, regular(8, 0.495), () => 0, MESH_MATERIAL.ember);
   for (const [ring, { slabs, near, far, gap }] of DECK_COALS.entries()) {
     for (let k = 0; k < slabs; k++) {
       const n = 400 + ring * 50 + k;
-      const at = (reach: number, edge: number, way: number): Point2 => {
+      const at = (share: number, edge: number, way: number): Point2 => {
         const sway = (wearOf(400 + ring * 50 + ((k + edge) % slabs)) - 0.5) * 0.4;
-        const angle = ((k + edge + sway) / slabs) * Math.PI * 2 + (way * gap) / reach;
+        const angle = ((k + edge + sway) / slabs) * Math.PI * 2 + (way * gap) / share;
+        // The outer slabs fill the well out to its eight sides.
+        const offSide = angle - (Math.round(angle / (Math.PI / 4) - 0.5) + 0.5) * (Math.PI / 4);
+        const reach = share === far ? (WELL * Math.cos(Math.PI / 8)) / Math.cos(offSide) : share;
         return [Math.cos(angle) * reach, Math.sin(angle) * reach];
       };
-      const [inner, rim] = [near + wearOf(n + 0.3) * 0.02, far - wearOf(n + 0.6) * 0.02];
+      const inner = near + wearOf(n + 0.3) * 0.02;
+      const rim = ring === 0 ? far - wearOf(n + 0.6) * 0.02 : far;
       const slab = [at(rim, 0, 1), at(rim, 1, -1), at(inner, 1, -1), at(inner, 0, 1)];
       addSheet(builder, slab, () => 0.02, MESH_MATERIAL.seam, wearOf(n));
     }
@@ -386,7 +392,7 @@ function dockArmMesh(builder: MeshBuilder): Point2[] {
   const body = box(-1.25, 1.25, -0.5, 0.5);
   addSheet(builder, body, () => 0.02, MESH_MATERIAL.body);
   addSheet(builder, box(-1.24, 1.24, -0.48, 0.48), () => 0.06, MESH_MATERIAL.seam);
-  addSheet(builder, box(-1.25, 1.18, -0.055, 0.055), () => 0.08, MESH_MATERIAL.ember);
+  addSheet(builder, box(-1.25, 1.18, -0.045, 0.045), () => 0.08, MESH_MATERIAL.ember);
   for (const side of [-1, 1]) {
     const row = (x0: number, x1: number, from: number, to: number) =>
       box(x0, x1, Math.min(side * from, side * to), Math.max(side * from, side * to));

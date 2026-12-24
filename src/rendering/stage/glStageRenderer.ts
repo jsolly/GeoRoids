@@ -843,7 +843,9 @@ export class GlStageRenderer {
     if (mirrored) {
       // The image lies below the deck: it needs a depth of its own, then the pad's comes back.
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.pass.draw(camera, { ...hero, alpha: 1, mirror: true }, this.ship(hero, 'far'));
+      const image = this.ship(hero, 'far');
+      this.pass.layDepth(camera, image, true);
+      this.pass.draw(camera, { ...hero, alpha: 1, mirror: true }, image);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       this.pass.layDepth(camera, pad);
     }

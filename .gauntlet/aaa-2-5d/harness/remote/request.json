@@ -1,35 +1,21 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 30
+      "id": "command-desktop-town-still",
+      "case": "desktop-town-still",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-town-still",
+      "case": "phone-town-still",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh'",
-  "askedAt": 1798155470756,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/hang3",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/hang3"
-    ],
-    "links": [
-      [
-        "/home/user/wt-speed-draw",
-        "."
-      ],
-      [
-        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "a66f6057e7c0fd914b99aaad3768570c8fe05246"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 1 --pilots 1",
+  "askedAt": 1798155519388,
+  "target": "b3ae19f504904ad196c79d8641ce9d5a1d03ab34 with uncommitted edits"
 }

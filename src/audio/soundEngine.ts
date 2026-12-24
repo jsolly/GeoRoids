@@ -146,14 +146,10 @@ class SoundEngine {
   /** The take each asset played last, so no layer repeats its previous take. */
   private readonly lastVariant = new Map<SfxAssetId, number>();
   private scoreSettled = false;
-  private worldHeld = false;
 
   /** Session start: begin decoding every effect so the first shot is ready. */
   preload(mixer: Mixer): void {
     mixer.settleScore(this.scoreSettled);
-    if (this.worldHeld) {
-      mixer.holdWorld(true);
-    }
     for (const id of Object.keys(SFX_ASSETS) as SfxAssetId[]) {
       void requestAsset(mixer.context, id);
     }
@@ -312,14 +308,6 @@ class SoundEngine {
       currentTime - HUSH_SPARES_SECONDS
     );
     mixer.duckBeds(HUSH_DB, HUSH_HOLD_SECONDS);
-  }
-
-  /** Keep the world's sounds back while the title's launch flies in; they return behind its landing. */
-  holdWorld(held: boolean): void {
-    if (held !== this.worldHeld) {
-      this.worldHeld = held;
-      getRunningMixer()?.holdWorld(held);
-    }
   }
 
   /** A looping voice on the world's bed bus (ducked under big events), or null while effects are off or loading. */

@@ -36,16 +36,14 @@ import { glslFloat } from './shading';
  * For each cell of a grid laid over the view of the rock, a list of the rows
  * that can show or meet another within it: a pixel tests about ten planes, not
  * a hundred. A list holds row numbers, three to a float, up to `END_MARK`; each
- * bite's and block's header comes before its own planes. Its last place holds how
- * deep the cell's middle lies inside the outline, in `DEPTH_STEP`s.
+ * bite's and block's header comes before its own planes.
  */
 const GRID = 12;
 /** The grid covers this far out from the centre; beyond it the border cells serve. */
 const GRID_REACH = 1.1;
 const LIST_TEXELS = 6;
-const LIST_ENTRIES = LIST_TEXELS * 12 - 1;
+const LIST_ENTRIES = LIST_TEXELS * 12;
 const END_MARK = 255;
-const DEPTH_STEP = 1 / 200;
 /** A plane nearer edge-on than this counts as this steep. */
 const STEEPEST = 0.004;
 /** Lists hold while a rock turns up to this far (radians) from where they were written. */
@@ -53,12 +51,10 @@ const LIST_TURN = 0.075;
 /** Past this share of it they may be written again, a few a frame. */
 const EARLY_TURN = 0.6;
 const EARLY_LISTS = 2;
-/** An edge farther than this from a pixel adds nothing to it: past every seam, cleft and soft shadow edge. */
-const EDGE_REACH = 0.17;
+/** Planes that meet the visible one this close count: past every seam, cleft and soft shadow edge, and that turn. */
+const LIST_MARGIN = 0.17 + LIST_TURN;
 /** A body of one block this small is listed whole in every cell: it may turn any way. */
 const WHOLE_ROWS = 24;
-/** Bites and blocks one pixel can lie over: a list that names more keeps the last place for the rest. */
-const SPANS = 12;
 /** Texels per form: the body's rows, then the grid's lists. */
 export const ROCK_FORM_TEXELS = MAX_PLANES + GRID * GRID * LIST_TEXELS;
 /** Damage stages: chunks lost. */
@@ -228,8 +224,6 @@ const TIGHTER = 0.7;
 const TIGHTER_TRIES = 10;
 
 const list: number[] = [];
-/** How deep inside the outline the point of `list` lies, clear of every bite; 0 outside or unknown. */
-let listDepth = 0;
 
 /** What a block shows at the point `spans` was filled for, once the bites are out of it. */
 interface Shown {
@@ -291,31 +285,16 @@ function measure(form: RockForm, span: Span, x: number, y: number): void {
 }
 
 /**
- * List, into `list`, every row that bounds its block within `near` of view
- * point (x, y), of the blocks that show or meet what shows within `margin`. Of
- * a block that shows, the faces that meet its own within `margin` count too:
- * only those have ridges to draw.
+ * List, into `list`, every row that shows, or meets what shows, within `margin`
+ * of view point (x, y).
  */
-function listNear(form: RockForm, x: number, y: number, near: number, margin: number): void {
+function listNear(form: RockForm, x: number, y: number, margin: number): void {
   const { slopes, facing } = form;
   const count = spanAt(form, x, y);
-  const meets = (a: number, b: number, rise: number, reach: number): boolean =>
-    rise * rise < reach * reach * Math.max(apart(slopes, a, b), 4e-4);
-  const bounds = (span: Span, i: number, ridges: number): boolean => {
-    if (i === span.topRow || i === span.lowRow) {
-      return true;
-    }
-    const h =
-      (slopes[i * 3] as number) * x +
-      (slopes[i * 3 + 1] as number) * y +
-      (slopes[i * 3 + 2] as number);
-    return facing[i] === 1
-      ? meets(i, span.topRow, h - span.top, ridges)
-      : meets(i, span.lowRow, h - span.low, near);
-  };
+  const reach = margin * margin;
+  const meets = (a: number, b: number, rise: number): boolean =>
+    rise * rise < reach * Math.max(apart(slopes, a, b), 4e-4);
   list.length = 0;
-  listDepth = 0;
-  let clear = Number.POSITIVE_INFINITY;
   // The top block here with the bites filled in, and with them taken out.
   let whole: Shown | null = null;
   let torn: Shown | null = null;
@@ -325,15 +304,11 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
     const span = spans[k] as Span;
     if (isBite(form, span)) {
       measure(form, span, x, y);
-      clear = Math.min(clear, -span.rim);
       bitten ||= span.rim > -margin;
       deep ||= span.rim > margin;
       if (span.rim > -margin) {
-        list.push(span.header);
-        for (let i = span.header + 1; i < span.end; i++) {
-          if (bounds(span, i, near)) {
-            list.push(i);
-          }
+        for (let i = span.header; i < span.end; i++) {
+          list.push(i);
         }
       }
     } else if (span.rim > 0) {
@@ -349,22 +324,19 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
   if (torn && torn.span !== whole?.span) {
     measure(form, torn.span, x, y);
   }
-  listDepth = Math.max(0, Math.min(clear, Math.max(whole?.span.rim ?? 0, torn?.span.rim ?? 0)));
-  const under = (own: Shown, top: Shown | null, reach: number): boolean =>
+  const under = (own: Shown, top: Shown | null): boolean =>
     top !== null &&
     own.span !== top.span &&
-    top.span.rim > reach &&
+    top.span.rim > margin &&
     (own.row === top.row ||
-      (own.height < top.height && !meets(own.row, top.row, top.height - own.height, reach)));
-  const hidden = (span: Span, reach: number): boolean =>
-    (deep || under({ span, height: span.top, row: span.topRow }, whole, reach)) &&
-    (!bitten || under(bittenTop(form, count, span), torn, reach));
+      (own.height < top.height && !meets(own.row, top.row, top.height - own.height)));
   for (let k = 0; k < count; k++) {
     const span = spans[k] as Span;
     if (isBite(form, span) || span.rim < -margin) {
       continue;
     }
-    if (hidden(span, margin)) {
+    const hiddenWhole = deep || under({ span, height: span.top, row: span.topRow }, whole);
+    if (hiddenWhole && (!bitten || under(bittenTop(form, count, span), torn))) {
       continue;
     }
     measure(form, span, x, y);
@@ -373,10 +345,16 @@ function listNear(form: RockForm, x: number, y: number, near: number, margin: nu
     }
     // The pair that bounds the outline goes first, where `rockOutline` meets it.
     list.push(span.header, span.rimNear, span.rimFar);
-    const ridges = hidden(span, near) ? near : margin;
     for (let i = span.header + 1; i < span.end; i++) {
-      const kept = i !== span.rimNear && i !== span.rimFar;
-      if (kept && (facing[i] === 1 || span.rim < margin) && bounds(span, i, ridges)) {
+      const h =
+        (slopes[i * 3] as number) * x +
+        (slopes[i * 3 + 1] as number) * y +
+        (slopes[i * 3 + 2] as number);
+      const near =
+        facing[i] === 1
+          ? i === span.topRow || meets(i, span.topRow, h - span.top)
+          : span.rim < margin && (i === span.lowRow || meets(i, span.lowRow, h - span.low));
+      if (near && i !== span.rimNear && i !== span.rimFar) {
         list.push(i);
       }
     }
@@ -389,13 +367,12 @@ function writeLists(form: RockForm, out: Float32Array, offset: number): void {
     const x = (((cell % GRID) + 0.5) * 2 * GRID_REACH) / GRID - GRID_REACH;
     const y = ((Math.floor(cell / GRID) + 0.5) * 2 * GRID_REACH) / GRID - GRID_REACH;
     list.length = 0;
-    listDepth = 0;
     if (Math.hypot(x, y) < LIST_REACH + CELL_REACH) {
-      let share = 1;
-      for (let k = 0; k <= TIGHTER_TRIES && (k === 0 || list.length >= LIST_ENTRIES); k++) {
-        const near = LIST_TURN * share + CELL_REACH;
-        listNear(form, x, y, near, near + EDGE_REACH * share);
-        share *= TIGHTER;
+      let margin = LIST_MARGIN;
+      listNear(form, x, y, margin + CELL_REACH);
+      for (let k = 0; k < TIGHTER_TRIES && list.length >= LIST_ENTRIES; k++) {
+        margin *= TIGHTER;
+        listNear(form, x, y, margin + CELL_REACH);
       }
       list.length = Math.min(list.length, LIST_ENTRIES - 1);
     }
@@ -411,10 +388,6 @@ function writeList(out: Float32Array, offset: number): void {
       (list[at + 1] ?? END_MARK) * 256 +
       (list[at + 2] ?? END_MARK) * 65_536;
   }
-  // The very last place is the depth's: a list never fills it.
-  const depth = Math.min(254, Math.floor(listDepth / DEPTH_STEP));
-  const last = offset + LIST_TEXELS * 4 - 1;
-  out[last] = ((out[last] as number) % 65_536) + depth * 65_536;
 }
 
 /** Distinct splinter shapes per mineral. */
@@ -542,7 +515,6 @@ class RockForms {
     this.texels.set(rows);
     if (count <= WHOLE_ROWS) {
       list.length = 0;
-      listDepth = 0;
       for (let i = 0; i < count; i++) {
         list.push(i);
       }
@@ -597,30 +569,22 @@ class RockForms {
 export const rockForms = new RockForms();
 
 /**
- * The same surface per pixel. A plane is kept as its body row, scaled as it is
- * there, with how far it faces the viewer: a `side`. The view ray through the
- * pixel is turned into body axes once, so no plane is turned.
- *
- * `rockShape` fills `RockHit` at view point `p` (unit radius): the side that
- * shows, the height, the row it came from and its block's, that block's own rim
- * and `rim`, the signed distance to the rock's outline, positive inside. It
- * keeps what every bite and block spans there in `g_spans`, so `rockEdges` need
- * walk only the planes of the block that shows. That calls
- * `rockEdge(distance, pair, valley, across)` for each side the surface meets: the distance to the line
- * they share, a symmetric 0..1 id of that seam, whether it is a valley, and the
- * side across it. Expects `uniform highp sampler2D u_forms`; call `rockTurn`
- * first.
+ * The same surface per pixel. `rockShape` fills `RockHit` at view point `p`
+ * (unit radius): the slopes, centre height and tag of the plane that shows, the
+ * height, the row it came from and its block's, and `rim`, the signed distance
+ * to the rock's outline, positive inside. `rockEdges` then walks every plane
+ * the winner can meet and calls `rockEdge(distance, pair, valley, across)` for
+ * each: the distance to the line they share, a symmetric 0..1 id of that seam,
+ * whether it is a valley, and the plane across it. Expects
+ * `uniform highp sampler2D u_forms` and a global `mat3 g_turn`, body to view.
  */
 export const ROCK_FORM_GLSL = `
 struct RockHit {
-  vec4 side;
+  vec4 plane; // slope x, slope y, height at the centre, tag
   float height;
   float rim;
-  float own;  // rim of its block alone
-  int row;    // under zero in the wall of a bite
+  int row;
   int block;  // row of its block's header
-  int span;   // its block's place in g_spans
-  int entry;  // and its header's in the list
 };
 struct RockSpan {
   vec4 top;
@@ -628,15 +592,8 @@ struct RockSpan {
   float topH;
   float lowH;
   int topRow;
-  int lowRow;
 };
-// Bites first: where each begins and ends, and the row of its far wall. Then blocks: height, rim and top row.
-vec3 g_spans[${SPANS}];
-int g_bites;
-int g_spanCount;
-mat3 g_turn; // body to view
-vec3 g_eye;  // the pixel's point of the view plane, in body axes
-vec3 g_view; // the way to the viewer, in body axes
+mat3 g_turn;
 void rockTurn(vec4 q) {
   vec3 a = q.xyz + q.xyz;
   vec3 w = a * q.w;
@@ -651,116 +608,68 @@ void rockTurn(vec4 q) {
 vec4 rockRow(int form, int i) {
   return texelFetch(u_forms, ivec2(i, form), 0);
 }
-ivec2 rockCell(vec2 p) {
-  return clamp(ivec2((p + ${glslFloat(GRID_REACH)}) * ${glslFloat(GRID / (2 * GRID_REACH))}), 0, ${GRID - 1});
-}
-// Look at point p of the view: the first texel of the list of rows near it.
-int rockLook(vec2 p) {
-  g_eye = vec3(p, 0.0) * g_turn;
-  g_view = vec3(0.0, 0.0, 1.0) * g_turn;
-  ivec2 cell = rockCell(p);
+// The first texel of the list of rows near p.
+int rockList(vec2 p) {
+  ivec2 cell = clamp(ivec2((p + ${glslFloat(GRID_REACH)}) * ${glslFloat(GRID / (2 * GRID_REACH))}), 0, ${GRID - 1});
   return ${MAX_PLANES} + (cell.y * ${GRID} + cell.x) * ${LIST_TEXELS};
 }
-// Entry k of a list, asked for in order: 'words' holds what is left of its texel.
-int rockEntry(int form, int list, int k, inout uvec4 words) {
-  int third = k / 3;
-  if (k == third * 3) {
-    words = third == (third / 4) * 4 ? uvec4(rockRow(form, list + third / 4)) : words.yzww;
-  }
-  int i = int(words.x & 255u);
-  words.x >>= 8u;
-  return i;
+int rockEntry(uvec4 words, int k) {
+  int at = k - (k / 12) * 12;
+  return int((words[at / 3] >> uint(8 * (at - (at / 3) * 3))) & 255u);
 }
-const RockSpan NO_SPAN = RockSpan(vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0, 0.0, 0.0, 1.0), 1e6, -1e6, -1, -1);
-// How far a plane in body axes faces the viewer, never quite edge-on.
-float rockFacing(vec4 q) {
-  float z = dot(q.xyz, g_view);
-  return z > 0.0 ? max(z, ${glslFloat(STEEPEST)}) : min(z, ${glslFloat(-STEEPEST)});
-}
-// Lower the span to one more plane; q is the plane in body axes, scaled by 1 + tag. True where it does.
-bool rockCut(inout RockSpan span, vec4 q, int row) {
-  float z = rockFacing(q);
-  float h = (q.w - dot(q.xyz, g_eye)) / z;
-  if (z > 0.0) {
-    if (h >= span.topH) { return false; }
-    span.top = vec4(q.xyz, z);
-    span.topH = h;
-    span.topRow = row;
-    return true;
-  }
-  if (h <= span.lowH) { return false; }
-  span.low = vec4(q.xyz, z);
-  span.lowH = h;
-  span.lowRow = row;
-  return true;
-}
-// The way out of a side, as long as makes it one unit toward the viewer.
-vec3 rockOut(vec4 side) {
-  return side.xyz / side.w;
-}
-float rockTag(vec4 side) {
-  return length(side.xyz) - 1.0;
+const RockSpan NO_SPAN = RockSpan(vec4(0.0), vec4(0.0), 1e6, -1e6, -1);
+// Lower the span to one more plane; q is the plane in body axes, scaled by 1 + tag.
+void rockCut(inout RockSpan span, vec4 q, vec2 p, int row) {
+  vec3 n = g_turn * q.xyz;
+  bool front = n.z > 0.0;
+  float z = front ? max(n.z, ${glslFloat(STEEPEST)}) : min(n.z, ${glslFloat(-STEEPEST)});
+  vec4 plane = vec4(vec3(-n.xy, q.w) / z, length(q.xyz) - 1.0);
+  float h = dot(plane.xy, p) + plane.z;
+  if (front) { if (h < span.topH) { span.top = plane; span.topH = h; span.topRow = row; } }
+  else if (h > span.lowH) { span.low = plane; span.lowH = h; }
 }
 float rockRimOf(RockSpan span) {
-  return (span.topH - span.lowH) / max(length(rockOut(span.top) - rockOut(span.low)), 0.05);
+  return (span.topH - span.lowH) / max(length(span.top.xy - span.low.xy), 0.05);
 }
 RockHit rockShape(int form, vec2 p) {
-  RockHit hit = RockHit(vec4(0.0, 0.0, 0.0, 1.0), -1e6, -1e6, -1e6, -1, -1, -1, 0);
-  float best = -1e6;
+  RockHit hit = RockHit(vec4(0.0), -1e6, -1e6, -1, -1);
   RockSpan span = NO_SPAN;
+  RockSpan bites[3] = RockSpan[3](NO_SPAN, NO_SPAN, NO_SPAN);
+  int bitten = 0;
   int header = -1;
-  int entry = 0;
   bool bite = false;
-  g_bites = 0;
-  g_spanCount = 0;
-  int list = rockLook(p);
+  int list = rockList(p);
   uvec4 words = uvec4(0u);
   for (int k = 0; k < ${LIST_ENTRIES}; k++) {
-    int i = rockEntry(form, list, k, words);
+    if (k == (k / 12) * 12) { words = uvec4(rockRow(form, list + k / 12)); }
+    int i = rockEntry(words, k);
     vec4 q = i == ${END_MARK} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
-    if (q.w < ${glslFloat(BLOCK_HEADER)}) { rockCut(span, q, i); continue; }
+    if (q.w < ${glslFloat(BLOCK_HEADER)}) { rockCut(span, q, p, i); continue; }
     if (header >= 0) {
-      int at = min(g_spanCount, ${SPANS - 1});
-      g_spanCount = at + 1;
       if (bite) {
-        g_spans[at] = vec3(span.lowH, span.topH, float(span.lowRow));
-        g_bites = g_spanCount;
+        bites[bitten] = span;
+        bitten = min(bitten + 1, 2);
       } else {
-        float rim = rockRimOf(span);
-        g_spans[at] = vec3(span.topH, rim, float(span.topRow));
-        int torn = -1;
-        for (int b = 0; b < g_bites; b++) {
-          if (span.topH < g_spans[b].y && span.topH > g_spans[b].x) {
-            span.topH = g_spans[b].x;
-            torn = int(g_spans[b].z);
+        for (int b = 0; b < bitten; b++) {
+          if (span.topH < bites[b].topH && span.topH > bites[b].lowH) {
+            span.top = bites[b].low;
+            span.topH = bites[b].lowH;
+            span.topRow = -2;
           }
         }
-        if (torn >= 0) {
-          vec4 far = rockRow(form, torn);
-          span.top = vec4(far.xyz, rockFacing(far));
-          rim = rockRimOf(span);
-        }
+        float rim = rockRimOf(span);
         // A pixel just outside every block still takes the look of the nearest.
         float score = rim > 0.0 ? span.topH : rim - 100.0;
-        if (score > best) {
-          best = score;
-          hit.side = span.top;
-          hit.height = span.topH;
-          hit.own = rim;
-          hit.row = torn >= 0 ? -2 : span.topRow;
-          hit.block = header;
-          hit.span = at;
-          hit.entry = entry;
-        }
+        if (score > hit.height) { hit.plane = span.top; hit.height = score; hit.row = span.topRow; hit.block = header; }
         hit.rim = max(hit.rim, rim);
       }
     }
     if (i == ${END_MARK}) { break; }
     header = i;
-    entry = k;
     bite = q.w >= ${glslFloat(BITE_HEADER)};
     span = NO_SPAN;
   }
+  if (hit.height < -50.0) { hit.height = dot(hit.plane.xy, p) + hit.plane.z; }
   return hit;
 }`;
 
@@ -768,32 +677,27 @@ RockHit rockShape(int form, vec2 p) {
  * `rockOutline`, the signed distance to the rock's outline alone, positive
  * inside. Far outside, `rim` of `rockShape` reads too near past a corner: here
  * every pair of planes on the way to the span is asked, and the farthest
- * stands; it stops once that is over `enough`. `rockDepth` is a quick lower bound of it,
- * 0 where the point may lie outside. Expects `ROCK_FORM_GLSL`.
+ * stands. Expects `ROCK_FORM_GLSL`.
  */
 export const ROCK_OUTLINE_GLSL = `
-float rockDepth(int form, vec2 p) {
-  ivec2 cell = rockCell(p);
-  float last = rockRow(form, ${MAX_PLANES} + (cell.y * ${GRID} + cell.x) * ${LIST_TEXELS} + ${LIST_TEXELS - 1}).w;
-  vec2 middle = (vec2(cell) + 0.5) * ${glslFloat((2 * GRID_REACH) / GRID)} - ${glslFloat(GRID_REACH)};
-  return max(0.0, floor(last / 65536.0) * ${glslFloat(DEPTH_STEP)} - ${glslFloat(LIST_TURN)} - distance(p, middle));
-}
-float rockOutline(int form, vec2 p, float enough) {
+float rockOutline(int form, vec2 p) {
   float outline = -1e6;
   float own = 1e6;
   RockSpan span = NO_SPAN;
-  int list = rockLook(p);
+  int list = rockList(p);
   uvec4 words = uvec4(0u);
   bool block = false;
   for (int k = 0; k < ${LIST_ENTRIES}; k++) {
-    int i = rockEntry(form, list, k, words);
+    if (k == (k / 12) * 12) { words = uvec4(rockRow(form, list + k / 12)); }
+    int i = rockEntry(words, k);
     vec4 q = i == ${END_MARK} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
     if (q.w < ${glslFloat(BLOCK_HEADER)}) {
-      if (rockCut(span, q, i) && span.topH < 1e5 && span.lowH > -1e5) { own = min(own, rockRimOf(span)); }
+      rockCut(span, q, p, i);
+      if (span.topH < 1e5 && span.lowH > -1e5) { own = min(own, rockRimOf(span)); }
       continue;
     }
     if (block) { outline = max(outline, own); }
-    if (i == ${END_MARK} || outline > enough) { break; }
+    if (i == ${END_MARK}) { break; }
     block = q.w < ${glslFloat(BITE_HEADER)};
     span = NO_SPAN;
     own = 1e6;
@@ -803,71 +707,80 @@ float rockOutline(int form, vec2 p, float enough) {
 
 /** Expects `ROCK_FORM_GLSL` and a `void rockEdge(float, float, float, vec4)` before inclusion. */
 export const ROCK_EDGE_GLSL = `
-// One edge at most per step, met in one place: a software renderer runs every copy of rockEdge.
-// Right after rockShape, whose 'hit' and spans it reads: first the other bites and blocks there,
-// then the step down to the block under this one, then the ridges with this block's other faces.
+// One edge at most per entry, met in one place: a software renderer runs every copy of rockEdge.
 void rockEdges(int form, vec2 p, RockHit hit) {
-  float tag = rockTag(hit.side);
-  vec3 way = rockOut(hit.side);
-  bool torn = hit.row < 0;
+  RockSpan span = NO_SPAN;
+  int header = -1;
+  bool bite = false;
+  float ownRim = 1e6;
+  vec4 under = hit.plane;
   float underH = -1e6;
-  int under = -1;
-  int list = rockLook(p);
-  int k = hit.entry;
-  uvec4 words = uvec4(rockRow(form, list + k / 12));
-  int skip = (k / 3) - (k / 12) * 4;
-  words = skip == 0 ? words : skip == 1 ? words.yzww : skip == 2 ? words.zwww : words.wwww;
-  words.x >>= uint(8 * (k - (k / 3) * 3 + 1));
-  for (int step = 0; step < ${SPANS + LIST_ENTRIES}; step++) {
-    int i = -1;
-    float otherH = 0.0;
-    float d = -1.0; // under zero: where this one and the other meet
-    float valley = 0.0;
-    bool own = step > g_spanCount;
-    if (own) {
-      k++;
-      i = torn ? ${END_MARK} : rockEntry(form, list, k, words);
-      if (i == ${END_MARK}) { break; }
-    } else if (step == g_spanCount) {
-      if (torn) { break; }
-      i = under;
-      d = hit.own;
-    } else {
-      vec3 span = g_spans[step];
-      int row = int(span.z);
-      otherH = span.x;
-      if (step < g_bites) {
-        // The lip of a bite, from outside it.
-        if (!torn && span.y > hit.height) { i = row; }
-      } else if (step == hit.span) {
-        if (torn) { i = row; }
-      } else if (span.y > 0.0) {
-        // Another block under this one: they meet in a valley where it comes up through.
-        i = row;
-        valley = 1.0;
-        if (otherH > underH) { underH = otherH; under = row; }
-      } else if (otherH > hit.height) {
-        // One that stands over this face, past its foot.
-        i = row;
-        valley = 1.0;
-        d = -span.y;
+  int list = rockList(p);
+  uvec4 words = uvec4(0u);
+  bool torn = hit.row < 0;
+  bool last = false;
+  for (int k = 0; k < ${LIST_ENTRIES}; k++) {
+    if (k == (k / 12) * 12) { words = uvec4(rockRow(form, list + k / 12)); }
+    int i = rockEntry(words, k);
+    bool end = i == ${END_MARK};
+    vec4 q = end ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
+    vec4 other = vec4(0.0);
+    float d = 0.0;
+    float valley = -1.0; // under zero: nothing meets here
+    if (q.w < ${glslFloat(BLOCK_HEADER)}) {
+      rockCut(span, q, p, i);
+      if (header == hit.block && i != hit.row && !torn) {
+        // A ridge with the next face of its own block.
+        vec3 n = g_turn * q.xyz;
+        if (n.z > 0.0) {
+          n.z = max(n.z, ${glslFloat(STEEPEST)});
+          other = vec4(vec3(-n.xy, q.w) / n.z, length(q.xyz) - 1.0);
+          d = abs(dot(other.xy, p) + other.z - hit.height) / max(length(other.xy - hit.plane.xy), 0.02);
+          valley = 0.0;
+        }
       }
+    } else {
+      if (header >= 0) {
+        if (bite) {
+          // The lip of a bite, from outside it.
+          if (!torn && span.topH > hit.height) {
+            other = span.low;
+            d = abs(span.lowH - hit.height) / max(length(other.xy - hit.plane.xy), 0.02);
+            valley = 0.0;
+          }
+        } else if (header == hit.block) {
+          ownRim = torn ? 1e6 : rockRimOf(span);
+          if (torn) {
+            other = span.top;
+            d = abs(span.topH - hit.height) / max(length(other.xy - hit.plane.xy), 0.02);
+            valley = 0.0;
+          }
+        } else {
+          float rim = rockRimOf(span);
+          if (rim > 0.0) {
+            // Another block under this one: they meet in a valley where it comes up through.
+            other = span.top;
+            d = abs(span.topH - hit.height) / max(length(other.xy - hit.plane.xy), 0.02);
+            valley = 1.0;
+            if (span.topH > underH) { underH = span.topH; under = span.top; }
+          } else if (span.topH > hit.height) {
+            // One that stands over this face, past its foot.
+            other = span.top;
+            d = -rim;
+            valley = 1.0;
+          }
+        }
+      }
+      header = i;
+      bite = q.w >= ${glslFloat(BITE_HEADER)};
+      span = NO_SPAN;
     }
-    if (i < 0 || i == hit.row) { continue; }
-    vec4 q = rockRow(form, i);
-    if (q.w >= ${glslFloat(BLOCK_HEADER)}) { break; }
-    vec4 other = vec4(q.xyz, rockFacing(q));
-    if (own) {
-      if (other.w < 0.0) { continue; }
-      otherH = (q.w - dot(q.xyz, g_eye)) / other.w;
+    if (last && underH > -1e5) { other = under; d = ownRim; valley = 0.0; }
+    if (valley >= 0.0) {
+      rockEdge(d, fract((hit.plane.w + other.w) * 7.31 + hit.plane.w * other.w * 53.7), valley, other);
     }
-    if (d < 0.0) {
-      vec3 apart = rockOut(other) - way;
-      d = abs(otherH - hit.height) * inversesqrt(max(dot(apart, apart), 0.0004));
-    }
-    if (d < ${glslFloat(EDGE_REACH)}) {
-      float past = rockTag(other);
-      rockEdge(d, fract((tag + past) * 7.31 + tag * past * 53.7), valley, other);
-    }
+    if (last) { break; }
+    // Once more past the end, for the step down to the block under this one.
+    if (end) { last = true; header = -1; k--; }
   }
 }`;

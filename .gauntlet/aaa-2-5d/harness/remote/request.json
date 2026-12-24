@@ -4,27 +4,21 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 30
     }
   ],
-  "port": null,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'bash' 'both.sh' 'cut'",
-  "askedAt": 1798099386803,
+  "command": "'sh' '-c' 'node play.mjs desktop; node play.mjs phone'",
+  "askedAt": 1798099415738,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r6/play2",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r6/play2"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/wt-p3-rocks",
         "."
       ],
       [
@@ -37,5 +31,5 @@
       ]
     ]
   },
-  "target": "ee937e44b306e41c63d7821ab2dfc5871cbb573f with uncommitted edits"
+  "target": "ece76f232c717d0661430041ee7d854d0714c90d"
 }

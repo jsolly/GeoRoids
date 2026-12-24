@@ -75,7 +75,9 @@ export class AsteroidManager {
 
   /** One RNG draw per rock keeps seeded fields reproducible. */
   private randomSpin(): number {
-    return (this.rng.random() - 0.5) * 0.01 * GAME.MOTION_SCALE;
+    const draw = this.rng.random() * 2 - 1;
+    const slowest = ROID.LARGE_ROCK_SPIN * ROID.SPIN_MIN;
+    return (draw < 0 ? -1 : 1) * (slowest + Math.abs(draw) * slowest);
   }
 
   constructor(

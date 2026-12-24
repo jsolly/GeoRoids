@@ -9,8 +9,8 @@
   ],
   "port": 4460,
   "stackArgs": [],
-  "command": "'node' 'shipplay.mjs' 'desktop'",
-  "askedAt": 1798099287580,
+  "command": "'node' 'shipplay.mjs' 'phone'",
+  "askedAt": 1798099287632,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p2r8/play",
     "folders": [

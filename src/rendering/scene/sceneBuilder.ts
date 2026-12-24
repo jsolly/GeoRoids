@@ -31,6 +31,7 @@ import type { Ship } from '../../entities/ship/Ship';
 import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import type { FallingMeteor } from '../../network/meteorField';
+import { getWorldRemains } from '../../network/worldExploration';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
@@ -38,6 +39,7 @@ import { crewCallsigns } from '../crewCallsigns';
 import { CONTOUR_LOCK_LOOK, dustStreak, FLOOR_LIGHT, floorReliefFor } from './floorLook';
 import { FloorCrossings, FloorStrikes, RAIL_BREAK_COLOR, RideSurge } from './floorSurge';
 import { emitFurnaces } from './furnaceScene';
+import { HEADLIGHT, writeHeadlight } from './headlights';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { MeteorScene } from './meteorScene';
@@ -440,6 +442,7 @@ export class SceneBuilder {
     const local = inputs.localPlayer.ship;
     this.floor(frame, local, inputs.contourFocus, inputs.dtMs);
     this.partnerLocks(frame, inputs);
+    this.headlights(frame, inputs);
     this.wakes(frame, inputs);
     this.strikes.emit(frame, this.still);
     this.meteorScene.courses(frame, inputs.meteors, inputs.threats, local);
@@ -720,6 +723,45 @@ export class SceneBuilder {
         dust ? 2.4 : 3.2
       );
     }
+  }
+
+  /** Every flying hull lights the floor ahead of it; wrecks lying in the beam shade it. */
+  private headlights(frame: SceneFrame, inputs: SceneInputs): void {
+    const wrecks = getWorldRemains()
+      .filter((asset) => asset.kind === 'ship-remains')
+      .map((asset) => asset.position);
+    const own = inputs.localPlayer.ship;
+    this.headlight(frame, own, HEADLIGHT.own, wrecks);
+    for (const player of inputs.players) {
+      if (player.ship !== own) {
+        this.headlight(frame, player.ship, HEADLIGHT.teammate, wrecks);
+      }
+    }
+  }
+
+  private headlight(
+    frame: SceneFrame,
+    ship: Ship,
+    light: number,
+    wrecks: readonly Position[]
+  ): void {
+    const { x, y } = ship.position;
+    if (
+      ship.exploding ||
+      ship.health <= 0 ||
+      ship.furnaceTransit ||
+      frame.headlightCount >= HEADLIGHT.capacity ||
+      !frame.isVisible(x, y, HEADLIGHT.range)
+    ) {
+      return;
+    }
+    writeHeadlight(
+      frame.headlights,
+      frame.headlightCount,
+      { x, y, angle: ship.angle, light },
+      wrecks
+    );
+    frame.headlightCount += 1;
   }
 
   /**

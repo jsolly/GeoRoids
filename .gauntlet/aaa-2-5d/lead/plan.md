@@ -206,6 +206,16 @@ Each builder takes its own row in its next round.
     throw, purchase, refit, join): `AuthoritativeProjectileField.reconcileShip`
     puts each bolt where the snapshot has it and ignores the snapshot's age.
     With snapshots 0 to 2 frames late, 167 of 595 frames were uneven.
+    An independent check (2026-12-24) found a second way in: a snapshot that
+    arrives while a repaint is overdue is measured against a page clock that has
+    not caught up, so passing `ticksLate` alone cures only part (live play on a
+    Mac: 27% uneven steps before, 7% after; 59% and 29% on late frames, some
+    backwards). What did better in a small model: leave bolts alone when the
+    snapshot arrives, and place them at the next repaint, after
+    `netClock.catchUp`, at snapshot position + velocity x (clock frame + newest
+    receipt - snapshot tick), which may be negative. Bounces, rocks in the way
+    and very late snapshots are untried. The reviewer must test pages that draw
+    late as well as snapshots that arrive late.
   - A refused pose must log its bounce, contact allowance and steps flown
     (`acceptFreePose`): one honest pilot was refused once in a live run at
     150 ms and nobody can say why.
@@ -323,6 +333,44 @@ no two builders edit it:
 - Then one larger event every 6 to 10 s at rest; the phone's partner ship
   smaller and off the hero; rocks out of the stats column.
 - 'Two pilots against the world' becomes the tagline, on phones too.
+
+## Ships after their round 7 (2026-12-24)
+
+Round 7 scored 7.5 (round 6: 6.8) and won 8 of 12. Real materials were the
+right call; keep going that way. In round 8:
+
+- **Measure first.** Round 7 skipped the frame-time check that its plan asked
+  for. Compare 5cbb1413 with the ships branch on a Mac before adding anything,
+  and again at the end: at most 1.5 ms a frame in all.
+- Close-up surface: the shaded side lifted by a cool fill so that nothing goes
+  black, highlights that differ for paint, metal and glass and slide as the ship
+  banks, light wear and heat stains, a soft rim in place of the hard white line.
+- A ship at rest stays alive: idle glow in each nozzle, a lit canopy, running
+  lights, and a kick on relaunch.
+- A blow flashes the struck side, not the whole hull in flat gold.
+- The HUD builder owns panels and badges over crew ships; audio owns engines.
+
+## The floor after its round 6 (2026-12-24)
+
+Round 6 scored 7.8, won 11 of 12 and tied one: the best verdict yet. Round 7:
+
+- **Ordinary cruise on gentle ground** is the last weak picture (brightness 24 of
+  255 against 44 on a lock ride). Give gentle terrain the relief light that steep
+  terrain has, and make major contours heavier than minor ones. Add no new layer.
+- **A dark hard-edged polygon after a ship's death** covered the floor for over a
+  second. The lead's frame-rate work (f96af65) replaced the wreck's hard shadow
+  slabs with a short soft one, so merge the lead first, then look for it again on
+  desktop and phone before changing anything.
+- Lock: cut or re-anchor the plume and wake on the lock frame, so that the 45
+  degree snap leaves no scorch or twigs; streamlines follow the contours they run
+  beside. A rail that ends in a rock shows it ahead. A refused lock says so at the
+  ship, once a press.
+- Stay within 0.5 ms a frame of what the round 6 join measures on a Mac.
+- The rail's own sound belongs to audio, conduits' brightness near Town Square to
+  the floor, tags and banners there to the HUD.
+
+Ships round 8 draws desktop flight about 11% larger (`playfieldCamera.ts`, up to
+1.55x): every piece is judged with it once it is joined.
 
 ## Cleaning up the shared scratchpad
 

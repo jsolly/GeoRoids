@@ -3,12 +3,13 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "runner": "macos-15",
+      "minutes": 70
     }
   ],
-  "collect": "tout",
-  "command": "mkdir -p tout; (npm run build && npx vitest run --config config/testing/vitest.ts) > tout/tests.log 2>&1",
-  "askedAt": 1798144630585,
-  "target": "551c1963694313eecad8b032c96619c01aeabcc7"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --cases desktop-contour-lock,phone-contour-lock --out times",
+  "askedAt": 1798144634588,
+  "target": "551c1963694313eecad8b032c96619c01aeabcc7",
+  "beside": "ec1f7d6b92ae9f5ff0fb66861a4a16d631a7a77e"
 }

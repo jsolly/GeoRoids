@@ -935,6 +935,7 @@ test('A pilot who taps the rail control on and off as they shatter a rubble boul
   const [ux, uy] = [Math.cos(heading), -Math.sin(heading)];
   const size = 30;
   const drift = { x: 0.8, y: -2 };
+  const abeam = -0.17 * (hullRadiusForKit('scout') + size);
   const meeting = 171 / 2.4 + 20;
   const world = await testWorld({
     seed: TERRAIN.DEFAULT_SEED,
@@ -946,8 +947,8 @@ test('A pilot who taps the rail control on and off as they shatter a rubble boul
           material: 'rubble',
           size,
           at: {
-            x: start.x + ux * 171 - drift.x * meeting,
-            y: start.y + uy * 171 - drift.y * meeting,
+            x: start.x + ux * 171 - uy * abeam - drift.x * meeting,
+            y: start.y + uy * 171 + ux * abeam - drift.y * meeting,
           },
           velocity: drift,
         },

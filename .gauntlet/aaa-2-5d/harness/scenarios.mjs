@@ -834,6 +834,26 @@ export const scenarios = {
     ],
   },
 
+  'hud-eight': {
+    description:
+      'Eight meteors, one at a time from every side, fall on a laden pilot who never turns: the ' +
+      'proof that no panel, plate or mark lies over the rock, its trail or its path.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    hazard: {
+      kind: 'meteors',
+      endsInMs: 170_000,
+      target: 'Vega',
+      bearings: [270, 315, 0, 45, 90, 135, 180, 225],
+      gapMs: 3700,
+    },
+    stage: (layout) => ({ ...flightScene(layout, { ringRadius: 720 }), cargo: 60 }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'wait', ms: 31_500 },
+    ],
+  },
+
   'hud-rescue': {
     description:
       'A crewmate downed by a meteor shower, then revived: the wreck beacon, the roster row, the ' +

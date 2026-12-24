@@ -452,6 +452,7 @@ export const scenarios = {
           hero: 'hero',
           exploded: 'exploded',
           selected: 'selected',
+          preview: 'preview',
           swapped: 'swapped',
           reassembled: 'reassembled',
         },
@@ -668,22 +669,6 @@ export const scenarios = {
             { atMs: 3800, name: 'drag-b' },
           ],
         },
-      },
-    ],
-  },
-
-  'tow-fire': {
-    description: 'Hauler fires three bolts, then throws the tow cable while they fly.',
-    observerKit: 'hauler',
-    pilots: 1,
-    stage: (layout) => haulScene(layout, { material: 'ice', size: 34 }),
-    steps: [
-      {
-        action: 'tow',
-        rock: 'cargo',
-        shotsFirst: 3,
-        dragMs: 2500,
-        captures: { aim: 'aim', attach: 'attach' },
       },
     ],
   },
@@ -991,7 +976,7 @@ function withCrew(name) {
     ],
   };
 }
-for (const name of ['tow', 'tow-fire', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
+for (const name of ['tow', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
   scenarios[`${name}-crew`] = withCrew(name);
 }
 

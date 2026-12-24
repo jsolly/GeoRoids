@@ -620,6 +620,47 @@ export const scenarios = {
     ],
   },
 
+  'break-minerals': {
+    description:
+      'Break one rock of each mineral in turn, ice, crystal, rubble and metal, from one spot: ' +
+      'judge how each comes apart.',
+    observerKit: 'scout',
+    pilots: 1,
+    // One rock on each side of the ship, all in range, so it only turns to the next.
+    stage: (layout) => {
+      const size = 40;
+      const reach = size + layout.profile.standoff + 20;
+      const sides = [
+        ['ice', layout.at(reach)],
+        ['crystal', layout.at(0, reach)],
+        ['rubble', layout.at(-reach)],
+        ['metal', layout.at(0, -reach)],
+      ];
+      return {
+        observer: layout.at(0),
+        rocks: sides.map(([material, at], look) => ({
+          name: material,
+          material,
+          size,
+          look,
+          spin: 0.004,
+          // Metal alone spends health hit by hit; the others break on their first bolt.
+          ...(material === 'metal' ? { health: 60 } : {}),
+          at,
+        })),
+      };
+    },
+    steps: ['ice', 'crystal', 'rubble', 'metal'].flatMap((rock) => [
+      {
+        action: 'mine',
+        rock,
+        breakDelayMs: 130,
+        captures: { approach: rock, break: `${rock}-break`, after: `${rock}-debris` },
+      },
+      { action: 'wait', ms: 1000 },
+    ]),
+  },
+
   'rock-field': {
     description:
       'A busy field of every mineral and size round the crew: spin, a rock-on-rock knock, ' +
@@ -730,6 +771,41 @@ export const scenarios = {
       { action: 'waitVulnerable' },
       { action: 'ram', rock: 'wall', captures: { impact: 'impact', after: 'after' } },
       { action: 'wait', ms: 1200 },
+    ],
+  },
+
+  'heavy-damage': {
+    description:
+      'One rock after another takes the hull down to a quarter, and the ship flies on: judge the ' +
+      'scorched plating, the smoke and the sparks at each stage.',
+    observerKit: 'scout',
+    pilots: 1,
+    // Each rock is what `take-damage` rams, with the same run-up.
+    stage: (layout) => ({
+      observer: layout.at(0),
+      rocks: [1, 2, 3].map((n) => ({
+        name: `wall-${n}`,
+        material: 'rubble',
+        size: 40,
+        look: n,
+        at: layout.at(480 * n - 60),
+      })),
+    }),
+    steps: [
+      { action: 'waitVulnerable' },
+      { action: 'ram', rock: 'wall-1', captures: { impact: 'impact-1', after: 'worn' } },
+      { action: 'ram', rock: 'wall-2', captures: { impact: 'impact-2', after: 'half' } },
+      { action: 'ram', rock: 'wall-3', captures: { impact: 'impact-3', after: 'quarter' } },
+      {
+        action: 'cruise',
+        ms: 4000,
+        radius: 200,
+        offsetY: 200,
+        captures: [
+          { atMs: 1500, name: 'limping-a' },
+          { atMs: 3500, name: 'limping-b' },
+        ],
+      },
     ],
   },
 

@@ -3,26 +3,29 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 32
+      "runner": "ubuntu-24.04",
+      "minutes": 14
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'phone'",
-  "askedAt": 1798138509684,
+  "port": 4470,
+  "stackArgs": [
+    "--mode",
+    "dev"
+  ],
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/bounds.mjs' '--client-port' '4470' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/b-x64' '--profiles' 'phone' '--backends' 'webgl2' '--kits' 'scout' '--seconds' '240'",
+  "askedAt": 1798138589107,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/ab",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/b",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/ab"
+      "/tmp/claude-0/s/855914813762/scratchpad/checks/b"
     ],
     "links": [
       [
-        "/home/user/wt-speed-draw",
+        "/home/user/wt-speed-terrain",
         "."
       ],
       [
-        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +34,5 @@
       ]
     ]
   },
-  "target": "86dc85ee34dc2395d79036e998a98fc1c4385edf with uncommitted edits"
+  "target": "11a6056c33a24e852ea30a387aedb97ec7477e75 with uncommitted edits"
 }

@@ -570,7 +570,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   c += (seam * bead + hot * hair * fine * (0.55 + 0.6 * lit)) * inside * (1.0 - 0.65 * dark);
 
   // Beaten gold is bruised in patches, to a deep bronze: the rest keeps its shine, so it stays gold.
-  if (m == ${ROCK_MINERAL.metal}) { c *= mix(vec3(1.0), vec3(0.62, 0.46, 0.2), min(1.0, wear * 1.2) * (0.12 + 0.88 * step(0.66, chipTone))); }
+  if (m == ${ROCK_MINERAL.metal}) { c *= mix(vec3(1.0), vec3(0.78, 0.64, 0.32), min(1.0, wear * 1.2) * (0.12 + 0.88 * step(0.66, chipTone))); }
 
   for (bool worn = wear > 0.0 || wearHeat > 0.0; worn; worn = false) {
     // Cracks tear through the rock from the struck side, ragged, widest near it. What shows in
@@ -588,7 +588,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     }
     if (crack.y < ROCK_CRACK_SHARE[m]) {
       // On a face that runs along the fractures they would only draw stripes.
-      float gape = gash * smoothstep(0.3, 0.7, along + 0.3 * wear + 0.4 * heat) * smoothstep(0.14, 0.42, abs(dot(outward, ROCK_THROUGH)));
+      float gape = gash * smoothstep(0.3, 0.7, along + 0.3 * wear + 0.4 * heat) * smoothstep(ROCK_DENT[m] > 0.0 ? 0.22 : 0.14, ROCK_DENT[m] > 0.0 ? 0.46 : 0.42, abs(dot(outward, ROCK_THROUGH)));
       bool rent = m == ${ROCK_MINERAL.metal};
       bool gap = m == ${ROCK_MINERAL.crystal};
       float widthPx = ROCK_CRACK_WIDTH[m] * (0.15 + 0.85 * gape) * sizePx;
@@ -605,7 +605,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
         float molten = smoothstep(0.6, 0.82, wear);
         float pooled = smoothstep(0.42, 0.62, rockNoise(flat2 * 4.4, seed + 43u)) * gape;
         c *= 1.0 - 0.6 * lip * gape;
-        c = mix(c, mix(vec3(0.03, 0.01, 0.002), vec3(1.75, 0.42, 0.03), molten * pooled), core * min(1.0, gape * 1.8));
+        c = mix(c, mix(vec3(0.035, 0.014, 0.002), mix(vec3(1.2, 0.36, 0.02), vec3(2.0, 1.35, 0.55), 1.0 - smoothstep(0.1, 0.42, d / drawn)), molten * pooled), core * min(1.0, gape * 1.8));
         c += mix(ROCK_LIT[m] * 0.3 * lit, vec3(1.5, 0.95, 0.5) * pooled, heat) * torn * gape * (1.0 - molten * pooled);
       } else if (gap) {
         // Crystal goes dark where it parts: a black gap with one thin cold edge.
@@ -626,7 +626,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     if (m == ${ROCK_MINERAL.metal}) {
       // Fresh-torn gold, then a wound with the heart of the rock molten in it.
       float molten = smoothstep(0.35, 0.85, damage) * (1.0 - smoothstep(0.4, 0.74, length(body) - 0.3 * (ember - 0.5))) * (0.35 + 0.8 * exp(-chip.edge * 9.0) + 0.3 * step(0.6, ember));
-      wall = min(c, vec3(1.0)) * mix(0.5, 0.13, smoothstep(0.3, 0.8, damage)) + ROCK_DEEP[m] * 0.4 * ember + mix(vec3(0.8, 0.07, 0.0), vec3(1.2, 0.36, 0.03), molten * molten * smoothstep(0.35, 0.8, ember)) * molten * 1.1;
+      wall = min(c, vec3(1.0)) * mix(0.5, 0.2, smoothstep(0.3, 0.8, damage)) + ROCK_DEEP[m] * 0.5 * ember + mix(vec3(0.8, 0.24, 0.0), vec3(1.7, 1.05, 0.34), molten * molten * smoothstep(0.3, 0.7, ember)) * molten * 1.1;
     } else if (m == ${ROCK_MINERAL.ice}) {
       // Ice breaks like glass: ribs run out across the fresh face in arcs from one side of it.
       float ribs = 0.5 + 0.5 * sin(length(q - vec2(0.7, 0.5)) * 34.0 + 5.0 * rockNoise(q * 3.0, seed + 71u));
@@ -638,7 +638,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     }
     c = mix(c, wall, torn);
   }
-  if (m == ${ROCK_MINERAL.metal}) { c += vec3(1.1, 0.3, 0.02) * wearHeat * (0.35 + 0.65 * mottle) * (0.5 + 0.5 * chipTone); }
+  if (m == ${ROCK_MINERAL.metal}) { c += vec3(1.1, 0.52, 0.05) * wearHeat * (0.35 + 0.65 * mottle) * (0.5 + 0.5 * chipTone); }
   // The crystal's root: light at the heart of the cluster.
   c += hot * glow * exp(-r * r / 0.09) * (0.3 + 0.45 * mottle) * (1.0 - 0.8 * dark) * (1.0 - 0.85 * damage);
 
@@ -696,7 +696,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     float off = dot(eye - hit, eye - hit);
     float hotspot = (exp(-off * ${f(1 / L.flashReach ** 2)}) + 0.25 * exp(-off * ${f(0.25 / L.flashReach ** 2)})) * flash;
     vec3 tint = mix(mix(ident, ROCK_LIT[m], 0.5), vec3(1.0), 0.25 + 0.5 * exp(-off * 14.0));
-    c = c * (1.0 + 1.6 * hotspot) + tint * hotspot * ${f(L.flashGain)} * (0.25 + 0.95 * shade) * (0.4 + 0.6 * max(dot(between, normalize(hit + vec3(0.0, 0.0, 0.5))), 0.0));
+    c = c * (1.0 + 1.3 * hotspot) + tint * hotspot * ${f(L.flashGain)} * (0.25 + 0.95 * shade) * (0.4 + 0.6 * max(dot(between, normalize(hit + vec3(0.0, 0.0, 0.5))), 0.0));
   }
   c *= 1.0 + ${f(L.heatLift)} * wearHeat;
   return vec4(c, cover);

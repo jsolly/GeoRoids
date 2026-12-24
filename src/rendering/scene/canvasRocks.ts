@@ -513,7 +513,7 @@ export class CanvasRocks {
         ctx.stroke();
         ctx.globalCompositeOperation = 'lighter';
         if (gold) {
-          this.strokeLight(ctx, [1.2, 0.3, 0.02], open * open, width * 0.3);
+          this.strokeLight(ctx, [1.6, 0.9, 0.26], open * open, width * 0.3);
         }
       }
     }

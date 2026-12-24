@@ -153,7 +153,7 @@ const SURFACES: readonly RockSurface[] = [
   {
     identity: hexToRgb('#FDE68A'),
     lit: [1.5, 0.98, 0.32],
-    deep: [0.25, 0.115, 0.008],
+    deep: [0.31, 0.158, 0.01],
     litFrom: 0.36,
     litTo: 0.88,
     veinColor: [1, 0.7, 0.22],
@@ -292,7 +292,7 @@ export const ROCK_LIGHT = {
   flashMs: 100,
   flashHold: 0.55,
   /** The hot spot a blow leaves on the surface: its light at full flash, and how far it falls off over, in radii. */
-  flashGain: 1.1,
+  flashGain: 0.85,
   flashReach: 0.62,
   /** The blow's light spilling over the faces turned toward it, and how far it reaches. */
   spillGain: 1.5,

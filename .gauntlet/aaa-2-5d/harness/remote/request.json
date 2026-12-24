@@ -9,8 +9,8 @@
   ],
   "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop' 'fullloop,freeplay,hud-rescue,hud-dodge,hud-crew' '/tmp/claude-0/s/855914813762/scratchpad/p14r7-play/desktop'",
-  "askedAt": 1798117309008,
+  "command": "'node' 'play.mjs' 'phone' 'fullloop,freeplay,hud-rescue,hud-dodge,hud-crew' '/tmp/claude-0/s/855914813762/scratchpad/p14r7-play/phone'",
+  "askedAt": 1798117309033,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p14r7-play",
     "folders": [

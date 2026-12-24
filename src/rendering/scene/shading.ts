@@ -184,9 +184,6 @@ const MATERIAL_LOOK = {
   emissiveLift: 0.45,
 } as const;
 
-/** The `glow` of a hull whose engine idles: running lights and pilot flames on, no heat in the bells. */
-export const ENGINE_IDLE_GLOW = 0.3;
-
 export interface ResolvedSurface {
   base: Rgb;
   gloss: number;

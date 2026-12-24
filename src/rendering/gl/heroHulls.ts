@@ -15,7 +15,15 @@ import { HULL_SLOTS, type HullRow, type SceneFrame } from '../scene/sceneFrame';
 import { KEY_LIGHT, SHADOW_DIRECTION } from '../scene/shading';
 import { HULL_DEPTH, HULL_MAP, HULL_REACH } from '../scene/shipBake';
 import type { ShipHull } from '../scene/shipHulls';
-import { crewPaint, hullAxes, PILOT_MARKS, SHIP_LIGHT } from '../scene/shipLight';
+import {
+  crewPaint,
+  FILL_LIGHT,
+  hullAxes,
+  PILOT_MARKS,
+  SHIP_LIGHT,
+  towardKey,
+  woundOn,
+} from '../scene/shipLight';
 import { setBurstLights } from './glCommon';
 import {
   HULL_FRAGMENT,
@@ -33,8 +41,6 @@ const TILE = 512;
 const MAX_SUPERSAMPLE = 2;
 /** Canvas pixels kept clear round a hull's reach, for its filtered edge. */
 const PAD = 3;
-/** The outline rim: its share of the hull's square and never under `leastPixels` canvas pixels. */
-const RIM = { width: 0.012, leastPixels: 1.6 } as const;
 /** How far a level hull's shadow falls from it, in model units, and how far a full bank slides it. */
 const SHADOW = { offset: 0.22, bankSlide: 0.42 } as const;
 /** Hulls whose textures are kept, the longest unflown dropped first: a full frame, and a few to spare. */
@@ -87,6 +93,9 @@ export class HeroHulls {
     | 'u_bank'
     | 'u_key'
     | 'u_eye'
+    | 'u_fill'
+    | 'u_toward'
+    | 'u_burnt'
     | 'u_identity'
     | 'u_crew'
     | 'u_events'
@@ -101,7 +110,7 @@ export class HeroHulls {
   >;
   private readonly shadow: Program<'u_view' | 'u_stand' | 'u_paint' | 'u_cast'>;
   private readonly quad: Program<
-    'u_rect' | 'u_span' | 'u_rim' | 'u_hull' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
+    'u_rect' | 'u_span' | 'u_alpha' | 'u_hull' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
   >;
   private readonly empty: WebGLVertexArrayObject;
   private readonly tiles: HeroTile[] = [];
@@ -129,6 +138,9 @@ export class HeroHulls {
       'u_bank',
       'u_key',
       'u_eye',
+      'u_fill',
+      'u_toward',
+      'u_burnt',
       'u_identity',
       'u_crew',
       'u_events',
@@ -156,7 +168,7 @@ export class HeroHulls {
     this.quad = this.link(HULL_QUAD_VERTEX, HULL_QUAD_FRAGMENT, [
       'u_rect',
       'u_span',
-      'u_rim',
+      'u_alpha',
       'u_hull',
       'u_bloom',
       'u_bloomGain',
@@ -250,7 +262,7 @@ export class HeroHulls {
         cos * x + sin * y,
         cos * y - sin * x + Math.sin(row.bank) * SHADOW.bankSlide,
         1 / Math.cos(row.bank),
-        Math.max(0, 1 - row.spread)
+        Math.max(0, 1 - row.spread) * row.alpha
       );
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -278,7 +290,7 @@ export class HeroHulls {
       gl.bindTexture(gl.TEXTURE_2D, textures.light);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, textures.paint);
-      gl.uniform1f(u.u_glow, SHIP_LIGHT.lamp * row.glow);
+      gl.uniform1f(u.u_glow, SHIP_LIGHT.lamp * row.glow * row.alpha);
       gl.uniform2f(u.u_roll, Math.cos(row.bank), Math.sin(row.bank) * HULL_DEPTH);
       this.drawPieces(u.u_stand, u.u_pieces, row);
     }
@@ -318,7 +330,13 @@ export class HeroHulls {
       gl.uniform4f(u.u_place, row.x, row.y, row.scale, row.angle);
       const sin = Math.sin(row.bank);
       gl.uniform4f(u.u_bank, Math.cos(row.bank), sin, sin * HULL_DEPTH, sin * SHIP_LIGHT.rollLift);
-      gl.uniform3fv(u.u_key, hullAxes(KEY_LIGHT, row.angle, row.bank * SHIP_LIGHT.rollTurn));
+      const lit = row.bank * SHIP_LIGHT.rollTurn;
+      gl.uniform3fv(u.u_key, hullAxes(KEY_LIGHT, row.angle, lit));
+      gl.uniform3fv(u.u_fill, hullAxes(FILL_LIGHT, row.angle, lit));
+      const struck = row.struck - row.angle;
+      gl.uniform4f(u.u_toward, ...towardKey(row.angle), Math.cos(struck), Math.sin(struck));
+      const [wx, wy] = woundOn(row.hull.bake, row.wound);
+      gl.uniform4f(u.u_burnt, wx, wy, row.heat, Math.max(0, 1 - row.spread));
       gl.uniform3fv(u.u_eye, hullAxes([0, 0, 1], row.angle, row.bank));
       gl.uniform3f(u.u_identity, row.identity[0], row.identity[1], row.identity[2]);
       gl.uniform3fv(u.u_crew, crewPaint(row.identity));
@@ -353,16 +371,12 @@ export class HeroHulls {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0);
     for (let i = this.count - 1; i >= 0; i--) {
-      const { row, texture, size, side, rect } = this.tiles[i] as HeroTile;
+      const { row, texture, size, rect } = this.tiles[i] as HeroTile;
       const span = size / TILE;
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.uniform4fv(u.u_rect, rect);
       gl.uniform1f(u.u_span, span);
-      gl.uniform2f(
-        u.u_rim,
-        Math.max(RIM.width, RIM.leastPixels / side) * span,
-        SHIP_LIGHT.rimGain * Math.max(0, 1 - row.spread)
-      );
+      gl.uniform1f(u.u_alpha, row.alpha);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.disable(gl.BLEND);

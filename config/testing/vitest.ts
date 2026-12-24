@@ -1,9 +1,7 @@
-import { statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
-import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -49,34 +47,6 @@ function selectSuite(cpus: number): SuiteConfig {
 
 const { include, maxWorkers } = selectSuite(availableParallelism());
 
-/**
- * Deals the files out to `--shard` machines so each has about as much to play. Vitest splits them
- * by a hash of their names, which put the two longest browser files on one machine and next to
- * nothing on another. A longer file takes longer to play, so the largest goes out first, each file
- * to the machine with the least so far, and every machine reckons the same shares.
- */
-class EvenShares extends BaseSequencer {
-  override shard(files: TestSpecification[]): Promise<TestSpecification[]> {
-    const { shard } = this.ctx.config;
-    if (!shard) {
-      throw new Error('Vitest asked for a share of the test files with no --shard set.');
-    }
-    const shares = Array.from({ length: shard.count }, () => ({
-      size: 0,
-      files: [] as TestSpecification[],
-    }));
-    const largestFirst = files
-      .map((file) => ({ file, size: statSync(file.moduleId).size }))
-      .sort((a, b) => b.size - a.size || (a.file.moduleId < b.file.moduleId ? -1 : 1));
-    for (const { file, size } of largestFirst) {
-      const least = shares.reduce((low, share) => (share.size < low.size ? share : low));
-      least.files.push(file);
-      least.size += size;
-    }
-    return Promise.resolve(shares[shard.index - 1]?.files ?? []);
-  }
-}
-
 export default defineConfig({
   root: repositoryRoot,
   test: {
@@ -86,7 +56,7 @@ export default defineConfig({
     pool: 'forks',
     isolate: true,
     maxWorkers,
-    sequence: { hooks: 'list', sequencer: EvenShares },
+    sequence: { hooks: 'list' },
     testTimeout: 60_000,
     hookTimeout: 60_000,
     env: { ASTRO_TELEMETRY_DISABLED: '1', NODE_ENV: 'test' },

@@ -9,25 +9,16 @@
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'bash' 'both.sh' 'wv' 'sweep:span,new:shards:all:1440:900:500:1'",
-  "askedAt": 1798102947162,
+  "command": "'node' 'bench.mjs' 'mid'",
+  "askedAt": 1798103034826,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r9/bench",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/sweep",
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/wvS"
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r9/bench"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/wt-p2-ships",
         "."
       ],
       [
@@ -40,5 +31,5 @@
       ]
     ]
   },
-  "target": "045a6c3ffad16eb8f80d3db9f7acafac25d2793f with uncommitted edits"
+  "target": "bd84cbe8b6af8f725d619dc078987fbcd5ee3bc6"
 }

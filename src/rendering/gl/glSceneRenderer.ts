@@ -224,7 +224,6 @@ export class GlSceneRenderer {
     | 'u_void'
     | 'u_dustScale'
     | 'u_dustStreak'
-    | 'u_sheenDrift'
     | 'u_lights'
     | 'u_lightCount'
     | 'u_surge'
@@ -375,7 +374,6 @@ export class GlSceneRenderer {
       'u_void',
       'u_dustScale',
       'u_dustStreak',
-      'u_sheenDrift',
       'u_lights',
       'u_lightCount',
       'u_surge',
@@ -753,13 +751,7 @@ export class GlSceneRenderer {
       focus.way,
       focus.strength
     );
-    gl.uniform4f(
-      lu.u_reach as WebGLUniformLocation,
-      focus.ahead,
-      focus.behind,
-      focus.dark,
-      focus.darkShare
-    );
+    gl.uniform2f(lu.u_reach as WebGLUniformLocation, focus.ahead, focus.behind);
     gl.uniform4f(
       lu.u_pulse as WebGLUniformLocation,
       focus.pulseReach,
@@ -1006,7 +998,6 @@ export class GlSceneRenderer {
       1 / view.zoom
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
-    gl.uniform2f(cu.u_sheenDrift as WebGLUniformLocation, frame.sheenDrift[0], frame.sheenDrift[1]);
     this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.floorSource ? this.floorControls : null);

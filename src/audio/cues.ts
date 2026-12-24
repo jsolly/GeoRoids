@@ -172,6 +172,13 @@ const SMASH_LAYERS: readonly CueLayer[] = [
   { asset: mineral('collapse'), gainDb: 2, delayMs: 420, sizePitch: [-2, -5] },
 ];
 
+/** The rail's catch: a bright snap on the first instant, the coupling's weight, and the light running off. */
+const CONTOUR_LOCK_LAYERS: readonly CueLayer[] = [
+  { asset: 'contour-lock', gainDb: 0 },
+  { asset: 'impact-crack', gainDb: -2, sizePitch: [6, 6] },
+  { asset: 'contour-flick', gainDb: -5 },
+];
+
 /**
  * The pilot's own hull: bent steel and a tripped alarm falling over a low
  * thump, the plate denting, then the frame groaning and sparking for a second
@@ -222,11 +229,7 @@ export const CUES = {
   shot: {
     ...base,
     ...rung('shot'),
-    // The same take an octave down gives the crack a chest.
-    layers: [
-      { asset: kitLaser, gainDb: 0 },
-      { asset: kitLaser, gainDb: -3, sizePitch: [-12, -12] },
-    ],
+    asset: kitLaser,
     voices: 6,
     pitchJitter: 1,
     gainJitterDb: 1,
@@ -507,8 +510,8 @@ export const CUES = {
   /** The rail catching the hull: a clunk with weight, and the score steps back for it. */
   'contour-lock': {
     ...base,
-    asset: 'contour-lock',
-    gainDb: -16.5,
+    layers: CONTOUR_LOCK_LAYERS,
+    gainDb: -15,
     duck: [4, 0.14],
     voices: 2,
     pitchJitter: 0,
@@ -517,7 +520,7 @@ export const CUES = {
   'contour-release': {
     ...base,
     asset: 'contour-release',
-    gainDb: -18,
+    gainDb: -21,
     voices: 2,
     pitchJitter: 0,
     priority: 3,
@@ -536,7 +539,7 @@ export const CUES = {
   'contour-blocked': {
     ...base,
     asset: 'contour-blocked',
-    gainDb: -17,
+    gainDb: -14,
     voices: 2,
     pitchJitter: 0,
     priority: 3,
@@ -545,8 +548,7 @@ export const CUES = {
   'bank-whoosh': {
     ...base,
     asset: 'bank-whoosh',
-    gainDb: -12.5,
-    duck: [5, 0.16],
+    gainDb: -14,
     voices: 1,
     pitchJitter: 4,
     gainJitterDb: 3,
@@ -557,8 +559,7 @@ export const CUES = {
   'thrust-burst': {
     ...base,
     asset: 'thrust-burst',
-    gainDb: -15,
-    duck: [5, 0.12],
+    gainDb: -17,
     voices: 2,
     pitchJitter: 1,
     gainJitterDb: 1.5,

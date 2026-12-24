@@ -14,7 +14,7 @@
 import { SHIP } from '../../shared/constants/gameplay';
 import { contourLockSpeed } from '../../shared/contourLock';
 import type { ShipLoadout } from '../../shared/loadout';
-import { loadoutCruise, loadoutRockDamage, loadoutTowPull } from '../../shared/loadoutStats';
+import { loadoutRockDamage, loadoutTowPull } from '../../shared/loadoutStats';
 import {
   TOW_SPRING,
   towCargoInvMass,
@@ -104,8 +104,7 @@ export function updateShipLoops(
   const alive = ship.health > 0 && !ship.exploding;
   const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
   const turn = turnRate(ship, speed);
-  const cruise = loadoutCruise(ship);
-  const share = Math.min(1, speed / cruise);
+  const share = Math.min(1, speed / SHIP.MAX_VELOCITY);
   const cable = alive ? ship.towCable : null;
   const towing = cable !== null && cargo !== undefined;
   const cargoSpeed = towing
@@ -118,7 +117,7 @@ export function updateShipLoops(
     drive: ship.loadout?.engine,
     thrusting: ship.thrusting,
     speed,
-    maxSpeed: cruise,
+    maxSpeed: SHIP.MAX_VELOCITY,
     turn: Math.abs(turn),
     load: pull,
     gripping: ship.contourLocked,
@@ -128,7 +127,7 @@ export function updateShipLoops(
   updateFlightAir(alive ? share : null, Math.abs(turn));
   updateManoeuvres(alive ? ship : null, share, turn);
   // The rail's own top speed is the hum's full pitch: a ride is far faster than free cruise.
-  const railShare = Math.min(1, speed / contourLockSpeed(cruise));
+  const railShare = Math.min(1, speed / contourLockSpeed(SHIP.MAX_VELOCITY));
   updateContourHum(alive && ship.contourLocked ? railShare : null, Math.abs(turn));
   updateTowStrain(
     towing
@@ -412,10 +411,10 @@ function updateContourHum(speed: number | null, turn: number): void {
   }
   const bend = Math.min(1, turn);
   const charge = Math.min(1, (performance.now() - humSince) / HUM_CHARGE_MS);
-  const level = 0.09 + (0.08 + 0.06 * charge + 0.05 * bend) * speed ** 2;
+  const level = 0.14 + (0.18 + 0.1 * charge + 0.1 * bend) * speed ** 2;
   if (differs(level, humLevel)) {
-    const rate = 0.7 + 0.42 * speed + 0.08 * charge + 0.14 * bend;
-    hum.set(level, rate, 1400 + (4600 + 4000 * charge) * speed ** 2, 0.1);
+    const rate = 0.7 + 0.5 * speed + 0.1 * charge + 0.24 * bend;
+    hum.set(level, rate, 2200 + (6200 + 4600 * charge) * speed ** 2, 0.1);
     humLevel = level;
   }
 }

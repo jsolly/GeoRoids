@@ -932,11 +932,10 @@ test('A pilot who takes a rail in the instant a Hauler’s ram reaches their pag
 test('A pilot who taps the rail control on and off as they shatter a rubble boulder flies on through the pieces', async () => {
   const start = { x: 2380, y: 940 };
   const heading = 5.7;
-  const [ux, uy] = [Math.cos(heading), -Math.sin(heading)];
-  const size = 30;
-  const drift = { x: 0.8, y: -2 };
-  const abeam = -0.1 * (hullRadiusForKit('scout') + size);
-  const meeting = 171 / 2.4 + 20;
+  // The boulder comes head on to where the taps have carried the pilot when they meet, a little to
+  // one side, so the pilot scrapes along the pieces instead of parting them.
+  const drift = { x: -2.5, y: 0 };
+  const meeting = { frame: 85, x: 2515, y: 978 };
   const world = await testWorld({
     seed: TERRAIN.DEFAULT_SEED,
     scene: {
@@ -945,11 +944,8 @@ test('A pilot who taps the rail control on and off as they shatter a rubble boul
         {
           id: 'boulder',
           material: 'rubble',
-          size,
-          at: {
-            x: start.x + ux * 171 - uy * abeam - drift.x * meeting,
-            y: start.y + uy * 171 + ux * abeam - drift.y * meeting,
-          },
+          size: 30,
+          at: { x: meeting.x - drift.x * meeting.frame, y: meeting.y },
           velocity: drift,
         },
       ],

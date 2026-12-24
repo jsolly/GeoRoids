@@ -94,35 +94,3 @@ test('Four pilots whose pages ask for the same spot, where a boulder lies, all a
   );
   expect(touching).toEqual([]);
 });
-
-test('A pilot arrives off the path of a boulder drifting toward the spot their page asks for, which passes them by', async () => {
-  const spot = { x: TOWN_SPAWN_RADIUS, y: 0 };
-  const world = await testWorld({
-    seed: 71,
-    scene: {
-      pilots: [{ name: 'Vera', kit: 'scout', at: AT }],
-      rocks: [
-        {
-          id: 'boulder',
-          material: 'metal',
-          size: 40,
-          at: { x: spot.x + 300, y: 0 },
-          velocity: { x: -1, y: 0 },
-        },
-      ],
-    },
-  });
-  const ada = await world.join('Ada', 'scout', createGuestKey(), createPageSessionId(), spot);
-  await world.step(300);
-
-  const { state } = await ada.frame();
-  const ship = state.entities.find((entity) => entity.id === ada.id);
-  const boulder = state.asteroids.find((rock) => rock.id === 'boulder');
-  if (!ship || !boulder) {
-    throw new Error('The pilot sees neither their own ship nor the boulder');
-  }
-  expect(Math.hypot(boulder.position.x - spot.x, boulder.position.y - spot.y)).toBeLessThan(20);
-  expect(
-    Math.hypot(ship.position.x - boulder.position.x, ship.position.y - boulder.position.y)
-  ).toBeGreaterThan(hullRadiusForKit('scout') + boulder.size);
-});

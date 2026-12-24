@@ -1,27 +1,33 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-wide-title-launch-hauler",
-      "case": "wide-title-launch-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798121763259,
-  "target": "f739d6e409c542d0475558e172aa92ee504e0f4c"
+  "port": 4500,
+  "stackArgs": [],
+  "command": "'node' 'pace.mjs'",
+  "askedAt": 1798121871379,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16pace2",
+    "folders": [],
+    "links": [
+      [
+        "/home/user/GeoRoids",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "f3a446dd74838759fc63373c6cb1ee25f39967bc"
 }

@@ -97,11 +97,9 @@ export function requestWorldLabels(
   roids: readonly Roid[],
   loot: readonly LootData[],
   viewer: Position,
-  /** The pilot has a rock on the cable or ore in the hold to bring in. */
-  laden: boolean,
   now: number
 ): void {
-  requestFurnaces(scene, viewer, laden);
+  requestFurnaces(scene, viewer);
   drawHolds(scene, players, now);
   requestPickups(scene, roids, loot);
   requestWarnings(scene);
@@ -130,7 +128,7 @@ export function requestWorldLabels(
   }
 }
 
-function requestFurnaces(scene: LabelScene, viewer: Position, laden: boolean): void {
+function requestFurnaces(scene: LabelScene, viewer: Position): void {
   const reach = Math.hypot(scene.viewport.width, scene.viewport.height) / scene.worldScale;
   const exploration = getWorldExploration();
   for (const furnace of worldFurnaces.nearby(viewer, reach)) {
@@ -145,13 +143,8 @@ function requestFurnaces(scene: LabelScene, viewer: Position, laden: boolean): v
       furnace.position,
       furnace.radius,
       furnaceShortName(furnace.id, furnace.name),
-      // With a load every furnace says the same thing; without one, what else it is for.
-      laden ? 'DELIVER HERE' : furnace.id === TOWN_HEARTH.id ? 'STORE' : 'DELIVERY ZONE',
-      {
-        name: HUD_INK.text,
-        use: laden ? HUD_INK.furnace : FURNACE_USE_INK,
-        rim: HUD_INK.furnace,
-      }
+      furnace.id === TOWN_HEARTH.id ? 'STORE' : 'DELIVERY ZONE',
+      { name: HUD_INK.text, use: FURNACE_USE_INK, rim: HUD_INK.furnace }
     );
   }
   for (const lot of CIVIC_LOTS) {

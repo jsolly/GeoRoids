@@ -19,7 +19,7 @@ import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
-import { loadHeroMeshes } from '../hangar/hero/loadHeroMeshes';
+import { loadHeroMeshes } from '../hangar/hero/heroMeshes';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer } from './glStageRenderer';
@@ -80,19 +80,18 @@ interface LaunchHooks {
  */
 const MAX_FRAME_SECONDS = 0.2;
 /**
- * Two launch frames in a row slower than this drop the stage's resolution a step, down to the floor:
- * the dive is all motion, so it spends its pixels on frames. One slow frame alone is the join's
- * work, which fewer pixels would not speed up. The menu takes the full scale back.
+ * A launch frame slower than this drops the stage's resolution a step, down to the floor: the
+ * dive is all motion, so it spends its pixels on frames. The menu takes the full scale back.
  */
 const SLOW_LAUNCH_FRAME_SECONDS = 0.045;
 const LAUNCH_SCALE_STEP = 0.7;
 const LAUNCH_SCALE_FLOOR = 0.5;
-/** Phones, narrow windows and upright tablets stack the stage above the menu. */
+/** Phones and narrow windows stack the stage above the menu. */
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
 const HERO_WINDOW_ID = 'title-stage-window';
 /** The start screen's name tag for the partner's ship, placed by `--partner-x` and `--partner-y`. */
-const PARTNER_TAG_ID = 'title-partner-tag';
+const START_SCREEN_ID = 'start-screen';
 /** Room the tag needs inside the hero window: half its width, and its height with the stem, in CSS pixels. */
 const PARTNER_TAG = { half: 96, height: 34 } as const;
 /** Time between two ship card pictures: a few painted frames. */
@@ -108,8 +107,6 @@ function heroWindow(width: number, height: number): StageBox {
 }
 
 interface StageBackend {
-  /** The bitmap's corner a picture smaller than the bitmap is drawn into. */
-  readonly corner: 'bottom left' | 'top left';
   draw(frame: StageFrame, dpr: number): void;
   setShips(ships: StageShips): void;
   dispose(): void;
@@ -137,7 +134,6 @@ function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBac
   }
   const renderer = new CanvasStageRenderer(context, models, floor, grids, stars);
   return {
-    corner: 'top left',
     draw: (frame, dpr) => renderer.draw(frame, dpr),
     setShips: (ships) => renderer.setShips(ships),
     dispose() {},
@@ -146,7 +142,6 @@ function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBac
 
 /**
  * The title's stage, which starts once its hero models are down: the menu never waits for them.
- * Both ship cards get their pictures first, so neither is left a drawing beside the other.
  * Until then it only keeps what the menu last asked of it, and a pilot who launches first goes
  * straight into play.
  */
@@ -160,30 +155,17 @@ export function mountTitleStage(
   let picture: ((kit: ShipKitId, url: string) => void) | null = null;
   let loaded = false;
   let disposed = false;
-  let stage: RunningStage | null = null;
-  let cards: ShipKitId[] = [...SHIP_KIT_IDS];
-  let workTimer: number | null = null;
+  let stage: TitleStage | null = null;
 
-  /** One card's picture at a time, then the stage: the page answers between them. */
-  const work = () => {
-    workTimer = null;
-    if (!loaded || disposed || !menu.up) {
+  const start = () => {
+    if (!loaded || disposed || stage !== null || !menu.up) {
       return;
     }
-    const card = cards.shift();
-    if (card !== undefined) {
-      const url = shipPortrait(card, menu.loadout);
-      if (url !== null) {
-        picture?.(card, url);
-      }
-      start();
-    } else if (stage === null) {
-      stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
-      stage.setCrew(menu.crew);
+    stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
+    stage.setCrew(menu.crew);
+    if (picture) {
+      stage.portraits(picture);
     }
-  };
-  const start = () => {
-    workTimer ??= window.setTimeout(work, stage ? PORTRAIT_GAP_MS : 0);
   };
   loadHeroMeshes().then(
     () => {
@@ -221,8 +203,11 @@ export function mountTitleStage(
       menu.up = true;
       menu.kit = next;
       canvas.hidden = false;
-      stage?.resume(next);
-      start();
+      if (stage) {
+        stage.resume(next);
+      } else {
+        start();
+      }
     },
     refit(loadout) {
       menu.loadout = loadout;
@@ -230,8 +215,7 @@ export function mountTitleStage(
     },
     portraits(ready) {
       picture = ready;
-      cards = [...SHIP_KIT_IDS];
-      start();
+      stage?.portraits(ready);
     },
     setCrew(flying) {
       menu.crew = flying;
@@ -243,29 +227,24 @@ export function mountTitleStage(
     },
     dispose() {
       disposed = true;
-      if (workTimer !== null) {
-        window.clearTimeout(workTimer);
-      }
       stage?.dispose();
     },
   };
 }
-
-/** The stage itself: `mountTitleStage` paints the cards. */
-type RunningStage = Omit<TitleStage, 'portraits'>;
 
 function startTitleStage(
   canvas: HTMLCanvasElement,
   kit: ShipKitId,
   fitted: ShipLoadout,
   motionAllowed: boolean
-): RunningStage {
+): TitleStage {
   releaseBitmap(canvas);
   let loadout = fitted;
   const models = stageModels(loadout);
   const scene = new TitleStageScene(kit, models.ships, motionAllowed);
   let motion = motionAllowed;
   let backend: StageBackend | null = null;
+  let portraitTimer: number | null = null;
   try {
     backend = createBackend(canvas, models);
   } catch (error) {
@@ -283,7 +262,6 @@ function startTitleStage(
   let dpr = 1;
   /** The launch's share of the full resolution; 1 on the menu. */
   let launchScale = 1;
-  let lastFrameSlow = false;
   /** The menu's window for the hero shot; held still while a launch is in flight. */
   let hero: StageBox = { x: 0, y: 0, width: 1, height: 1 };
   /** Where play shows the pilot, once play has started under the launch. */
@@ -306,27 +284,23 @@ function startTitleStage(
     const passed = Math.max(0, (now - clockAt) / 1000);
     clock += Math.min(MAX_FRAME_SECONDS, passed);
     clockAt = now;
-    const slow = passed > SLOW_LAUNCH_FRAME_SECONDS && (scene.launchElapsed(clock) ?? 0) > passed;
-    if (slow && lastFrameSlow) {
+    if (passed > SLOW_LAUNCH_FRAME_SECONDS && (scene.launchElapsed(clock) ?? 0) > passed) {
       setScale(Math.max(LAUNCH_SCALE_FLOOR, launchScale * LAUNCH_SCALE_STEP));
     }
-    lastFrameSlow = slow && !lastFrameSlow;
     return clock;
   };
   const seconds = () => clock;
 
   /** The start screen's tag follows the partner's ship as the camera drifts. */
-  const placePartnerTag = ({ x, y, settled }: StageFrame['partner']) => {
-    // On the tag alone: a variable on the whole menu would restyle every part of it each frame.
-    const tag = document.querySelector<HTMLElement>(`#${PARTNER_TAG_ID}`);
+  const placePartnerTag = ({ x, y }: StageFrame['partner']) => {
+    const screen = document.querySelector<HTMLElement>(`#${START_SCREEN_ID}`);
     // Inside the hero window, whatever the camera does: never over the logo or the ship bay.
     const inside = (at: number, from: number, size: number, before: number, after: number) =>
       Math.max(from + before, Math.min(from + size - after, at));
     const left = inside(x, hero.x, hero.width, PARTNER_TAG.half, PARTNER_TAG.half);
     const top = inside(y, hero.y, hero.height, PARTNER_TAG.height, 0);
-    tag?.style.setProperty('--partner-x', `${left.toFixed(1)}px`);
-    tag?.style.setProperty('--partner-y', `${top.toFixed(1)}px`);
-    tag?.style.setProperty('--partner-shown', settled.toFixed(2));
+    screen?.style.setProperty('--partner-x', `${left.toFixed(1)}px`);
+    screen?.style.setProperty('--partner-y', `${top.toFixed(1)}px`);
   };
 
   const paint = () => {
@@ -345,10 +319,10 @@ function startTitleStage(
     const frame = scene.frame(time, {
       width,
       height,
-      compact: width <= COMPACT_MAX_WIDTH || width < height,
+      compact: width <= COMPACT_MAX_WIDTH,
       hero,
     });
-    backend.draw(frame, dpr * launchScale);
+    backend.draw(frame, dpr);
     // The start screen's lit pad stands in until the first picture is up (`index.css`).
     canvas.dataset['painted'] = 'true';
     placePartnerTag(frame.partner);
@@ -368,7 +342,7 @@ function startTitleStage(
     }
     if ((scene.launchElapsed(time) ?? 0) >= LAUNCH_DONE) {
       handoffAt = time;
-      scene.handOver(time);
+      scene.handOver();
       land(true);
     }
   };
@@ -388,21 +362,15 @@ function startTitleStage(
   };
 
   function fitCanvas() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 2) * launchScale;
     resizeBitmap(canvas, Math.round(width * dpr), Math.round(height * dpr), 'title');
   }
 
-  /**
-   * Draw the stage into this share of its bitmap and stretch that corner over the screen. The bitmap
-   * itself keeps its size: a new one makes the page wait hundreds of milliseconds for the GPU.
-   */
   function setScale(next: number) {
-    if (next === launchScale || !backend) {
-      return;
+    if (next !== launchScale) {
+      launchScale = next;
+      fitCanvas();
     }
-    launchScale = next;
-    canvas.style.transformOrigin = backend.corner;
-    canvas.style.transform = next === 1 ? '' : `scale(${1 / next})`;
   }
 
   const resize = () => {
@@ -544,7 +512,7 @@ function startTitleStage(
       visible = true;
       canvas.hidden = false;
       scene.resetLaunch();
-      setScale(1);
+      launchScale = 1;
       scene.place(next);
       watchWindow();
       resize();
@@ -556,6 +524,25 @@ function startTitleStage(
       backend?.setShips(ships);
       scene.refit(ships);
       paint();
+    },
+    portraits(ready) {
+      if (portraitTimer !== null) {
+        window.clearTimeout(portraitTimer);
+      }
+      const waiting = [...SHIP_KIT_IDS];
+      const next = () => {
+        portraitTimer = null;
+        const id = waiting.shift();
+        if (id === undefined || disposed) {
+          return;
+        }
+        const url = shipPortrait(id, loadout);
+        if (url !== null) {
+          ready(id, url);
+        }
+        portraitTimer = window.setTimeout(next, PORTRAIT_GAP_MS);
+      };
+      portraitTimer = window.setTimeout(next, PORTRAIT_GAP_MS);
     },
     setCrew(flying) {
       scene.setCrew(flying);
@@ -576,6 +563,9 @@ function startTitleStage(
       window.removeEventListener('resize', resize);
       windowWatch.disconnect();
       dragging.abort();
+      if (portraitTimer !== null) {
+        window.clearTimeout(portraitTimer);
+      }
       stopDpr();
       backend?.dispose();
       backend = null;

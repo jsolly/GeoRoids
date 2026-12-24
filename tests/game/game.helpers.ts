@@ -31,7 +31,7 @@ import { WireClient } from '../helpers/wire-client';
  * The game page's query: its Canvas 2D world renderer, the supported fallback that paints the same
  * scene on every machine, so no scenario depends on the GPU, its driver or WebGL2 support.
  */
-export const GAME_QUERY = '?worldRenderer=canvas2d';
+const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
@@ -161,15 +161,6 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
     await session.detach();
   }
   return map;
-}
-
-/** Every goal of the crew's build order beside the open map, each as its name and count. */
-export async function buildOrderOnMap(page: Page): Promise<string[]> {
-  const goals = page.getByRole('region', { name: 'Build order' }).getByRole('listitem');
-  await goals.first().waitFor();
-  return (await goals.allTextContents()).map((goal) =>
-    goal.trim().replace(/\s+/gu, ' ').toLowerCase()
-  );
 }
 
 /** Closes the universe map with its close button; its closing animation plays out in frames. */

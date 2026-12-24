@@ -9,7 +9,7 @@
     type HangarSubject,
   } from '../../rendering/hangar/hangarController';
   import { paintItemThumbnail, paintModuleThumbnail } from '../../rendering/hangar/hangarThumbnail';
-  import { loadHeroMeshes } from '../../rendering/hangar/hero/loadHeroMeshes';
+  import { loadHeroMeshes } from '../../rendering/hangar/hero/heroMeshes';
   import { hexToRgb } from '../../rendering/scene/shading';
   import {
     HANGAR_TABS,

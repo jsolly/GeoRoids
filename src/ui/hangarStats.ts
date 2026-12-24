@@ -3,7 +3,6 @@ import { cargoCapacity } from '../../shared/economy';
 import type { SatelliteTypeId } from '../../shared/eoSatellites';
 import { kitSlots, type LoadoutSlot, type ShipLoadout, STOCK_LOADOUT } from '../../shared/loadout';
 import {
-  loadoutCruise,
   loadoutMass,
   loadoutMaxHealth,
   loadoutRockDamage,
@@ -71,16 +70,6 @@ const STATS: readonly StatDefinition[] = [
     scale: 340,
     digits: 0,
     value: (host) => loadoutThrust(host) * GAME.FPS,
-  },
-  {
-    id: 'speed',
-    label: 'Top speed',
-    unit: 'm/s',
-    sense: 'higher',
-    slots: ['engine'],
-    scale: 120,
-    digits: 0,
-    value: (host) => loadoutCruise(host) * GAME.FPS,
   },
   {
     id: 'turn',

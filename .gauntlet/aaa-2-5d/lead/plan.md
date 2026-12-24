@@ -206,6 +206,16 @@ Each builder takes its own row in its next round.
     throw, purchase, refit, join): `AuthoritativeProjectileField.reconcileShip`
     puts each bolt where the snapshot has it and ignores the snapshot's age.
     With snapshots 0 to 2 frames late, 167 of 595 frames were uneven.
+    An independent check (2026-12-24) found a second way in: a snapshot that
+    arrives while a repaint is overdue is measured against a page clock that has
+    not caught up, so passing `ticksLate` alone cures only part (live play on a
+    Mac: 27% uneven steps before, 7% after; 59% and 29% on late frames, some
+    backwards). What did better in a small model: leave bolts alone when the
+    snapshot arrives, and place them at the next repaint, after
+    `netClock.catchUp`, at snapshot position + velocity x (clock frame + newest
+    receipt - snapshot tick), which may be negative. Bounces, rocks in the way
+    and very late snapshots are untried. The reviewer must test pages that draw
+    late as well as snapshots that arrive late.
   - A refused pose must log its bounce, contact allowance and steps flown
     (`acceptFreePose`): one honest pilot was refused once in a live run at
     150 ms and nobody can say why.

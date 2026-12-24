@@ -742,7 +742,9 @@ player's computer.
   nothing and run at half the frame rate. The report says how often each fired.
 - Read the two page-work rows first: they move even while every frame still fits
   in 16.7 ms. **Page work a second** is the steadier one, because the work a frame
-  takes swings with the frame rate from take to take.
+  takes swings with the frame rate from take to take. It is frames a second times work
+  a frame, so it gets no verdict when the frame rates themselves differ: a build that
+  draws fewer frames would look better. Go by frames a second and frame times then.
 - **Page work a second cannot help once the page's thread is full** (`perf.mjs`'s
   phone with its 4x slowdown did 913 ms of work a second). It can rise no further, and
   page work a frame then only follows the frame rate; look at frames a second. The

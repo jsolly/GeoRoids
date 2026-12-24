@@ -212,9 +212,13 @@ function spreadOf(values) {
  * takes that overlap are what one build does by itself. The middles must also be 2% apart,
  * because the browser's frame clock rounds to 0.1 ms. `hidden` is the largest change that takes
  * spread like these could still have missed: an overlap alone does not show that the builds match.
+ *
+ * Work a second is frames a second times work a frame, so once the frame rates differ it only
+ * repeats that, and backwards: the build that draws fewer frames would look the better one. It
+ * then gets no verdict, and `followsRate` says why.
  */
 export function compare(takes) {
-  return MEASURES.map(({ name, worse, read }) => {
+  const rows = MEASURES.map(({ name, worse, read }) => {
     const before = spreadOf(takes.old.map(read));
     const after = spreadOf(takes.new.map(read));
     const apart = after.low > before.high || after.high < before.low;
@@ -226,18 +230,26 @@ export function compare(takes) {
     );
     return { name, before, after, change, hidden, verdict: differs ? change * worse > 0 : null };
   });
+  const ratesDiffer = rows.find(({ name }) => name === FRAME_RATE).verdict !== null;
+  return rows.map((row) =>
+    ratesDiffer && row.name === WORK_A_SECOND ? { ...row, verdict: null, followsRate: true } : row
+  );
 }
 
 function table(rows) {
   const number = (value) => value.toFixed(1);
   const cell = ({ low, middle, high }) => `${number(middle)} (${number(low)} to ${number(high)})`;
-  const lines = rows.map(({ name, before, after, change, hidden, verdict }) => {
-    const signed = `${change > 0 ? '+' : ''}${number(change)}`;
-    const said =
-      verdict === null
-        ? `none seen; could miss up to ${number(hidden)}`
-        : `${verdict ? 'WORSE' : 'BETTER'}, ${signed}`;
-    return `| ${name} | ${cell(before)} | ${cell(after)} | ${said} |`;
+  const verdictOf = ({ change, hidden, verdict, followsRate }) => {
+    if (followsRate) {
+      return 'no verdict: it follows the frame rate, which differs';
+    }
+    return verdict === null
+      ? `none seen; could miss up to ${number(hidden)}`
+      : `${verdict ? 'WORSE' : 'BETTER'}, ${change > 0 ? '+' : ''}${number(change)}`;
+  };
+  const lines = rows.map((row) => {
+    const { name, before, after } = row;
+    return `| ${name} | ${cell(before)} | ${cell(after)} | ${verdictOf(row)} |`;
   });
   return [
     '| Middle take (lowest to highest) | Old | New | New against old |',

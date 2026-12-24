@@ -7,9 +7,9 @@
  * for the bloom, its tile and the quad that lays the tile over the finished world.
  *
  * Hero hulls (the crew's ships) are the objects the eye rests on, so they never
- * inherit the governed scene scale: `HeroHulls` shades each one, supersampled and
- * multisampled, in a tile of its own. In the scene pass a hero leaves only its
- * soft floor shadow and its emissive light.
+ * inherit the governed scene scale: `HeroHulls` lights each one's baked pictures,
+ * supersampled, in a tile of its own. In the scene pass a hero leaves only its
+ * soft floor shadow and its lamps' light.
  * The scene target starts transparent; the composite lays the baked contour
  * floor (elevation tint, haze and star dust) under whatever the scene left uncovered, so
  * the floor costs no draw call of its own. It never reads pixels back and never
@@ -30,7 +30,7 @@ import {
 } from '../scene/floorLook';
 import { FLOOR_SURGE } from '../scene/floorSurge';
 import { HEADLIGHT, HEADLIGHT_ROW } from '../scene/headlights';
-import { ATLAS_PAGE_VERTICES, type MeshEntry, meshAtlas } from '../scene/meshes';
+import { meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
 import { ROCK_FORM_TEXELS, rockForms } from '../scene/rockForms';
@@ -38,7 +38,6 @@ import {
   type ContourLayer,
   LINE_GLOW_ALPHA,
   LINE_ROW,
-  MESH_HERO,
   MESH_ROW,
   RIBBON_SEGMENT_VERTICES,
   RIBBON_VERTEX,
@@ -48,7 +47,6 @@ import {
   SURGE_ROW,
 } from '../scene/sceneFrame';
 import { hexToRgb, SHADOW_DIRECTION } from '../scene/shading';
-import { fittedShips } from '../scene/shipFits';
 import { ATLAS_WIDTH, setBurstLights } from './glCommon';
 import {
   BLUR_FRAGMENT,
@@ -119,14 +117,11 @@ export interface GlFrameStats {
   heroTiles: number;
 }
 
-/** Vertices of the longest mesh the shared instanced draw covers; hero hulls draw their own. */
-function longestSceneMesh(frame: SceneFrame): number {
+/** Vertices of the longest mesh in the frame: the shared instanced draw covers them all. */
+function longestMesh(frame: SceneFrame): number {
   let longest = 0;
   for (let i = 0; i < frame.meshCount; i++) {
-    const o = i * MESH_ROW;
-    if (frame.meshes[o + MESH_HERO] === 0) {
-      longest = Math.max(longest, frame.meshes[o + 5] as number);
-    }
+    longest = Math.max(longest, frame.meshes[i * MESH_ROW + 5] as number);
   }
   return longest;
 }
@@ -195,14 +190,7 @@ export class GlSceneRenderer {
   private readonly surge: Program<'u_view'>;
   private readonly headlight: Program<'u_view'>;
   private readonly mesh: Program<
-    | 'u_view'
-    | 'u_atlas'
-    | 'u_shadow'
-    | 'u_shadowDir'
-    | 'u_time'
-    | 'u_heroes'
-    | 'u_bursts'
-    | 'u_burstCount'
+    'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir' | 'u_bursts' | 'u_burstCount'
   >;
   private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
@@ -269,8 +257,6 @@ export class GlSceneRenderer {
   private targets: Targets | null = null;
   private sceneScale = 1;
   private targetBytes = 0;
-  /** The refitted hull each atlas slot held when it was last uploaded. */
-  private readonly fitsUploaded: MeshEntry[];
   /** Set while `warm` draws: every draw call runs, with one empty instance at least. */
   private warming = false;
   private readonly dirty = { from: 0, to: 0 };
@@ -333,12 +319,10 @@ export class GlSceneRenderer {
     this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
       'u_view',
       'u_atlas',
-      'u_heroes',
       'u_shadow',
       'u_shadowDir',
       'u_bursts',
       'u_burstCount',
-      'u_time',
     ]);
     this.rock = this.link(ROCK_VERTEX, ROCK_FRAGMENT, [
       'u_view',
@@ -387,13 +371,12 @@ export class GlSceneRenderer {
     const rows = Math.ceil(texels / ATLAS_WIDTH);
     const padded = new Float32Array(ATLAS_WIDTH * rows * 4);
     padded.set(atlasData.vertices);
-    if (MESH_FLOATS_PER_VERTEX !== 8 || ATLAS_PAGE_VERTICES * 2 !== ATLAS_WIDTH) {
-      throw new Error('The atlas packs two RGBA texels per vertex and one page per row');
+    if (MESH_FLOATS_PER_VERTEX !== 8) {
+      throw new Error('The atlas packs two RGBA texels per vertex');
     }
     this.atlas = owner.texture(ATLAS_WIDTH, rows, gl.RGBA32F);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ATLAS_WIDTH, rows, gl.RGBA, gl.FLOAT, padded);
     this.nearest();
-    this.fitsUploaded = [...fittedShips()];
 
     this.grain = owner.texture(GRAIN_SIZE, GRAIN_SIZE, gl.RGBA8, GRAIN_LEVELS);
     gl.texSubImage2D(
@@ -441,7 +424,7 @@ export class GlSceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.meshes * MESH_ROW * 4, gl.DYNAMIC_DRAW);
     this.meshArray = this.instanceArray(this.meshBuffer, MESH_ROW, MESH_ROW / 4, 0, null);
-    this.heroes = new HeroHulls(gl, owner, this.atlas, this.meshBuffer);
+    this.heroes = new HeroHulls(gl, owner);
 
     this.rockBuffer = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rockBuffer);
@@ -658,27 +641,6 @@ export class GlSceneRenderer {
     }
   }
 
-  /** Send the atlas any refitted hull composed since the last frame. */
-  private syncFits(): void {
-    const gl = this.gl;
-    let slot = 0;
-    for (const entry of fittedShips()) {
-      if (this.fitsUploaded[slot] !== entry) {
-        this.fitsUploaded[slot] = entry;
-        const rows = Math.ceil(entry.count / ATLAS_PAGE_VERTICES);
-        const from = entry.base * MESH_FLOATS_PER_VERTEX;
-        const floats = rows * ATLAS_PAGE_VERTICES * MESH_FLOATS_PER_VERTEX;
-        const texels = meshAtlas().vertices.subarray(from, from + floats);
-        const row = entry.base / ATLAS_PAGE_VERTICES;
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.atlas);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, ATLAS_WIDTH, rows, gl.RGBA, gl.FLOAT, texels);
-        this.frameStats.uploadedBytes += texels.byteLength;
-      }
-      slot += 1;
-    }
-  }
-
   /** Draw one frame. `pixelRatio` is scene-target pixels per CSS pixel at the governed scale. */
   render(frame: SceneFrame, pixelRatio: number): void {
     const targets = this.targets;
@@ -696,10 +658,8 @@ export class GlSceneRenderer {
     this.syncContours(frame.contours);
     this.syncFloor(frame.floor);
     this.syncForms();
-    this.syncFits();
-    this.heroes.assign(frame, targets);
+    this.heroes.prepare(frame, targets);
     stats.heroTiles = this.heroes.drawn();
-    this.heroes.prepare(frame);
     stats.targetBytes = this.targetBytes + this.heroes.bytes();
     this.upload(frame);
     const least = this.warming ? 1 : 0;
@@ -832,7 +792,6 @@ export class GlSceneRenderer {
     const mu = this.mesh.uniforms;
     gl.uniform4f(mu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
     gl.uniform2f(mu.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
-    gl.uniform1f(mu.u_time as WebGLUniformLocation, frame.time);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.uniform1i(mu.u_atlas as WebGLUniformLocation, 0);
@@ -842,7 +801,7 @@ export class GlSceneRenderer {
       mu.u_burstCount as WebGLUniformLocation,
       frame
     );
-    const longest = Math.max(least * 3, longestSceneMesh(frame));
+    const longest = Math.max(least * 3, longestMesh(frame));
     if (rockCount > 0) {
       gl.useProgram(this.rockShadow.program);
       const su = this.rockShadow.uniforms;
@@ -856,7 +815,6 @@ export class GlSceneRenderer {
     if (meshCount > 0) {
       gl.useProgram(this.mesh.program);
       gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 1);
-      gl.uniform1f(mu.u_heroes as WebGLUniformLocation, 0);
       gl.bindVertexArray(this.meshArray);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, longest, meshCount);
       stats.drawCalls += 1;
@@ -885,12 +843,12 @@ export class GlSceneRenderer {
       gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 0);
       gl.bindVertexArray(this.meshArray);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, longest, meshCount);
-      gl.uniform1f(mu.u_heroes as WebGLUniformLocation, 1);
-      stats.drawCalls += 1 + this.heroes.drawGlow(frame);
+      stats.drawCalls += 1;
     }
 
     // Air: shots and cables, then particles, at effect height so the local ship stays on top.
     gl.depthMask(false);
+    stats.drawCalls += this.heroes.drawGlow(frame, viewX, viewY);
     if (lineCount > 0) {
       gl.useProgram(this.line.program);
       gl.uniform1f(lu.u_height as WebGLUniformLocation, EFFECT_HEIGHT);

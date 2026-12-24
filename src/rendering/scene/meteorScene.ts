@@ -11,7 +11,7 @@ import { PALETTE } from '../../constants';
 import type { FallingMeteor } from '../../network/meteorField';
 import { type CollisionThreat, HEAVY_THREAT } from '../collisionCourse';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
-import { rollTurn } from './rockBodies';
+import { hashId, rollTurn } from './rockBodies';
 import { rockForms } from './rockForms';
 import { ROCK_MINERAL, rockSurface } from './rockMinerals';
 import {
@@ -61,14 +61,6 @@ const COURSE = {
 } as const;
 /** How far round a rock's rim its struck side is marked, either way from the point that will hit. */
 const RIM_MARK = { spread: 0.62, segments: 8, clear: 5 } as const;
-
-function hashId(id: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
-  }
-  return (hash >>> 0) % 65521;
-}
 
 function emptyKnot(): RibbonKnot {
   return { x: 0, y: 0, nx: 0, ny: 0, halfWidth: 0, heat: 0, r: 0, g: 0, b: 0, alpha: 0 };

@@ -27,7 +27,7 @@ export const ROCK_MINERAL = {
   crystal: 4,
   slag: 5,
 } as const;
-type RockMineralId = (typeof ROCK_MINERAL)[keyof typeof ROCK_MINERAL];
+export type RockMineralId = (typeof ROCK_MINERAL)[keyof typeof ROCK_MINERAL];
 
 interface RockSurface {
   identity: Rgb;
@@ -273,10 +273,10 @@ export const ROCK_LIGHT = {
    * Flash lifetime: the feel spec asks 50 to 100 ms. It burns at full strength
    * for `flashHold` of that, so even a 30 fps frame catches the peak, then fades.
    */
-  flashMs: 90,
-  flashHold: 0.35,
+  flashMs: 100,
+  flashHold: 0.55,
   /** Light the struck face takes at full flash, over its own color. */
-  flashGain: 0.45,
+  flashGain: 0.85,
   /** The blow's light spilling over the faces turned toward it, and how far it reaches. */
   spillGain: 1.5,
   spillReach: 0.75,

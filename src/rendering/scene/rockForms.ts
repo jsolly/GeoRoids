@@ -415,6 +415,7 @@ class RockForms {
   private clock = 0;
   private warmed = 0;
   private early = 0;
+  private ahead = 0;
   version = 0;
 
   /**
@@ -427,17 +428,31 @@ class RockForms {
     const side = STRUCK_STEPS * 2 + 1;
     const step = stage === 0 ? 0 : steps.reduce((sum, v) => sum * side + v + STRUCK_STEPS, 0) + 1;
     return this.slot((rock * 4 + stage) * (side ** 3 + 1) + step, () => {
-      let cut = this.cuts.get(rock);
-      if (!cut) {
-        cut = cutRock(seed, mineral);
-        if (this.cuts.size >= FORM_SLOTS) {
-          this.cuts.delete(this.cuts.keys().next().value as number);
-        }
-        this.cuts.set(rock, cut);
-      }
       const length = Math.hypot(...steps) || 1;
-      return rockBody(cut, seed, mineral, stage, steps.map((v) => v / length) as Vec3);
+      const way = steps.map((v) => v / length) as Vec3;
+      return rockBody(this.cut(seed, mineral), seed, mineral, stage, way);
     });
+  }
+
+  /** A rock near the view will soon be drawn: cut it now, one a frame, so a field coming into sight costs nothing. */
+  prepare(seed: number, mineral: number): void {
+    if (this.ahead > 0 && !this.cuts.has(seed * 8 + mineral)) {
+      this.ahead -= 1;
+      this.cut(seed, mineral);
+    }
+  }
+
+  private cut(seed: number, mineral: number): RockCut {
+    const rock = seed * 8 + mineral;
+    let cut = this.cuts.get(rock);
+    if (!cut) {
+      cut = cutRock(seed, mineral);
+      if (this.cuts.size >= FORM_SLOTS) {
+        this.cuts.delete(this.cuts.keys().next().value as number);
+      }
+      this.cuts.set(rock, cut);
+    }
+    return cut;
   }
 
   /** The row of a mirror rock's body, whose outline is the polygon bolts bounce off. */
@@ -472,6 +487,7 @@ class RockForms {
    */
   beginFrame(): void {
     this.early = EARLY_LISTS;
+    this.ahead = 1;
     if (this.warmed < ROCK_SHARD_VARIANTS * ROCK_MINERAL.slag) {
       this.shard(Math.floor(this.warmed / ROCK_SHARD_VARIANTS), this.warmed % ROCK_SHARD_VARIANTS);
       this.warmed += 1;

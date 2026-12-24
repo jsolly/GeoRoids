@@ -12,7 +12,7 @@
 import { PARTICLE_KIND, type ParticleRing, particlePositionAt } from './particles';
 import { rollTurn } from './rockBodies';
 import { ROCK_SHARD_VARIANTS, rockForms } from './rockForms';
-import { rockSurface } from './rockMinerals';
+import { ROCK_MINERAL, rockSurface } from './rockMinerals';
 import { pushRock, type SceneFrame } from './sceneFrame';
 
 /** How a break throws its shards and how they live. */
@@ -23,12 +23,10 @@ const ROCK_SHARD = {
   max: 30,
   perCount: 5,
   /**
-   * Mixed sizes, as shares of the parent's radius: `chunks` big pieces, then a
+   * Mixed sizes, as shares of the parent's radius: its big pieces (`SHARD_THROW`), then a
    * `mediumShare` of the rest medium, the remainder small. Never below `floor` world units,
    * and a rock smaller than `burstsAs` throws pieces cut from one that large.
    */
-  chunks: 3,
-  chunk: [0.36, 0.5],
   mediumShare: 0.4,
   medium: [0.13, 0.22],
   small: [0.06, 0.12],
@@ -47,7 +45,7 @@ const ROCK_SHARD = {
   mediumLife: [0.8, 1.3],
   smallLife: [0.5, 1],
   /** A shard is white-hot for this long after it is thrown, then cools. */
-  hotSeconds: 0.32,
+  hotSeconds: 0.7,
   /** Fraction of its life after which a shard shrinks away to nothing, cold; it never turns see-through. */
   shrinkFrom: 0.5,
   /** A shard that meets a neighbouring rock bounces off with this share of its speed. */
@@ -65,6 +63,26 @@ const ROCK_SHARD = {
   liftStart: 0.45,
   liftEnd: 0.1,
 } as const;
+
+/** How each mineral comes apart: big pieces, their share of the parent, how hard they fly and how hot they start. */
+interface ShardThrow {
+  chunks: number;
+  chunk: readonly [number, number];
+  kick: number;
+  heat: number;
+  /** How far a big piece strays from its even share of the circle, in shares of the gap. */
+  stray: number;
+}
+const COARSE: ShardThrow = { chunks: 3, chunk: [0.36, 0.5], kick: 0.85, heat: 0.5, stray: 0.8 };
+const SHARD_THROW: Readonly<Record<number, ShardThrow>> = {
+  [ROCK_MINERAL.plain]: COARSE,
+  // Two halves, straight off the plane it split along.
+  [ROCK_MINERAL.ice]: { chunks: 2, chunk: [0.5, 0.58], kick: 1, heat: 0.45, stray: 0.2 },
+  [ROCK_MINERAL.metal]: { chunks: 3, chunk: [0.42, 0.54], kick: 0.8, heat: 0.95, stray: 0.8 },
+  [ROCK_MINERAL.rubble]: { chunks: 5, chunk: [0.3, 0.44], kick: 0.55, heat: 0.6, stray: 1.6 },
+  [ROCK_MINERAL.crystal]: { chunks: 5, chunk: [0.26, 0.44], kick: 1.25, heat: 0.5, stray: 1.4 },
+  [ROCK_MINERAL.slag]: COARSE,
+};
 
 /** Chips a laser knocks off the struck face: tiny, quick, short-lived. */
 const ROCK_CHIP = {
@@ -133,10 +151,11 @@ export class RockShards {
   /**
    * A rock broke at effects time `time`: throw 15-30 shards of mixed sizes from
    * all through its body, each `lead` seconds or less into its flight. Big
-   * chunks fly slowest and live longest.
+   * chunks fly slowest and live longest, the first of them along `part` (radians).
    */
   shatter(
     rock: ShatteredRock,
+    part: number,
     time: number,
     lead: number,
     obstacles: readonly ShardObstacle[],
@@ -146,31 +165,27 @@ export class RockShards {
       ROCK_SHARD.max,
       ROCK_SHARD.min + Math.floor(rock.size / ROCK_SHARD.perCount)
     );
-    const mediumUntil =
-      ROCK_SHARD.chunks + Math.round((count - ROCK_SHARD.chunks) * ROCK_SHARD.mediumShare);
-    // The big chunks part to separate sides, so the break opens up.
-    const turn = this.random() * Math.PI * 2;
+    const way = SHARD_THROW[rock.mineral] ?? COARSE;
+    const mediumUntil = way.chunks + Math.round((count - way.chunks) * ROCK_SHARD.mediumShare);
     for (let i = 0; i < count; i++) {
       const range =
-        i < ROCK_SHARD.chunks
-          ? ROCK_SHARD.chunk
-          : i < mediumUntil
-            ? ROCK_SHARD.medium
-            : ROCK_SHARD.small;
+        i < way.chunks ? way.chunk : i < mediumUntil ? ROCK_SHARD.medium : ROCK_SHARD.small;
       const share = range[0] + (range[1] - range[0]) * this.random();
       const size = Math.max(ROCK_SHARD.floor, burstRadius(rock.size) * share);
       // From anywhere in the body, thrown out from the centre, faster the smaller it is.
-      const chunk = i < ROCK_SHARD.chunks;
+      const chunk = i < way.chunks;
       const direction = chunk
-        ? turn + ((i + 0.6 * this.random()) / ROCK_SHARD.chunks) * Math.PI * 2
+        ? // The big chunks part to separate sides, so the break opens up.
+          part + ((i + way.stray * (this.random() - 0.5)) / way.chunks) * Math.PI * 2
         : this.random() * Math.PI * 2;
       const reach = rock.size * (chunk ? 0.45 : 0.75 * Math.sqrt(this.random()));
       const nimble = 1.25 - share * 1.6;
       const kick =
         (ROCK_SHARD.kickMin + (ROCK_SHARD.kickMax - ROCK_SHARD.kickMin) * this.random() ** 1.4) *
-        nimble;
+        nimble *
+        way.kick;
       const life =
-        i < ROCK_SHARD.chunks
+        i < way.chunks
           ? ROCK_SHARD.chunkLife
           : i < mediumUntil
             ? ROCK_SHARD.mediumLife
@@ -182,7 +197,7 @@ export class RockShards {
         reach,
         kick,
         size,
-        true,
+        way.heat,
         {
           lifeMin: life[0],
           lifeMax: life[1],
@@ -319,7 +334,7 @@ export class RockShards {
         size * (0.1 + 0.6 * this.random()),
         6 + 70 * this.random() ** 2,
         size * share,
-        false,
+        0,
         ROCK_FLAKE
       );
       const lit = 0.3 + 0.4 * this.random();
@@ -345,7 +360,7 @@ export class RockShards {
 
   /** The chunk damage knocked out of a rock, tumbling off along `direction` (radians) from (x, y). */
   chunk(rock: ShatteredRock, direction: number, time: number, lead: number): void {
-    this.spawn(rock, time - lead * 0.5, direction, 0, 70, rock.size * 0.34, true, ROCK_CHUNK);
+    this.spawn(rock, time - lead * 0.5, direction, 0, 70, rock.size * 0.34, 0.55, ROCK_CHUNK);
     for (let i = 0; i < 4; i++) {
       const aside = direction + (this.random() - 0.5) * 1.6;
       const size = Math.max(ROCK_CHIP.floor, rock.size * (0.08 + 0.08 * this.random()));
@@ -356,7 +371,7 @@ export class RockShards {
         0,
         90 + 120 * this.random(),
         size,
-        true,
+        0.55,
         ROCK_CHIP
       );
     }
@@ -386,7 +401,7 @@ export class RockShards {
         0,
         kick,
         size,
-        true,
+        0.55,
         ROCK_CHIP
       );
     }
@@ -400,7 +415,7 @@ export class RockShards {
       rock.size * (ROCK_FLAKE.sizeMin + (ROCK_FLAKE.sizeMax - ROCK_FLAKE.sizeMin) * this.random())
     );
     const kick = ROCK_FLAKE.kickMin + (ROCK_FLAKE.kickMax - ROCK_FLAKE.kickMin) * this.random();
-    this.spawn(rock, time, direction, rock.size * 0.85, kick, size, false, ROCK_FLAKE);
+    this.spawn(rock, time, direction, rock.size * 0.85, kick, size, 0, ROCK_FLAKE);
   }
 
   /** Add every live shard to the frame at its pose for `frame.time`. */
@@ -484,7 +499,7 @@ export class RockShards {
     reach: number,
     kick: number,
     size: number,
-    hot: boolean,
+    heat: number,
     lives: { lifeMin: number; lifeMax: number }
   ): void {
     const index = this.head;
@@ -505,10 +520,10 @@ export class RockShards {
     d[o + 7] = lives.lifeMin + (lives.lifeMax - lives.lifeMin) * this.random();
     d[o + 8] = size;
     d[o + 9] = rock.mineral;
-    d[o + 10] = (rock.seed * 31 + index * 7 + 1) % 65521;
+    d[o + 10] = (rock.seed * 31 + index * 7 + 1) % 2 ** 24;
     d[o + 11] = Math.floor(ROCK_SHARD_VARIANTS * this.random());
-    d[o + 12] = hot ? 0.55 : 0;
-    d[o + 13] = hot ? 0.7 : 0.35;
+    d[o + 12] = heat;
+    d[o + 13] = heat > 0 ? 0.7 : 0.35;
     d[o + 14] = 0;
     d[o + 15] = 0;
     d[o + 16] = 0;

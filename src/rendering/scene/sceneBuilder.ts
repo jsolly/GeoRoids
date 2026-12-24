@@ -44,7 +44,7 @@ import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { MeteorScene } from './meteorScene';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
-import { rollTurn } from './rockBodies';
+import { hashId, rollTurn } from './rockBodies';
 import { RockEffects, SMOKE, SPARK } from './rockEffects';
 import { rockForms } from './rockForms';
 import { mineralLook, rockMineralId } from './rockMinerals';
@@ -266,14 +266,6 @@ function pilotColor(player: Player, isLocal: boolean): Readonly<Rgb> {
 function ridePace(ship: Ship): number {
   const top = contourLockSpeed(SHIP.MAX_VELOCITY);
   return Math.min(1, Math.hypot(ship.velocity.x, ship.velocity.y) / top);
-}
-
-function hashId(id: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
-  }
-  return (hash >>> 0) % 65521;
 }
 
 /** Live state the builder remembers between frames to notice new events. */

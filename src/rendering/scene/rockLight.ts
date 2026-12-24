@@ -439,9 +439,9 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     float cool = 0.5 + 0.5 * sin(fold * 1.7 + 1.3);
     vec3 bent = mix(vec3(0.95, 0.42, 1.0), vec3(0.42, 0.52, 1.2), cool);
     c += hot * (climb * (0.3 + 0.5 * chipTone) + heart * 0.22) * (1.0 - 0.5 * lit) * (1.0 - 0.9 * dark);
-    c += bent * bands * (0.12 + 0.34 * climb + 0.2 * lit) * detail;
+    c += bent * bands * (0.14 + 0.36 * climb) * (1.0 - 0.55 * lit) * detail;
     // The points are clear: they take light from every side.
-    c += mix(hot, vec3(1.0), 0.35) * smoothstep(0.72, 1.0, up) * (0.12 + 0.4 * lit) * (1.0 - dark);
+    c += mix(hot, vec3(1.0), 0.12) * smoothstep(0.72, 1.0, up) * (0.14 + 0.16 * lit) * (1.0 - dark);
     vec2 dq = vec2(dot(sunk, across3), dot(sunk, along3)) * 7.0;
     vec2 dc = floor(dq);
     uint did = uint(int(dc.x) + 64) * 181u + uint(int(dc.y) + 64);
@@ -613,7 +613,9 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   c = filled * min(1.0, max(before, most) / max(after, 1e-4)) + contact;
   // The whole struck face jumps near white, its chips still showing in it.
   if (flash > 0.0 && at.row == struckRow) {
-    c = mix(c, mix(ident, vec3(1.0), 0.5) * (0.72 + 0.5 * shade), flash * ${f(L.flashGain)});
+    // Whitest at the blow and running out to the mineral's own light, so it reads as lit, never cut out.
+    float heat = exp(-1.6 * dot(eye.xy - hit.xy, eye.xy - hit.xy));
+    c = mix(c, mix(ident, vec3(1.0), 0.3 + 0.5 * heat) * (0.5 + 0.5 * shade + 0.35 * heat) + 0.4 * c, flash * ${f(L.flashGain)});
   }
   c *= 1.0 + ${f(L.heatLift)} * wearHeat;
   return vec4(c, cover);

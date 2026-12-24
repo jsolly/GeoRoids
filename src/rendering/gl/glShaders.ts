@@ -385,7 +385,7 @@ void main() {
   v_d = i_d;
   v_e = i_e;
   v_turn = i_f;
-  v_struckRow = i_b.z > 0.0 ? rockShape(int(i_b.x + 0.5), i_c.xy * 0.93).row : -1;
+  v_struckRow = i_b.z > 0.0 ? rockShape(int(i_b.x + 0.5), i_c.xy * 0.7).row : -1;
   v_local = rockCorner() * (1.0 + u_pixel / max(i_a.z, 1e-3));
   v_world = rockWorld(v_local);
   gl_Position = clipAt(v_world, (i_a.w + 0.3) * i_a.z);

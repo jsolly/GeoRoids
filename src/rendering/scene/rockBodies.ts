@@ -285,6 +285,38 @@ class BodyCutter {
     return this.block(unit(at[0] === 0 && at[1] === 0 ? [1, 0, 0.2] : at), faces);
   }
 
+  /** A spar through `at` along `way`, pointed at both ends `reach` out, `wide` and `thin` half across. */
+  spar(at: Readonly<Vec3>, way: Readonly<Vec3>, reach: number, wide: number, thin: number): Block {
+    const axis = unit(way);
+    const side = unit(cross(axis, this.direction()));
+    const over = cross(axis, side);
+    const faces: Face[] = [];
+    const turn = this.random() * TAU;
+    for (const [k, half] of [wide, thin, wide, wide, thin].entries()) {
+      const angle = turn + (k / 5) * TAU + this.between(-0.16, 0.16);
+      const out = mix3(
+        side,
+        Math.cos(angle),
+        over,
+        Math.sin(angle),
+        axis,
+        this.between(-0.07, 0.07)
+      );
+      faces.push(this.through(out, mix3(out, half * this.between(0.9, 1.08), at, 1, at, 0)));
+    }
+    for (const end of [1, -1]) {
+      const tip = mix3(axis, end * reach, at, 1, at, 0);
+      const start = this.random() * TAU;
+      for (let k = 0; k < 3; k++) {
+        const angle = start + (k / 3) * TAU + this.between(-0.3, 0.3);
+        const steep = k === 0 ? this.between(0.35, 0.5) : this.between(0.6, 0.95);
+        const out = mix3(axis, end * steep, side, Math.cos(angle), over, Math.sin(angle));
+        faces.push(this.through(out, tip));
+      }
+    }
+    return this.block(axis, faces);
+  }
+
   /** A prism from `heel` behind the centre to a point at `tip`, `wide` and `thin` half across. */
   prism(tip: Readonly<Vec3>, heel: number, wide: number, thin: number): Block {
     const axis = unit(tip);
@@ -471,7 +503,8 @@ function cutRubble(cut: BodyCutter): void {
     cut.boulder([u[0] * reach, u[1] * reach, u[2] * reach], radius, 10);
   };
   cut.boulder([0, 0, 0], 0.6, 12, ROCK_MATRIX_TAG);
-  const [a, b, c] = cut.frame(0.4);
+  // A sheaf and a great prism roll about their own length, so they stay long.
+  const [a, b, c] = family === 1 || family === 2 ? cut.axle(0.4) : cut.frame(0.4);
   const spread = (count: number, reach: () => number, radius: () => number): void => {
     const turn = cut.random() * TAU;
     for (let i = 0; i < count; i++) {
@@ -516,123 +549,76 @@ function cutRubble(cut: BodyCutter): void {
   }
 }
 
-/** Crystal: bright prisms grown through and out of a dark root, gaps between their points. */
+/** Crystal: a few bold spars grown through and out of each other, gaps between their points. */
 function cutCrystal(cut: BodyCutter): void {
   cut.long = true;
   const family = cut.pick(5);
-  const [a, b, c] = cut.frame(0.4);
-  const grow = (toward: Readonly<Vec3>, reach: number, wide: number, thin: number): void => {
+  // A sheaf and a great spar roll about their own length, so they stay long.
+  const [a, b, c] = family === 1 || family === 2 ? cut.axle(0.35) : cut.frame(0.4);
+  const grow = (toward: Readonly<Vec3>, reach: number, wide: number): void => {
     const u = unit(toward);
+    const thin = wide * cut.between(0.75, 0.95);
     cut.prism([u[0] * reach, u[1] * reach, u[2] * reach], 0.25, wide, thin);
   };
-  /** `count` points spread over the whole ball, but for the cap past `from` toward `a`. */
-  const burst = (count: number, from: number, size: (i: number) => [number, number]): void => {
+  if (family === 0) {
+    // A burst: points spread over the whole ball, every third one small.
+    cut.boulder([0, 0, 0], 0.55, 9, ROCK_MATRIX_TAG);
     const turn = cut.random() * TAU;
-    for (let i = 0; i < count; i++) {
-      const up = from - (1 + from) * ((i + 0.5) / count);
+    for (let i = 0; i < 10; i++) {
+      const up = 1 - (2 * (i + 0.5)) / 10;
       const angle = turn + i * 2.39996 + cut.between(-0.2, 0.2);
       const flat = Math.sqrt(1 - up * up);
-      const [reach, wide] = size(i);
+      const small = i % 3 === 1;
       grow(
         mix3(b, Math.cos(angle) * flat, c, Math.sin(angle) * flat, a, up),
-        reach,
-        wide,
-        wide * cut.between(0.7, 0.95)
+        small ? 0.82 : 1,
+        small ? 0.24 : cut.between(0.32, 0.4)
       );
     }
-  };
-  const great = (): [number, number] => [cut.between(0.96, 1), cut.between(0.27, 0.34)];
-  const small = (): [number, number] => [cut.between(0.8, 0.9), cut.between(0.17, 0.23)];
-  const root = (radius: number): void => {
-    cut.boulder([0, 0, 0], radius, 10, ROCK_MATRIX_TAG);
-  };
-  if (family === 0) {
-    // A burst of many points, every third one small.
-    root(0.6);
-    burst(13, 1, (i) => (i % 3 === 1 ? small() : great()));
   } else if (family === 1) {
-    // A sheaf: great prisms side by side along one way, their points uneven.
-    root(0.6);
-    for (const [u, v, long, wide] of [
-      [0, 0, 1, 0.34],
-      [0.52, 0.1, 0.97, 0.27],
-      [-0.5, 0.26, 0.98, 0.29],
-      [0.1, -0.56, 0.95, 0.26],
-      [-0.2, 0.68, 0.93, 0.22],
-      [0.4, 0.62, 0.86, 0.17],
-    ] as const) {
-      for (const side of [1, -1]) {
-        const lean = side * cut.between(-0.12, 0.12);
-        grow(
-          mix3(a, side, b, u * 1.3 + lean, c, v * 1.3),
-          long * cut.between(0.94, 1),
-          wide,
-          wide * cut.between(0.75, 1)
-        );
-      }
+    // A sheaf: spars side by side along one way, slipped past each other.
+    const turn = cut.random() * TAU;
+    for (const [i, slip] of [0.08, -0.16, 0.2].entries()) {
+      const angle = turn + (i / 3) * TAU + cut.between(-0.2, 0.2);
+      const at = mix3(b, Math.cos(angle) * 0.34, c, Math.sin(angle) * 0.34, a, slip);
+      const lean = mix3(a, 1, b, cut.between(-0.16, 0.16), c, cut.between(-0.16, 0.16));
+      cut.spar(at, lean, 0.98 - Math.abs(slip) * 0.6, 0.38, 0.32);
+      grow(mix3(b, Math.cos(angle + 1), c, Math.sin(angle + 1), a, slip * 3), 0.8, 0.25);
     }
   } else if (family === 2) {
-    // One great prism right through, a ring of points splaying round its waist.
-    root(0.6);
-    grow(mix3(a, 1, b, 0.1, c, 0), 1, 0.4, 0.34);
-    grow(mix3(a, -1, b, 0.12, c, 0.1), 0.98, 0.38, 0.33);
-    for (let i = 0; i < 10; i++) {
-      const angle = (i / 10) * TAU + cut.between(-0.14, 0.14);
-      const [reach, wide] = i % 2 ? small() : great();
-      grow(
-        mix3(
-          b,
-          Math.cos(angle),
-          c,
-          Math.sin(angle),
-          a,
-          (i % 2 ? 0.7 : -0.35) * cut.between(0.6, 1.2)
-        ),
-        reach,
-        wide,
-        wide * 0.85
-      );
+    // One great spar, small ones splayed round one end of it.
+    cut.spar([0, 0, 0], a, 1, 0.62, 0.52);
+    const turn = cut.random() * TAU;
+    for (let i = 0; i < 5; i++) {
+      const angle = turn + (i / 5) * TAU + cut.between(-0.25, 0.25);
+      const up = cut.between(0.3, 1.1);
+      grow(mix3(b, Math.cos(angle), c, Math.sin(angle), a, up), cut.between(0.86, 0.98), 0.24);
     }
   } else if (family === 3) {
-    // A geode: a cracked half shell of dark stone, points bursting out of the open side and through the back.
-    const shell = cut.boulder(
-      [a[0] * -0.16, a[1] * -0.16, a[2] * -0.16],
-      0.82,
-      11,
-      ROCK_MATRIX_TAG
-    );
+    // A geode: a cracked half shell of dark stone, points bursting out of its open side.
+    const shell = cut.boulder([a[0] * -0.2, a[1] * -0.2, a[2] * -0.2], 0.72, 10, ROCK_MATRIX_TAG);
     shell.axis = a;
-    shell.faces.push(cut.face(a, 0.04, ROCK_MATRIX_TAG + 0.5));
-    for (let i = 0; i < 10; i++) {
-      const angle = (i / 9) * TAU + cut.between(-0.2, 0.2);
-      const out = i === 9 ? 0 : i % 3 === 0 ? cut.between(0.4, 0.7) : cut.between(1.1, 2.6);
-      const [reach, wide] = i % 3 === 2 ? small() : great();
-      grow(
-        mix3(a, 1, b, Math.cos(angle) * out, c, Math.sin(angle) * out),
-        reach,
-        wide * 0.92,
-        wide * 0.8
-      );
-    }
-    grow(mix3(a, -0.8, b, 0.7, c, 0.3), 0.98, 0.24, 0.2);
-    grow(mix3(a, -0.6, b, -0.5, c, -0.8), 0.96, 0.22, 0.2);
-  } else {
-    // Broad blades fanned round one way, small points along the spine.
-    root(0.58);
+    shell.faces.push(cut.face(a, 0, ROCK_MATRIX_TAG + 0.5));
+    const turn = cut.random() * TAU;
+    grow(a, 1, 0.38);
     for (let i = 0; i < 7; i++) {
-      const angle = (i / 7) * TAU + cut.between(-0.16, 0.16);
-      grow(
-        mix3(b, Math.cos(angle), c, Math.sin(angle), a, cut.between(-0.3, 0.3)),
-        i % 2 ? cut.between(0.88, 0.94) : 1,
-        i % 2 ? 0.24 : 0.35,
-        0.2
-      );
+      const angle = turn + (i / 7) * TAU + cut.between(-0.2, 0.2);
+      const out = i % 2 ? cut.between(0.7, 1) : cut.between(1.6, 3);
+      grow(mix3(a, 1, b, Math.cos(angle) * out, c, Math.sin(angle) * out), i % 2 ? 0.86 : 1, 0.29);
     }
-    for (const side of [1, -1]) {
-      grow(mix3(a, side, b, 0.35, c, -0.1), 0.98, 0.28, 0.25);
-      grow(mix3(a, side, b, -0.7, c, 0.6), 0.94, 0.24, 0.22);
-      grow(mix3(a, side, b, -0.4, c, -0.8), 0.9, 0.2, 0.2);
+    // One has grown right through the back of it.
+    grow(mix3(a, -1, b, Math.cos(turn) * 0.7, c, Math.sin(turn) * 0.7), 1, 0.27);
+  } else {
+    // Blades crossing in one plane: a star from one side, a fin from the other.
+    const turn = cut.random() * TAU;
+    for (const [i, reach] of [1, 0.98, 0.9].entries()) {
+      const angle = turn + (i / 3) * Math.PI + cut.between(-0.15, 0.15);
+      const way = mix3(b, Math.cos(angle), c, Math.sin(angle), a, cut.between(-0.2, 0.2));
+      cut.spar([0, 0, 0], way, reach, 0.34, 0.3);
     }
+    cut.spar([0, 0, 0], mix3(a, 1, b, 0.3, c, -0.2), 0.94, 0.36, 0.32);
+    grow(mix3(a, 1, b, -0.9, c, 0.5), 0.82, 0.24);
+    grow(mix3(a, -1, b, -0.6, c, -0.8), 0.82, 0.24);
   }
 }
 
@@ -904,6 +890,8 @@ function raise(blocks: readonly Block[], v: Readonly<Vec3>): number {
 }
 
 const CUT_ATTEMPTS = 3;
+/** Rows kept free for the planes of a rock's bites and snapped points. */
+const DAMAGE_ROWS = 40;
 
 /** The parts of a cut rock, before damage: what bites and snapped points work on. */
 export interface RockCut {
@@ -925,7 +913,9 @@ export function cutRock(seed: number, mineral: number): RockCut {
     const cut = new BodyCutter(() => rockHash(seed, salt++));
     shape(cut);
     const { parts, near } = fitted(cut, lean);
-    if (near > bestNear) {
+    // One with no rows left for damage would not fit the texture once hurt.
+    const count = parts.reduce((sum, sides) => sum + 1 + sides.length, 0);
+    if (near > bestNear && count <= MAX_PLANES - DAMAGE_ROWS) {
       bestNear = near;
       best = { parts, axes: cut.blocks.map((block) => block.axis) };
     }

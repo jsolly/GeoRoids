@@ -453,6 +453,15 @@ export function installCueLog() {
       });
     },
   });
+  // The score keeps its compressed phrases and decodes a copy each time one is due.
+  const slice = ArrayBuffer.prototype.slice;
+  ArrayBuffer.prototype.slice = function (...range) {
+    const copy = slice.apply(this, range);
+    if (urlOfBytes.has(this)) {
+      urlOfBytes.set(copy, urlOfBytes.get(this));
+    }
+    return copy;
+  };
   const decode = BaseAudioContext.prototype.decodeAudioData;
   BaseAudioContext.prototype.decodeAudioData = new Proxy(decode, {
     apply(original, context, args) {

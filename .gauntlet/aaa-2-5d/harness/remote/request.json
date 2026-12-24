@@ -2,68 +2,50 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-universe-map",
-      "case": "universe-map",
+      "id": "command-candxleft-1001",
+      "case": "candxleft-1001",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 25
     },
     {
-      "id": "command-tools",
-      "case": "tools",
+      "id": "command-candxleft-1101",
+      "case": "candxleft-1101",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 25
     },
     {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
+      "id": "command-candxleft-1201",
+      "case": "candxleft-1201",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 25
     },
     {
-      "id": "command-joining",
-      "case": "joining",
+      "id": "command-candxleft-2001",
+      "case": "candxleft-2001",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 25
     },
     {
-      "id": "command-hangar",
-      "case": "hangar",
+      "id": "command-candxleft-2051",
+      "case": "candxleft-2051",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 25
     },
     {
-      "id": "command-flight",
-      "case": "flight",
+      "id": "command-candxleft-2151",
+      "case": "candxleft-2151",
       "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 25
     },
     {
-      "id": "command-wiki",
-      "case": "wiki",
+      "id": "command-candxleft-2201",
+      "case": "candxleft-2201",
       "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-1",
-      "case": "server-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-2",
-      "case": "server-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-3",
-      "case": "server-3",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "minutes": 25
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
-  "askedAt": 1798126181812,
-  "target": "884252df7a02f06b9dd13bf937584290f32c155e"
+  "command": "mkdir -p results; FUZZ=${REMOTE_CASE#*-}:50 python3 zz-mut.py ${REMOTE_CASE%%-*} > results/m.txt 2>&1; tail -3 results/m.txt",
+  "askedAt": 1798126256981,
+  "target": "c5fd54d957d151e92f33d44c0c1c32cbf4e21f20 with uncommitted edits"
 }

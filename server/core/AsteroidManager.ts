@@ -11,12 +11,13 @@ import { asteroidBodyInto, justSettled, PHYSICS } from '../../shared/physics/bod
 import type { ContactResult } from '../../shared/physics/contact';
 import { FRAGMENT, isRockFragment } from '../../shared/physics/fragments';
 import { stepRockMotion } from '../../shared/physics/rockStep';
+import { rockIsAnchored } from '../../shared/physics/shipContact';
 import { WORLD } from '../../shared/world';
 import type { AsteroidData, Position } from '../../shared-types';
 import { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import type { RNGService } from './RNGService';
 import type { RockFragments } from './RockFragments';
-import type { RockPasts } from './RockPasts';
+import type { RockCourse, RockPasts } from './RockPasts';
 import type { WorldIds } from './WorldIds';
 
 export type AsteroidHitCause = 'laser' | 'collision';
@@ -86,8 +87,8 @@ export class AsteroidManager {
     private readonly ids: Pick<WorldIds, 'next'>,
     /** The live break fragments, thrown by every break big enough and never saved. */
     private readonly fragments: RockFragments,
-    /** The courses rocks were on before a blow or a break, which a pilot may still fly by. */
-    public readonly pasts: RockPasts,
+    /** The courses rocks were on before something turned them, which a pilot may still fly by. */
+    private readonly pasts: RockPasts,
     private readonly furnaces = new FurnaceField(),
     private readonly onDestroyed?: (rock: AsteroidData) => void,
     /** A rock's saved mining history newly names this pilot. */
@@ -200,14 +201,6 @@ export class AsteroidManager {
     this.fragments.advance((rock) => this.index.refit(rock), expire);
   }
 
-  /** Keep a rock in the pair tests: something touched it or is pulling it. */
-  public wake(asteroidId: string): void {
-    const rock = this.asteroids.get(asteroidId);
-    if (rock) {
-      this.awake.wake(rock);
-    }
-  }
-
   /**
    * A rock placed or moved outside the belt pass must not slip past an awake
    * neighbour that is skipping its search on a known gap. It searches itself
@@ -278,14 +271,16 @@ export class AsteroidManager {
           if (rock.boost?.phase === 'burning' || excluded.has(rock.id)) {
             return false;
           }
-          asteroidBodyInto(out, rock, rock.phenomenon?.kind === 'reflective');
+          // It touches another rock, which may turn it.
+          this.pasts.note(rock);
+          asteroidBodyInto(out, rock, rockIsAnchored(rock));
           return true;
         },
       },
       this.fastest,
       (a, b, contact) => {
         for (const rock of [a, b]) {
-          if (rock.phenomenon?.kind !== 'reflective') {
+          if (!rockIsAnchored(rock)) {
             if (rock.contourRider) {
               rock.contourRider = null;
             }
@@ -301,12 +296,43 @@ export class AsteroidManager {
   }
 
   /**
-   * Re-file rocks a contact moved outside the belt pass, keeping the swept
-   * pose the pass recorded so tool flights still see where they came from.
+   * Turn `rocks` out of the courses they are on: `change` writes their positions, velocities and
+   * spins in place, and says whether it did. Everything outside the belt pass that turns a rock goes
+   * through here (a hull's blow, a cargo's, a blast), so a pilot whose page has not heard of it may
+   * still bounce off the course the rock left (`coursesAt`). Each rock turned leaves its rail, joins the pair tests and is
+   * re-filed, keeping the swept pose the belt pass recorded so tool flights still see where it came
+   * from. A pinball bumper never turns.
    */
-  public refileContact(rock: AsteroidData): void {
-    this.pushed.push(rock);
+  public turn(rocks: readonly AsteroidData[], change: () => boolean): boolean {
+    const loose = rocks.filter((rock) => !rockIsAnchored(rock));
+    for (const rock of loose) {
+      this.pasts.note(rock);
+    }
+    if (!change()) {
+      return false;
+    }
+    for (const rock of loose) {
+      if (rock.contourRider) {
+        rock.contourRider = null;
+      }
+      this.pushed.push(rock);
+      this.awake.wake(rock);
+    }
     this.settlePushed();
+    return true;
+  }
+
+  /** A cable or an engine has taken hold of `rock` and moves it from the next frame on. */
+  public taken(rock: AsteroidData): void {
+    this.pasts.note(rock);
+  }
+
+  /**
+   * The courses a browser flying `tick` may have rock `id` on, the one `row` holds now included when
+   * given (`RockPasts.coursesAt`).
+   */
+  public coursesAt(tick: number, id: string, row: AsteroidData | undefined): RockCourse[] {
+    return this.pasts.coursesAt(tick, id, row);
   }
 
   private settlePushed(): void {

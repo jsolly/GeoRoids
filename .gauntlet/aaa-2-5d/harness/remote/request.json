@@ -3,7 +3,7 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 14
     }
   ],
@@ -15,8 +15,8 @@
     "--loss",
     "0.02"
   ],
-  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/n1' '--world-renderer' 'webgl2'",
-  "askedAt": 1798156533186,
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/n3' '--world-renderer' 'webgl2'",
+  "askedAt": 1798156533239,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/s",
     "folders": [

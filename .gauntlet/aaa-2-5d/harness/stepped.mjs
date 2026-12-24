@@ -336,7 +336,7 @@ function readFrame() {
       if (!of.has(bolt)) {
         of.set(bolt, window.__boltIds.next++);
       }
-      if (bolt.explodeTime === 0) {
+      if (!bolt.landing) {
         bolts.push([of.get(bolt), bolt.position.x, bolt.position.y]);
       }
     }

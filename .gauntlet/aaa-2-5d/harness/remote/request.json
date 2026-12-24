@@ -64,6 +64,6 @@
   ],
   "collect": "results",
   "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
-  "askedAt": 1798120557041,
-  "target": "36edfa11ba7989fb384c15e8eec57c1a4cd2aced"
+  "askedAt": 1798120618191,
+  "target": "0032b5f957d5ed3b13876410c9ced8c338b24570"
 }

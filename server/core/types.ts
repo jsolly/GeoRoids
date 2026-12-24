@@ -441,10 +441,13 @@ export type LaserCombatInputs = {
   readonly motion: Pick<PlayerMotionService, 'legalSpeed'>;
   readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'recordMiningHit'>;
   readonly mining: Pick<AsteroidMining, 'damageFor' | 'hit' | 'apply'>;
-  readonly probes: Pick<SurveyProbeManager, 'damage'>;
-  readonly terrain: Pick<TerrainSpiderManager, 'getBodies' | 'strike'>;
-  readonly crawlers: Pick<BeltCrawlerManager, 'boltTargets' | 'strike'>;
-  readonly hives: Pick<HiveEncounters, 'boltBodiesNear' | 'hit'>;
+  readonly probes: Pick<SurveyProbeManager, 'targetsIn' | 'damage'>;
+  readonly terrain: Pick<
+    TerrainSpiderManager,
+    'getBodies' | 'findLaserHit' | 'getBody' | 'resolveLaserHit'
+  >;
+  readonly crawlers: Pick<BeltCrawlerManager, 'findLaserHit' | 'getBody' | 'resolveLaserHit'>;
+  readonly hives: Pick<HiveEncounters, 'targetsNear' | 'hit'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
   readonly loot: Pick<LootManager, 'queryCircle' | 'get' | 'remove'>;
   readonly combat: Pick<ContactCombat, 'directedHit' | 'emit'>;

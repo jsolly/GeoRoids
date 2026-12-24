@@ -1,21 +1,37 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-a",
-      "case": "a",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-b",
-      "case": "b",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null 2>&1; npx vitest run --config config/testing/vitest.ts --reporter=verbose --testTimeout=200000 tests/game/joining.test.ts -t \"whole launch\" 2>&1 | grep -a \"whole launch\\|Error\" ; true",
-  "askedAt": 1798103955398,
-  "target": "6cdf12633e8c05a9f8e7c6ad29dbfffe854509e0 with uncommitted edits"
+  "port": 4470,
+  "stackArgs": [],
+  "command": "'bash' 'all.sh' 'new'",
+  "askedAt": 1798104060467,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench2",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench2",
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/bench2/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/shipbake/joined-wt"
+    ],
+    "links": [
+      [
+        "/home/user/wt-ship-bake",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "c4f161f6b3c2ae762913595428f742acffe87616"
 }

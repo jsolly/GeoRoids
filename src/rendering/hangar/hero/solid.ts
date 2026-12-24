@@ -7,22 +7,16 @@
  *
  * Model space: x forward (fore), y to port, z up, in hull radii.
  *
- * Corners are laid out as `heroShape.ts` says, with `UNBAKED` for the open sky
- * of a shape made here. The renderers chip paint and catch light along the
- * hard edges, so a plate reads as machined; an edge between nearly coplanar
- * faces (a round tube's sides) counts as no edge. Faces are lit on whichever
- * side is seen, so winding does not matter.
+ * Vertex layout (8 floats): x, y, z, nx, ny, nz, material id plus facet tone,
+ * and the distance to the face's nearest hard edge. The renderers chip paint
+ * and catch light along those edges, so a plate reads as machined; an edge
+ * between nearly coplanar faces (a round tube's sides) counts as no edge.
+ * Faces are lit on whichever side is seen, so winding does not matter.
  */
 
 import { facetHash } from '../../scene/shading';
-import { heroMesh } from './heroMeshes';
-import { HERO_FLOATS, type HeroShape, joined } from './heroShape';
 
-/**
- * Baked open sky runs 0..1; this marks a shape without one, which gets its
- * bevels, panel seams and rivets from the shader instead of its own geometry.
- */
-export const UNBAKED = 2;
+export const HERO_FLOATS = 8;
 /** Stored for a face with no hard edge near: far beyond any wear width. */
 const NO_EDGE = 1;
 
@@ -74,8 +68,6 @@ export const HERO = {
   lens: 21,
   /** The bay's sealed floor: dark, level and a little wet, so lamps lie on it as pools. */
   floor: 22,
-  /** Gilded mirror: a still, deep gold. */
-  gold: 23,
 } as const;
 export type HeroMaterial = (typeof HERO)[keyof typeof HERO];
 
@@ -137,10 +129,7 @@ export function pick(seed: number, index: number): number {
 }
 
 export class Solid {
-  /** What is built so far: primitives as they come, and whole parts from Blender. */
-  private readonly corners: number[] = [];
-  private readonly index: number[] = [];
-  private readonly casts: HeroShape[] = [];
+  readonly vertices: number[] = [];
   private matrix: readonly number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
   private facets = 0;
 
@@ -222,42 +211,6 @@ export class Solid {
       m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7],
       m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11],
     ];
-  }
-
-  /** Everything built, ready to draw. */
-  finish(): HeroShape {
-    const built = {
-      vertices: Float32Array.from(this.corners),
-      index: Uint32Array.from(this.index),
-    };
-    return joined([built, ...this.casts]);
-  }
-
-  /** Place a part modelled in Blender (`heroMeshes.ts`). */
-  cast(name: string): void {
-    const { vertices: corners, index } = heroMesh(name);
-    // Placements only ever turn, mirror and scale evenly, so normals follow the same matrix.
-    const m = this.matrix as number[];
-    const scale = Math.hypot(m[0] as number, m[4] as number, m[8] as number);
-    const vertices = Float32Array.from(corners);
-    for (let o = 0; o < corners.length; o += HERO_FLOATS) {
-      const x = corners[o] as number;
-      const y = corners[o + 1] as number;
-      const z = corners[o + 2] as number;
-      const nx = corners[o + 3] as number;
-      const ny = corners[o + 4] as number;
-      const nz = corners[o + 5] as number;
-      for (let k = 0; k < 3; k++) {
-        const a = m[k * 4] as number;
-        const b = m[k * 4 + 1] as number;
-        const c = m[k * 4 + 2] as number;
-        vertices[o + k] = a * x + b * y + c * z + (m[k * 4 + 3] as number);
-        vertices[o + 3 + k] = (a * nx + b * ny + c * nz) / scale;
-      }
-      const edge = corners[o + 7] as number;
-      vertices[o + 7] = edge >= NO_EDGE ? NO_EDGE : edge * scale;
-    }
-    this.casts.push({ vertices, index });
   }
 
   /** Emit a primitive: shared points and the convex faces over them. */
@@ -348,8 +301,8 @@ export class Solid {
         }
         return least;
       };
-      const lay = (p: Vec3, normal: Vec3, tone: number): number =>
-        this.corners.push(...p, ...normal, tone, inset(p), UNBAKED, 0) / HERO_FLOATS - 1;
+      const push = (p: Vec3, normal: Vec3, tone: number) =>
+        this.vertices.push(...p, ...normal, tone, inset(p));
       const spot = (i: number) => placed[face.at[i % face.at.length] as number] as Vec3;
       const facing = (i: number) => corners[i % face.at.length] as Vec3;
       const half = (i: number): [Vec3, Vec3, number] => [
@@ -358,11 +311,10 @@ export class Solid {
         (toneAt(i) + toneAt(i + 1)) / 2,
       ];
       const whole = (i: number): [Vec3, Vec3, number] => [spot(i), facing(i), toneAt(i)];
-      const triangle = (...t: [Vec3, Vec3, number][]) =>
-        this.index.push(...t.map((each) => lay(...each)));
       const quad = (...q: [Vec3, Vec3, number][]) => {
-        const [a, b, c, d] = q.map((each) => lay(...each)) as [number, number, number, number];
-        this.index.push(a, b, c, a, c, d);
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          push(...(q[k] as [Vec3, Vec3, number]));
+        }
       };
       if (sides.length === 4 && sides.every((side) => side.length > 1e-7)) {
         const hard = sides.map((side) => side.hard);
@@ -389,11 +341,17 @@ export class Solid {
         const middlePoint: [Vec3, Vec3, number] = [centre, middle, middleTone];
         if (!side.hard && inset(spot(i)) < 1e-6 && inset(spot(i + 1)) < 1e-6) {
           // A gentle side between two hard ones: split where the distance peaks.
-          triangle(whole(i), half(i), middlePoint);
-          triangle(half(i), whole(i + 1), middlePoint);
+          push(...whole(i));
+          push(...half(i));
+          push(...middlePoint);
+          push(...half(i));
+          push(...whole(i + 1));
+          push(...middlePoint);
           continue;
         }
-        triangle(whole(i), whole(i + 1), middlePoint);
+        push(...whole(i));
+        push(...whole(i + 1));
+        push(...middlePoint);
       }
     }
   }
@@ -1064,4 +1022,37 @@ function insetOutline(outline: readonly Vec2[], amount: number): Vec2[] {
       point[1] + ((n0[1] + n1[1]) / share) * amount,
     ];
   });
+}
+
+/**
+ * A hull cross-section at `x`: a chamfered box round (`y`, `z0`..`z1`), wide
+ * `half` each side. `crown` narrows the top, `keel` the bottom, and the
+ * shoulder sits at `waist` of the height.
+ */
+export function section(
+  x: number,
+  half: number,
+  z0: number,
+  z1: number,
+  options: { y?: number; crown?: number; keel?: number; waist?: number; ridge?: number } = {}
+): Vec3[] {
+  const y = options.y ?? 0;
+  const crown = options.crown ?? 0.55;
+  const keel = options.keel ?? 0.6;
+  const waist = options.waist ?? 0.5;
+  const ridge = options.ridge ?? 0;
+  const h = z1 - z0;
+  const lower = z0 + h * waist * 0.5;
+  const upper = z0 + h * (waist + (1 - waist) * 0.42);
+  return [
+    [x, y - half * keel, z0],
+    [x, y - half, lower],
+    [x, y - half, upper],
+    [x, y - half * crown, z1],
+    [x, y, z1 + h * ridge],
+    [x, y + half * crown, z1],
+    [x, y + half, upper],
+    [x, y + half, lower],
+    [x, y + half * keel, z0],
+  ];
 }

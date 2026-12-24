@@ -1,21 +1,45 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-a",
-      "case": "a",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-b",
-      "case": "b",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null 2>&1; npx vitest run --config config/testing/vitest.ts --reporter=json --outputFile=results/r.json --testTimeout=200000 tests/game/joining.test.ts; true",
-  "askedAt": 1798104240047,
-  "target": "72143d1ddb0403eaed68d71a0b4b6b64fe054e77"
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'both.sh' 'ks'",
+  "askedAt": 1798104239130,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/cutS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/diagS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/huntS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/ksS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/smoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/stopS",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/sweep",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r6/gb/out/wvS"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "47cff3141c52b496c52195817b34df662e45cc71 with uncommitted edits"
 }

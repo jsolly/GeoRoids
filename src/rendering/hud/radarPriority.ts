@@ -2,7 +2,7 @@ import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
 import { drawFurnaceMapMark } from './furnaceMapMark';
 import { HUD_INK, RESCUE_INK } from './hudStyle';
-import { drawPilotMark, drawThreatMark } from './mapGlyphs';
+import { drawPilotMark, drawRescueMark, drawThreatMark } from './mapGlyphs';
 
 /**
  * The radar's first tier: the crew, the one place to go and the nearest dangers. These marks are
@@ -16,12 +16,14 @@ export interface PriorityMark {
   size: number;
   ground: number;
   ink: string;
-  /** 0..1 the pool of color round a partner's arrow; ignored by the others. */
-  pool: number;
   /** Canvas bearing a partner's arrow points along; ignored by the others. */
   heading: number;
-  /** A downed partner, a furnace a load is bound for, or a body on course for you: it breathes. */
+  /** A partner in trouble, a furnace a load is bound for, or a body on course for you: it breathes. */
   urgent: boolean;
+  /** A partner whose hull is out: the medic's cross stands in for their arrow. */
+  downed?: boolean;
+  /** The rocks a danger mark stands for, which then need no dot of their own. */
+  rocks?: readonly string[];
   /** Dropped when the dial has no free place left for it. */
   optional: boolean;
 }
@@ -49,6 +51,8 @@ interface Dial {
 
 /** Clear space between two marks. */
 const GAP = 1.5;
+/** Your own arrow keeps this much more, so a partner at your wing never reads as part of it. */
+const OWN_GAP = 4;
 
 /**
  * Places the marks in the order given, most important first. A mark that would overlap an earlier
@@ -69,7 +73,7 @@ export function placePriorityMarks(marks: readonly PriorityMark[], dial: Dial): 
     // Your own arrow keeps the center: a mark almost on top of you waits beside it.
     const reach = pinned
       ? dial.radius
-      : Math.max(dial.own + mark.ground + GAP, Math.min(range, dial.radius));
+      : Math.max(dial.own + mark.ground + OWN_GAP, Math.min(range, dial.radius));
     const next: PlacedMark = {
       ...mark,
       x: dial.cx + Math.cos(bearing) * reach,
@@ -85,8 +89,11 @@ export function placePriorityMarks(marks: readonly PriorityMark[], dial: Dial): 
   return placed;
 }
 
-/** Whether a mark on the bezel sits over the N at its head or the dial's range at its foot. */
+/** Whether a mark at the rim sits over the N at its head or the dial's range at its foot. */
 function onTab(mark: PlacedMark, dial: Dial): boolean {
+  if (Math.hypot(mark.x - dial.cx, mark.y - dial.cy) + mark.r + GAP < dial.radius) {
+    return false;
+  }
   const bearing = Math.atan2(mark.y - dial.cy, mark.x - dial.cx);
   const own = Math.asin(Math.min(1, mark.r / dial.radius));
   return (
@@ -105,7 +112,7 @@ function separate(
   const free = () =>
     !placed.some(
       (other) => Math.hypot(mark.x - other.x, mark.y - other.y) < mark.r + other.r + GAP
-    ) && !(mark.pinned && onTab(mark, dial));
+    ) && !onTab(mark, dial);
   if (free()) {
     return true;
   }
@@ -129,7 +136,7 @@ function separate(
       mark.x = x + Math.cos(angle) * away;
       mark.y = y + Math.sin(angle) * away;
       const range = Math.hypot(mark.x - dial.cx, mark.y - dial.cy);
-      if (range <= dial.radius && range >= dial.own + mark.ground + GAP && free()) {
+      if (range <= dial.radius && range >= dial.own + mark.ground + OWN_GAP && free()) {
         return true;
       }
     }
@@ -150,10 +157,15 @@ export function drawPriorityMarks(
     }
     const breath = mark.urgent ? 0.5 + 0.5 * Math.sin(now / 190) : 0;
     if (mark.kind === 'partner') {
-      if (mark.urgent) {
+      if (mark.downed === true) {
         drawBreath(ctx, mark, RESCUE_INK, breath);
+        drawRescueMark(ctx, mark.x, mark.y, mark.size, RESCUE_INK);
+      } else {
+        if (mark.urgent) {
+          drawDistress(ctx, mark, breath);
+        }
+        drawPilotMark(ctx, mark.x, mark.y, mark.size, mark.heading, mark.ink, false);
       }
-      drawPilotMark(ctx, mark.x, mark.y, mark.size, mark.heading, mark.ink, mark.pool);
     } else if (mark.kind === 'objective') {
       drawObjective(ctx, mark, breath);
     } else {
@@ -166,6 +178,18 @@ export function drawPriorityMarks(
       drawOutboundTick(ctx, mark);
     }
   }
+}
+
+/** A partner about to go down: their arrow on a red ground in a red ring that beats. */
+function drawDistress(ctx: CanvasRenderingContext2D, mark: PlacedMark, breath: number): void {
+  ctx.beginPath();
+  ctx.arc(mark.x, mark.y, mark.ground - 1, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(${Math.round(70 + 70 * breath)}, 4, 20, 0.94)`;
+  ctx.fill();
+  ctx.strokeStyle = HUD_INK.danger;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  drawBreath(ctx, mark, HUD_INK.danger, breath);
 }
 
 function drawBreath(

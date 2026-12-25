@@ -9,7 +9,6 @@
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
 //   POST /harness/stage  { pilots, rocks, holdField, satelliteFor, cargo, hulls }
 //                                              after the crew joined: place everything, now
-//   POST /harness/wreck  { pilot }             destroy that pilot's ship by one blow, as a rock does
 //   POST /harness/crew   { pilots }            where the server has each named pilot, and the
 //                                              bodies its hull touches
 //
@@ -556,21 +555,10 @@ async function playFrame({ sent }) {
   };
 }
 
-/** One blow no hull survives. In a world with its crew campaign on, that downs the pilot instead. */
-function wreckPilot({ pilot }) {
-  const { id } = humanByName(pilot);
-  engine.updatePlayer(id, { spawnProtectionTimer: 0 });
-  if (!engine.shipDamage.apply(id, 'asteroid', 10_000).applied) {
-    throw new Error(`${pilot} took no damage`);
-  }
-  return { pilot };
-}
-
 const ROUTES = {
   '/harness/scene': applyScene,
   '/harness/stage': applyStage,
   '/harness/crew': readCrew,
-  '/harness/wreck': wreckPilot,
   ...(stepped ? { '/harness/frame': playFrame } : {}),
 };
 if (stepped) {

@@ -2,26 +2,13 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-floor-belt",
-      "case": "desktop-floor-belt",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-floor-belt",
-      "case": "phone-floor-belt",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
+      "id": "command",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
-  "askedAt": 1798180733567,
-  "target": "bb3ead22ea144cb20dadb835d9a73a848b5764d0"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles phone --scenarios steer-probe --no-sound --settle 1",
+  "askedAt": 1798180794060,
+  "target": "76e8b6ebc84664b542adc17de47be879fedbfa40"
 }

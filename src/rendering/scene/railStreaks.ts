@@ -27,12 +27,13 @@ const STREAK = {
   least: 14,
   most: 270,
   /**
-   * Speed shows in clear steps: none drifting, then at cruise and on the current. Each is a streak
+   * Speed shows in three clear steps: drifting, at cruise and on the current. Each is a streak
    * longer (`seconds` of flight behind the hull), on lines farther out (world units) and brighter
    * than the last; `from` is the share of full cruise a step begins at and has fully come in at.
    */
   steps: [
-    { from: [0.7, 0.92], seconds: 0.5, most: 165, alpha: 0.62 },
+    { from: [0.12, 0.3], seconds: 0.2, most: 75, alpha: 0.24 },
+    { from: [0.62, 0.88], seconds: 0.5, most: 165, alpha: 0.62 },
     { from: null, seconds: 0.85, most: 270, alpha: 1.1 },
   ],
   /** The far lines' streaks have this share of the near ones' length; each is fullest this far down it. */
@@ -44,7 +45,7 @@ const STREAK = {
    * takes to light once it has reached it, so none shows first as a loose tick.
    */
   openSpeed: 240,
-  lightSeconds: 0.85,
+  lightSeconds: 0.4,
   /** How far it has cooled from ice white to violet abreast of the hull and at its tail. */
   coolFrom: 0.45,
   coolTo: 1,

@@ -5,8 +5,6 @@
  * `r`, which is how drawn bounds match hit sizes.
  */
 
-import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
-import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlines';
 import {
   addDome,
@@ -24,14 +22,8 @@ import {
   type Point2,
   pillowHeightAt,
 } from './meshGeometry';
-import { buildShipModel } from './shipModels';
 
 const MESH_IDS = [
-  'scout',
-  'hauler',
-  'hauler-boost_coupling',
-  'hauler-tow_cable',
-  'hauler-resource_tap',
   'eo-landsat-7',
   'eo-terra',
   'eo-aqua',
@@ -46,10 +38,6 @@ const MESH_IDS = [
   'furnace-hearth',
   'town-deck',
   'dock-arm',
-  'dock-sleeve',
-  'dock-pod',
-  'hearth-kerb',
-  'court-panel',
   'spider-plain',
   'spider-stripe',
   'spider-chevrons',
@@ -57,42 +45,18 @@ const MESH_IDS = [
 ] as const;
 export type MeshId = (typeof MESH_IDS)[number];
 
-/** What a crew hull's mesh was built from. */
-export interface ShipFit {
-  readonly kitId: ShipKitId;
-  readonly utility: HaulerUtilityId | null;
-  readonly loadout: ShipLoadout;
-}
-
 export interface MeshEntry {
-  readonly id: string;
   /** First vertex in the atlas. */
   readonly base: number;
   readonly count: number;
-  /** Planar extent after normalization: 1, or a refitted hull's own reach at its stock hull's scale. */
-  readonly extent: number;
-  /** Body silhouette in the same normalized units, for 2D shadows and rims. */
+  /** Body silhouette in the same normalized units, for 2D shadows. */
   readonly silhouette: Float32Array;
-  /**
-   * Normalized units per source unit: a point given in the outline coordinates the
-   * model was built in (a nozzle, a gun) lands on the drawn model after this scale.
-   */
-  readonly sourceScale: number;
-  /** Set on crew hulls. */
-  readonly ship?: ShipFit;
-  /** A refitted hull's stock hull, whose scale it is drawn at (`bankedReach`). */
-  readonly stock?: MeshEntry;
 }
 
 interface MeshAtlas {
   readonly vertices: Float32Array;
   readonly entries: Readonly<Record<MeshId, MeshEntry>>;
-  /** First vertex of the room kept behind the fixed meshes for refitted hulls (`shipFits.ts`). */
-  readonly fitBase: number;
 }
-
-/** Vertices of one page: a whole number of rows in the GPU's atlas, so a page uploads alone. */
-export const ATLAS_PAGE_VERTICES = 512;
 
 const BODY: PillowOptions = { relief: 0.26, rise: 0.32, material: MESH_MATERIAL.body };
 
@@ -275,17 +239,13 @@ const DECK_JOINT = 0.007;
 const DECK_PITCH = 0.17;
 /** Half the width of a molten channel at the well and at the rim, and how far the plates stand off. */
 const DECK_CHANNEL = { mouth: 0.022, tail: 0.0098, bank: 0.034 } as const;
-/** How far the well's round mouth lies from the fire. */
-const WELL = 0.452;
-/** The well's walls, from its mouth down: steep round collars, each lower and darker than the last. */
-const WELL_COLLARS = [
-  { near: 0.412, far: WELL, top: 0.1, pitch: 0.2, material: MESH_MATERIAL.panel },
-  { near: 0.372, far: 0.404, top: 0.045, pitch: 0.5, material: MESH_MATERIAL.slate },
-  { near: 0.336, far: 0.364, top: 0.01, pitch: 0.6, material: MESH_MATERIAL.seam },
+/** How far the well's corners lie from the fire. */
+const WELL = 0.486;
+/** The coals the hearth stands in, ring by ring: slabs, where they lie, and half the gap between. */
+const DECK_COALS = [
+  { slabs: 13, near: 0.27, far: 0.345, gap: 0.008 },
+  { slabs: 17, near: 0.365, far: WELL, gap: 0.0045 },
 ] as const;
-const WELL_SIDES = 24;
-/** The coals at the bottom, under the hearth: slabs, where they lie, and half the gap between. */
-const DECK_COALS = { slabs: 15, near: 0.27, far: 0.326, gap: 0.007 } as const;
 
 /** A fixed 0..1 for every `n`, stirred enough that neighbours differ. */
 function wearOf(n: number): number {
@@ -330,67 +290,37 @@ function addDeckPlates(builder: MeshBuilder, side: number, half: number): void {
       const askew = (wearOf(home + k * 5 + 1) - 0.5) * 0.12;
       const top = ([x, y]: Point2) =>
         step + (x * outX + y * outY - near) * DECK_PITCH + askew * (x * outY - y * outX);
-      // Relaid over the years: every third plate or so was cut from another, bluer sheet.
-      const relaid = wearOf(home + k * 11 + 4) > 0.64;
-      const face = relaid ? MESH_MATERIAL.slate : MESH_MATERIAL.panel;
-      addPlate(builder, outline, wear, top, wearOf(home + k * 5 + 2), edge, face);
+      addPlate(builder, outline, wear, top, wearOf(home + k * 5 + 2), edge);
     }
   }
 }
 
-/** The part of a ring between two distances from the fire, from turn `a0` to turn `a1`. */
-function ringPatch(near: number, far: number, a0: number, a1: number): Point2[] {
-  const at = (reach: number, angle: number): Point2 => [
-    Math.cos(angle) * reach,
-    Math.sin(angle) * reach,
-  ];
-  return [at(far, a0), at(far, a1), at(near, a1), at(near, a0)];
-}
-
-/** The round well in the deck: a steel mouth, its stepping walls, and black coals over fire at the bottom. */
-function addWell(builder: MeshBuilder): void {
-  const turn = (Math.PI * 2) / WELL_SIDES;
-  for (let k = 0; k < WELL_SIDES; k++) {
-    const patch = (near: number, far: number, gap = 0) =>
-      ringPatch(near, far, k * turn + gap, (k + 1) * turn - gap);
-    // The mouth: a steel band out to the straight sides of the deck, notched every third stave.
-    const notched = k % 3 === 0;
-    addSheet(builder, patch(WELL - 0.004, 0.492), () => 0.06, MESH_MATERIAL.seam);
-    addPlate(
-      builder,
-      patch(WELL + 0.002, notched ? 0.474 : 0.488, 0.006),
-      0.008,
-      () => 0.13,
-      wearOf(610 + k),
-      MESH_MATERIAL.metal
-    );
-    for (const [c, { near, far, top, pitch, material }] of WELL_COLLARS.entries()) {
-      const fall = ([x, y]: Point2) => top + (Math.hypot(x, y) - far) * pitch;
-      addSheet(builder, patch(near, far), fall, material, wearOf(500 + c * 40 + k) * 0.7);
-      // Fire shows in the joint under every collar.
-      addSheet(builder, patch(near - 0.009, near), () => top - 0.05, MESH_MATERIAL.ember);
+/** The bed of the well: black coals in rings round the hearth, with fire between them. */
+function addDeckCoals(builder: MeshBuilder): void {
+  addSheet(builder, regular(8, 0.495), () => 0, MESH_MATERIAL.ember);
+  for (const [ring, { slabs, near, far, gap }] of DECK_COALS.entries()) {
+    const seed = 400 + ring * 50;
+    for (let k = 0; k < slabs; k++) {
+      const at = (reach: number, edge: number): Point2 => {
+        const sway = (wearOf(seed + ((k + edge) % slabs)) - 0.5) * 0.4;
+        const way = edge === 0 ? 1 : -1;
+        const angle = ((k + edge + sway) / slabs) * Math.PI * 2 + (way * gap) / reach;
+        // The outer slabs fill the well out to its eight sides.
+        const offSide = ((angle + Math.PI * 2) % DECK_TURN) - DECK_TURN / 2;
+        const out = reach === WELL ? (WELL * Math.cos(DECK_TURN / 2)) / Math.cos(offSide) : reach;
+        return [Math.cos(angle) * out, Math.sin(angle) * out];
+      };
+      const inner = near + wearOf(seed + k + 0.3) * 0.02;
+      const slab = [at(far, 0), at(far, 1), at(inner, 1), at(inner, 0)];
+      addSheet(builder, slab, () => 0.02, MESH_MATERIAL.seam, wearOf(seed + k));
     }
-  }
-  addCoals(builder);
-}
-
-function addCoals(builder: MeshBuilder): void {
-  const { slabs, near, far, gap } = DECK_COALS;
-  addSheet(builder, regular(WELL_SIDES, 0.33), () => -0.05, MESH_MATERIAL.ember);
-  for (let k = 0; k < slabs; k++) {
-    const edge = (n: number) =>
-      ((n + (wearOf(400 + (n % slabs)) - 0.5) * 0.4) / slabs) * Math.PI * 2;
-    const inner = near + wearOf(400 + k + 0.3) * 0.02;
-    const slab = ringPatch(inner, far, edge(k) + gap / near, edge(k + 1) - gap / near);
-    addSheet(builder, slab, () => -0.03, MESH_MATERIAL.seam, wearOf(400 + k));
   }
 }
 
 /**
  * Town Square's octagonal deck: a bowl of dark plates stepping down to an open well where the hearth
  * sits, so every plate faces the fire and wears its light. Molten channels run in from the middle of
- * each side, where the docking arms meet it, to the glowing lip of the well, whose round walls step
- * down into the dark round the coals.
+ * each side, where the docking arms meet it, to the glowing lip of the well.
  */
 function townDeckMesh(builder: MeshBuilder): Point2[] {
   const { mouth, tail } = DECK_CHANNEL;
@@ -406,221 +336,47 @@ function townDeckMesh(builder: MeshBuilder): Point2[] {
     addDeckPlates(builder, side, 0);
     addDeckPlates(builder, side, 1);
     addSheet(builder, across(0.533, 0.553), () => 0.1, MESH_MATERIAL.ember);
+    addPlate(builder, across(0.49, 0.527), 0.01, () => 0.12, 0.4, MESH_MATERIAL.metal);
   }
-  addWell(builder);
+  addDeckCoals(builder);
   return regular(8, 1);
 }
 
-/** Half the width of a docking arm's sleeve at the deck and where its dock begins, in arm widths. */
-const SLEEVE = { root: 0.86, neck: 0.56, from: -1.25, to: 1.25, dock: 0.2 } as const;
-
-const box = (x0: number, x1: number, y0: number, y1: number): Point2[] => [
-  [x0, y0],
-  [x1, y0],
-  [x1, y1],
-  [x0, y1],
-];
+/** The plates along one side of a docking arm: where each starts and ends, in arm widths. */
+const ARM_PLATES = { from: -1.23, cut: -0.32, joint: 0.02, to: 0.78, stagger: 0.16 } as const;
 
 /**
- * A docking arm's sleeve from `from` to `to` along it, tapering from the deck out: dark ribbed armour
- * in two leaning rows round a molten channel that carries the conduits' fire in, with clamps over it.
- */
-function addSleeve(builder: MeshBuilder, to: number, ribs: number, seed: number): void {
-  const { metal, panel, body, slate, ember, seam } = MESH_MATERIAL;
-  const { root, neck, from } = SLEEVE;
-  const half = (x: number) => root + ((neck - root) * (x - from)) / (to - from);
-  const across = (x0: number, x1: number, inner: number, outer: number, side: number): Point2[] => [
-    [x0, side * inner * half(x0)],
-    [x1, side * inner * half(x1)],
-    [x1, side * outer * half(x1)],
-    [x0, side * outer * half(x0)],
-  ];
-  const step = (to - from) / ribs;
-  // Under everything, the one body that casts the sleeve's shadow.
-  const outline = [
-    [from, -half(from)],
-    [to, -half(to)],
-    [to, half(to)],
-    [from, half(from)],
-  ] as const;
-  addSheet(builder, outline, () => 0.01, body);
-  addSheet(builder, box(from, to, -0.07, 0.07), () => 0.08, ember);
-  for (const side of [-1, 1]) {
-    addSheet(builder, across(from, to, 0.08, 1, side), () => 0.03, seam);
-    // Armour that falls away from the channel on both sides, so one row is lit and the other dark.
-    const fall = ([, y]: Point2) => 0.36 - Math.abs(y) * 0.34;
-    for (let k = 0; k < ribs; k++) {
-      const x = from + step * k;
-      const face = wearOf(seed + k * 3 + side) > 0.5 ? slate : panel;
-      const plate = across(x + 0.02, x + step - 0.02, 0.2, 0.74, side);
-      addPlate(builder, plate, 0.035, fall, wearOf(seed + k * 7 + side), metal, face);
-      const skirt = across(x + 0.05, x + step - 0.05, 0.79, 0.99, side);
-      addPlate(builder, skirt, 0.02, () => 0.08, wearOf(seed + k * 5 + side), panel, seam);
-    }
-  }
-  for (let k = 0; k < ribs; k += 2) {
-    const x = from + step * (k + 1);
-    const reach = half(x) + 0.05;
-    if (x < to - 0.1) {
-      // A clamp: a steel yoke over the sleeve, its two jaws gripping the skirts.
-      addPlate(builder, box(x - 0.055, x + 0.055, -reach, reach), 0.03, () => 0.38, 0.7, metal);
-      for (const side of [-1, 1]) {
-        const [y0, y1] = side < 0 ? [-reach - 0.03, -reach + 0.13] : [reach - 0.13, reach + 0.03];
-        addPlate(builder, box(x - 0.1, x + 0.1, y0, y1), 0.03, () => 0.42, 0.35, metal);
-      }
-    }
-  }
-}
-
-/** A docking arm of a grown settlement, short of its dock: 2.5 widths of sleeve. */
-function dockSleeveMesh(builder: MeshBuilder): Point2[] {
-  const { root, neck, from, to } = SLEEVE;
-  addSleeve(builder, to, 4, 760);
-  return [
-    [from, -root],
-    [to, -neck],
-    [to, neck],
-    [from, root],
-  ];
-}
-
-/**
- * The last module of a docking arm, 2.5 widths long: the tapering sleeve, then the dock, an armoured
- * head with teal lamps set in its shoulders and two jaws that hold a berth open at its tip.
+ * One docking-arm module, 2.5 widths long: dark plates in two leaning rows, a molten channel between
+ * them that carries the conduits' fire in, steel bands across it and a clamp at its outer end.
  */
 function dockArmMesh(builder: MeshBuilder): Point2[] {
-  const { metal, panel, body, slate, ember, seam, lamp } = MESH_MATERIAL;
-  const { root, neck, from, dock } = SLEEVE;
-  addSleeve(builder, dock, 3, 700);
-  const mirrored = (points: readonly Point2[], side: number): Point2[] =>
-    side > 0 ? [...points] : points.map(([x, y]): Point2 => [x, -y]).reverse();
-  const head: Point2[] = [
-    [dock - 0.06, -0.7],
-    [dock + 0.12, -0.96],
-    [0.94, -0.96],
-    [1.08, -0.76],
-    [1.08, 0.76],
-    [0.94, 0.96],
-    [dock + 0.12, 0.96],
-    [dock - 0.06, 0.7],
+  const box = (x0: number, x1: number, y0: number, y1: number): Point2[] => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
   ];
-  addSheet(builder, head, () => 0.02, body);
-  addPlate(builder, head, 0.06, () => 0.3, 0.2, panel, seam);
-  addSheet(builder, box(dock - 0.06, 1.08, -0.08, 0.08), () => 0.33, ember);
+  const { metal, panel, ember, seam } = MESH_MATERIAL;
+  const body = box(-1.25, 1.25, -0.5, 0.5);
+  addSheet(builder, body, () => 0.02, MESH_MATERIAL.body);
+  addSheet(builder, box(-1.24, 1.24, -0.48, 0.48), () => 0.06, seam);
+  addSheet(builder, box(-1.25, 1.18, -0.045, 0.045), () => 0.08, ember);
   for (const side of [-1, 1]) {
-    const shoulder: Point2[] = [
-      [dock, 0.17],
-      [0.94, 0.17],
-      [0.94, 0.66],
-      [dock + 0.14, 0.66],
-      [dock, 0.5],
-    ];
-    const lean = ([, y]: Point2) => 0.52 - Math.abs(y) * 0.22;
-    addPlate(builder, mirrored(shoulder, side), 0.05, lean, wearOf(720 + side), metal, slate);
-    // The outer cheek, a plate standing off the shoulder.
-    const cheek = mirrored(box(dock + 0.2, 0.9, 0.71, 0.93), side);
-    addPlate(builder, cheek, 0.035, () => 0.36, 0.55, metal);
-    // The lamp in its steel bezel, and a slit of the same light along the cheek.
-    addPlate(builder, mirrored(box(0.38, 0.8, 0.25, 0.57), side), 0.045, () => 0.56, 0.8, metal);
-    addSheet(builder, mirrored(box(0.44, 0.74, 0.31, 0.51), side), () => 0.57, lamp);
-    addSheet(builder, mirrored(box(0.5, 0.84, 0.8, 0.85), side), () => 0.38, lamp);
-    // The jaw, and the guide lamp at its tip.
-    const jaw: Point2[] = [
-      [0.98, 0.3],
-      [1.16, 0.3],
-      [1.25, 0.42],
-      [1.25, 0.56],
-      [1.1, 0.78],
-      [0.98, 0.78],
-    ];
-    addPlate(builder, mirrored(jaw, side), 0.045, () => 0.44, 0.65, metal, slate);
-    addSheet(builder, mirrored(box(1.13, 1.2, 0.42, 0.55), side), () => 0.45, lamp);
+    const row = (x0: number, x1: number, from: number, to: number) =>
+      box(x0, x1, Math.min(side * from, side * to), Math.max(side * from, side * to));
+    const lean = ([, y]: Point2) => 0.12 + Math.abs(y) * 0.3;
+    const cut = ARM_PLATES.cut + side * ARM_PLATES.stagger;
+    const inner = row(ARM_PLATES.from, cut - ARM_PLATES.joint, 0.12, 0.47);
+    const outer = row(cut + ARM_PLATES.joint, ARM_PLATES.to, 0.12, 0.47);
+    addPlate(builder, inner, 0.03, lean, wearOf(700 + side), panel);
+    addPlate(builder, outer, 0.03, lean, wearOf(703 + side), panel);
+    addPlate(builder, row(0.83, 1.22, 0.1, 0.49), 0.05, () => 0.34, 0.8, metal);
+    addSheet(builder, row(0.94, 1.1, 0.24, 0.36), () => 0.36, ember);
   }
-  return [
-    [from, -root],
-    [dock, -neck],
-    [dock + 0.12, -0.96],
-    [0.94, -0.96],
-    [1.25, -0.5],
-    [1.25, 0.5],
-    [0.94, 0.96],
-    [dock + 0.12, 0.96],
-    [dock, neck],
-    [from, root],
-  ];
-}
-
-/** A tender moored between two arms: a dark frame round one teal cell. */
-function dockPodMesh(builder: MeshBuilder): Point2[] {
-  const { metal, panel, body, seam, lamp } = MESH_MATERIAL;
-  const frame = box(-0.62, 0.7, -0.62, 0.62);
-  addSheet(builder, frame, () => 0.02, body);
-  addPlate(builder, frame, 0.1, () => 0.22, 0.3, metal, seam);
-  for (const side of [-1, 1]) {
-    const [y0, y1] = side < 0 ? [-0.5, -0.22] : [0.22, 0.5];
-    addPlate(builder, box(-0.5, 0.58, y0, y1), 0.05, () => 0.3, wearOf(790 + side), panel);
+  for (const x of [-0.85, 0.3]) {
+    addPlate(builder, box(x - 0.05, x + 0.05, -0.3, 0.3), 0.025, () => 0.3, 0.6, metal);
   }
-  addSheet(builder, box(-0.42, 0.5, -0.13, 0.13), () => 0.26, lamp);
-  return frame;
-}
-
-/** The stones of a hearth's kerb, and how much of its ring each leaves to the gap after it. */
-const KERB = { stones: 20, gap: 0.018, near: 0.88 } as const;
-
-/**
- * The low kerb round a hearth's intake: worn stones set in a ring, every fifth a steel post with a
- * teal lamp in it. A lot nobody has built on yet is the kerb alone.
- */
-function hearthKerbMesh(builder: MeshBuilder): Point2[] {
-  const turn = (Math.PI * 2) / KERB.stones;
-  for (let k = 0; k < KERB.stones; k++) {
-    const post = k % 5 === 0;
-    const near = post ? KERB.near - 0.03 : KERB.near;
-    const from = k * turn + KERB.gap;
-    const stone = ringPatch(near, 1, from, (k + 1) * turn - KERB.gap);
-    const material = post ? MESH_MATERIAL.metal : MESH_MATERIAL.panel;
-    const face = post ? MESH_MATERIAL.panel : MESH_MATERIAL.body;
-    addPlate(builder, stone, 0.02, () => 0.05, wearOf(840 + k), material, face);
-    if (post) {
-      const middle = (k + 0.5) * turn;
-      const cell = ringPatch(0.9, 0.955, middle - 0.06, middle + 0.06);
-      addSheet(builder, cell, () => 0.055, MESH_MATERIAL.lamp);
-    }
-  }
-  return regular(KERB.stones * 2, 1);
-}
-
-/** Half the thickness of a Ricochet Court panel, in half lengths of it. */
-const PANEL = { half: 0.05, bays: 7 } as const;
-
-/** One mirror wall of the Ricochet Court: a lit glass blade between steel rails, held by two pylons. */
-function courtPanelMesh(builder: MeshBuilder): Point2[] {
-  const { metal, panel, seam, trim } = MESH_MATERIAL;
-  const { half, bays } = PANEL;
-  addSheet(builder, box(-0.96, 0.96, -half * 0.8, half * 0.8), () => 0.02, MESH_MATERIAL.body);
-  addSheet(builder, box(-0.95, 0.95, -half * 0.34, half * 0.34), () => 0.03, seam);
-  addSheet(builder, box(-0.95, 0.95, -half * 0.2, half * 0.2), () => 0.05, trim);
-  const step = 1.86 / bays;
-  for (let k = 0; k < bays; k++) {
-    const x = -0.93 + step * k;
-    for (const side of [-1, 1]) {
-      const [y0, y1] = side < 0 ? [-half * 0.82, -half * 0.34] : [half * 0.34, half * 0.82];
-      const lean = ([, y]: Point2) => 0.06 - Math.abs(y) * 0.5;
-      const rail = box(x + 0.008, x + step - 0.008, y0, y1);
-      addPlate(builder, rail, 0.006, lean, wearOf(880 + k * 3 + side), metal, panel);
-    }
-  }
-  for (const end of [-1, 1]) {
-    const pylon = regular(6, 0.062).map(([x, y]): Point2 => [x * 0.75 + end * 0.953, y]);
-    addPlate(builder, pylon, 0.014, () => 0.1, 0.6, metal, panel);
-    addSheet(
-      builder,
-      regular(6, 0.024).map(([x, y]): Point2 => [x + end * 0.953, y]),
-      () => 0.105,
-      trim
-    );
-  }
-  return box(-1, 1, -half, half);
+  return body;
 }
 
 /** Abdomen markings vary the guards' silhouettes; the red always matches the infested isolines. */
@@ -682,39 +438,20 @@ function spiderBodyMesh(builder: MeshBuilder, marking: SpiderMarking): Point2[] 
   return [...abdomen, ...head];
 }
 
-/** The stock fit a ship mesh stands for, or null for every other mesh. */
-function stockFit(id: MeshId): ShipFit | null {
-  if (id === 'scout' || id === 'hauler') {
-    return { kitId: id, utility: null, loadout: STOCK_LOADOUT };
-  }
-  if (id.startsWith('hauler-')) {
-    const utility = id.slice('hauler-'.length) as HaulerUtilityId;
-    return { kitId: 'hauler', utility, loadout: STOCK_LOADOUT };
-  }
-  return null;
-}
-
-/** The shadow outline in model units, never reaching past the solid model that casts it. */
-export function fitSilhouette(body: readonly Point2[], scale: number, reach: number): Float32Array {
+/** The shadow outline, scaled like the model, never reaching past the solid that casts it. */
+function fitSilhouette(body: readonly Point2[], scale: number): Float32Array {
   const silhouette: number[] = [];
   for (const [x, y] of body) {
-    const distance = Math.hypot(x, y) * scale;
-    const fit = distance > reach ? reach / distance : 1;
-    silhouette.push(x * scale * fit, y * scale * fit);
+    const fit = scale / Math.max(1, Math.hypot(x, y) * scale);
+    silhouette.push(x * fit, y * fit);
   }
   return Float32Array.from(silhouette);
 }
 
-function buildMesh(
-  id: MeshId,
-  seed: number
-): { vertices: number[]; silhouette: Float32Array; sourceScale: number } {
+function buildMesh(id: MeshId, seed: number): { vertices: number[]; silhouette: Float32Array } {
   const builder = createMeshBuilder(seed);
   let body: readonly Point2[];
-  const fit = stockFit(id);
-  if (fit) {
-    body = buildShipModel(builder, fit.kitId, fit.utility, fit.loadout);
-  } else if (id.startsWith('eo-')) {
+  if (id.startsWith('eo-')) {
     body = eoMesh(builder, id.slice('eo-'.length) as EoOutlineId);
   } else if (id === 'loot-gem' || id === 'loot-gem-dense') {
     body = gemMesh(builder, id === 'loot-gem-dense');
@@ -730,71 +467,37 @@ function buildMesh(
     body = townDeckMesh(builder);
   } else if (id === 'dock-arm') {
     body = dockArmMesh(builder);
-  } else if (id === 'dock-sleeve') {
-    body = dockSleeveMesh(builder);
-  } else if (id === 'dock-pod') {
-    body = dockPodMesh(builder);
-  } else if (id === 'hearth-kerb') {
-    body = hearthKerbMesh(builder);
-  } else if (id === 'court-panel') {
-    body = courtPanelMesh(builder);
   } else {
     body = spiderBodyMesh(builder, id.slice('spider-'.length) as SpiderMarking);
   }
   const extent = meshPlanarExtent(builder.vertices);
   normalizeMeshExtent(builder.vertices);
-  return {
-    vertices: builder.vertices,
-    silhouette: fitSilhouette(body, 1 / extent, 1),
-    sourceScale: 1 / extent,
-  };
+  return { vertices: builder.vertices, silhouette: fitSilhouette(body, 1 / extent) };
 }
 
-function buildAtlas(fitVertices: number): MeshAtlas {
+function buildAtlas(): MeshAtlas {
   const all: number[] = [];
   const entries = {} as Record<MeshId, MeshEntry>;
   for (const [index, id] of MESH_IDS.entries()) {
-    const { vertices, silhouette, sourceScale } = buildMesh(id, index + 1);
-    const count = vertices.length / MESH_FLOATS_PER_VERTEX;
-    const ship = stockFit(id);
+    const { vertices, silhouette } = buildMesh(id, index + 1);
     entries[id] = {
-      id,
       base: all.length / MESH_FLOATS_PER_VERTEX,
-      count,
-      extent: meshPlanarExtent(vertices),
+      count: vertices.length / MESH_FLOATS_PER_VERTEX,
       silhouette,
-      sourceScale,
-      ...(ship ? { ship } : {}),
     };
     for (const value of vertices) {
       all.push(value);
     }
   }
-  const fitBase =
-    Math.ceil(all.length / MESH_FLOATS_PER_VERTEX / ATLAS_PAGE_VERTICES) * ATLAS_PAGE_VERTICES;
-  const vertices = new Float32Array((fitBase + fitVertices) * MESH_FLOATS_PER_VERTEX);
-  vertices.set(all);
-  return { vertices, entries, fitBase };
+  return { vertices: Float32Array.from(all), entries };
 }
-
-/** Refitted hulls held at once: more distinct refits than ever share a screen. */
-export const FIT_SLOTS = 16;
-/** Vertices each has room for, in whole pages. */
-export const FIT_VERTICES = 20 * ATLAS_PAGE_VERTICES;
 
 let atlas: MeshAtlas | null = null;
 
 /** The one mesh atlas both backends draw from, built on first use. */
 export function meshAtlas(): MeshAtlas {
-  atlas ??= buildAtlas(FIT_SLOTS * FIT_VERTICES);
+  atlas ??= buildAtlas();
   return atlas;
-}
-
-export function shipMeshId(kitId: ShipKitId, utility: HaulerUtilityId | null): MeshId {
-  if (kitId === 'hauler' && utility) {
-    return `hauler-${utility}`;
-  }
-  return kitId;
 }
 
 export function eoMeshId(typeId: EoOutlineId): MeshId {

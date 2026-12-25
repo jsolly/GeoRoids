@@ -10,7 +10,7 @@ import { asteroidMapInk } from './resourceMapMark';
  * silhouette on both maps: a pilot is an arrow, ore is a cut gem in its mineral's color, danger is
  * a red triangle, and a furnace is a campfire (`furnaceMapMark.ts`).
  */
-const MAP_KEYLINE = 'rgba(2, 5, 14, 0.92)';
+export const MAP_KEYLINE = 'rgba(2, 5, 14, 0.92)';
 
 function tracePilotArrow(
   ctx: DrawingContext,
@@ -68,23 +68,17 @@ export function drawPilotMark(
     ctx.lineWidth = 1;
     ctx.stroke();
   } else {
-    // The wing toward the upper-left light is lit near white, which finds the arrow in grey too,
-    // and the one turned away falls into shade.
+    // The wing turned away from the upper-left light falls into shade.
     const cos = Math.cos(bearing);
     const sin = Math.sin(bearing);
-    const shaded = Math.sin(bearing - Math.PI / 4) < 0 ? 0.82 : -0.82;
-    for (const [wing, light] of [
-      [-shaded, 'rgba(255, 255, 255, 0.42)'],
-      [shaded, 'rgba(0, 0, 24, 0.24)'],
-    ] as const) {
-      ctx.beginPath();
-      ctx.moveTo(x + cos * size, y + sin * size);
-      ctx.lineTo(x + (-0.8 * cos - wing * sin) * size, y + (-0.8 * sin + wing * cos) * size);
-      ctx.lineTo(x - 0.38 * cos * size, y - 0.38 * sin * size);
-      ctx.closePath();
-      ctx.fillStyle = light;
-      ctx.fill();
-    }
+    const wing = Math.sin(bearing - Math.PI / 4) < 0 ? 0.82 : -0.82;
+    ctx.beginPath();
+    ctx.moveTo(x + cos * size, y + sin * size);
+    ctx.lineTo(x + (-0.8 * cos - wing * sin) * size, y + (-0.8 * sin + wing * cos) * size);
+    ctx.lineTo(x - 0.38 * cos * size, y - 0.38 * sin * size);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(0, 0, 24, 0.34)';
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -110,40 +104,6 @@ export function drawRescueMark(
   ctx.fillStyle = ink;
   ctx.fillRect(x - arm, y - half, arm * 2, half * 2);
   ctx.fillRect(x - half, y - arm, half * 2, arm * 2);
-  ctx.restore();
-}
-
-/** Where a pilot's ship was destroyed: a heavy red cross in a broken ring of their color, `size` to the ring. */
-export function drawFallenMark(
-  ctx: DrawingContext,
-  x: number,
-  y: number,
-  size: number,
-  ink: string
-): void {
-  ctx.save();
-  ctx.beginPath();
-  for (let quarter = 0; quarter < 4; quarter += 1) {
-    const from = quarter * (Math.PI / 2) + 0.28;
-    ctx.moveTo(x + Math.cos(from) * size, y + Math.sin(from) * size);
-    ctx.arc(x, y, size, from, from + Math.PI / 2 - 0.56);
-  }
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = Math.max(1.75, size * 0.16);
-  ctx.stroke();
-  const arm = size * 0.5;
-  ctx.beginPath();
-  ctx.moveTo(x - arm, y - arm);
-  ctx.lineTo(x + arm, y + arm);
-  ctx.moveTo(x + arm, y - arm);
-  ctx.lineTo(x - arm, y + arm);
-  ctx.lineCap = 'butt';
-  ctx.strokeStyle = MAP_KEYLINE;
-  ctx.lineWidth = size * 0.52;
-  ctx.stroke();
-  ctx.strokeStyle = HUD_INK.danger;
-  ctx.lineWidth = size * 0.34;
-  ctx.stroke();
   ctx.restore();
 }
 

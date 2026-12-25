@@ -267,16 +267,15 @@
    */
   .crew-controls {
     position: absolute;
-    /* Over the keys, which grow with the HUD on a large screen. */
-    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + var(--hud-scale, 1) * 140px);
-    left: calc(var(--hud-scale, 1) * 16px);
+    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 148px);
+    left: 16px;
     display: flex;
     flex-direction: column-reverse;
     align-items: stretch;
     gap: 8px;
     z-index: 25;
     /* As wide as the keys under it (`ActionControls.svelte`). */
-    width: max(276px, var(--hud-scale, 1) * 196px);
+    width: 276px;
     touch-action: none;
   }
   @media (max-height: 500px) {

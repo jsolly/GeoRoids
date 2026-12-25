@@ -16,7 +16,7 @@ export interface HudReadoutView {
   readonly hazard: string | null;
   /** What the radar has marked, such as `Radar 500 m: 4 rocks, 3 on screen`. */
   readonly radar: string | null;
-  /** Each crewmate nearest first, such as `Ash, pink, hull 93%, 600 m north-east`; or where one was just destroyed. */
+  /** Each crewmate nearest first, such as `Ash, pink, hull 93%, 600 m north-east`. */
   readonly crewmates: readonly string[];
 }
 
@@ -78,8 +78,7 @@ export function readHudReadout(): HudReadoutView {
   const { hazard, crewmates } = readCrewReadout(
     pilot,
     manager.getNonLocalPlayers(),
-    Date.now() + pilot.ship.furnaceClockOffsetMs,
-    performance.now()
+    Date.now() + pilot.ship.furnaceClockOffsetMs
   );
   return Object.freeze({
     incoming: readIncoming(pilot.ship.position),

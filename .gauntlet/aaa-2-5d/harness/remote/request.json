@@ -2,26 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-universe-map",
-      "case": "universe-map",
+      "id": "command-hangar",
+      "case": "hangar",
       "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-radar",
-      "case": "radar",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 15
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; set -o pipefail; case $REMOTE_CASE in server-*) TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --shard=${REMOTE_CASE#server-}/3 2>&1 | tee results/t.log;; wiki) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/wiki 2>&1 | tee results/t.log;; *) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/$REMOTE_CASE.test.ts 2>&1 | tee results/t.log;; esac",
-  "askedAt": 1798180239270,
-  "target": "ffd8f9c9698592d58865b825df5351948edecb77"
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && (npx vitest run --config config/testing/vitest.ts tests/game/hangar.test.ts -t \"bay doors\" > results/out.txt; grep -v version results/out.txt | tail -40 > results/tail.txt; rm results/out.txt)",
+  "askedAt": 1798180359316,
+  "target": "e56be839787fc084e9788109237cd31df86d7308 with uncommitted edits"
 }

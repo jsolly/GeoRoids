@@ -41,58 +41,162 @@ export const GROUND = [
 /** Cells along the longest side of a grid. */
 const RESOLUTION = 88;
 
-/** A running mean of `radius` cells each way along the axis whose cells lie `stride` apart, `length` of them. */
-function blurAxis(
-  source: Float32Array,
-  target: Float32Array,
+/** Empty cells kept round the parts, so a blur never reaches the edge of its grid. */
+const MARGIN = OCCLUSION.farBlur + 3;
+
+/**
+ * How many filled cells lie within `radius` of each cell along the axis whose cells lie `stride`
+ * apart, `length` of them. The first and the last stay empty, and stand for what lies past them.
+ */
+function sumAxis(
+  source: Uint16Array,
+  target: Uint16Array,
   stride: number,
   length: number,
   radius: number
 ): void {
-  const scale = 1 / (2 * radius + 1);
-  const sums = new Float64Array(stride);
+  const from = MARGIN - radius;
+  const sums = new Uint16Array(stride);
   // A whole row or layer steps along together, so the grid is read in the order it is stored.
   for (let base = 0; base < source.length; base += stride * length) {
     sums.fill(0);
-    for (let i = -radius; i < length; i++) {
-      const enters = base + (i + radius) * stride;
-      if (i + radius < length) {
-        for (let k = 0; k < stride; k++) {
-          sums[k] = (sums[k] as number) + (source[enters + k] as number);
-        }
-      }
-      if (i < 0) {
-        continue;
-      }
-      const leaves = base + (i - radius) * stride;
+    for (let i = from; i < length - from; i++) {
+      const enters = base + Math.min(length - 1, i + radius) * stride;
+      const leaves = base + Math.max(0, i - radius - 1) * stride;
       const at = base + i * stride;
       for (let k = 0; k < stride; k++) {
-        target[at + k] = (sums[k] as number) * scale;
-      }
-      if (i >= radius) {
-        for (let k = 0; k < stride; k++) {
-          sums[k] = (sums[k] as number) - (source[leaves + k] as number);
-        }
+        const sum =
+          (sums[k] as number) + (source[enters + k] as number) - (source[leaves + k] as number);
+        sums[k] = sum;
+        target[at + k] = sum;
       }
     }
   }
 }
 
-function blurred(
-  source: Float32Array,
-  [nx, ny, nz]: readonly [number, number, number],
-  radius: number
-): Float32Array {
-  const along = new Float32Array(source.length);
-  const across = new Float32Array(source.length);
-  blurAxis(source, along, 1, nx, radius);
-  blurAxis(along, across, nx, ny, radius);
-  blurAxis(across, along, nx * ny, nz, radius);
-  return along;
+/** `sumAxis` along the cells of each row, which lie side by side. */
+function sumRows(source: Uint16Array, target: Uint16Array, length: number, radius: number): void {
+  const from = MARGIN - radius;
+  for (let base = 0; base < source.length; base += length) {
+    let sum = 0;
+    for (let i = from; i < length - from; i++) {
+      sum +=
+        (source[base + Math.min(length - 1, i + radius)] as number) -
+        (source[base + Math.max(0, i - radius - 1)] as number);
+      target[base + i] = sum;
+    }
+  }
 }
 
-/** Splat every part's faces into one grid. */
+/**
+ * The share of the cells within `radius` that are filled, as a byte times `gain`, into every other
+ * byte of `data` from `channel` on.
+ */
+function* blur(
+  filled: Uint16Array,
+  [nx, ny, nz]: readonly [number, number, number],
+  radius: number,
+  gain: number,
+  data: Uint8Array,
+  channel: 0 | 1
+): Generator<void, void> {
+  const along = new Uint16Array(filled.length);
+  const across = new Uint16Array(filled.length);
+  sumRows(filled, along, nx, radius);
+  yield;
+  sumAxis(along, across, nx, ny, radius);
+  yield;
+  sumAxis(across, along, nx * ny, nz, radius);
+  yield;
+  const cells = (2 * radius + 1) ** 3;
+  const bytes = Uint8Array.from({ length: cells + 1 }, (_, count) =>
+    Math.min(255, Math.round((count / cells) * 255 * gain))
+  );
+  for (let i = 0; i < along.length; i++) {
+    data[i * 2 + channel] = bytes[along[i] as number] as number;
+  }
+}
+
+/** The grids last asked for, the latest first: a ship opened up needs one for each part, and one whole. */
+const KEPT = 24;
+const kept: { readonly solids: readonly Float32Array[]; readonly grid: OcclusionGrid }[] = [];
+
+/** Every part's faces in one grid, worked out once while it is in use. */
 export function occlusionGrid(parts: readonly HeroShape[]): OcclusionGrid {
+  const working = workOutGrid(parts);
+  let step = working.next();
+  while (!step.done) {
+    step = working.next();
+  }
+  return step.value;
+}
+
+/** `occlusionGrid` in short steps, for a page with a picture to keep moving meanwhile. */
+export function* workOutGrid(parts: readonly HeroShape[]): Generator<void, OcclusionGrid> {
+  const known = kept.findIndex(
+    ({ solids }) =>
+      solids.length === parts.length && solids.every((solid, i) => solid === parts[i]?.vertices)
+  );
+  const found =
+    known < 0
+      ? { solids: parts.map((part) => part.vertices), grid: yield* splat(parts) }
+      : (kept.splice(known, 1)[0] as (typeof kept)[number]);
+  kept.unshift(found);
+  kept.length = Math.min(kept.length, KEPT);
+  return found.grid;
+}
+
+/** Mark every cell the faces of one part pass through. */
+function fill(
+  filled: Uint16Array,
+  { vertices: v, index }: HeroShape,
+  origin: readonly [number, number, number],
+  cell: number,
+  [nx, ny]: readonly [number, number, number]
+): void {
+  const [ox, oy, oz] = origin;
+  // Half a cell on, so cutting the fraction off finds the nearest cell.
+  const place = (x: number, y: number, z: number) =>
+    (((x - ox) / cell + 0.5) | 0) +
+    nx * ((((y - oy) / cell + 0.5) | 0) + ny * (((z - oz) / cell + 0.5) | 0));
+  const step = cell * 0.7;
+  for (let i = 0; i < v.length; i += HERO_FLOATS) {
+    filled[place(v[i] as number, v[i + 1] as number, v[i + 2] as number)] = 1;
+  }
+  for (let i = 0; i < index.length; i += 3) {
+    const a = (index[i] as number) * HERO_FLOATS;
+    const b = (index[i + 1] as number) * HERO_FLOATS;
+    const d = (index[i + 2] as number) * HERO_FLOATS;
+    const ax = v[a] as number;
+    const ay = v[a + 1] as number;
+    const az = v[a + 2] as number;
+    const ux = (v[b] as number) - ax;
+    const uy = (v[b + 1] as number) - ay;
+    const uz = (v[b + 2] as number) - az;
+    const wx = (v[d] as number) - ax;
+    const wy = (v[d + 1] as number) - ay;
+    const wz = (v[d + 2] as number) - az;
+    // Most of a modelled part's faces are smaller than a cell: their corners have filled it.
+    const reach = step * step;
+    const u = ux * ux + uy * uy + uz * uz;
+    const w = wx * wx + wy * wy + wz * wz;
+    if (u <= reach && w <= reach) {
+      continue;
+    }
+    const rows = Math.max(1, Math.ceil(Math.sqrt(u) / step));
+    const columns = Math.max(1, Math.ceil(Math.sqrt(w) / step));
+    for (let r = 0; r <= rows; r++) {
+      const s = r / rows;
+      const last = Math.ceil(columns * (1 - s));
+      for (let c = 0; c <= last; c++) {
+        const t = Math.min(1 - s, c / columns);
+        filled[place(ax + ux * s + wx * t, ay + uy * s + wy * t, az + uz * s + wz * t)] = 1;
+      }
+    }
+  }
+}
+
+function* splat(parts: readonly HeroShape[]): Generator<void, OcclusionGrid> {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (const { vertices: v } of parts) {
@@ -108,62 +212,19 @@ export function occlusionGrid(parts: readonly HeroShape[]): OcclusionGrid {
   }
   const span = Math.max(...[0, 1, 2].map((k) => (max[k] as number) - (min[k] as number)), 0.05);
   const cell = span / RESOLUTION;
-  const margin = OCCLUSION.farBlur + 3;
-  const origin = min.map((value) => (value as number) - margin * cell) as [number, number, number];
+  const origin = min.map((value) => (value as number) - MARGIN * cell) as [number, number, number];
   const size = [0, 1, 2].map(
-    (k) => Math.ceil(((max[k] as number) - (min[k] as number)) / cell) + margin * 2 + 1
+    (k) => Math.ceil(((max[k] as number) - (min[k] as number)) / cell) + MARGIN * 2 + 1
   ) as [number, number, number];
-  const [nx, ny, nz] = size;
-  const filled = new Float32Array(nx * ny * nz);
-  const [ox, oy, oz] = origin;
-  // Half a cell on, so cutting the fraction off finds the nearest cell.
-  const place = (x: number, y: number, z: number) =>
-    (((x - ox) / cell + 0.5) | 0) +
-    nx * ((((y - oy) / cell + 0.5) | 0) + ny * (((z - oz) / cell + 0.5) | 0));
-  const step = cell * 0.7;
-  for (const { vertices: v, index } of parts) {
-    for (let i = 0; i < v.length; i += HERO_FLOATS) {
-      filled[place(v[i] as number, v[i + 1] as number, v[i + 2] as number)] = 1;
-    }
-    for (let i = 0; i < index.length; i += 3) {
-      const a = (index[i] as number) * HERO_FLOATS;
-      const b = (index[i + 1] as number) * HERO_FLOATS;
-      const d = (index[i + 2] as number) * HERO_FLOATS;
-      const ax = v[a] as number;
-      const ay = v[a + 1] as number;
-      const az = v[a + 2] as number;
-      const ux = (v[b] as number) - ax;
-      const uy = (v[b + 1] as number) - ay;
-      const uz = (v[b + 2] as number) - az;
-      const wx = (v[d] as number) - ax;
-      const wy = (v[d + 1] as number) - ay;
-      const wz = (v[d + 2] as number) - az;
-      // Most of a modelled part's faces are smaller than a cell: their corners have filled it.
-      const reach = step * step;
-      const u = ux * ux + uy * uy + uz * uz;
-      const w = wx * wx + wy * wy + wz * wz;
-      if (u <= reach && w <= reach) {
-        continue;
-      }
-      const rows = Math.max(1, Math.ceil(Math.sqrt(u) / step));
-      const columns = Math.max(1, Math.ceil(Math.sqrt(w) / step));
-      for (let r = 0; r <= rows; r++) {
-        const s = r / rows;
-        const last = Math.ceil(columns * (1 - s));
-        for (let c = 0; c <= last; c++) {
-          const t = Math.min(1 - s, c / columns);
-          filled[place(ax + ux * s + wx * t, ay + uy * s + wy * t, az + uz * s + wz * t)] = 1;
-        }
-      }
-    }
+  const filled = new Uint16Array(size[0] * size[1] * size[2]);
+  yield;
+  for (const part of parts) {
+    fill(filled, part, origin, cell, size);
+    yield;
   }
-  const near = blurred(filled, size, OCCLUSION.nearBlur);
-  const far = blurred(filled, size, OCCLUSION.farBlur);
   const data = new Uint8Array(filled.length * 2);
-  for (let i = 0; i < filled.length; i++) {
-    data[i * 2] = Math.min(255, Math.round((near[i] as number) * 255));
-    data[i * 2 + 1] = Math.min(255, Math.round((far[i] as number) * 255 * 2));
-  }
+  yield* blur(filled, size, OCCLUSION.nearBlur, 1, data, 0);
+  yield* blur(filled, size, OCCLUSION.farBlur, 2, data, 1);
   return { origin, cell, size, data };
 }
 

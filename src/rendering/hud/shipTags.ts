@@ -3,13 +3,19 @@ import type { Position } from '../../../shared-types';
 import type { Player } from '../../entities/player/Player';
 import { hexToRgba } from '../../utils/colorUtils';
 import { crewCallsigns } from '../crewCallsigns';
-import { HULL_CRITICAL, localHit } from '../localHit';
+import { localHit } from '../localHit';
 import { coverTouches, partnerHidden } from './edgeMarkers';
 import type { HudDamage } from './hudDamage';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
-import { crewHullInk, HULL_FAILING, type HudCrewMember, type HudRescue, hullInk } from './hudModel';
+import {
+  crewHullInk,
+  HULL_CRITICAL,
+  HULL_FAILING,
+  type HudCrewMember,
+  type HudRescue,
+  hullInk,
+} from './hudModel';
 import { drawHullPlate, HUD_INK, type HudCover, RESCUE_INK } from './hudStyle';
-import { LOSS_FIGURE_MS } from './lossFigure';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
@@ -17,14 +23,16 @@ type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 const ARC_START = Math.PI * 0.8;
 const ARC_SPAN = Math.PI * 1.4;
 /** A hit rings the ship this long, and its arc burns red for `HIT_ARC_MS`. */
-const HIT_ARC_MS = 1500;
-const HIT_RING_MS = 650;
+const HIT_ARC_MS = 800;
+const HIT_RING_MS = 380;
 /** A blow that takes this share of the hull is a heavy one: the full figure, ring and sparks. */
 const HEAVY_HIT = 0.25;
 /** Hits closer together than this add into one figure instead of overprinting. */
 const HIT_MERGE_MS = 420;
 /** A hull's arc stays up this long after a hit, then hides while the hull is sound. */
-const READOUT_MS = 2600;
+const READOUT_MS = 1600;
+/** After that a hurt hull keeps this much of its arc, thin and quiet, so the ship inside it stays the brighter mark. */
+const ARC_REST = 0.45;
 /** A hull at or above this share is sound: no ring on any ship. */
 const HULL_SOUND = 0.995;
 /** The AI worker's bone hull (`CREW_LOOK.worker`). */
@@ -42,10 +50,9 @@ const CLOSE = { near: 2, far: 4, faint: 0.5 } as const;
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 
 /** The plate under your own ship while its hull is critical: `drop` is from the ring to its middle. */
-const OWN_PLATE = {
-  desktop: { px: 22, height: 23, drop: 8 },
-  phone: { px: 18, height: 19, drop: 7 },
-} as const;
+export function ownHullPlate(compact: boolean) {
+  return compact ? { px: 18, height: 19, drop: 7 } : { px: 22, height: 23, drop: 8 };
+}
 
 interface TagMemory {
   health: number;
@@ -271,11 +278,12 @@ export class ShipTags {
       local,
       critical,
       compact,
+      critical || recent,
       now
     );
-    if (local && critical && now - localHit.at() >= LOSS_FIGURE_MS) {
-      // In the gap the arc leaves under the ship, once what the blow took has been said.
-      const { px, height, drop } = OWN_PLATE[compact ? 'phone' : 'desktop'];
+    if (local && critical) {
+      // In the gap the arc leaves under the ship.
+      const { px, height, drop } = ownHullPlate(compact);
       const text = String(Math.ceil(ship.health));
       const cy = screen.y + ringR + drop;
       drawHullPlate(ctx, screen.x, cy, px * 1.9, height, text, px);
@@ -371,8 +379,11 @@ export class ShipTags {
     local: boolean,
     critical: boolean,
     compact: boolean,
+    loud: boolean,
     now: number
   ): void {
+    ctx.save();
+    ctx.globalAlpha *= loud ? 1 : ARC_REST;
     const ink = (local ? hullInk : crewHullInk)(ratio, callsign);
     // Critical is the state least allowed to vanish: it dims to 60% and comes back.
     const pulse = critical ? 0.8 + 0.2 * Math.sin(now / 150) : 1;
@@ -383,7 +394,7 @@ export class ShipTags {
     ctx.beginPath();
     ctx.arc(x, y, r, ARC_START, ARC_START + ARC_SPAN);
     ctx.strokeStyle = 'rgba(0, 0, 10, 0.55)';
-    ctx.lineWidth = width + 3;
+    ctx.lineWidth = width + 2;
     ctx.stroke();
     ctx.strokeStyle = hexToRgba(callsign, local ? 0.18 : 0.24);
     ctx.lineWidth = width;
@@ -400,9 +411,10 @@ export class ShipTags {
         ctx.stroke();
       }
     }
+    ctx.restore();
   }
 
-  /** `force` is 0..1 how heavy the blow was: a scratch blinks the ring, a crash throws sparks. */
+  /** One thin ring that swells with `force`, 0..1: the lit hull itself shows how hard the blow was. */
   private hitRing(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -416,31 +428,8 @@ export class ShipTags {
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(x, y, r + 2 + 12 * t * force, 0, Math.PI * 2);
-    ctx.strokeStyle = hexToRgba(ink, 0.9 * fade);
-    ctx.lineWidth = 1 + 4 * fade * force;
-    ctx.stroke();
-    if (force < 0.4) {
-      return;
-    }
-    // A white-hot flash on the ring itself for the first instant of the hit.
-    if (t < 0.35) {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 244, 240, ${(0.9 * (1 - t / 0.35)).toFixed(3)})`;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-    // Eight short sparks thrown out from the ring.
-    ctx.strokeStyle = hexToRgba(ink, fade);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      const inner = r + 6 + 10 * t;
-      const outer = inner + 7 * fade + 2;
-      ctx.moveTo(x + Math.cos(a) * inner, y + Math.sin(a) * inner);
-      ctx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer);
-    }
+    ctx.strokeStyle = hexToRgba(ink, 0.5 * fade);
+    ctx.lineWidth = 1 + 2 * fade * force;
     ctx.stroke();
   }
 

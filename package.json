@@ -35,7 +35,7 @@
     "check:ts-prune": "node scripts/check-unused-typescript.ts",
     "check:determinism": "node scripts/check-determinism.ts",
     "check:shaders": "node scripts/check-shaders.ts",
-    "wiki:media": "tsx scripts/wiki-media.ts",
+    "wiki:media": "tsx --import ./scripts/wiki-media-assets.ts scripts/wiki-media.ts",
     "benchmark:realtime": "bash scripts/benchmark-runner.sh --benchmark-client",
     "benchmark:load": "bash scripts/benchmark-runner.sh --benchmark-load",
     "benchmark:loaded": "node scripts/validation-admission.mjs runner -- node --import tsx benchmarks/loaded-battle.ts",

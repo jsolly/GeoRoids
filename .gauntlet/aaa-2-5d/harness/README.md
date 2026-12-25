@@ -201,6 +201,7 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `mine-damage` | Scout | 3 | metal r40, health 300, likewise | `approach`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
 | `rock-field` | Scout | 3 | about 20 rocks of every mineral and size, spinning, the metal ones damaged, one pair drifting into a knock; colossal ice r90 ahead, health 400 | `field`, `field-knock`, `field-late`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
 | `tow` | Hauler | 1 | ice r34 behind, 110 from the hull | `aim`, `attach`, `drag-a`, `drag-b` |
+| `tow-fire` | Hauler | 1 | as `tow`; three bolts are in flight when the cable goes out | `aim`, `attach` |
 | `deliver` | Hauler | 1 | ore-bearing rubble r34 behind, hearth 620 ahead | `attach`, `approach-furnace`, `delivered`, `reward` |
 | `hud-haul` | Hauler | 3 | ore-bearing crystal r34 behind, scanned by both wingmen, who fly along; hearth 620 ahead | `attach`, `approach-furnace`, `burst`, `pour`, `landed` |
 | `smash` | Hauler | 1 | ice r56 behind; metal r50 700 ahead, just off the line | `attach`, `swing`, `impact`, `debris` |
@@ -876,6 +877,9 @@ flies into its staged wall.
   can draw a crewmate's ram before the news of it arrives. The bound on that
   spread is in the 3-pilot scenario of
   `tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`.
+- A sync run whose page drew from a snapshot over a second staler than usual exits
+  4 with no verdict, whatever it measured: netem never holds a message that long,
+  so the machine starved the page. Run it again on a faster one.
 - The sync run holds the asteroid field (`holdField`), so it says nothing about
   rocks waking or regrowing. What once showed there as a 34.8 px spread on a
   drifting deposit was the coast past the newest snapshot giving up after half

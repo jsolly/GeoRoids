@@ -33,7 +33,7 @@ import { splineSlopes, splineWeights } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { PALETTE } from '../../constants';
 import type { TerrainHeights } from '../../physics/terrain/terrainSession';
-import { glslFloat, glslVec3, hexToRgb, KEY_LIGHT, type Rgb } from './shading';
+import { glslFloat, glslVec3, hexToRgb, KEY_LIGHT, type Rgb, SHADOW_DIRECTION } from './shading';
 
 /** Every 4th contour level is an index line, over twice as heavy as the rest. */
 const CONTOUR_INDEX_EVERY = 4;
@@ -45,9 +45,9 @@ const CONTOUR_INDEX_EVERY = 4;
  */
 const RELIEF = {
   /** Basin, flank and ridge albedo of the terraces. */
-  deep: [0.112, 0.112, 0.34] as Rgb,
-  flank: [0.05, 0.166, 0.33] as Rgb,
-  high: [0.128, 0.33, 0.392] as Rgb,
+  deep: [0.07, 0.076, 0.31] as Rgb,
+  flank: [0.022, 0.12, 0.3] as Rgb,
+  high: [0.062, 0.27, 0.335] as Rgb,
   /** Height at which the tint is ~76% of the way from the middle to an extreme. */
   elevationScale: 0.32,
   /** How much of a terrace's tint follows its own level rather than the height under the point. */
@@ -61,8 +61,8 @@ const RELIEF = {
   gentle: 2.6,
   gentleSlope: 0.0007,
   /** Light every face gets, and the key light's share on a flat face (flat total: their sum). */
-  ambient: 0.4,
-  direct: 0.82,
+  ambient: 0.24,
+  direct: 0.86,
   /** Warm lift on a slope facing the key light beyond a flat face's light, per unit of extra light. */
   keyLift: [0.046, 0.044, 0.05] as Rgb,
   /** Cool fill a slope turned away from the key picks up instead of going black. */
@@ -85,11 +85,13 @@ const RELIEF = {
   stepFull: 0.0002,
   /**
    * Every terrace runs from light to dark, however wide: its brow, the edge over the step down,
-   * is lifted by `brow`, and its foot, under the step up, sinks by `foot`. So each screen holds
-   * whole bright-to-dark forms even where the terrain hardly climbs.
+   * is lifted by `brow`, and its foot, under the step up, sinks by `foot`. The light gathers toward
+   * the brow (`plateau`, a power): the open top stays dark under what flies over it, and each screen
+   * still holds whole bright-to-dark forms even where the terrain hardly climbs.
    */
-  brow: 0.74,
-  foot: 0.42,
+  brow: 0.95,
+  foot: 0.62,
+  plateau: 2,
   /** Cavity: a sample this far (in height) under its neighbourhood's mean is fully occluded. */
   cavityScale: 0.08,
   /** Neighbourhood half width, in samples, the cavity is measured against. */
@@ -189,6 +191,14 @@ export const CONTOUR_INK = {
   indexHalfWidth: 1.05,
   indexGlow: 6,
   indexWhiteMix: 0.22,
+  /**
+   * Slow light travels along the index lines, so the ground is never quite still (GL only): a wave
+   * of it crosses each height its own way, so it runs along the lines, `wave` world units from
+   * crest to crest at `speed` a second, `sharp` as a power of its cosine. At its crest a line is
+   * `gain` brighter, turned `white` of the way to white and `widen` CSS pixels wider each side.
+   * Reduced motion stops it where it is.
+   */
+  idle: { wave: 1100, speed: 130, sharp: 14, gain: 1.3, white: 0.45, widen: 0.35 },
   /** Hairline halfway between two levels: a faint, glowless thread that is never caught. */
   hairAlpha: 0.2,
   hairHalfWidth: 0.34,
@@ -237,6 +247,12 @@ export const FLOOR_LIGHT = {
    * turns to its hue by up to `stain`, so firelight on blue ground is amber, not grey (GL only).
    */
   held: { least: 0.06, own: 1.5, lip: 0.34, lipShare: 0.3, deepen: 0.9, stain: 0.88 },
+  /**
+   * The shadow of a building (`SceneFrame.cast`, GL only), away from the key light: how dark it is,
+   * how far it falls where the ground is level with its foot, and how much further it falls on every
+   * terrace below that, in world units, so its edge breaks at each step down.
+   */
+  cast: { dark: 0.7, fall: 30, step: 20, steps: 4, from: 0.86, to: 1.3 },
   /** Contact shadow: how dark the floor and its ink get right under a body. */
   shadow: 0.78,
   /** And how much of the light thrown there it keeps off (GL only), so a body sits firmly on lit ground. */
@@ -274,14 +290,7 @@ export const FLOOR_LIGHT = {
    * Light sources. Reach is world units (a hull or rock reach also grows with
    * its radius); shadow is the contact shadow's radius in body radii.
    */
-  localShip: { reach: 270, intensity: 0.16, shadow: 3.8 },
-  /**
-   * What the floor makes of the local pilot's teal, per channel: a deep blue. In its own color, or
-   * warmed by the fire, that light turns the ground under a teal ship green and the ship sinks in.
-   */
-  localCast: [0.32, 0.5, 1] as Rgb,
-  /** The strength of the local ship's fire on the floor, as a share of a partner's. */
-  localFire: 0.6,
+  localShip: { reach: 270, intensity: 0.55, shadow: 3 },
   /**
    * Ship pools are sized for a view whose short side spans this many world
    * units (a desktop window); a narrower view (a phone) shrinks them in
@@ -298,15 +307,6 @@ export const FLOOR_LIGHT = {
    */
   wake: { reach: 185, intensity: 1.5 },
 } as const;
-
-const localFloor: Rgb = [0, 0, 0];
-/** The colour the floor takes from the local pilot's own `color`. */
-export function localFloorColor(color: Readonly<Rgb>): Rgb {
-  for (const c of [0, 1, 2] as const) {
-    localFloor[c] = color[c] * FLOOR_LIGHT.localCast[c];
-  }
-  return localFloor;
-}
 
 /** x, y, reach, intensity | r, g, b, contact shadow radius (0: none). */
 export const FLOOR_LIGHT_ROW = 8;
@@ -466,6 +466,13 @@ vec3 terraceHue(vec3 light, vec3 ground, float share) {
 }`;
 
 /**
+ * Floor light weaker than this (squared, summed) is none. On the very rim of a light's reach its
+ * square falls below the smallest number a graphics card keeps, and dividing by it left lone black
+ * pixels along the rims of the lights on Macs.
+ */
+const FAINTEST_LIGHT = '1e-12';
+
+/**
  * GLSL twin of `floorLightAt`, `inkKeyShade` and `litInk`, and the same lights on the ground
  * (`groundLight`); `u_lights` holds two vec4 per light. `litInk` keeps a flat face; the `On` forms
  * take the relief normal under the point and the lights to add up, one bit each, so a vertex
@@ -503,7 +510,7 @@ void inkLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 ti
       shade = max(shade, s * s);
     }
   }
-  if (weight > 0.0) { tint *= gain / weight; }
+  if (weight > ${FAINTEST_LIGHT}) { tint *= gain / weight; }
 }
 // The lights' glow on 'ground'; 'shade' is the bodies' contact shadow there.
 vec3 groundLight(highp uint near, vec2 world, vec3 n, Terrace at, vec3 ground, out float shade) {
@@ -529,7 +536,7 @@ vec3 groundLight(highp uint near, vec2 world, vec3 n, Terrace at, vec3 ground, o
       shade = max(shade, s * s);
     }
   }
-  if (weight <= 0.0) { return vec3(0.0); }
+  if (weight <= ${FAINTEST_LIGHT}) { return vec3(0.0); }
   float over = max(0.0, glow.x - ${glslFloat(FLOOR_LIGHT.glowKnee)});
   float kept = min(glow.x, ${glslFloat(FLOOR_LIGHT.glowKnee)}) + ${glslFloat(FLOOR_LIGHT.glowRoom)} * (1.0 - exp(-over / ${glslFloat(FLOOR_LIGHT.glowRoom)}));
   return terraceHue(tint / weight * kept, ground, glow.y / glow.x);
@@ -569,6 +576,19 @@ float litInkOn(highp uint near, vec2 world, vec3 n, inout vec3 color, inout floa
 }
 float litInk(vec2 world, inout vec3 color, inout float alpha) {
   return litInkOn((1u << uint(u_lightCount)) - 1u, world, vec3(0.0, 0.0, 1.0), color, alpha);
+}`;
+
+/** `u_cast` is the building whose shadow steps down the terraces: its middle, radius (0: none) and ground. */
+export const CAST_SHADOW_GLSL = `
+uniform vec4 u_cast;
+// How deep the ground at 'world', on the terrace 'height' lies on, is in the building's shadow.
+float castShade(vec2 world, float height) {
+  const float interval = ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
+  float below = clamp(floor(u_cast.w / interval) - floor(height / interval), -1.0, ${glslFloat(FLOOR_LIGHT.cast.steps)});
+  vec2 fall = vec2(${glslFloat(SHADOW_DIRECTION[0])}, ${glslFloat(SHADOW_DIRECTION[1])})
+    * (${glslFloat(FLOOR_LIGHT.cast.fall)} + ${glslFloat(FLOOR_LIGHT.cast.step)} * below);
+  float away = length(world - u_cast.xy - fall) / u_cast.z;
+  return 1.0 - smoothstep(${glslFloat(FLOOR_LIGHT.cast.from)}, ${glslFloat(FLOOR_LIGHT.cast.to)}, away);
 }`;
 
 /** For a vertex stage: which of the lights reach within `around` of a point, one bit each. */
@@ -626,11 +646,12 @@ export const CONTOUR_LOCK_LOOK = {
   /** Above full lock (the pulse riding over the lit rail) the core runs toward white. */
   hotWhite: 0.75,
   /**
-   * As a ride charges the rest of the floor steps back for its rail: every other line loses this
-   * share of its light, and ground brighter than `from` (terrace lips on bright highlands) is
-   * pressed down toward it, `press` times as hard as it is brighter.
+   * While a rail is ridden, or something is about to hit the hull, the rest of the floor steps back:
+   * every other line loses this share of its light, and ground brighter than `from` (terrace lips
+   * on bright highlands) is pressed down toward it, `press` times as hard as it is brighter. It
+   * does so within `seconds` of the lock; a threat alone counts for `threat` of a lock.
    */
-  hush: { ink: 0.36, from: 0.2, press: 1.1 },
+  hush: { ink: 0.55, from: 0.1, press: 2.4, seconds: 0.25, threat: 0.8 },
   /** A capture in reach breathes at this strength and rate. */
   candidate: 0.4,
   candidateSwing: 0.1,
@@ -640,9 +661,10 @@ export const CONTOUR_LOCK_LOOK = {
   /**
    * A rock in the way of a ride: the rail burns over from the pilot's color to the danger color
    * from `warn` world units before the rock and wholly in its last `close`, at least this lit
-   * right up to the rock, and dies away under it.
+   * right up to the rock, and dies away under it. That red is purer than the interface's, whose
+   * rose on a glowing line would read as a partner's pink.
    */
-  block: { warn: 380, close: 90, lit: 1.1, color: hexToRgb(PALETTE.DANGER) },
+  block: { warn: 380, close: 90, lit: 1.1, color: hexToRgb('#FF2B1A') },
   /**
    * Wherever a rail's light stops (a rock, or the end of an open line) it dissolves into the plain
    * contour over this many world units, narrowing and dimming together; light that runs both ways
@@ -740,7 +762,7 @@ export interface ContourFocus {
   flowStrength: number;
   /** How far ahead along the rail a rock's edge stands in the way (0: it is clear). */
   blocked: number;
-  /** 0..1: how far the rest of the floor has stepped back for a ridden rail. */
+  /** 0..1: how far the rest of the floor has stepped back for a ridden rail or a threat. */
   hush: number;
 }
 
@@ -1038,7 +1060,7 @@ function shadeRelief(
   const hollow = Math.max(0, sample.cavity);
   const crest = Math.max(0, -sample.cavity);
   const occlusion = (1 - r.cavityShade * hollow) * (1 - r.stepShadowShade * step.shadow);
-  const rise = step.brow * step.brow * (3 - 2 * step.brow);
+  const rise = (step.brow * step.brow * (3 - 2 * step.brow)) ** r.plateau;
   const light = (r.ambient + r.direct * key) * occlusion * (1 - r.foot + (r.foot + r.brow) * rise);
   const lift = Math.max(0, key - 1) * occlusion;
   const fill = Math.max(0, 1 - key) * occlusion;
@@ -1345,7 +1367,7 @@ float terraceBrow(float height, float steep, float footprint) {
   float under = max(0.0, 0.5 - above * run / footprint);
   float cut = smoothstep(${glslFloat(RELIEF.stepSlope)}, ${glslFloat(RELIEF.stepFull)}, steep);
   float brow = 0.5 + ((1.0 - above) * (1.0 - over - under) + over - 0.5) * cut;
-  return brow * brow * (3.0 - 2.0 * brow);
+  return pow(brow * brow * (3.0 - 2.0 * brow), ${glslFloat(RELIEF.plateau)});
 }
 // terrace height, shadow, lip, slope: the GLSL twin of terraceAt.
 vec4 terraceAt(vec4 relief, float footprint) {
@@ -1462,8 +1484,7 @@ vec3 shadeRelief(vec4 relief, vec2 world, vec2 clouds, float footprint, float cs
 }`;
 
 /**
- * Star dust: a faint sprinkle of stars deep under the floor, and sparser motes adrift just
- * over it that stream past faster than the ground, so speed shows in the floor. One cell of a
+ * Star dust: a faint sprinkle of stars deep under the floor. One cell of the
  * dust lattice holds at most one star; a hash of the cell picks whether it does,
  * where, how bright and how warm. The dust scrolls at `parallax` of the camera's
  * motion (a point of dust at lattice position p shows at world position
@@ -1473,33 +1494,12 @@ vec3 shadeRelief(vec4 relief, vec2 world, vec2 clouds, float footprint, float cs
  */
 export const STAR_DUST = {
   /**
-   * Two depths of it: stars far under the floor, and sparse motes adrift just above it. Lattice
-   * units per cell and the share of cells that hold one; how far it moves for each unit the
-   * camera moves (1: fixed to the floor); its share of the speed streak and of the brightness;
-   * and what sets its hashes apart.
+   * Lattice units per cell, the share of cells that hold a star, and how far they move for each
+   * unit the camera moves (1: fixed to the floor).
    */
-  layers: [
-    { cell: 54, presence: 0.4, parallax: 0.86, streak: 1, gain: 1, salt: 0 },
-    {
-      cell: 150,
-      presence: 0.55,
-      parallax: 1.2,
-      streak: 2.6,
-      gain: 1.1,
-      salt: 0x51ed,
-    },
-  ],
-  /**
-   * Speed streaks: above `streakFrom` (world units per second of camera motion)
-   * each star smears along the motion, `streakPerSpeed` world units of half
-   * length per unit of speed beyond it, up to `maxStreak`, keeping its light, so
-   * top-speed flight reads in the floor. A jump faster than `streakJump` (a
-   * respawn or a snap) streaks nothing.
-   */
-  streakFrom: 45,
-  streakPerSpeed: 0.1,
-  maxStreak: 13,
-  streakJump: 6000,
+  cell: 54,
+  presence: 0.4,
+  parallax: 0.86,
   /** Star centres keep this share of their cell clear of its edges. */
   margin: 0.18,
   /** Core radius range (CSS px): brighter stars are larger. */
@@ -1518,8 +1518,6 @@ export const STAR_DUST = {
   seeds: [0x2f6b, 0x11c9, 0x5ad3, 0x7e41, 0x3b97],
 } as const;
 
-export type DustLayer = (typeof STAR_DUST.layers)[number];
-
 export interface DustStar {
   /** Lattice position: add `dustShift` of the camera for its world position. */
   x: number;
@@ -1530,25 +1528,24 @@ export interface DustStar {
   warm: boolean;
 }
 
-/** How far a layer's lattice is shifted for a camera centred on `center` (world units). */
-export function dustShift(layer: DustLayer, center: number): number {
-  return center * (1 - layer.parallax);
+/** How far the lattice is shifted for a camera centred on `center` (world units). */
+export function dustShift(center: number): number {
+  return center * (1 - STAR_DUST.parallax);
 }
 
-/** The star in a layer's cell (`cellX`, `cellY`), written to `out`, or false when the cell is empty. */
-export function dustStarAt(layer: DustLayer, cellX: number, cellY: number, out: DustStar): boolean {
+/** The star in the cell (`cellX`, `cellY`), written to `out`, or false when the cell is empty. */
+export function dustStarAt(cellX: number, cellY: number, out: DustStar): boolean {
   const dust = STAR_DUST;
   const [present, seedX, seedY, seedBright, seedTint] = dust.seeds;
-  const hash = (seed: number) => hash2(cellX, cellY, seed + layer.salt);
-  if (hash(present) >= layer.presence) {
+  const hash = (seed: number) => hash2(cellX, cellY, seed);
+  if (hash(present) >= dust.presence) {
     return false;
   }
   const span = 1 - 2 * dust.margin;
-  out.x = (cellX + dust.margin + span * hash(seedX)) * layer.cell;
-  out.y = (cellY + dust.margin + span * hash(seedY)) * layer.cell;
+  out.x = (cellX + dust.margin + span * hash(seedX)) * dust.cell;
+  out.y = (cellY + dust.margin + span * hash(seedY)) * dust.cell;
   const u = hash(seedBright);
-  out.brightness =
-    layer.gain * (dust.minBrightness + (dust.maxBrightness - dust.minBrightness) * u * u * u);
+  out.brightness = dust.minBrightness + (dust.maxBrightness - dust.minBrightness) * u * u * u;
   out.radius = dust.minRadius + (dust.maxRadius - dust.minRadius) * u;
   out.warm = hash(seedTint) < dust.warmShare;
   return true;
@@ -1560,72 +1557,53 @@ export function sheenDrift(time: number, out: [number, number]): void {
   out[1] = ((time * RELIEF.sheenSpeed) / RELIEF.sheenCrossTile) % 1;
 }
 
-/**
- * The half-length vector of this frame's speed streak, written to `out`, for a
- * camera that moved by (`dx`, `dy`) world units in `seconds`.
- */
-export function dustStreak(dx: number, dy: number, seconds: number, out: [number, number]): void {
-  out[0] = 0;
-  out[1] = 0;
-  const moved = Math.hypot(dx, dy);
-  if (seconds <= 0 || moved <= 1e-6) {
-    return;
-  }
-  const speed = moved / seconds;
-  if (speed >= STAR_DUST.streakJump) {
-    return;
-  }
-  const half = Math.min(
-    STAR_DUST.maxStreak,
-    Math.max(0, speed - STAR_DUST.streakFrom) * STAR_DUST.streakPerSpeed
-  );
-  out[0] = (dx / moved) * half;
-  out[1] = (dy / moved) * half;
+/** How far the light along the index lines has run at `time`, in waves (`CONTOUR_INK.idle`). */
+export function idleRun(time: number): number {
+  return ((time * CONTOUR_INK.idle.speed) / CONTOUR_INK.idle.wave) % 1;
 }
 
 /**
+ * GLSL for the contour ink's vertex stage: that light on a point of a line of `level`, 0..1.
+ */
+export const IDLE_LIGHT_GLSL = `
+uniform float u_idleRun;
+float idleLight(vec2 world, float level) {
+  if (abs(level - ${glslFloat(CONTOUR_INDEX_EVERY)} * floor(level / ${glslFloat(CONTOUR_INDEX_EVERY)} + 0.5)) > 0.1) { return 0.0; }
+  // Neighbouring index lines are crossed at odds, so their lights never march in step.
+  float turn = level * 0.61;
+  float at = dot(world, vec2(cos(turn), sin(turn))) / ${glslFloat(CONTOUR_INK.idle.wave)} + turn - u_idleRun;
+  return pow(0.5 + 0.5 * cos(at * 6.2831853), ${glslFloat(CONTOUR_INK.idle.sharp)});
+}`;
+
+/**
  * GLSL twin of `dustStarAt`: the dust light at a world point under a camera
- * centred on `center`, each star smeared along `streak` (its half-length
- * vector, world units). Expects `RELIEF_GLSL` (its `cellHash`) before inclusion.
+ * centred on `center`. Expects `RELIEF_GLSL` (its `cellHash`) before inclusion.
  */
 export const STAR_DUST_GLSL = `
-// One layer: a point of its lattice, its cell size, presence and hash salt, then the streak,
-// world units per device pixel and world units per CSS pixel.
-vec3 dustLayer(vec2 lattice, float cell, float presence, uint salt, vec2 streak, float worldPerPixel, float worldPerCss) {
+// world point, camera centre, world units per device pixel, world units per CSS pixel.
+vec3 starDust(vec2 world, vec2 center, float worldPerPixel, float worldPerCss) {
+  const float cell = ${glslFloat(STAR_DUST.cell)};
+  vec2 lattice = world - center * ${glslFloat(1 - STAR_DUST.parallax)};
   ivec2 c = ivec2(floor(lattice / cell));
-  if (cellHash(c, ${STAR_DUST.seeds[0]}u + salt) >= presence) {
+  if (cellHash(c, ${STAR_DUST.seeds[0]}u) >= ${glslFloat(STAR_DUST.presence)}) {
     return vec3(0.0);
   }
   float span = ${glslFloat(1 - 2 * STAR_DUST.margin)};
   vec2 centre = (vec2(c) + ${glslFloat(STAR_DUST.margin)}
-    + span * vec2(cellHash(c, ${STAR_DUST.seeds[1]}u + salt), cellHash(c, ${STAR_DUST.seeds[2]}u + salt)))
+    + span * vec2(cellHash(c, ${STAR_DUST.seeds[1]}u), cellHash(c, ${STAR_DUST.seeds[2]}u)))
     * cell;
-  float u = cellHash(c, ${STAR_DUST.seeds[3]}u + salt);
+  float u = cellHash(c, ${STAR_DUST.seeds[3]}u);
   float brightness = ${glslFloat(STAR_DUST.minBrightness)}
     + ${glslFloat(STAR_DUST.maxBrightness - STAR_DUST.minBrightness)} * u * u * u;
   float radius = (${glslFloat(STAR_DUST.minRadius)}
     + ${glslFloat(STAR_DUST.maxRadius - STAR_DUST.minRadius)} * u) * worldPerCss / worldPerPixel;
-  vec2 rel = lattice - centre;
-  float run = dot(streak, streak);
-  float along = run > 1e-6 ? clamp(dot(rel, streak) / run, -1.0, 1.0) : 0.0;
-  float d = length(rel - streak * along) / worldPerPixel;
-  // A streak spreads the star's light along its length.
-  brightness *= radius / (radius + length(streak) / worldPerPixel);
+  float d = length(lattice - centre) / worldPerPixel;
   float core = 1.0 - smoothstep(radius - 0.5, radius + 0.5, d);
   core *= min(1.0, radius * 2.0);
   float halo = exp(-(d * d) / (4.0 * radius * radius + 1.0)) * ${glslFloat(STAR_DUST.halo)};
-  vec3 tint = cellHash(c, ${STAR_DUST.seeds[4]}u + salt) < ${glslFloat(STAR_DUST.warmShare)}
+  vec3 tint = cellHash(c, ${STAR_DUST.seeds[4]}u) < ${glslFloat(STAR_DUST.warmShare)}
     ? ${glslVec3(STAR_DUST.warm)} : ${glslVec3(STAR_DUST.cool)};
   return tint * (core + halo) * brightness;
-}
-// world point, camera centre, streak, world units per device pixel, world units per CSS pixel.
-vec3 starDust(vec2 world, vec2 center, vec2 streak, float worldPerPixel, float worldPerCss) {
-  return ${STAR_DUST.layers
-    .map(
-      (layer) =>
-        `dustLayer(world - center * ${glslFloat(1 - layer.parallax)}, ${glslFloat(layer.cell)}, ${glslFloat(layer.presence)}, ${layer.salt}u, streak * ${glslFloat(layer.streak)}, worldPerPixel, worldPerCss) * ${glslFloat(layer.gain)}`
-    )
-    .join('\n    + ')};
 }`;
 
 /**

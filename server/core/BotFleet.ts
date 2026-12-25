@@ -1,8 +1,8 @@
 import { AI_SHIPS } from '../../shared/aiShips';
-import { GAME } from '../../shared/constants/gameplay';
+import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { ECONOMY } from '../../shared/economy';
 import type { FurnaceField } from '../../shared/furnaceField';
-import { loadoutCruise, loadoutThrust, loadoutTurnSpeed } from '../../shared/loadoutStats';
+import { loadoutThrust, loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { terrainCruiseVelocity } from '../../shared/terrainTravel';
 import { WORLD } from '../../shared/world';
@@ -219,9 +219,7 @@ export class BotFleet {
     actor.angle += Math.max(-maxTurn, Math.min(maxTurn, turn));
     actor.thrusting = remaining > (target ? 20 : AI_SHIPS.workerLoiterTolerance);
     if (actor.thrusting) {
-      // It keeps up with a pilot whose drive is faster than its own.
-      const cruise = Math.max(loadoutCruise(actor), loadoutCruise(human));
-      const targetVelocity = terrainCruiseVelocity(actor.position, actor.angle, cruise);
+      const targetVelocity = terrainCruiseVelocity(actor.position, actor.angle, SHIP.MAX_VELOCITY);
       const speed = Math.hypot(targetVelocity.x, targetVelocity.y);
       const acceleration = loadoutThrust(actor) / GAME.FPS;
       const propelled = Math.min(

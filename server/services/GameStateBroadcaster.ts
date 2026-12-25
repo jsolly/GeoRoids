@@ -776,7 +776,6 @@ export class GameStateBroadcaster {
       origin?: { x: number; y: number };
       consumedBy?: 'furnace';
       cause?: 'smash';
-      breakerId?: string;
       debris?: BreakDebris;
     }
   ): void {
@@ -788,7 +787,6 @@ export class GameStateBroadcaster {
         ...(extras?.debris !== undefined ? { debris: extras.debris } : {}),
         ...(extras?.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
         ...(extras?.cause === 'smash' ? { cause: 'smash' as const } : {}),
-        ...(extras?.breakerId !== undefined ? { breakerId: extras.breakerId } : {}),
       },
       timestamp: this.gameEngine.getServerTime(),
     };

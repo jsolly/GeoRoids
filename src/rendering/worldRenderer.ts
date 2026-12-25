@@ -14,7 +14,6 @@ import { QualityGovernor } from './qualityGovernor';
 import { CanvasSceneRenderer } from './scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from './scene/canvasStyle';
 import { type SceneCapacity, type SceneDroppedRows, SceneFrame } from './scene/sceneFrame';
-import { requestStockShips } from './scene/shipHulls';
 
 export type WorldBackend = 'webgl2' | 'canvas2d';
 
@@ -33,6 +32,7 @@ function sceneCapacity(phone: boolean): SceneCapacity {
     lines: 2048,
     ribbonSegments: 8192,
     surges: 4096,
+    heaves: 1024,
     particles: phone ? PARTICLE_CAPS.phone : PARTICLE_CAPS.desktop,
   };
 }
@@ -61,11 +61,11 @@ export class WorldRenderer {
   /** Rows the frame had no room for, summed over every presented frame. */
   private readonly dropped: SceneDroppedRows = {
     meshes: 0,
-    hulls: 0,
     rocks: 0,
     lines: 0,
     ribbons: 0,
     surges: 0,
+    heaves: 0,
   };
   private droppedReported = false;
   /** Whether the programs have been drawn once at a real size (see `warmOnce`). */
@@ -94,7 +94,6 @@ export class WorldRenderer {
 
   /** Attach to the world canvas; `null` (or a forced twin) paints into the HUD canvas instead. */
   attach(canvas: HTMLCanvasElement | null, forced: WorldBackend | null): void {
-    requestStockShips();
     this.canvas = canvas;
     if (!canvas || forced === 'canvas2d') {
       return;
@@ -227,21 +226,21 @@ export class WorldRenderer {
     const frame = this.frame;
     if (
       frame.droppedMeshes +
-        frame.droppedHulls +
         frame.droppedRocks +
         frame.droppedLines +
         frame.droppedRibbons +
-        frame.droppedSurges ===
+        frame.droppedSurges +
+        frame.droppedHeaves ===
       0
     ) {
       return;
     }
     this.dropped.meshes += frame.droppedMeshes;
-    this.dropped.hulls += frame.droppedHulls;
     this.dropped.rocks += frame.droppedRocks;
     this.dropped.lines += frame.droppedLines;
     this.dropped.ribbons += frame.droppedRibbons;
     this.dropped.surges += frame.droppedSurges;
+    this.dropped.heaves += frame.droppedHeaves;
     if (this.droppedReported) {
       return;
     }
@@ -252,11 +251,11 @@ export class WorldRenderer {
       undefined,
       {
         droppedMeshes: frame.droppedMeshes,
-        droppedHulls: frame.droppedHulls,
         droppedRocks: frame.droppedRocks,
         droppedLines: frame.droppedLines,
         droppedRibbons: frame.droppedRibbons,
         droppedSurges: frame.droppedSurges,
+        droppedHeaves: frame.droppedHeaves,
         capacity: { ...frame.capacity },
       }
     );

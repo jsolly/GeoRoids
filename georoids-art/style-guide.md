@@ -15,9 +15,9 @@ effects with weight. Play is never a tilted 3D scene; only the menu stage
 - In play, the projection is orthographic, straight down and north up. The camera may
   follow, lead, zoom and shake within the plane. It never tilts, rolls or uses
   perspective, and nothing uses depth-of-field blur.
-- Flight shows about 550 world units across the short side of a desktop window. A
-  larger window draws the same stretch bigger, up to 1.85 times (`flightZoom`), so
-  a Scout fills about a seventh of the short side; phones and small windows stay at
+- Flight shows about 720 world units across the short side of a desktop window. A
+  larger window draws the same stretch bigger, up to 1.4 times (`flightZoom`), so
+  a Scout fills about a tenth of the short side; phones and small windows stay at
   one pixel per unit.
 - Objects have shallow relief: a model's height is at most 30% of its radius.
   Height feeds shading, shadows and draw order only; it never changes where an
@@ -57,9 +57,10 @@ it too.
   only inward. A mirror rock is the one exception: its flat faces throw bolts
   back, so bolts and tools meet the very polygon it is drawn as, and it turns
   flat instead of rolling.
-- **Ships.** Lit hulls are scaled by their baked reach (`reach` in
-  `src/rendering/scene/shipBake.ts`) at the bank they hold, so the farthest hull point
-  sits at the hit radius whether a ship is level or rolled right over.
+- **Ships.** Lit hulls are raised over `src/entities/ship/hullOutlines.ts` and
+  normalized (`src/rendering/scene/meshes.ts`) so the farthest hull point sits
+  at the hit radius. A bank only rolls a hull about its forward axis, which
+  narrows its sideways reach, so a level hull is the widest a ship is drawn.
 - **Shots.** The white head of a bolt is the hit radius; its tail and glow are light.
 - **No automated test guards this.** Every mesh class's drawn extent (the
   extent function the renderers use) must stay inside the band above around the
@@ -99,8 +100,7 @@ module; nothing else hard-codes them. The values below are the starting tune.
   opacity stays at or below 0.35, so contour lines remain readable beneath it.
 - **Post.** A bright pass blooms emissive and specular peaks only; its threshold
   sits above the contour ink, so the floor never washes out. One composite
-  applies a tonemap shoulder, a light vignette and dither. Bodies escape most of the
-  vignette, so a rock flying in from the edge of the screen is seen at once.
+  applies a tonemap shoulder, a light vignette and dither.
 
 ## Identity colors
 
@@ -113,7 +113,7 @@ be able to tell owner, teammate and mineral from color alone.
 | --- | --- | --- |
 | Void | `#000011` | Playfield background |
 | Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
-| Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them |
+| Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fourth (index) line over twice as heavy and near white; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
 | Teammates | `#7DD3FC`, then `#F9A8D4`, `#BEF264`, `#A5B4FC` | A partner's hull paint under its white markings, engine light, trail, shots and every HUD mark: the first partner sky blue, later ones pink, lime and periwinkle, one color per pilot for the session |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
@@ -135,9 +135,9 @@ be able to tell owner, teammate and mineral from color alone.
 | Health | `#4ADE80` | Health bar |
 | Title accent | `#A78BFA` | Title and menus, never in play |
 
-A rock's `material` sets its color. The radar colors every rock's dot by the mineral
-it is made of; whether that rock carries ore stays a scan reveal, on the radar (a gem)
-and in the survey marks.
+A rock's `material` sets its color. Beyond the screen, ore stays a scan reveal
+on the radar and in the survey marks; the radar colors an unsurveyed rock's dot
+only while that rock is on screen, where the pilot already sees its mineral.
 
 Each mineral has its own outlines, relief and shading, so it reads in greyscale at
 60 px, before color. A rock is a solid: a few convex blocks run together, finished
@@ -145,22 +145,15 @@ all the way round. Each is cut once from its seed in one of its mineral's five
 builds, so no two match:
 
 - **Ice** is long slabs cleaved along one grain, stepped, slipped past each other
-  or split at an end, their corners calved off: clear and blue, lit softly
-  from the heart, with bubbles of air strung along the grain that slide under the faces
-  as it rolls, and a breath of rime toward the light that has no edge. Never patches or
-  insets with hard outlines. Most roll about their own length.
-- **Metal** is a hammered gold nugget: a few heavy squared blocks grown together,
-  their corners worn, every face beaten into dents with bright worn ridges between
-  them. It has no grain and no planks. It mirrors a sky, so hard glints slip from
-  dent to dent as it rolls, and its shade is deep saturated bronze. The dark bands in that sky are
-  soft: a narrow one draws a line in every dent, and gold covered in fine lines is wood. The whole nugget has a
-  dark side, deepest on a small one: bright all over, it is crumpled foil.
+  or split at an end: clear glass webbed with cracks under the surface, dark deep
+  inside, frosted toward the light. Most roll about their own length.
+- **Metal** is squared blocks and plates run through each other, stepped at every
+  corner: brushed faces that carry bands of sky, which slide over them as it rolls.
 - **Rubble** is boulders fused into a lobed lump: a matte, pitted skin whose joints
   run and pool with embers.
 - **Crystal** is a few bold spars: a burst, a sheaf, one great spar with small ones
   round it, a geode's dark cracked shell with points bursting out of it, or blades
-  crossed in a star. Gaps show between the points, and light climbs each to its tip. The
-  root they grow from is crusted with small points, dark but glinting, never a bare dome.
+  crossed in a star. Gaps show between the points, and light climbs each to its tip.
 - **Plain rock** is an evenly broken slate stone.
 
 In solid black at 20 px the four are a long slab, a stepped cross, a lobed lump and
@@ -179,9 +172,9 @@ Every face is chipped into smaller facets along the mineral's grain, and those
 into smaller ones: a bigger rock shows more of them, not larger ones. Seams emit:
 hairlines on most edges, wide hot runs on a few that pool where they meet, bloom
 and light the faces beside them. Body highlights stop below white, which is kept
-for hits. Rubble burns red-orange, so yellow light always means metal; gold
-stays yellow-bronze in its shade, never brown or grey, its thin far rim included: a pale one
-reads as the border of a sticker. Every other mineral has a cool rim along the dark side of its outline. No rock carries an outline stroke; a small ice rock is bright all round its
+for hits. Rubble burns red-orange, so yellow light always means metal; metal's far
+side mirrors a strip of cold sky that sweeps over its faces as they roll, so it never
+goes brown. No rock carries an outline stroke; a small ice rock is bright all round its
 rim, or it would sink into a blue floor. Every edge is anti-aliased, and each
 rock casts the shadow of its own outline. A rock is whole at every angle: the face
 lists its shader reads (`rockCells.ts`) must hold every face that can show in their
@@ -192,17 +185,14 @@ so size reads as mass; a small rock keeps the floor under it dark, so its own gl
 never swallows its outline. Chips and shards cast a fainter one, never a black disc.
 
 A bolt lands on the frame it is drawn reaching a rock and is gone on that frame;
-the server's report of the hit, a round trip later, adds nothing. A hot
-spot flares round the blow for about 60 ms, brightest where it landed and falling off
-across the faces in the mineral's own light, never a face cut out in white: every
-chip and crack still shows in it, on a failing rock most of all, whose far side it never reaches. The rock is itself again by 100 ms; the contact spot, no larger
+the server's report of the hit, a round trip later, adds nothing. The face it
+struck flares near white for about 60 ms, whitest at the blow and running out to
+its mineral's own light, and is itself again by 100 ms; the contact spot, no larger
 on a giant rock than on an ordinary one, burns white-hot. Sparks, chips, embers and a puff of dust
 spray along the bolt's reflected path with a small ring, more of them and
-farther on a bigger or more broken rock. Gold throws no dust: it spits a lick of fire that goes to
-thin smoke. The rock is thrown back along the blow, springs through its place and settles in two
-or three damped swings; it is squashed, tipped over from the struck side by about 0.3 radians and
-wrenched round by half that, a big rock less than a small one. All of it is drawing: the body
-shrinks by as much as it moves, so it never leaves its hit circle (`rockPulses.ts`). A wave of
+farther on a bigger or more broken rock. The rock is shoved along the blow,
+squashed up to 13%, tipped over from the struck side by up to 0.3 radians and
+rocked back two or three times, a big rock less than a small one, while a wave of
 heat runs through its facets from the pit, which glows, smokes and spits embers
 until it cools, so mining never goes still between two shots. Every hit, knock and break throws a short light in the mineral's
 color onto the rocks, hulls and floor around it, which lifts bright faces more than
@@ -212,52 +202,41 @@ sparks, chips and dust of both out either side of it, and jolts both rocks. How 
 of it there is follows the lighter rock's mass as well as the speed they met at.
 
 Damage starts where the rock was first struck, shows from the first quarter of its
-health, and has its own form in each mineral: ice crazes white and frosts over;
-gold is beaten and bruised at first, then rent open in black gaps whose lips glow
-white-hot in places, then has whole slabs torn off its outline and its heart
-molten in the wound. That heat is yellow going to white, never orange, or a dying
-nugget passes for rubble; its rents stay black, for lines inside lines read as wood
-grain;
-crystal goes dark, with black gaps and snapped points, and never gains white lines;
-rubble splits and burns hotter. A player should name the material and its rough
-health from a still. At about 26%, 56% and 80% a visible chunk leaves the
+health, and has its own form in each mineral: ice crazes white and frosts over,
+metal dents and tears open along bright lips, crystal snaps its points, rubble
+splits and burns hotter. At about 26%, 56% and 80% a visible chunk leaves the
 silhouette and tumbles off in dust. A failing rock sheds flakes and embers and
 trails vapour. The silhouette only ever pulls inward, so the drawn extent stays
 inside the hit size, and no failing rock turns mostly white: a hit must still flash.
 
-A shot-apart rock holds for 83 ms (the hit-stop), still shaded, while its cracks
+A shot-apart rock holds for 66 ms (the hit-stop), still shaded, while its cracks
 open and burn, so a rock that breaks on the first bolt still shows itself failing; when
 frames run slower than about 45 ms there is no hold. Then it bursts: a white-hot heart smaller than the
-rock for about 90 ms, and a cloud, whose light on the
-rocks around falls from white to its mineral's color and burns low for a second and a half.
-
-The cloud is a heap of 13 to 30 puffs of different sizes (`puffs.ts`), never one flat body or a
-stain on the floor. Each puff is a small lit ball of billows, bright toward the key and dark away
-from it, thrown out with the chunks; it slows, swells and is eaten away from its thin edge inward,
-so the last of it is a wisp. Burning ones go from white through the mineral's color to dark smoke, the
-clefts last; warm fire whitens through yellow, never pink, and its white heart lights itself. After the first tenth of a second the cloud is darker than the chunks. It is drawn
-under every rock, chunk, pickup and ship, so it hides no danger and no pilot. Two rocks that break against each other
-make one blast of both minerals, bigger than either's: the one that burns most is its heart, the
-other a shell round it, never puff by puff. Each
-mineral goes its own way (`BURST_LOOK`, `SHARD_THROW`):
+rock for about 90 ms and a body of fire in its mineral's color, whose light on the
+rocks around falls from white to that color and burns low for a second and a half. Each
+mineral then goes its own way (`BURST_LOOK`, `SHARD_THROW`):
 
 - **Ice** splits along one plane: a line of light, two great halves thrown straight
-  off it and a curtain of glittering slivers between them, in a pale frost mist full of winking glints.
+  off it and a curtain of glittering slivers between them.
 - **Metal** tears: white-hot sparks racing out, a few heavy pieces that stay hot
-  longest, out of an orange fire that burns down to thin dark smoke.
-- **Rubble** slumps: slow boulders, a spill of embers and brown-black ash, with fire in under half of
-  it, so its glowing chunks stand out. No ring.
+  longest, out of a furnace glow that burns down to smoke.
+- **Rubble** slumps: slow boulders, a cloud of dust and a spill of embers, no ring.
 - **Crystal** goes off point by point: five small bursts chase each other round it,
-  each throwing its own spines of light, in violet dust that sparkles.
+  each throwing its own spines of light.
 
 The camera is pushed 6–16 px along the blast by the rock's size, less
 when it is far off. Its 15–30 faceted shards are of its own mineral (two to
 five big chunks, many splinters), thrown from points across the body with its
 velocity and spin plus a kick that is faster for smaller pieces. They trail hot
 motes, bounce off the rocks around them, cool, and end by shrinking away or, the
-big ones, crumbling to grit; no piece ever turns see-through. The cloud
-burns for a second or more, longer for a bigger rock, while embers drift, a third of them
-outliving the smoke. Every part
+big ones, crumbling to grit; no piece ever turns see-through. A cloud of its
+mineral's dust or frost wells up between them: it burns in that color for about
+a third of a second, cools into dark billows lit from the key side, and frays into
+gaps over one to two seconds while embers drift, a third of them outliving the
+smoke. The heart of the cloud is fire: billows white-hot only where they are
+thickest, dark in their hollows, that burn down through the mineral's color to dark
+smoke, never a flat disc of light. Dust hangs just over the floor,
+under every rock, shard, pickup and hull, so it never hides a danger. Every part
 of the burst starts already in flight, so even the first frame that draws it, at any frame rate, shows scattered shards
 rather than a white blob. A rock under 32 units bursts as if it were that large,
 so a small one-shot rock still throws pieces you can see. Rocks the server
@@ -275,13 +254,13 @@ rings, rubble scatters.
 
 - **Contour floor.** A lit stage under the action: crisp, thin, smooth lines
   (true curves of one splined surface: no corner, chord or kink shows even at
-  3x) with a faint glowless hairline halfway between each pair of levels (drawn, never caught),
+  3x) with a faint
+  glowless hairline halfway between each pair of levels (drawn, never caught),
   finer ones still where the levels lie far apart, so open ground never empties,
   and every fourth (index) line over twice as heavy and paler. The lines sit
-  under the actors: away from any light they show about 60% of their lit ink.
-  Beneath them the floor is lit rock, shaded per pixel from the same surface, so a
-  ledge starts exactly on its line: terraces cut at the contour levels, like a
-  layered topographic model, tinted by height (indigo basins, navy flanks, a lifted
+  under the actors: away from any light they show about 60% of their lit ink. Beneath them the floor is lit rock, shaded per pixel from the
+  same surface, so a ledge starts exactly on its line: terraces cut at the contour levels, like a layered
+  topographic model, tinted by height (indigo basins, navy flanks, a lifted
   teal grey on ridges) and lit by the key light that casts the objects' drop
   shadows. A step facing away from the light shadows the terrace below it, a
   step facing the light catches a thin lip of light, and every terrace runs from
@@ -375,9 +354,10 @@ rings, rubble scatters.
   lip lie black coals with fire between them. All of it burns lower than the flame: orange-edged
   tongues that sway and never repeat, a gold body and a small white heart, never a white blob. Its
   light turns the near terraces and their lips amber and warms hulls that pass.
-- **Vector structures.** Orange conduits, the furnace intake ring, tow cables,
-  scan rings, surge rings and the fiery boundary wall stay line-drawn with glow.
-  They may gain an emissive core and bloom.
+- **Vector structures.** Town Square spokes, orange conduits,
+  the furnace intake ring, tow cables, scan rings, surge rings and the fiery
+  boundary wall stay line-drawn with glow. They may gain an emissive core and
+  bloom.
 - **Remains.** Wrecks and nest ruins stay unfilled broken ribs: a ghost of what
   died, drawn in line with no lit hull, so they never read as a live body.
   In a headlight beam a wreck lays one short, soft shadow on the floor, under
@@ -403,121 +383,88 @@ ship or hide an incoming rock, ricochet, spider or the boundary wall. With
 reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
 hit flashes stay.
 
-Engines blow an additive exhaust ribbon out of each bell: orange only at the lip, a dense
-white-hot core that tapers to a blade, with faint shock diamonds and never a row of round puffs, then the pilot's callsign color at full strength (teal
-for you, the callsign palette for the crew) within a hull length. The gas keeps little of
-the ship's own speed, so it lies where it was blown: a cruising ship draws out a plume
-longer than its hull and a turn leaves its arc in the world. As it ages the gas widens,
-tears into long threads that ride along with it, and dissolves. Both free ends close to a point
-at every length, so a flame just lit is a short tongue and never a cut-off bar. The jet
-leaves along a heading averaged over a third of a second (never more than 13 degrees
-behind), so stick corrections leave it straight and only a real turn curls it, and older gas
-spreads into its neighbours, so a weaving nose never lays S-bends. The Hauler's fire is
-broader, slower and rougher than the Scout's, and trails heavy smoke (`KIT_WEIGHT` in
-`shipScene.ts`). The flame
-flickers, and so does the light it throws on the plating and on the contour floor behind the
-bells. Contour speed tints it a fifth of the way to violet, never enough to hide whose it
-is. It lengthens with thrust, throws a few embers and fades over 200 to 500 ms. When the
-engine relights the flame leaps to twice its size, spits sparks and lights the floor, then
-settles. Samples are laid from the bells' drawn positions along a curve through the hull's
-velocity and the path is smoothed until it bends no tighter than the flame is wide, so it
-curls round a turn or a reversal without an elbow, a knot or a star, even when frames come
-slowly. A hard turn shortens it, so a pivot leaves a hook rather than a ring. The Scout's centre
-engine is the big one, with a short, narrow jet on each side of it; in a turn the engine on the
-outside flares and the one on the inside eases. A burning tail throws its color on the rocks and
-hulls it passes.
+Engines blow an additive exhaust ribbon out of each bell: orange only at the lip, a
+small white-hot core cut by shock diamonds, then the pilot's callsign color at full
+strength (teal for you, the callsign palette for the crew) within a hull length. As it
+ages the gas widens, breaks into billows that ride along with it, and dissolves. Both
+free ends close to a point at every length, so a flame just lit is a short tongue and
+never a cut-off bar. The jet leaves along a heading averaged over a third of a second
+(never more than 13 degrees behind), so stick corrections leave it straight and only
+a real turn curls it, and older gas spreads into its neighbours, so a weaving nose never
+lays S-bends. The Hauler's fire is broader, slower and hangs longer than the
+Scout's (`KIT_WEIGHT` in `shipScene.ts`). The flame flickers, and so does the light it
+throws on the plating and on the contour floor behind the bells. Contour speed
+tints it a fifth of the way to violet, never enough to hide whose it is. It lengthens
+with thrust, throws a few embers, fades over 200 to 500 ms, and swells for a moment
+when the engine relights. Samples are laid from the bells' drawn positions along a
+curve through the hull's velocity and the path is smoothed until it bends no
+tighter than the flame is wide, so it curls round a turn or a reversal without an
+elbow, a knot or a star, even when frames come slowly. A hard turn shortens it, so
+a pivot leaves a hook rather than a ring.
 
-A hull banks up to 25 degrees into a turn: about 10 in a wide cruising turn, right over in a
-hard one, and back to level over about 300 ms. Seen straight down a hull hides its height,
-so while it rolls its height counts for nearly twice as much: the spine slides toward the
-inside of the turn, the side that dips loses up to a third of its width and darkens, and the side that
-rises stays open and lights, whichever way the ship heads. The soft shadow on the floor slides toward the
-wing that dips. The bells' linings soak up heat with thrust, amber to white, and cool over
-about half a second after it ends. The Hauler's claw hangs on a loose boom that trails through a turn
-and swings once past as the ship settles (`BOOM_SWING`); no hit is ever judged on it. An engine never goes out: at rest a short flame in the
-pilot's color burns in every bell and lights the plating round it, the hull rocks a few
-degrees on its lift and a trim thruster puffs now and then, so a stopped ship is still a
-live one. In a hard, fast turn two white threads of vapour peel off the wingtips. The
-crew-colored pool under a hull stays faint. Under your own it is faintest and deep blue, fire and wake
-included (`FLOOR_LIGHT.localCast`): a dark floor, never a green one, is what a teal ship stands off. Where a partner crosses your ship, their flame and
-flash dim, so your hull is the one that reads. Running lights burn steadily low and strobe in turn: amber on the
-wingtips and shoulders, white on the center line, whoever flies the ship. The cargo hold is
-part of the lit hull, never a flat panel over it: nine cells on the Hauler's deck that
-wear the pilot's paint while empty and light aft to fore as gold crates as the hold fills,
-pulsing while it is full. A shot is one line:
-fire runs from every barrel in to a point just ahead of the nose, the flash blooms there,
-amber round a small white heart, for about 90 ms with a blade of flame thrown on ahead, and
-the bolt leaves from it. It lights the nose plating and the floor, and kicks the drawn hull
-back, and its light falls on every hull and rock near, as a passing bolt's does in its
-pilot's color. The burning grains it spits are in that color too. The Hauler rocks back slower and takes longer to settle. The bolt is a lance: a
-white-hot head, a long tapering tail in the shooter's color, and a soft streak of light on
-the floor; the Hauler's is the longer and thicker one.
+A hull banks up to 25 degrees into a turn: about 10 in a wide cruising turn, right
+over in a hard one, and back to level over about 300 ms. Seen straight down a hull
+hides its height, so while it rolls its height counts for nearly twice as much: the
+spine slides toward the inside of the turn, the side that dips closes up and
+darkens, and the side that rises opens and lights, whichever way the ship heads.
+The soft shadow on the floor slides toward the wing that dips. The bells' linings heat from amber
+to white with thrust. The crew-colored pool under a hull stays faint: the
+plating, not a halo, is what the eye reads. Running lights strobe in turn: amber on
+the wingtips and shoulders, white on the center line, whoever flies the ship. The cargo hold is part of the lit hull, never a flat panel over it: a grid
+of crate cells on the deck (four on the Scout's spine, twelve on the Hauler's
+deck) that stays dark steel while empty and lights aft to fore as gold
+crates as the hold fills, pulsing while it is full. A shot is one line: fire
+runs from every barrel in to a point just ahead of the nose, the flash blooms there,
+amber round a small white heart, for about 90 ms with a blade of flame thrown on ahead, and the bolt leaves from it. It lights
+the nose plating and the floor, and kicks the drawn hull back; the Hauler rocks back
+slower and takes longer to settle. The bolt is a lance: a white-hot head, a long tapering
+tail in the shooter's color, and a soft streak of light on the floor; the Hauler's is the
+longer and thicker one.
 
 ### Crew hulls
 
-A crew hull is the highest-contrast thing in the frame: in greyscale the eye must land on it
-before any ring, name or trail. It should look built, never molded: a painted machine with
-plates, gaps and bare metal. Its numbers live in `src/rendering/scene/shipLight.ts`, which both
-renderers read.
+A crew hull is the brightest, highest-contrast thing in the frame: in greyscale
+the eye must land on it before any ring, name or trail. Its numbers live in
+`src/rendering/scene/shipLight.ts`, which both renderers read.
 
-- **One ship on every screen.** The hull in play is the hangar's hero model
-  (`src/rendering/hangar/hero/`) seen from straight above with the modules its pilot has
-  fitted (`src/rendering/scene/shipBake.ts`). Never paint or model a second one: a better
-  hero is a better ship in play. Only what play's size asks for is done in the bake: plate edges
-  wide enough to see, fewer coats and a Scout body a third broader (`BREADTH`).
-- **Livery.** Three materials (`COATS`): the pilot's paint over about half the hull, dark
-  machinery in the gaps, bare metal at the bells and the claw. One cream block out on each wing or
-  prong, one white band a ship (`BAND`) and two or three amber marks sit on top.
-- **Plates.** Each large plate has its own slight value, a light bevel on the side toward the key
-  and a dark gap on the other. The bevel is a share of the plate's width, 2 to 3 px at desktop size
-  and never under one on a phone. No scratches, no speckle: if a line does not help the shape at 90
-  pixels across, it goes.
-- **Highlights.** All of them slide as the hull turns and banks. Enamel carries one hot line
-  drawn out along the lit shoulder of every pod, body and wing; steel is dark with a bright
-  streak on the key's side. The canopy, nose and pod shoulders are the hottest points of the hull.
-- **Cockpit.** Glass: nearly black, with a hard-edged pane of mirrored sky on the key's side,
-  one hot glint and a faint warm cabin light where the sky is not in it.
-- **Value.** The hull is lit as one body with a ridge down its spine (`SHIP_LIGHT.ridge`), so at
-  every heading one side is plainly lit and the other plainly dark, whatever the plating does.
-  The dark side is a deep, cool
-  version of the pilot's color, never black. Test: at 40 px and blurred, in the violet, gold and
-  ice fields, the ship is the first thing the eye finds, with one bright side and one dark side.
-- **Rim.** No outline. A soft band 2 to 4 px wide, cold sky light with a third of the pilot's
-  color in it, glows inward from the side away from the key alone, and dies out along the edge
-  toward the light.
+- **Materials.** Never one color all over. Near half of a hull is something other than
+  crew paint, and each big part keeps to one material, so canopy, wing and engine
+  part at a glance at phone size: enamel in the pilot's color, gunmetal engines,
+  struts and barrels, near-black machinery in the gaps, a broad near-black canopy
+  under a crisp patch of mirrored sky, and a pale ceramic nose or toe.
+- **Value.** Three or four large calm planes, not many small ones. Hull normals lean
+  outward with their place on the hull, so the whole ship swells like one solid: a
+  light side, a middle and a near-black far side. Panel lines, lettering and
+  vents sit at about a third of full contrast. One tight glint slides over the
+  plating as the hull turns. Test: at 40 px and slightly blurred, one bright side,
+  one dark side and one crew color still read beside a gold or ice rock.
+- **Rim.** No outline. A thin crescent of furnace amber (`1, 0.55, 0.22`) shows only
+  where the hull turns away from the key, and fades to nothing elsewhere; a fainter
+  one in the crew color runs along the side the key strikes.
 - **Fire.** The bells throw amber light over the rear third of the hull, which dies
   to almost nothing when the ship coasts.
-- **World light.** A furnace, a rock bursting or a blow lights the side of the hull that faces it,
-  strongly; the far side keeps its shade. Its own color shows on metal, bevels, glass and pale
-  paint. Crew paint brightens in its pilot's color instead (`burstCrew`), so a teal ship beside a
-  furnace is never lime.
-- **Damage.** A blow turns the struck side white-hot for a tenth of a second and throws sparks and
-  light off it; the drawn hull rolls away from the blow and rings back level, and the engines
-  cough (`JOLT`). Damage is local: a torn plate with fire along its edges, in a halo of char,
-  on the first plating the last blow met, and up to three older ones that open at fixed places as the hull
-  fails (`WOUND`). Everything between them keeps the pilot's color to the last. The wound smokes
-  below four fifths of a hull, and spits sparks below half.
-- **Protection.** A hull under spawn protection stays solid: the shield lives in the HUD's bubble
-  round it.
-- **Crossing.** A hull over another drops a close, dark shadow on it, so two ships never merge.
+- **Damage.** A blow shows on the hull: it flashes, throws sparks and lights what is
+  near. Lost hull stays as scorch with glowing edges that spreads as the ship fails,
+  and below half hull the ship trails smoke.
 - **Roll.** The lights turn 1.7 times as far as the hull, the side that rises
-  brightens by up to half and the side that drops falls to half, and taller parts slide
-  across lower ones and show their sides, on the Scout as plainly as on the Hauler.
-- **Paint.** Middle value: lit crew planes sit near 0.6 to 0.8 of full brightness, whoever flies.
-  Only bevels, glass, lamps and fire go above 0.85, and they need the paint darker than
-  themselves to shine.
-- **Pilot.** Crew paint is the pilot's callsign color, never two pilots' colors at once. A crew
-  reads with every label hidden. An AI Worker flies in bone (`#D2C6B0`), which no pilot wears.
-- **Marking.** Each pilot also wears a marking of their own, in their color across the cream
-  block of both wings or prongs (`PILOT_MARKS`): plain cream, a bar, a half block, a slash or two
-  bars, so wingmen tell apart without hue. It goes with the callsign color.
-- **Labels.** A sound ship (90% hull or more) wears no ring. A hit's ring is one thin line that
-  swells with the blow and never hides the hull, which tells the blow itself. A hurt hull's arc is a 2 px line
-that drops to under half strength about a second and a half after the hit, until the hull is
-critical. A partner's
-  name takes the first side of their hull that is clear of their exhaust, their line of fire
-  and every other hull, and fades while they fly at your side. The heading chevron is a thin
-  teal stroke at under a third of full strength, with no dark outline.
+  brightens by up to half and the side that drops falls to a quarter, and the
+  Hauler's tall fins lean across her pods, so a bank reads on her flat yoke too.
+- **Paint.** Lit enamel levels off at about three quarters of full light with its three
+  channels scaled together, so a level ship under the hard key stays its pilot's color;
+  only edges, glints, stripes and bare parts come near white.
+- **Pilot.** Crew paint is the pilot's callsign color, never two pilots' colors at once:
+  capsule and wings with a band round each nacelle (Scout); towers, cab and fins with
+  a collar round each engine (Hauler). A crew reads with every label hidden. An AI
+  Worker flies in bone (`#D2C6B0`), which no pilot wears.
+- **Marking.** Each pilot also wears a pale marking of their own on both wings or towers
+  (`PILOT_MARKS`): a stripe, two bars, a slash, a half panel or checks, so wingmen tell
+  apart without hue. It goes with the callsign color. The one other pale mark is a thin
+  shoulder stripe, the same on every ship of a kit. The Canvas 2D twin draws neither.
+- **Labels.** A sound ship (90% hull or more) wears no ring, and a hit's ring is
+  as loud as the blow: a graze shows its figure and a faint thin ring, never a
+  hull arc. A partner's name takes the first side of their hull that is
+  clear of their exhaust, their line of fire and every other hull, and fades while they fly at your side. The heading chevron is a thin teal
+  stroke at under half strength, with no dark outline.
 
 Banking, recoil, engine glow, damage and trails read the ship's heading and motion but
 never change them. No automated test guards the bank, recoil, scorch or trails:
@@ -540,79 +487,54 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   triangle standing on its base, a lit furnace is a campfire in a gold ring, an
   unlit one an amber ring. No line-art glyphs, monospace text or hard-edged fog
   on either.
-- **One fact, one place.** Hull is the panel's bar and the ship's ring. Its figure never
-  leaves the panel, where the eye has learned it; critical, it stands on a red plate there
-  and by the ship as well, the one figure said twice. A tool's charge
-  is on its own key, a tow on the cable and one row, a partner's range in the roster.
-  Before adding a mark, find the one that already says it.
-- **Danger rides with the threat.** What is about to hit the pilot is the danger red
-  (`#F43F5E`): on the struck side of the rock, and as a triangle standing on its base
-  on the radar and the map. Red is the reader's own danger, or a partner under a quarter of
-  their hull, whose marks all beat red at once: their row, their ring, the arrow at the edge
-  and the radar. Any lesser trouble of theirs is their own color or amber, and so is a
-  storm's countdown. A shove that hurts
-  nobody (a shot drop's shock front) burns ember, and a furnace takes a rock in gold: a
-  reward never flashes red. A blow that matters (any meteor, or a rock that would down
-  the pilot or knock 150 ore out of the hold) is called before it lands, with one round
-  mark beside the body: an arrow at it, the seconds left, and a ring that fills cyan,
-  yellow, orange, red. The mark waits at the edge where the body will come in, follows
-  it down, and always stands to one side of its track. What the blow would take blinks
-  at the end of the bar it would come off, and a tone climbs. No sentence says any of
-  it. Rocks that would only down the pilot together count as one blow, and calls keep
-  seconds apart and never open with too little time left to steer, so a thick field
-  never cries wolf.
-- **Nothing covers a threat.** Panels, pads and keys keep to the corners, outside the
-  eight lanes to the ship, and no plate stands at the top centre while a blow is
-  coming. Words and crew markers settle clear of the body, its trail and its path.
-- **Glass clears for a threat or a goal.** A panel is solid until a meteor, a called rock
-  or the furnace a tow is bound for passes behind it. Then its glass alone clears and closes
-  again; the words, the gauges and the rim stay. For anything else a panel's area counts as
-  off the screen, so a partner behind one is marked at its edge.
-- **The edge of the screen flashes once.** It lights on the side a blow came from, in
-  proportion to it, and is dark again within half a second. It never stays lit.
-- **Rank by size.** Hull is the largest thing on the HUD by far, then the goal, then
-  the rest. Secondary text on a desktop is never under 14 units; take a row away before
-  shrinking a word.
+- **One danger mark.** What is about to hit the pilot is the danger red
+  (`#F43F5E`) and a triangle standing on its base, in the world, at the screen
+  edge and on the radar alike; nothing else pairs the two. It is always the
+  reader's own danger: a partner's trouble is their own color or amber, and so
+  is a storm's countdown. A shove that hurts nobody (a shot drop's shock front)
+  burns ember, and a furnace takes a rock in gold: a reward never flashes red. A
+  blow that matters (any meteor, or a rock that would down the pilot or knock
+  150 ore out of the hold) is called before it lands: a red line to where they
+  meet, the seconds left, the screen edge warming on that side, one solid plate
+  at the top that says what it could cost, and a tone that climbs. Rocks that
+  would only down the pilot together count as one blow. Calls keep seconds apart
+  and never open with too little time left to steer, and the hull-critical plate
+  speaks once until the hull is repaired, so a thick field never cries wolf.
+  Every other rock on course gets darts closing on the hull and a glow on its
+  struck side, and nothing more. The darts stay close to the hull and are never
+  an arc, which is what a hull wears. One plate speaks for one blow: its count
+  only falls, and it says how that blow ended before the next slides in.
+- **Critical is steady.** Below 35% hull the pilot's own state is the loudest and
+  stillest thing on the screen: a near-white figure on a solid red plate, half as
+  large again, both in the pilot panel and under the ship's own arc. The panel is
+  solid whatever flies behind it, the arc never dims below 60%, and the
+  screen's edge burns a steady red. Nothing about it blinks out.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
-- **The radar never lies.** Every rock on screen is on it, always, and every rock in
-  range: one crisp dot in its mineral's color, sized by the rock. Nothing is merged,
-  smudged or left out for room; a dot in the way of a larger mark steps to its rim.
 - **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
-  outlined, never overlapped, pinned to the rim beyond range, and never touching the
-  pilot's own arrow. Then at most six gems (three on a phone), the nearest or most
-  valuable known deposits, then the dots; a rock the HUD calls wears the red triangle.
-  North and the range sit on tabs cast into the bezel, never on the plot or loose beside it.
-- **The range follows the crew.** The dial tightens in fixed steps when the crew is close and
-  widens when one leaves, slowly, with the figure lit as it changes. A step is taken
-  back only well past the point that caused it, so it never hunts at a limit, and it never
-  shows less than the screen does.
+  outlined, never overlapped, pinned to the rim beyond range. Then at most six
+  gems (three on a phone), the nearest or most valuable deposits, merged where
+  they cluster. Every other rock is a faint disc scaled to its size over a soft haze, so a
+  busy field looks busy; one the HUD calls turns red. North and the range sit on
+  tabs cast into the bezel, never on the plot or loose beside it.
 - **One goal at a time.** The build order on the HUD names the next thing to bring,
-  how much is missing and its gauge, always in the same places, and on a phone is an
-  icon and that number until either changes; the universe map lists all of it.
+  how much is missing and its gauge, always in the same places; the universe map
+  lists all of it.
 - **World words.** Every name and figure on the playfield goes through one
   layout that hands out places by rank, so text never prints over text or over a
   ship. A word with no free place waits. A place's name keeps to one side of it
   and moves only when that side stays blocked. Names step back to a third of their
   strength for a second after a blow on the pilot, a rescue call excepted.
 - **A partner has one mark.** Their range is said once, in the roster, whose row
-  stays, in the place it first took, while they are down, respawning or cut off. A crew
-  ship in sight wears its name, and a hull arc while it is hurt
-  ([Crew hulls](#crew-hulls)); one past the edge or under a panel wears a disc there in
-  their color instead, never both, with their initial, an arrow and their distance. A
-  downed one's carries the medic's cross. A partner under a quarter of their hull has the
-  whole row, the ring and the name beat red, with the hull they have left at each.
-- **Yours is teal and says YOU.** With several ships down at once, your own wreck keeps your
-  color and your name for it; the partners' are amber.
-- **A blow on you hushes the crew.** For that beat partners' rings go out, and what it took
-  is written where no ship or wreck is.
+  stays, in the place it first took, while they are down, respawning or cut off. A crew ship in sight wears its name, and a hull arc while
+  it is hurt ([Crew hulls](#crew-hulls)); one
+  past the edge or under a panel wears an edge marker instead, never both, and
+  the panel's glass clears over it. The build order can wait, so it stands aside
+  altogether, except while a payout fills it, and the ship under it keeps its name.
 - **Page controls are slabs.** Everything the page draws over the playfield wears
   `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
-  and its buttons are `hud-key`, both in `src/styles/theme.css`. The ship's own four
-  are equal tiles on every device: a picture, one word and, on a desktop, the key. A tile
-  that goes dark waits half a second first, so none ever flickers. Prompts stack
-  at the foot of the screen, never over the place they are about. A key that is on
-  has a lit outline, never a lit body.
+  and its buttons are `hud-key`, both in `src/styles/theme.css`. Prompts stack
+  just above the bottom controls, never over the place they are about.
 - **One lit key for a rescue.** The act of a moment (reviving a crewmate) is one key in its
   mark's color, in the thumb's reach, that fills as the hold runs. It carries a verb and a name,
   never a paragraph of instructions on the playfield.
@@ -622,9 +544,11 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   what was lost. The hold pays for a blow before the hull does, so lost ore is
   told exactly as loudly as lost hull: a large red figure at the ship naming its
   gauge, ore bursting out, the gauge's lost cells burning down and a sound of its
-  own. Nothing is ever lost without a number. The heaviest blows freeze the frame and
-  jolt the camera away from the hit. A blow is reported once: at the ship, and in the
-  pilot panel's bar.
+  own. Nothing is ever lost without a number. The heaviest blows freeze the frame and jolt the camera away from
+  the hit. A blow is
+  reported once: at the ship, and in the pilot panel. The one hull plate that may
+  take the top centre says a critical hull once, for about a second after the
+  blow. Nothing green sits inside a red alarm.
 - **One beat per payout.** Points, build order and fanfare change on the frame
   the figure lands. A changed item is swept by a slanted band of light and its
   icon swells; its gauge fills from the old level to the new, white over the share
@@ -678,24 +602,7 @@ play uses it.
   each corner and bounced light keeps the underside readable. Lamps sit in a
   recess with a white-hot core, and spill their color on the metal round them.
   Inventory items and the bay come from the TypeScript modeller (`solid.ts`).
-- **Hangar livery.** Teal covers most of a hull's top as one calm plane. Cream takes one or
-  two big blocks: the Scout's flanks and outer wings, the Hauler's noses and sponsons. Amber
-  marks only the tips. Machinery, intakes and seams stay dark; small patches of a second color
-  never break up a painted panel.
-- **Close-up wear.** Near the camera a calm plane shows it is several panels: each has a tone and a
-  gloss of its own within an eighth of the plane's value, thin seams with grime in them, a door or a
-  row of slots here and there. Paint chips through primer to bare metal where something rubs it:
-  leading edges, hatch rims, wing roots, the nose. Soot licks forward from the bells, and small
-  service text names what a crew handles. All of it is shaded, not modelled, and melts into the
-  plane as a pixel covers more of it, so at play size a hull is still its three or four planes.
-- **Open recesses.** Each hull leaves two or three plates off: behind the cockpit or bridge, at the
-  wing root or nose, and by the engine mount. A worn frame rims the opening; inside, a lamp shows
-  ribs, pipes, bottles and boxes. They sit inside a plane and never cut the silhouette.
-- **Inventory hardware.** Satellites, pods and tools take the same care as a hull: real instruments
-  of different shapes and finishes rather than rows of equal boxes, foil creased like sheet, and the
-  tell-tale part (a panel, a dish, a radar) turned so nothing hides it.
-- **Exploded view.** Modules leave along their mount axes in 3D. Each lets go on its own beat: the
-  clamp flashes and lights the metal round it, spits a few sparks and breathes out vapour. A swap flies the
+- **Exploded view.** Modules leave along their mount axes in 3D. A swap flies the
   old module off its mount first; the new one then flies in, hangs a moment and
   is pulled home with a clunk, a flash at the joint, sparks and a small kick, all
   while the rest stay out; only seating the modules closes the ship. The turntable opens on a view where no module covers
@@ -705,19 +612,15 @@ play uses it.
   thin teal rim and one bright line that scans over it as it arrives. Only the
   card's **Fit** key commits.
 - **The part in hand.** The camera reaches a chosen part in about half a second
-  and keeps it inside the free stage the whole way, lit from the pilot's side. Each
-  slot has a side and height that shows it best, and a part that reads better from
-  another has its own (`hangarStage.ts`); a pilot who has turned the ship by hand
-  keeps their own angle. A
+  and keeps it inside the free stage the whole way, lit from the pilot's side. A
   callout fades in only when its part has settled.
 - **Engines as the payoff.** With the modules off their mounts the engine throats
   go cold. As they seat, the turntable brings the tail quarter toward the player,
   and the drive fires a one-second test burn in its own color and shape: amber for
   the Kestrel, a long blue-white jet for the Torch, a short green wash for the Vane
-  (`enginePlume.ts`, shared with flight). The bay lights drop for it, so the flame is what
-  lights the hull and the deck, and mist rolls off the turntable; the camera stands back,
-  then pushes in as the lights come up. The ship turns home to its three-quarter view, holds
-  it for a moment, and the turntable gathers speed over about a second.
+  (`enginePlume.ts`, shared with flight). The burn lights the hull and the deck and
+  leaves smoke; the camera stands back for it, then pushes in. The ship holds that
+  pose for a moment, and the turntable gathers speed over about a second.
 - **Sparks.** No two alike: a few long bright streaks among many short dull ones,
   cooling from white to ember as they fall, bouncing once on the deck. A seat's
   flash is a real light on the hull round its mount.
@@ -728,8 +631,8 @@ play uses it.
 - **A bay at work.** Behind the ship a service drone makes its rounds, the
   bay's tug hauls crates past the blast door, the ground crew go about their work, a
   welder works in bursts, floor vents breathe steam, and one warm lamp swings so its
-  light travels over the hull. Whatever stands on the floor stands in its own pool of
-  shade. All of it stays dimmer than the ship, and none of it runs with reduced motion.
+  light travels over the hull. All of it stays dimmer than the ship, and none of
+  it runs with reduced motion.
 - **Title stage.** The model sits on a measured grid with fore and port axis
   labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.
@@ -742,21 +645,16 @@ play uses it.
   The deck names its axes only under a whole ship; opening the refit puts the
   names out, so no lettering is left half hidden behind a module, and a name that
   a panel would cut fades out as the turntable carries it there.
-- **Cockpits.** Behind clear glass sits a living pilot: a lit face in a visor that
-  carries the panel's moving reflection, arms in sleeves and gloves, a harness and a
-  seat, at consoles with rows of switches and lit screens (`cabin()` in
-  `heroCabin.ts`), drawn from one table in both renderers. The pilot blinks, looks
-  about and works the panels, turns and salutes when its ship is chosen, and takes
-  the throttle at launch. Dark parts keep a lit edge. Nothing in the cab may touch the glass, which would cut it off. No loose lights stand in for a cabin.
+- **Cockpits.** Behind the glass sits a pilot with a visor, harness and seat, at
+  consoles with rows of switches and lit screens (`cabin()` in `heroLight.ts`),
+  drawn from one table in both renderers. No loose lights stand in for a cabin.
 - **Pedestal and names.** The pedestal is a dark plinth with one thin steel edge. Its axes are named
   beside their lines in the HUD's lettering (`stencil.ts`), never across them.
   Each callout stands against its own part, on the side that covers least of the
   ship, with a leader too short to cross anything else. The module in hand is named
   over the stage instead, so nothing is written across it. An open slot's cards
   replace the figures in the side column; no panel stands under the module.
-  The title's gold marks the choice and the act: the open tab, a part held up, **Fit** and
-  **Open refit**. Teal marks what the ship carries. Lilac is left to the satellites.
-  Figures stand on the title's block bars, ten to a bar.
+  Teal marks what the ship carries and violet what is on offer, everywhere.
 - **Title composition.** One ship is the subject: it fills the hero window, and
   the partner's ship waits behind it and to one side, under half its size and in
   shadow until pilots are flying; then its pad lights and it wakes. The foundry
@@ -764,25 +662,11 @@ play uses it.
   whose shot is too tall for the horizon, a small one stands past the partner's pad
   so its fire is in frame. Rocks hang well behind the pads, clear of the menu's
   column, cut and veined as play's rocks are, and the air dims the far ones. When
-  the ships change places they pass well to the right of that column in one unbroken
-  move: where a ship faces, its paint and its light go only by how far round its pad has
-  come, it turns its nose the way it goes and swings back in, and the one leaving keeps
-  its rim light the whole way. Idle exhaust is a glow inside the bells. The menu floats
+  the ships change places they pass on the hero's side of that column. Idle exhaust is a glow inside the bells. The menu floats
   over the stage with no panel behind it, and **Enter Universe** is in view,
   unscrolled, at every size. Nothing lies over the hero or the furnace; on an
   upright phone only the partner's tag and a small turn sign sit in the shot.
-- **Title pads.** The decks are bare metal plates, brushed one way or the other,
-  scuffed, and burnt under the bells (`DECK_WEAR`), and the ship stands on its own
-  crisp image in them (`PAD_MIRROR`) over a hard shadow. The hangar's deck keeps its
-  fresh coat.
-- **Quiet floor.** The contour lines fade with distance from the hero, and a darker
-  pool of floor lies behind it (`FLOOR_INK.shade`), so its outline reads in a thumbnail.
-- **Title at rest.** Left alone, the lens never stands still: it swings slowly round the
-  ship, so the ship, the partner's pad, the moon and the foundry slide past each other.
-  A hand on the ship stills it, and ship and lens are home within a second of letting go. The crew
-  works the ship: the dish searches the sky, the guns track, the bells swing through
-  their stops, and the pilot looks down at the panels, over a shoulder and up at the
-  viewer (`LOOKS_ROUND`). The pads are at work while the pilot chooses (`IDLE` in
+- **Title at rest.** The pads are at work while the pilot chooses (`IDLE` in
   `stageScene.ts`): steam vents, a welder's arc lights the hull and drops sparks
   on the deck, and a freighter passes far off. Every eight seconds or so something
   larger moves the whole shot: in turn, the foundry's melt flares and washes the
@@ -792,40 +676,29 @@ play uses it.
   (`stageSky.ts`): nebula in the identity colors with dark dust lanes, thickest
   over the horizon, and one great moon, lit from the upper left, whose night
   side burns with contour lines. It stays darker than the hero's lit planes.
-- **Launch.** One shot, never cut. On the press the lens pushes in on the canopy for
-  about half a second while the panel's light sweeps the pilot's visor, then climbs over
-  the hull, no part of which may fill the lens, and swings to the tail: the ship
-  lifts, folds its legs and swings its
+- **Launch.** One shot, never cut: the ship lifts, folds its legs and swings its
   engines to the lens, low behind one shoulder, while the stage dims and the
   bells redden. The dark before the hit is a third of a second, with the hull's
   edges still readable. The bells are the picture when they light. The ignition
-  is one connected body of torn, rolling fire hung on the bells (`blaze` in
-  `stageFire.ts`), with a blue throat and shock beads at each bell, white only in the
-  first burst, gold and orange along its length and red at its ragged end, with the
-  air shimmering over the pad (`stageShimmer.ts`), over smoke that rolls out along the pad; teal comes only once the
-  thrust clears. It lights the whole hull, the pad and
+  burns in layers: a core past white in each bell, a gold and orange fireball,
+  and teal only once the thrust clears. It lights the whole hull, the pad and
   the partner's ship, and throws the hull's hard shadow across the pad. The hit
   kicks the lens and drives a ring of light and a ring of dust out over the deck.
-  The fire narrows over about a second to thick, hot jets, never to thin strings:
-  tapered, flickering plumes with shock diamonds, in true perspective past the lens; fine sparks of several sizes and speeds bounce off the
-  deck and cool from white to red, and hot gas stands in front of its own smoke. The hit glows round the
+  Exhausts are tapered, flickering plumes with shock diamonds, in true
+  perspective past the lens; sparks of several sizes and speeds bounce off the
+  deck and cool from white to red; smoke rolls out along the pad, lit by the
+  fire, and hot gas stands in front of its own smoke. The hit glows round the
   bells for a few frames, but no full-screen flash or tint ever stands in for
   that light, and every gradient is dithered. The ship strains against the pad,
   then shoots away; the camera turns after it and falls in close behind, the ship
-  in the middle of the shot, through rocks that whip past close by and catch
-  the fire's light, streaks, dust and nebula in cool colors, under a light rumble, into
-  the clouds, and onto play's own view. The clouds are three decks of lit cloud banks
-  hung over the floor at their own heights (`stageVeil.ts`): moonlit blue-white above,
-  deep blue in their own shade, amber over Town Square's fire. They slide past at their
-  own speeds, take the ship's shadow, and part from round it with torn edges, the low
-  deck first. Nothing smears, and no hole shows bare black before play is under it. The partner's ship flies on the pilot's wing, on phones
+  in the middle of the shot, through rocks, dust and nebula in cool colors, into
+  a bank of cloud with lit, torn edges whose nearest rags whip over the hull, and
+  onto play's own view. The partner's ship flies on the pilot's wing, on phones
   too, and never crosses the hero; it peels away as play's world comes up. Town
-  Square's fire rises ahead of the ship as it nears, and the ship keeps
-  its speed until it stands on its bells and brakes over its spot, throwing dust out
-  round it. **One hull flies the whole way:** play's hull is baked from the same model,
-  and the stage brings its own down onto play's size, heading, place and light, then
-  lets it dissolve into play's there. No flash, cloud or cut ever covers a change of
-  ship. Touchdown is play's: a ring of light and swell runs out
+  Square's fire rises ahead of the ship as it nears, and the ship stops over its
+  spot on a retro burst, and in the flash of its last kick play's own hull takes
+  over in one cut: the hull keeps its paint to the end, and the two are never
+  drawn over each other. Touchdown is play's: a ring of light and swell runs out
   through the contours, dust rolls off the floor, the hearths near it flare and
   ring back, and the view gives once and settles (`touchDown` in
   `sceneBuilder.ts`). The landing is the pilot's alone for a beat; then the HUD
@@ -889,19 +762,30 @@ play uses it.
 - **Resolution.** Phones render at DPR `min(dpr, 2)` with a frame-time governor
   that steps render scale 1.5, 1.25, 1.0, and no MSAA. Desktop uses MSAA only
   when the effective DPR is below 1.5.
-- **Hero hulls.** The crew's ships never take the governed scale. A hull and its fitted
-  modules are baked in a worker (`shipBake.worker.ts`) into four 512-texel pictures: paint
-  and coverage; crew share, gloss, metal and glass; normal and height; fire light and open
-  sky. The stock hulls are asked for when the world attaches and a refit while its pilot
-  is still well off screen; until it is ready that pilot flies the stock hull. Each frame every
-  ship near the view, your own first, is lit from its pictures into its own tile at up to twice
-  the canvas's pixels (`shipLight.ts`), then laid over the finished world as one filtered quad,
-  your own hull last. A rolled hull is found by marching the height picture, so its parts
-  hide one another. The Canvas 2D twin lights the same pictures by the same rules on the
-  processor, a few poses a second.
-- **Refits in flight.** Sixteen refits are kept, the longest unflown given up first. One scale
-  draws every fit that stays inside its stock hull's reach. The exhaust, the muzzle fire and
-  their light on the plating follow the bells and barrels found on the fitted modules.
+- **Hero hulls.** The crew's ships never take the governed scale. Each (up to
+  eight, your own first) is lit with 4x MSAA into its own tile at up to three
+  times the canvas's pixels, tone-mapped there so bright edges resolve smoothly,
+  and laid over the finished world as one filtered quad, your own hull last. The
+  first time a model flies, its surface maps are baked once on the GPU from
+  straight above: how much open sky each point sees, where edges wear, its
+  height, and how the bells and guns light it. A painted map adds the pale stripe, plating,
+  panel lines, rivets, stencils, hazard bars and soot (`shipDetail.ts`). The hull is
+  then lit per pixel by the same key light and materials as everything else,
+  with the shade its own parts cast, reflections on steel and glass, and a soft
+  floor shadow read from its own silhouette. No outline is drawn round a hull;
+  its only edge treatment is its two thin rims ([Crew hulls](#crew-hulls)). Barrels,
+  bells and canopies are shaded smoothly so their highlight slides as the hull
+  turns; plates stay flat. The Canvas 2D twin draws the same models and
+  materials per facet, without the surface maps.
+- **Refits in flight.** A ship is always one mesh. The first time a refit flies,
+  its frame, drive, gun and scanner or tow rig are composed into one model with
+  the hull (`shipFits.ts`) and baked like any other, so it costs a frame no more
+  than a stock hull. Sixteen refits are kept, the longest unflown given up first.
+  Modules are cut from the hull's own plates, tubes, collars and enamel, read by
+  their plan shape at flight zoom, and stay inside the stock ship's reach at
+  every bank, so one scale draws every fit. The exhaust, the muzzle fire and
+  their light and soot on the plating follow the fitted bells and guns
+  (`shipMounts.ts`).
 - **Particles.** About 3000 live particles on desktop and 1800 on phones.
 - **Frame budget.** A busy co-op scene holds 60 fps at a 390×844 phone viewport
   under 4× CPU throttle and at 1440×900 unthrottled. Main-thread JavaScript per
@@ -941,7 +825,7 @@ and phone widths, on the WebGL2 renderer and on the Canvas 2D twin.
 | Weapons | Lit core, glow |
 | Ship death | Lit debris |
 | Tow cable | Line |
-| Furnace and Town Square | Lit hearth, deck and docking arms; line conduits |
+| Furnace and Town Square | Lit hearth, line spokes and conduits |
 | Pickups and EO satellites | Lit |
 | Tools, scan and surge rings | Line, emissive |
 | Creatures | Lit bodies, line legs |

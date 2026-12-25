@@ -2,14 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-title-launch-hauler",
-      "case": "desktop-title-launch-hauler",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 40
+      "minutes": 75
     }
   ],
-  "collect": "sout",
-  "command": "CAPTURE_QUERY='' node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798188947165,
-  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/ab.mjs\" --new . --old \"$BESIDE_DIR\" --out times --takes 7",
+  "askedAt": 1798188947158,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26",
+  "beside": "76bba24130737cf8423e5c3a473e1d569290856e"
 }

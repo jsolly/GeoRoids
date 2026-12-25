@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
-      "runner": "macos-15",
-      "minutes": 60
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/title-times.mjs\" --builds \"old=$BESIDE_DIR,r8=.\" --takes 4 --cpu 1 --out times",
-  "askedAt": 1798189148791,
-  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26 with uncommitted edits",
-  "beside": "76bba24130737cf8423e5c3a473e1d569290856e"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"a0\",\"t\":4},{\"name\":\"b\",\"launch\":0.6},{\"name\":\"b2\",\"launch\":0.95},{\"name\":\"c\",\"launch\":1.22},{\"name\":\"d\",\"launch\":1.3},{\"name\":\"e\",\"launch\":1.45},{\"name\":\"f\",\"launch\":1.62},{\"name\":\"hc\",\"kit\":\"hauler\",\"launch\":1.22},{\"name\":\"hd\",\"kit\":\"hauler\",\"launch\":1.35},{\"name\":\"pp\",\"phone\":true,\"launch\":1.24},{\"name\":\"pq\",\"phone\":true,\"launch\":1.4},{\"name\":\"cv\",\"gl\":false,\"launch\":1.3}]'",
+  "askedAt": 1798189154017,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "f88135fcb90a99fb30b64be541b7767974838796 with uncommitted edits"
 }

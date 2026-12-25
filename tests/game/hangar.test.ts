@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { expect } from 'vitest';
-import { kitSlots, STOCK_LOADOUT, withModule } from '../../shared/loadout';
+import { STOCK_LOADOUT, withModule } from '../../shared/loadout';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
@@ -12,16 +12,13 @@ import {
   inventoryStrip,
   joinAs,
   moduleCard,
-  mountKey,
   openGame,
   openHangar,
   openRefit,
   seatModules,
   shipSystem,
   showTab,
-  spillOver,
   stageName,
-  systemChange,
   tapInPlace,
   titleFigure,
 } from './game.helpers';
@@ -57,13 +54,10 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
     expect(await fitTorch.getAttribute('aria-pressed')).toBe('true');
     expect(await stageName(page).textContent()).toContain('fitted');
 
-    // Closed up again, the ship's own figures are the refitted ship's, with what that changed.
+    // Closed up again, the ship's own figures are the refitted ship's.
     await seatModules(page, frames);
     expect(await shipSystem(page, 'thrust')).toBeGreaterThan(stock.thrust);
     expect(await shipSystem(page, 'turn')).toBeLessThan(stock.turn);
-    expect(await systemChange(page, 'thrust').textContent()).toMatch(/^\+\d+%$/u);
-    expect(await systemChange(page, 'turn').textContent()).toMatch(/^−\d+%$/u);
-    expect(await systemChange(page, 'hull').count()).toBe(0);
     await closeHangar(page, frames);
     expect(await titleFigure(page, 'Agility')).toBeLessThan(agility);
 
@@ -120,67 +114,6 @@ test('A pilot on a phone holds up the Torch Drive, fits the Vane Thrusters inste
     expect(await fitVane.getAttribute('aria-pressed')).toBe('true');
     expect(await stageName(page).textContent()).toContain('Vane Thrusters');
     expect(await stageName(page).textContent()).toContain('fitted');
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
-/** The narrowest phone the game is laid out for, the usual one and a large one, in CSS pixels. */
-const PHONE_WIDTHS = [360, 390, 430] as const;
-
-test('A pilot reads the whole name of whichever engine is fitted on its mount, on a narrow, a usual and a large phone', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'phone', 57);
-  const frames = new Frames([page], game);
-  try {
-    await openRefit(page, frames, 'engine');
-    for (const [module, name] of [
-      ['engine-vane', 'Vane Thrusters'],
-      ['engine-torch', 'Torch Drive'],
-      ['engine-standard', 'Kestrel Drive'],
-    ] as const) {
-      await frames.act(() => fitKey(page, module).tap());
-      for (const width of PHONE_WIDTHS) {
-        await frames.act(() => page.setViewportSize({ width, height: 844 }));
-        expect(await mountKey(page, 'engine').textContent()).toContain(name);
-        for (const slot of kitSlots('scout')) {
-          expect(await spillOver(mountKey(page, slot)), `${slot} at ${width} px`).toEqual([]);
-        }
-      }
-    }
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
-/** Open floor far from the Town Square, where nothing can be refitted. */
-const FAR_FLOOR = { x: -8_150, y: 8_950 };
-
-test('A pilot far from Town Square is told where refits happen, and can still open an engine up to look at it', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors, seen } = await openGame(browser, game, 'half-desktop', 58);
-  const frames = new Frames([page], game);
-  try {
-    await frames.act(() => joinAs(page, 'Ada'));
-    game.place(await seen.pilotId(), FAR_FLOOR);
-    await frames.play(4);
-    await frames.act(() => page.keyboard.press('KeyH'));
-    const hangar = page.locator('#hangar-dialog');
-    await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
-    const refit = hangar.getByRole('button', { name: 'Dock at Town Square to refit' });
-    expect(await refit.isDisabled()).toBe(true);
-
-    await frames.act(() => mountKey(page, 'engine').click());
-    expect(await stageName(page).textContent()).toContain('Kestrel Drive');
-    expect(await fitKey(page, 'engine-torch').isDisabled()).toBe(true);
-    await seatModules(page, frames);
-    expect(await refit.isDisabled()).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

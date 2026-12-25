@@ -21,7 +21,6 @@
  */
 
 import { type SurfaceSample, sampleSurface } from '../../../shared/heightfield';
-import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import { FLOOR_LIGHT } from './floorLook';
 import { floorPace, WAKE_CROSS_EVERY, WAKE_SECONDS, type WakePoint, WakeSurge } from './floorSurge';
@@ -127,24 +126,14 @@ const STREAMLINE = {
   crewShare: 0.28,
   /** Share of a ribbon's life over which it has cooled. */
   coolShare: 0.45,
-  /**
-   * The ground takes a free wake as it ages: over its life it slides `drift` world units down the
-   * slope, breaks into bands along the terraces (`bands` to a contour interval, down to `gap` of
-   * its light between them), and on level ground, where nothing breaks it, sinks to `level`.
-   * Ground counts as sloped from about `sloped` contour intervals to the world unit.
-   */
-  ground: { drift: 52, bands: 2, gap: 0.3, level: 0.42, sloped: 0.006 },
   /** Ring capacity per pilot: enough samples for a wake's life at 240 Hz. */
   samples: 240,
   /** The most resampled points one wake carries. */
   points: 150,
 } as const;
 
-/**
- * time, strength, x, y, speed, distance flown, 1 for a wake's first sample | the way down there
- * (x, y; shorter on level ground), height in contour intervals.
- */
-const STRIDE = 10;
+/** time, strength, x, y, speed, distance flown, 1 for a wake's first sample. */
+const STRIDE = 7;
 
 const surface: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };
 /** The way a level runs at the last point asked about, and the slide back onto it. */
@@ -222,6 +211,8 @@ class Trail {
   young: Rgb = [1, 1, 1];
   old: Rgb = [1, 1, 1];
   hue: Rgb = [1, 1, 1];
+  /** What the floor under the wake makes of that color. */
+  cast: Rgb = [1, 1, 1];
   /** When the ride under way began to charge (infinite: none is). */
   private ridingSince = Number.POSITIVE_INFINITY;
   /** When the last ride let go, and how charged it was: its outer lanes die with the wake. */
@@ -318,12 +309,6 @@ class Trail {
     d[o + 4] = speed;
     d[o + 5] = this.flown;
     d[o + 6] = opens ? 1 : 0;
-    const ground = sampleSurface(getTerrainField(), x / this.scale, y / this.scale, surface);
-    const toLevels = 1 / (TERRAIN.CONTOUR_INTERVAL * this.scale);
-    const steep = Math.hypot(ground.slopeX, ground.slopeY) * toLevels + STREAMLINE.ground.sloped;
-    d[o + 7] = (-ground.slopeX * toLevels) / steep;
-    d[o + 8] = (-ground.slopeY * toLevels) / steep;
-    d[o + 9] = ground.height / TERRAIN.CONTOUR_INTERVAL;
     this.lastX = x;
     this.lastY = y;
     this.lastTime = time;
@@ -355,7 +340,6 @@ const wakePoint: WakePoint = {
   age: 0,
   speed: 0,
   radius: 1,
-  left: 1,
 };
 
 /** Room on the open side of a bend, and along a straight: more than any lane asks for. */
@@ -371,17 +355,11 @@ class WakePath {
   readonly time = new Float64Array(STREAMLINE.points);
   readonly strength = new Float64Array(STREAMLINE.points);
   readonly speed = new Float64Array(STREAMLINE.points);
-  /** The way down under each point, and its height in contour intervals. */
-  readonly fallX = new Float64Array(STREAMLINE.points);
-  readonly fallY = new Float64Array(STREAMLINE.points);
-  readonly level = new Float64Array(STREAMLINE.points);
-  /** 0..1: how much of the wake the ground has left at each point. */
-  readonly left = new Float64Array(STREAMLINE.points);
   /** Distance behind the newest point. */
   readonly back = new Float64Array(STREAMLINE.points);
   /** How far a lane's outer edge may sit to the left and to the right of the path. */
-  readonly roomLeft = new Float64Array(STREAMLINE.points);
-  readonly roomRight = new Float64Array(STREAMLINE.points);
+  readonly left = new Float64Array(STREAMLINE.points);
+  readonly right = new Float64Array(STREAMLINE.points);
   private readonly scratch = new Float64Array(STREAMLINE.points);
 
   /** Seconds since the ship passed point `k`, by the clock or by the distance since. */
@@ -400,38 +378,15 @@ class WakePath {
     this.strength[k] = mix(1);
     this.x[k] = mix(2);
     this.y[k] = mix(3);
-    this.fallX[k] = mix(7);
-    this.fallY[k] = mix(8);
-    this.level[k] = mix(9);
     // A wake's first sample has no speed of its own.
     this.speed[k] = data[b + 6] === 1 ? (data[a + 4] as number) : mix(4);
     this.back[k] = back;
     this.count = k + 1;
   }
 
-  /** Let the ground carry the path off down its slopes, by each point's age at `time`. */
-  private settleIntoGround(time: number): void {
-    const { drift, bands, gap, level } = STREAMLINE.ground;
-    for (let k = 0; k < this.count; k++) {
-      const worn = Math.min(1, this.age(k, time) / WAKE_SECONDS);
-      // A ride keeps to its rail: nothing carries it off.
-      const free = 1 - Math.min(1, this.strength[k] as number);
-      const fallX = this.fallX[k] as number;
-      const fallY = this.fallY[k] as number;
-      const slid = drift * free * worn ** 1.5;
-      this.x[k] = (this.x[k] as number) + fallX * slid;
-      this.y[k] = (this.y[k] as number) + fallY * slid;
-      const band = 0.5 + 0.5 * Math.cos((this.level[k] as number) * bands * 2 * Math.PI);
-      const sloped = Math.hypot(fallX, fallY);
-      const kept = level + (gap + (1 - gap) * band * band - level) * sloped;
-      this.left[k] = 1 - (1 - kept) * free * Math.min(1, worn * 1.5);
-    }
-  }
-
-  /** Settle the path at `time` into the ground, round it, then find its normals and how much room each side has at every bend. */
-  settle(time: number): void {
-    this.settleIntoGround(time);
-    const { x, y, nx, ny, roomLeft, roomRight, back } = this;
+  /** Round the path, then find its normals and how much room each side has at every bend. */
+  settle(): void {
+    const { x, y, nx, ny, left, right, back } = this;
     const last = this.count - 1;
     for (let pass = 0; pass < STREAMLINE.smoothing; pass++) {
       let px = x[0] as number;
@@ -461,11 +416,11 @@ class WakePath {
       // Turning toward +normal going forward: that side is the inner one.
       const turn = (nx[b] as number) * (ny[a] as number) - (ny[b] as number) * (nx[a] as number);
       const room = (STREAMLINE.innerShare * run) / Math.max(1e-6, Math.abs(turn));
-      roomLeft[k] = turn > 0 ? Math.min(WIDE_OPEN, room) : WIDE_OPEN;
-      roomRight[k] = turn < 0 ? Math.min(WIDE_OPEN, room) : WIDE_OPEN;
+      left[k] = turn > 0 ? Math.min(WIDE_OPEN, room) : WIDE_OPEN;
+      right[k] = turn < 0 ? Math.min(WIDE_OPEN, room) : WIDE_OPEN;
     }
-    this.easeRoom(roomLeft, last);
-    this.easeRoom(roomRight, last);
+    this.easeRoom(left, last);
+    this.easeRoom(right, last);
   }
 
   /**
@@ -538,7 +493,7 @@ function laneKnot(
   const taper = cap * (2 - cap);
   const grow = Math.min(1, look.birthWidth + ((1 - look.birthWidth) * age) / look.fullAt);
   const half = lane.halfWidth * radius * grow * life ** 0.7 * (0.75 + 0.25 * pace) * taper;
-  const room = ((side > 0 ? path.roomLeft[k] : path.roomRight[k]) as number) - half;
+  const room = ((side > 0 ? path.left[k] : path.right[k]) as number) - half;
   const reach = lane.offset * radius + lane.spread * age;
   const lateral = side * reach;
   out.nx = path.nx[k] as number;
@@ -559,15 +514,7 @@ function laneKnot(
   // A lane on the inside of a bend dies away before it runs out of room to follow its own curve.
   const eased = Math.min(1, Math.max(0, (room / reach - 1) / (look.roomy - 1)));
   const open = eased * eased * (3 - 2 * eased);
-  out.alpha =
-    lane.alpha *
-    life *
-    strength *
-    Math.max(pace, wash) *
-    shown *
-    taper *
-    open *
-    (path.left[k] as number);
+  out.alpha = lane.alpha * life * strength * Math.max(pace, wash) * shown * taper * open;
   return out;
 }
 
@@ -590,7 +537,8 @@ export class StreamlineTrails {
     x: number,
     y: number,
     radius: number,
-    color: Readonly<Rgb>
+    color: Readonly<Rgb>,
+    floor: Readonly<Rgb>
   ): void {
     let trail = this.trails.get(id);
     if (strength === null) {
@@ -608,6 +556,7 @@ export class StreamlineTrails {
     trail.seen = this.generation;
     trail.radius = radius;
     trail.hue = [color[0], color[1], color[2]];
+    trail.cast = [floor[0], floor[1], floor[2]];
     streamlineColor(color, 0, trail.young);
     streamlineColor(color, 1, trail.old);
     trail.ride(time, strength >= STREAMLINE.chargeFrom);
@@ -711,7 +660,7 @@ export class StreamlineTrails {
       return;
     }
     const time = frame.time;
-    path.settle(time);
+    path.settle();
     const charge = trail.charge(time);
     this.surge.begin();
     for (let k = 1; k < path.count; k++) {
@@ -725,7 +674,7 @@ export class StreamlineTrails {
         if (strength > 0.05 && newerAge < lit && age >= lit) {
           const wake = FLOOR_LIGHT.wake;
           pushFloorLight(frame, x, y, {
-            color: riding > 0.5 ? trail.old : trail.hue,
+            color: riding > 0.5 ? trail.old : trail.cast,
             reach: wake.reach,
             intensity: wake.intensity * (1 - lit / WAKE_SECONDS) * strength,
           });
@@ -774,7 +723,6 @@ export class StreamlineTrails {
     wakePoint.age = age;
     wakePoint.speed = path.speed[k] as number;
     wakePoint.radius = trail.radius;
-    wakePoint.left = path.left[k] as number;
     this.surge.add(frame, wakePoint, trail.hue, cross, this.still);
   }
 

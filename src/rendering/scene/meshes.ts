@@ -5,15 +5,10 @@
  * `r`, which is how drawn bounds match hit sizes.
  */
 
-import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
-import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlines';
 import {
   addDome,
   addPillow,
-  addPlate,
-  addSheet,
-  addSkirt,
   createMeshBuilder,
   MESH_FLOATS_PER_VERTEX,
   MESH_MATERIAL,
@@ -24,14 +19,8 @@ import {
   type Point2,
   pillowHeightAt,
 } from './meshGeometry';
-import { buildShipModel } from './shipModels';
 
 const MESH_IDS = [
-  'scout',
-  'hauler',
-  'hauler-boost_coupling',
-  'hauler-tow_cable',
-  'hauler-resource_tap',
   'eo-landsat-7',
   'eo-terra',
   'eo-aqua',
@@ -53,42 +42,18 @@ const MESH_IDS = [
 ] as const;
 export type MeshId = (typeof MESH_IDS)[number];
 
-/** What a crew hull's mesh was built from. */
-export interface ShipFit {
-  readonly kitId: ShipKitId;
-  readonly utility: HaulerUtilityId | null;
-  readonly loadout: ShipLoadout;
-}
-
 export interface MeshEntry {
-  readonly id: string;
   /** First vertex in the atlas. */
   readonly base: number;
   readonly count: number;
-  /** Planar extent after normalization: 1, or a refitted hull's own reach at its stock hull's scale. */
-  readonly extent: number;
-  /** Body silhouette in the same normalized units, for 2D shadows and rims. */
+  /** Body silhouette in the same normalized units, for 2D shadows. */
   readonly silhouette: Float32Array;
-  /**
-   * Normalized units per source unit: a point given in the outline coordinates the
-   * model was built in (a nozzle, a gun) lands on the drawn model after this scale.
-   */
-  readonly sourceScale: number;
-  /** Set on crew hulls. */
-  readonly ship?: ShipFit;
-  /** A refitted hull's stock hull, whose scale it is drawn at (`bankedReach`). */
-  readonly stock?: MeshEntry;
 }
 
 interface MeshAtlas {
   readonly vertices: Float32Array;
   readonly entries: Readonly<Record<MeshId, MeshEntry>>;
-  /** First vertex of the room kept behind the fixed meshes for refitted hulls (`shipFits.ts`). */
-  readonly fitBase: number;
 }
-
-/** Vertices of one page: a whole number of rows in the GPU's atlas, so a page uploads alone. */
-export const ATLAS_PAGE_VERTICES = 512;
 
 const BODY: PillowOptions = { relief: 0.26, rise: 0.32, material: MESH_MATERIAL.body };
 
@@ -229,7 +194,7 @@ function crateMesh(builder: MeshBuilder): Point2[] {
   return body;
 }
 
-/** Twelve lit stone blocks round a bed of black ash, so the flames over it keep their shape. */
+/** Twelve lit stone blocks around a dark fire bed; flames are emissive particles. */
 function hearthMesh(builder: MeshBuilder): Point2[] {
   const blocks = 12;
   const gap = 0.035;
@@ -247,167 +212,57 @@ function hearthMesh(builder: MeshBuilder): Point2[] {
   addPillow(builder, regular(12, 0.76), {
     relief: 0.02,
     rise: 0.4,
-    material: MESH_MATERIAL.seam,
+    material: MESH_MATERIAL.panel,
     outlineEdge: 0.2,
   });
   return regular(24, 1);
 }
 
-/** One side of Town Square's octagon, as a turn. */
-const DECK_TURN = Math.PI / 4;
-/**
- * The courses of its plating on half of one side, from the rim in: how many plates share it, where
- * they lie, how high, and the worn edge round each. The deck is a shallow bowl round its fire, so
- * each course is a step down.
- */
-const DECK_COURSES = [
-  { plates: 1, near: 0.885, far: 0.985, step: 0.16, wear: 0.01, edge: MESH_MATERIAL.metal },
-  { plates: 2, near: 0.675, far: 0.875, step: 0.11, wear: 0.014, edge: MESH_MATERIAL.panel },
-  { plates: 1, near: 0.565, far: 0.665, step: 0.08, wear: 0.01, edge: MESH_MATERIAL.metal },
-] as const;
-/** The dark gap round every plate. */
-const DECK_JOINT = 0.007;
-/** How steeply every plate faces the fire: enough to catch its light, and the key light, by side. */
-const DECK_PITCH = 0.17;
-/** Half the width of a molten channel at the well and at the rim, and how far the plates stand off. */
-const DECK_CHANNEL = { mouth: 0.022, tail: 0.0098, bank: 0.034 } as const;
-/** How far the well's corners lie from the fire. */
-const WELL = 0.486;
-/** The coals the hearth stands in, ring by ring: slabs, where they lie, and half the gap between. */
-const DECK_COALS = [
-  { slabs: 13, near: 0.27, far: 0.345, gap: 0.008 },
-  { slabs: 17, near: 0.365, far: WELL, gap: 0.0045 },
-] as const;
-
-/** A fixed 0..1 for every `n`, stirred enough that neighbours differ. */
-function wearOf(n: number): number {
-  const s = Math.sin(n * 12.9898) * 43758.5453;
-  return s - Math.floor(s);
-}
-
-/** A place along a side of the deck: a share of its length, and an offset past that in deck radii. */
-type Along = readonly [share: number, offset: number];
-
-/** The part of side `side` of the deck between two reaches from its middle and two places along it. */
-function deckPatch(side: number, near: number, far: number, t0: Along, t1: Along): Point2[] {
-  const corner = (i: number): Point2 => [Math.cos(i * DECK_TURN), Math.sin(i * DECK_TURN)];
-  const [a, b] = [corner(side), corner(side + 1)];
-  const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const at = (reach: number, [share, offset]: Along): Point2 => {
-    const t = share + offset / (reach * span);
-    return [(a[0] + (b[0] - a[0]) * t) * reach, (a[1] + (b[1] - a[1]) * t) * reach];
-  };
-  return [at(far, t0), at(far, t1), at(near, t1), at(near, t0)];
-}
-
-/** The plates on half `half` (0 or 1) of side `side`, each settled a little askew in the bowl. */
-function addDeckPlates(builder: MeshBuilder, side: number, half: number): void {
-  const facing = (side + 0.5) * DECK_TURN;
-  const [outX, outY] = [Math.cos(facing), Math.sin(facing)];
-  const start = half / 2;
-  for (const [c, { plates, near, far, step, wear, edge }] of DECK_COURSES.entries()) {
-    const home = side * 31 + half * 7 + c * 3;
-    const cut = start + 0.25 + (wearOf(home) - 0.5) * 0.12;
-    const cuts = plates === 1 ? [start, start + 0.5] : [start, cut, start + 0.5];
-    for (let k = 0; k < plates; k++) {
-      // Next to the channel a plate stands back from it; elsewhere there is only a joint.
-      const [from, to] = [cuts[k] as number, cuts[k + 1] as number];
-      const outline = deckPatch(
-        side,
-        near,
-        far,
-        [from, from === 0.5 ? DECK_CHANNEL.bank : DECK_JOINT],
-        [to, to === 0.5 ? -DECK_CHANNEL.bank : -DECK_JOINT]
-      );
-      const askew = (wearOf(home + k * 5 + 1) - 0.5) * 0.12;
-      const top = ([x, y]: Point2) =>
-        step + (x * outX + y * outY - near) * DECK_PITCH + askew * (x * outY - y * outX);
-      addPlate(builder, outline, wear, top, wearOf(home + k * 5 + 2), edge);
-    }
-  }
-}
-
-/** The bed of the well: black coals in rings round the hearth, with fire between them. */
-function addDeckCoals(builder: MeshBuilder): void {
-  addSheet(builder, regular(8, 0.495), () => 0, MESH_MATERIAL.ember);
-  for (const [ring, { slabs, near, far, gap }] of DECK_COALS.entries()) {
-    const seed = 400 + ring * 50;
-    for (let k = 0; k < slabs; k++) {
-      const at = (reach: number, edge: number): Point2 => {
-        const sway = (wearOf(seed + ((k + edge) % slabs)) - 0.5) * 0.4;
-        const way = edge === 0 ? 1 : -1;
-        const angle = ((k + edge + sway) / slabs) * Math.PI * 2 + (way * gap) / reach;
-        // The outer slabs fill the well out to its eight sides.
-        const offSide = ((angle + Math.PI * 2) % DECK_TURN) - DECK_TURN / 2;
-        const out = reach === WELL ? (WELL * Math.cos(DECK_TURN / 2)) / Math.cos(offSide) : reach;
-        return [Math.cos(angle) * out, Math.sin(angle) * out];
-      };
-      const inner = near + wearOf(seed + k + 0.3) * 0.02;
-      const slab = [at(far, 0), at(far, 1), at(inner, 1), at(inner, 0)];
-      addSheet(builder, slab, () => 0.02, MESH_MATERIAL.seam, wearOf(seed + k));
-    }
-  }
-}
-
-/**
- * Town Square's octagonal deck: a bowl of dark plates stepping down to an open well where the hearth
- * sits, so every plate faces the fire and wears its light. Molten channels run in from the middle of
- * each side, where the docking arms meet it, to the glowing lip of the well.
- */
+/** Town Square's octagonal deck: eight lit plates around an open well where the hearth sits. */
 function townDeckMesh(builder: MeshBuilder): Point2[] {
-  const { mouth, tail } = DECK_CHANNEL;
-  for (let side = 0; side < 8; side++) {
-    const across = (near: number, far: number) => deckPatch(side, near, far, [0, 0], [1, 0]);
-    // The body under the plates, thin at its edge, casts the deck's shadow.
-    addSkirt(builder, across(0.8, 1));
-    addSheet(builder, across(0.49, 0.995), () => 0.03, MESH_MATERIAL.seam);
-    const [rimLeft, rimRight] = deckPatch(side, 0.5, 0.97, [0.5, -tail], [0.5, tail]);
-    const [, , wellRight, wellLeft] = deckPatch(side, 0.5, 0.97, [0.5, -mouth], [0.5, mouth]);
-    const channel = [rimLeft, rimRight, wellRight, wellLeft] as Point2[];
-    addSheet(builder, channel, () => 0.04, MESH_MATERIAL.ember);
-    addDeckPlates(builder, side, 0);
-    addDeckPlates(builder, side, 1);
-    addSheet(builder, across(0.533, 0.553), () => 0.1, MESH_MATERIAL.ember);
-    addPlate(builder, across(0.49, 0.527), 0.01, () => 0.12, 0.4, MESH_MATERIAL.metal);
+  const outer = regular(8, 1);
+  const inner = regular(8, 0.5);
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    addPillow(
+      builder,
+      [outer[i] as Point2, outer[j] as Point2, inner[j] as Point2, inner[i] as Point2],
+      {
+        relief: 0.035,
+        rise: 0.12,
+        material: i % 2 === 0 ? MESH_MATERIAL.body : MESH_MATERIAL.panel,
+      }
+    );
   }
-  addDeckCoals(builder);
-  return regular(8, 1);
+  return outer;
 }
 
-/** The plates along one side of a docking arm: where each starts and ends, in arm widths. */
-const ARM_PLATES = { from: -1.23, cut: -0.32, joint: 0.02, to: 0.78, stagger: 0.16 } as const;
-
-/**
- * One docking-arm module, 2.5 widths long: dark plates in two leaning rows, a molten channel between
- * them that carries the conduits' fire in, steel bands across it and a clamp at its outer end.
- */
+/** One docking-arm module, 2.5 widths long, with a lamp at its outer end. */
 function dockArmMesh(builder: MeshBuilder): Point2[] {
-  const box = (x0: number, x1: number, y0: number, y1: number): Point2[] => [
-    [x0, y0],
-    [x1, y0],
-    [x1, y1],
-    [x0, y1],
+  const body: Point2[] = [
+    [-1.25, -0.5],
+    [1.25, -0.5],
+    [1.25, 0.5],
+    [-1.25, 0.5],
   ];
-  const { metal, panel, ember, seam } = MESH_MATERIAL;
-  const body = box(-1.25, 1.25, -0.5, 0.5);
-  addSheet(builder, body, () => 0.02, MESH_MATERIAL.body);
-  addSheet(builder, box(-1.24, 1.24, -0.48, 0.48), () => 0.06, seam);
-  addSheet(builder, box(-1.25, 1.18, -0.045, 0.045), () => 0.08, ember);
-  for (const side of [-1, 1]) {
-    const row = (x0: number, x1: number, from: number, to: number) =>
-      box(x0, x1, Math.min(side * from, side * to), Math.max(side * from, side * to));
-    const lean = ([, y]: Point2) => 0.12 + Math.abs(y) * 0.3;
-    const cut = ARM_PLATES.cut + side * ARM_PLATES.stagger;
-    const inner = row(ARM_PLATES.from, cut - ARM_PLATES.joint, 0.12, 0.47);
-    const outer = row(cut + ARM_PLATES.joint, ARM_PLATES.to, 0.12, 0.47);
-    addPlate(builder, inner, 0.03, lean, wearOf(700 + side), panel);
-    addPlate(builder, outer, 0.03, lean, wearOf(703 + side), panel);
-    addPlate(builder, row(0.83, 1.22, 0.1, 0.49), 0.05, () => 0.34, 0.8, metal);
-    addSheet(builder, row(0.94, 1.1, 0.24, 0.36), () => 0.36, ember);
-  }
-  for (const x of [-0.85, 0.3]) {
-    addPlate(builder, box(x - 0.05, x + 0.05, -0.3, 0.3), 0.025, () => 0.3, 0.6, metal);
-  }
+  addPillow(builder, body, { relief: 0.18, rise: 0.3, material: MESH_MATERIAL.body });
+  addMountedPart(
+    builder,
+    body,
+    [
+      [-0.9, -0.22],
+      [0.7, -0.22],
+      [0.7, 0.22],
+      [-0.9, 0.22],
+    ],
+    MESH_MATERIAL.panel
+  );
+  const lampBase = pillowHeightAt(body, [1.05, 0], {
+    relief: 0.18,
+    rise: 0.3,
+    material: MESH_MATERIAL.body,
+  });
+  addDome(builder, 1.05, 0, 0.12, 0.3, lampBase, 0.05, MESH_MATERIAL.emissive, 6);
   return body;
 }
 
@@ -470,39 +325,20 @@ function spiderBodyMesh(builder: MeshBuilder, marking: SpiderMarking): Point2[] 
   return [...abdomen, ...head];
 }
 
-/** The stock fit a ship mesh stands for, or null for every other mesh. */
-function stockFit(id: MeshId): ShipFit | null {
-  if (id === 'scout' || id === 'hauler') {
-    return { kitId: id, utility: null, loadout: STOCK_LOADOUT };
-  }
-  if (id.startsWith('hauler-')) {
-    const utility = id.slice('hauler-'.length) as HaulerUtilityId;
-    return { kitId: 'hauler', utility, loadout: STOCK_LOADOUT };
-  }
-  return null;
-}
-
-/** The shadow outline in model units, never reaching past the solid model that casts it. */
-export function fitSilhouette(body: readonly Point2[], scale: number, reach: number): Float32Array {
+/** The shadow outline, scaled like the model, never reaching past the solid that casts it. */
+function fitSilhouette(body: readonly Point2[], scale: number): Float32Array {
   const silhouette: number[] = [];
   for (const [x, y] of body) {
-    const distance = Math.hypot(x, y) * scale;
-    const fit = distance > reach ? reach / distance : 1;
-    silhouette.push(x * scale * fit, y * scale * fit);
+    const fit = scale / Math.max(1, Math.hypot(x, y) * scale);
+    silhouette.push(x * fit, y * fit);
   }
   return Float32Array.from(silhouette);
 }
 
-function buildMesh(
-  id: MeshId,
-  seed: number
-): { vertices: number[]; silhouette: Float32Array; sourceScale: number } {
+function buildMesh(id: MeshId, seed: number): { vertices: number[]; silhouette: Float32Array } {
   const builder = createMeshBuilder(seed);
   let body: readonly Point2[];
-  const fit = stockFit(id);
-  if (fit) {
-    body = buildShipModel(builder, fit.kitId, fit.utility, fit.loadout);
-  } else if (id.startsWith('eo-')) {
+  if (id.startsWith('eo-')) {
     body = eoMesh(builder, id.slice('eo-'.length) as EoOutlineId);
   } else if (id === 'loot-gem' || id === 'loot-gem-dense') {
     body = gemMesh(builder, id === 'loot-gem-dense');
@@ -523,58 +359,32 @@ function buildMesh(
   }
   const extent = meshPlanarExtent(builder.vertices);
   normalizeMeshExtent(builder.vertices);
-  return {
-    vertices: builder.vertices,
-    silhouette: fitSilhouette(body, 1 / extent, 1),
-    sourceScale: 1 / extent,
-  };
+  return { vertices: builder.vertices, silhouette: fitSilhouette(body, 1 / extent) };
 }
 
-function buildAtlas(fitVertices: number): MeshAtlas {
+function buildAtlas(): MeshAtlas {
   const all: number[] = [];
   const entries = {} as Record<MeshId, MeshEntry>;
   for (const [index, id] of MESH_IDS.entries()) {
-    const { vertices, silhouette, sourceScale } = buildMesh(id, index + 1);
-    const count = vertices.length / MESH_FLOATS_PER_VERTEX;
-    const ship = stockFit(id);
+    const { vertices, silhouette } = buildMesh(id, index + 1);
     entries[id] = {
-      id,
       base: all.length / MESH_FLOATS_PER_VERTEX,
-      count,
-      extent: meshPlanarExtent(vertices),
+      count: vertices.length / MESH_FLOATS_PER_VERTEX,
       silhouette,
-      sourceScale,
-      ...(ship ? { ship } : {}),
     };
     for (const value of vertices) {
       all.push(value);
     }
   }
-  const fitBase =
-    Math.ceil(all.length / MESH_FLOATS_PER_VERTEX / ATLAS_PAGE_VERTICES) * ATLAS_PAGE_VERTICES;
-  const vertices = new Float32Array((fitBase + fitVertices) * MESH_FLOATS_PER_VERTEX);
-  vertices.set(all);
-  return { vertices, entries, fitBase };
+  return { vertices: Float32Array.from(all), entries };
 }
-
-/** Refitted hulls held at once: more distinct refits than ever share a screen. */
-export const FIT_SLOTS = 16;
-/** Vertices each has room for, in whole pages. */
-export const FIT_VERTICES = 20 * ATLAS_PAGE_VERTICES;
 
 let atlas: MeshAtlas | null = null;
 
 /** The one mesh atlas both backends draw from, built on first use. */
 export function meshAtlas(): MeshAtlas {
-  atlas ??= buildAtlas(FIT_SLOTS * FIT_VERTICES);
+  atlas ??= buildAtlas();
   return atlas;
-}
-
-export function shipMeshId(kitId: ShipKitId, utility: HaulerUtilityId | null): MeshId {
-  if (kitId === 'hauler' && utility) {
-    return `hauler-${utility}`;
-  }
-  return kitId;
 }
 
 export function eoMeshId(typeId: EoOutlineId): MeshId {

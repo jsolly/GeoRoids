@@ -2,7 +2,7 @@
  * The solid shape of a rock: a few convex blocks run together, each the space
  * under its own flat planes. Every mineral has families of builds, so no two
  * minerals share an outline or a relief and no two rocks of one mineral look
- * stamped: ice is round chunky bergs, metal stepped plates, rubble fused boulders,
+ * stamped: ice is split slabs, metal stepped plates, rubble fused boulders,
  * crystal crossing prisms. A rock is solid all the way round, because it rolls:
  * it turns about its own z axis, which leans away from the viewer
  * (`rockLean`), so its faces rise over one edge, cross the light and sink.
@@ -33,7 +33,7 @@ export const BITE_HEADER = 2000;
 export const ROCK_MATRIX_TAG = 1;
 /** Broken faces, of a bite or a snapped crystal, add this. */
 export const ROCK_BITE_TAG = 2;
-/** The nearest an intact outline comes to its centre, the canon's band: long rocks (crystal) go slimmer. */
+/** The nearest an intact outline comes to its centre, the canon's band: long rocks (ice, crystal) go slimmer. */
 const OUTLINE_FLOOR = { stout: 0.7, long: 0.62 };
 /** A cleft may cut deeper than the floor when it is narrower than this either way (radians). */
 const CLEFT_REACH = 0.3;
@@ -349,85 +349,118 @@ class BodyCutter {
   }
 }
 
-/** Ice: chunky bergs of a few broad flat faces, near round, split, stepped or frozen together. */
+/** An ice slab's breadth and thickness, against its length. */
+const SLIM = 0.84;
+
+/** Ice: long slabs cleaved along one grain, stepped, slipped, sheared at the ends and split. */
 function cutIce(cut: BodyCutter): void {
+  cut.long = true;
   const family = cut.pick(5);
-  const [long, broad, stack] = cut.frame(0.7);
+  const frame = cut.random() < 0.6 ? cut.axle(0.35) : cut.frame(0.5);
+  const [long, broad, stack] = frame;
+  // The long edges are worn off, so a berg is longer than it is thick from every side.
+  const worn = [1, -1].flatMap((side) =>
+    [1, -1].map((up) =>
+      cut.face(
+        mix3(broad, side * cut.between(0.7, 1.1), stack, up, long, 0),
+        cut.between(0.62, 0.69)
+      )
+    )
+  );
+  // Every slab of a berg is sheared the same way at each end, one end long and one blunt.
   const hand = cut.random() < 0.5 ? 1 : -1;
-  /** One berg round `at`, longer along the grain, cleaved broad and flat on two sides. */
-  const berg = (at: Readonly<Vec3>, radius: number, sides: number, longer: number): Block => {
-    const block = cut.boulder([0, 0, 0], radius, sides);
-    block.axis = long;
-    for (const face of block.faces) {
-      const along = dot(face.n, long);
-      face.d = face.d * Math.sqrt(1 + (longer * longer - 1) * along * along) + dot(face.n, at);
-    }
-    for (const side of [1, -1]) {
-      const n = unit(
-        mix3(stack, side, broad, side * cut.between(-0.7, 0.7), long, cut.between(-0.5, 0.5))
+  const bevels = [
+    { end: 1, side: hand, tilt: cut.between(0.75, 1.0), d: cut.between(0.76, 0.84) },
+    { end: 1, side: -hand, tilt: cut.between(0.3, 0.55), d: cut.between(0.88, 0.95) },
+    { end: -1, side: -hand, tilt: cut.between(0.6, 0.9), d: cut.between(0.78, 0.86) },
+    { end: -1, side: hand, tilt: cut.between(0.15, 0.45), d: cut.between(0.86, 0.94) },
+  ];
+  const slab = (from: number, to: number, slipLong: number, low: number, high: number): Block => {
+    const at = mix3(
+      stack,
+      (SLIM * (from + to)) / 2,
+      long,
+      slipLong,
+      broad,
+      (SLIM * (low + high)) / 2
+    );
+    const half: Vec3 = [1.4, (SLIM * (high - low)) / 2, (SLIM * (to - from)) / 2];
+    const block = cut.box(at, frame, half, 0.03);
+    // The long faces first and last run free: the shears close the ends.
+    block.faces.splice(0, 2);
+    for (const { end, side, tilt, d } of bevels) {
+      const n = mix3(
+        long,
+        end * Math.cos(tilt),
+        broad,
+        side * Math.sin(tilt),
+        stack,
+        cut.between(-0.16, 0.16)
       );
-      block.faces.push(cut.face(n, radius * cut.between(0.7, 0.8) + dot(n, at)));
+      block.faces.push(cut.face(n, d + end * slipLong * Math.cos(tilt) - cut.between(0, 0.05)));
     }
+    block.faces.push(...worn.map(({ n, d }) => cut.face(n, d)));
     return block;
   };
   if (family === 0) {
-    berg([0, 0, 0], 0.94, 13, cut.between(1.06, 1.2));
+    // Three uneven slabs slipped along each other, the middle one longest.
+    const a = cut.between(-0.34, -0.2);
+    const b = cut.between(0.16, 0.34);
+    slab(-0.76, a, hand * cut.between(0.08, 0.18), -0.5, cut.between(0.4, 0.6));
+    slab(a - 0.02, b + 0.02, 0, -0.74, 0.76);
+    slab(b, 0.74, -hand * cut.between(0.1, 0.22), cut.between(-0.62, -0.4), 0.46);
   } else if (family === 1) {
-    // A small one frozen into the flank of a big one.
-    berg(mix3(long, -0.16, broad, 0, stack, 0), 0.8, 13, 1.1);
-    berg(mix3(long, 0.42, broad, 0.24 * hand, stack, 0.16), 0.52, 10, 1);
-  } else if (family === 2) {
-    // Three uneven ones in a clump.
-    berg(mix3(long, -0.22, broad, -0.14, stack, 0), 0.7, 12, 1.1);
-    berg(mix3(long, 0.36, broad, 0.2 * hand, stack, 0.1), 0.6, 11, 1);
-    berg(mix3(long, -0.02, broad, 0.4, stack, 0.24 * hand), 0.48, 9, 1);
-  } else if (family === 3) {
-    // Split from end to end: a wedge of a valley with a lesser berg in its floor.
-    const way = cut.between(0.1, 0.24) * hand;
+    // One berg split end to end by a wedge.
+    const way = cut.between(0.16, 0.3) * hand;
     for (const side of [1, -1]) {
-      berg([0, 0, 0], 0.94, 13, 1.12).faces.push(
-        cut.face(mix3(broad, -side, long, way, stack, 0.16), side * -0.02 - 0.04)
+      const block = slab(-0.8, 0.8, 0, -0.78, 0.76);
+      block.faces.push(
+        cut.face(mix3(broad, -side, long, way - side * 0.1, stack, 0.12), side * -0.02 - 0.03)
       );
     }
-    berg([0, 0, 0], 0.6, 9, 1);
+    slab(-0.46, 0.4, 0, -0.42, 0.44);
+  } else if (family === 2) {
+    // A thick shard with a blade leaning on it.
+    slab(-0.74, 0.3, 0, -0.76, 0.7);
+    const lean = unit(mix3(stack, 1, broad, -0.55 * hand, long, cut.between(-0.2, 0.2)));
+    const across = unit(cross(lean, long));
+    cut.box(
+      mix3(lean, 0.42, long, 0.08, broad, 0),
+      [unit(cross(across, lean)), across, lean],
+      [0.78, 0.36, 0.34],
+      0.08
+    );
+  } else if (family === 3) {
+    // Terraces climbing to one side, each shorter than the one below.
+    let from = -0.76;
+    for (let i = 0; i < 4; i++) {
+      const thick = cut.between(0.34, 0.42);
+      const inset = Math.max(0, i - 0.6) * cut.between(0.14, 0.2);
+      slab(from, from + thick, hand * (0.1 - i * 0.08), -0.78 + inset, 0.76 - inset * 0.3);
+      from += thick - 0.01;
+    }
   } else {
-    // A step: half of it stands higher than the rest.
-    const rise = mix3(stack, 1, broad, 0.3 * hand, long, cut.between(-0.2, 0.2));
-    berg([0, 0, 0], 0.94, 13, 1.1).faces.push(cut.face(rise, cut.between(0.2, 0.3)));
-    berg(mix3(broad, -0.24 * hand, stack, 0.1, long, 0.06), 0.72, 11, 1.1);
+    // Two slabs grown through each other.
+    slab(-0.42, 0.44, 0, -0.78, 0.8);
+    const askew = cut.between(1.1, 1.4) * hand;
+    const over = unit(mix3(stack, Math.cos(askew), broad, Math.sin(askew), long, 0.12));
+    const flat = unit(cross(over, long));
+    cut.box([0, 0, 0], [unit(cross(flat, over)), flat, over], [0.54, 0.8, 0.3], 0.06);
   }
 }
 
-/** Corners worn off each block of metal. */
-const WORN_CORNERS = 4;
-
-/** Metal: a few heavy blocks grown into each other at right angles, their corners worn off. */
+/** Metal: a square block stepped with plates on every side, right angles all the way. */
 function cutMetal(cut: BodyCutter): void {
   const family = cut.pick(5);
   const frame = cut.frame(0.6);
   const skew = 0.015;
-  const box = (at: Readonly<Vec3>, half: Readonly<Vec3>, axes = frame): void => {
-    const middle = mix3(axes[0], at[0], axes[1], at[1], axes[2], at[2]);
-    const block = cut.box(middle, axes as [Vec3, Vec3, Vec3], half, skew);
-    const first = cut.pick(8);
-    for (let k = 0; k < WORN_CORNERS; k++) {
-      // Three of every four corners in turn are worn to a flat, each by a different depth.
-      const corner = first + k + Math.floor(k / 3);
-      const way = [1, 2, 4].map((bit) => (corner & bit ? 1 : -1) * cut.between(0.7, 1.3));
-      const n = mix3(
-        axes[0],
-        way[0] as number,
-        axes[1],
-        way[1] as number,
-        axes[2],
-        way[2] as number
-      );
-      const reach = half.reduce((sum, h, i) => sum + h * Math.abs(way[i] as number), 0);
-      block.faces.push(
-        cut.face(n, dot(unit(n), middle) + (reach / Math.hypot(...way)) * cut.between(0.72, 0.86))
-      );
-    }
-  };
+  const box = (at: Readonly<Vec3>, half: Readonly<Vec3>, axes = frame): Block =>
+    cut.box(
+      mix3(axes[0], at[0], axes[1], at[1], axes[2], at[2]),
+      axes as [Vec3, Vec3, Vec3],
+      half,
+      skew
+    );
   // A bar through the block along axis `k`: a plate stands out of the two sides it ends on.
   const bar = (k: number, low: number, high: number, u: number, v: number, slip: number): void => {
     const at: Vec3 = [0, 0, 0];
@@ -459,11 +492,12 @@ function cutMetal(cut: BodyCutter): void {
     bar(1, 0.86, 0.88, 0.3, 0.38, 0.05);
     bar(2, 0.88, 0.88, 0.38, 0.32, 0.05);
   } else if (family === 3) {
-    // Two heavy slabs slipped on each other, a lump on one of them.
-    const slip = cut.between(0.1, 0.18);
-    box([slip, -slip * 0.5, -0.36], [0.68, 0.7, 0.42]);
-    box([-slip, slip * 0.5, 0.34], [0.7, 0.62, 0.42]);
-    box([-0.2, 0.25, 0.5], [0.4, 0.44, 0.4]);
+    // Staggered plates on a spine.
+    const slip = (): number => cut.between(-0.14, 0.14);
+    box([slip(), slip(), -0.58], [0.5, 0.56, 0.22]);
+    box([slip() * 0.5, slip() * 0.5, -0.14], [0.7, 0.66, 0.22]);
+    box([slip(), slip(), 0.28], [0.56, 0.7, 0.2]);
+    box([slip(), slip(), 0.6], [0.44, 0.42, 0.22]);
     bar(0, 0.78, 0.78, 0.4, 0.3, 0.05);
   } else {
     // A block with a second one driven through it, turned.
@@ -916,11 +950,8 @@ export function cutRock(seed: number, mineral: number): RockCut {
 
 const BITE_SALT = 40_000;
 const SNAP_SALT = 41_000;
-const SHEAR_SALT = 42_000;
 /** Points gone from a crystal at each damage stage. */
 const CRYSTAL_SNAPPED = [0, 3, 6, 9] as const;
-/** How thick a slab metal loses with each chunk, off every side one was torn from. */
-const METAL_SHEARED = [0, 0.16, 0.24, 0.32] as const;
 /** Where each lost chunk sat, round from the side the rock was first struck, and how far fore or aft. */
 const BITES = [
   { round: 0, lean: 0 },
@@ -1013,8 +1044,7 @@ function rows(
 /**
  * The body of a rock that has lost `stage` chunks: the first where it was
  * struck, the rest round it, each a jagged pit through the outline with walls
- * that glow. A crystal loses the points nearest the struck side as well, and
- * from metal the whole slab round each pit is torn away.
+ * that glow. A crystal loses the points nearest the struck side as well.
  */
 export function rockBody(
   cut: RockCut,
@@ -1035,18 +1065,6 @@ export function rockBody(
     const depth = Math.max(0.2, surfaceAlong(cut.parts, way) - 0.34 - 0.08 * hash(20));
     bites.push(bitePlanes(way, depth, 0.88, hash));
   }
-  if (mineral === ROCK_MINERAL.metal) {
-    for (let i = 0; i < stage; i++) {
-      const hash = (salt: number): number => rockHash(seed, SHEAR_SALT + i * 9 + salt);
-      const way = rockBite(seed, i, struck);
-      const n = unit([0, 1, 2].map((k) => (way[k] as number) + (hash(k) - 0.5) * 0.4) as Vec3);
-      const d =
-        surfaceAlong(cut.parts, n) - (METAL_SHEARED[stage] as number) * (0.8 + 0.4 * hash(3));
-      for (const { faces } of blocks) {
-        faces.push({ n, d, tag: ROCK_BITE_TAG + hash(4) * 0.99 });
-      }
-    }
-  }
   if (mineral === ROCK_MINERAL.crystal && stage > 0) {
     const points = blocks
       .filter(({ faces }) => (faces[0] as Face).tag < ROCK_MATRIX_TAG)
@@ -1060,7 +1078,7 @@ export function rockBody(
         axis[1] + (hash(1) - 0.5) * 0.7,
         axis[2] + (hash(2) - 0.5) * 0.7,
       ]);
-      faces.push({ n, d: 0.4 + 0.24 * hash(3), tag: ROCK_BITE_TAG + hash(4) * 0.99 });
+      faces.push({ n, d: 0.5 + 0.22 * hash(3), tag: ROCK_BITE_TAG + hash(4) * 0.99 });
     }
   }
   return rows(bites, blocks);
@@ -1084,47 +1102,6 @@ export function shardBody(seed: number, mineral: number): RockBody {
   } else {
     cut.boulder([0, 0, 0], 0.72, 8);
   }
-  return single(cut);
-}
-
-/**
- * A big piece of a broken rock: a wedge of it, with the old crust of its mineral on the outside and
- * raw torn faces where it came away from the rest.
- */
-export function wedgeBody(seed: number, mineral: number): RockBody {
-  let salt = 0;
-  const cut = new BodyCutter(() => rockHash(seed, salt++));
-  // The heart of the rock lies behind it, at -x: the crust bulges to +x.
-  const long = mineral === ROCK_MINERAL.ice || mineral === ROCK_MINERAL.crystal;
-  const block =
-    mineral === ROCK_MINERAL.rubble
-      ? cut.boulder([0.05, 0, 0], 0.88, 12)
-      : cut.box([0, 0, 0], AXES, long ? [0.66, 0.92, 0.5] : [0.7, 0.72, 0.6], 0.16);
-  for (let k = 0; k < WEDGE_BEVELS && mineral !== ROCK_MINERAL.rubble; k++) {
-    const angle = ((k + cut.random()) / WEDGE_BEVELS) * TAU;
-    block.faces.push(
-      cut.face([cut.between(0.5, 1.1), Math.cos(angle), Math.sin(angle)], cut.between(0.62, 0.78))
-    );
-  }
-  const turn = cut.random() * TAU;
-  for (let k = 0; k < WEDGE_TEARS; k++) {
-    const angle = turn + (k / WEDGE_TEARS) * TAU + cut.between(-0.4, 0.4);
-    const open = cut.between(0.5, 1.1);
-    block.faces.push(
-      cut.face(
-        [-1, Math.cos(angle) * open, Math.sin(angle) * open],
-        cut.between(0.16, 0.34),
-        ROCK_BITE_TAG + cut.random() * 0.99
-      )
-    );
-  }
-  return single(cut);
-}
-
-const WEDGE_BEVELS = 4;
-const WEDGE_TEARS = 3;
-
-function single(cut: BodyCutter): RockBody {
   const [block] = cut.blocks as [Block];
   return rows([], [{ axis: block.axis, faces: chopped(block, cut.random, cut.long) }]);
 }

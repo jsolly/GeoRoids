@@ -713,25 +713,6 @@ export const scenarios = {
     ],
   },
 
-  'rubble-colossal': {
-    description: 'Break a colossal rubble rock: its damage states and its blast.',
-    observerKit: 'scout',
-    stage: (layout) => mineScene(layout, { material: 'rubble', size: 90, look: 1, health: 300 }),
-    steps: [
-      { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-wing', 'right-wing'] },
-      {
-        action: 'mine',
-        rock: 'ore',
-        shotIntervalMs: 420,
-        hitDelayMs: 40,
-        breakDelayMs: 130,
-        timeoutMs: 90_000,
-        captures: { approach: 'approach', hit: 'hit', break: 'break', after: 'debris' },
-      },
-      { action: 'wait', ms: 1800 },
-    ],
-  },
-
   'mine-chain': {
     description:
       'Break two gold rocks in a row, one behind the other, so the second break earns the CHAIN ' +

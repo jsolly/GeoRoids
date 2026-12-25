@@ -7,14 +7,14 @@
       "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4490,
   "stackArgs": [],
-  "command": "'bash' '-c' 'cd /home/user/wt-p15-title && node scripts/title-stills.ts'",
-  "askedAt": 1798189901963,
+  "command": "'node' 'pages.mjs' 'o' '[{\"name\":\"a\",\"w\":1440,\"h\":900},{\"name\":\"b\",\"w\":768,\"h\":1024},{\"name\":\"c\",\"w\":360,\"h\":640,\"dpr\":2,\"touch\":true},{\"name\":\"d\",\"w\":390,\"h\":844,\"dpr\":2,\"touch\":true,\"kit\":\"hauler\"},{\"name\":\"e\",\"w\":1920,\"h\":1080}]'",
+  "askedAt": 1798190045619,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/pages",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/pages"
     ],
     "links": [
       [

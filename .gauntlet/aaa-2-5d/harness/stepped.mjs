@@ -95,6 +95,33 @@ async function answered(answer, stalled) {
   }
 }
 
+/** Drawn frames a moved finger may take to reach its page: Chromium delivers it with the next. */
+const FINGER_FRAMES = 60;
+
+/** Evaluated in the page: where it was last told each finger on it is. */
+function installFingerLog() {
+  const fingers = new Map();
+  Object.defineProperty(window, '__fingers', { value: fingers });
+  const where = ({ pointerId, clientX, clientY }) => fingers.set(pointerId, [clientX, clientY]);
+  const gone = ({ pointerId }) => fingers.delete(pointerId);
+  window.addEventListener('pointerdown', where, { capture: true });
+  window.addEventListener('pointermove', where, { capture: true });
+  window.addEventListener('pointerup', gone, { capture: true });
+  window.addEventListener('pointercancel', gone, { capture: true });
+}
+
+/** Evaluated in the page: draws frames until a finger is at `x`, `y`; where they are if none is. */
+async function fingerArrives({ x, y, frames }) {
+  const there = ([atX, atY]) => Math.hypot(atX - x, atY - y) < 0.5;
+  for (let drawn = 0; drawn < frames; drawn++) {
+    await window.__stepped.realFrame();
+    if ([...window.__fingers.values()].some(there)) {
+      return null;
+    }
+  }
+  return JSON.stringify([...window.__fingers.values()]);
+}
+
 /** A pilot whose page lives on the recorder's clock. */
 class SteppedPilot extends Pilot {
   constructor({ recorder, tag, dpr, ...options }) {
@@ -132,6 +159,7 @@ class SteppedPilot extends Pilot {
       await this.context.addInitScript(`window.__readGameState = ${readGameState}`);
     }
     await this.context.addInitScript(installEventLog, WATCHED_EVENTS);
+    await this.context.addInitScript(installFingerLog);
     this.realPage = await this.context.newPage();
     this.watchErrors(this.realPage);
     const session = await this.context.newCDPSession(this.realPage);
@@ -205,6 +233,28 @@ class SteppedPilot extends Pilot {
         }
       })
     );
+  }
+
+  /**
+   * Chromium keeps a finger's move for the next frame the page draws. Left to the recorder, that is
+   * the one `Page.captureScreenshot` draws with the page's scale taken off, and the page is told the
+   * finger is at half its place (DPR 2), where it stays while the pilot holds it still. So the page
+   * draws a frame of its own first, and a finger that is not where it was sent stops the recording.
+   */
+  async touchMove(key, point) {
+    await super.touchMove(key, point);
+    const { clock } = this.recorder;
+    const elsewhere = await clock.track(
+      answered(
+        this.realPage.evaluate(fingerArrives, { x: point.x, y: point.y, frames: FINGER_FRAMES }),
+        () => `Stalled at frame ${clock.frame}: the page drew no frame for a moved finger`
+      )
+    );
+    if (elsewhere !== null) {
+      throw new Error(
+        `Frame ${clock.frame}: the ${key} finger went to ${point.x},${point.y}, but the page has its fingers at ${elsewhere}`
+      );
+    }
   }
 
   /** A tap lasts whole frames here; the page stamps each touch with the frame it lands on. */
@@ -415,7 +465,7 @@ function readFrame() {
       if (!of.has(bolt)) {
         of.set(bolt, window.__boltIds.next++);
       }
-      if (bolt.explodeTime === 0) {
+      if (!bolt.landing) {
         bolts.push([of.get(bolt), bolt.position.x, bolt.position.y]);
       }
     }

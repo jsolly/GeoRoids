@@ -471,6 +471,15 @@ export const scenarios = {
     ],
   },
 
+  'hangar-hands': {
+    description:
+      'Title hangar by hand: zoom in and out, point at a part, press it, then refit by keyboard.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [{ action: 'wait', ms: 1200 }, { action: 'hangarHands' }],
+  },
+
   'fly-cruise': {
     description: 'Free flight past rocks with two wingmen in formation.',
     observerKit: 'scout',

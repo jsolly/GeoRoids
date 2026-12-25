@@ -1,35 +1,33 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-a-1",
+      "case": "a-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
+    },
+    {
+      "id": "command-a-2",
+      "case": "a-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
+    },
+    {
+      "id": "command-a-3",
+      "case": "a-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
+    },
+    {
+      "id": "command-a-4",
+      "case": "a-4",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh'",
-  "askedAt": 1798159409310,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/fit",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/fit"
-    ],
-    "links": [
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/freezes/fit-tree",
-        "."
-      ],
-      [
-        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "ae8a4e5bd442b9d23137c85ece0465012730214f with uncommitted edits"
+  "collect": "results",
+  "command": "mkdir -p results; npm run check:shaders && npm run build && TEST_SUITE=e2e npm test -- --reporter=default --reporter=json --outputFile.json=results/results.json --shard=${REMOTE_CASE#*-}/4",
+  "askedAt": 1798159423983,
+  "target": "cd076c162b6b00cda6540ef23815fa3fe5bcd74c"
 }

@@ -371,13 +371,7 @@ export function buildHangarModel(
   const slots: readonly StageSlot[] = kitSlots(kitId);
   const parts = kitId === 'scout' ? scoutParts(loadout) : haulerParts(loadout, utility);
   parts.sort((a, b) => slots.indexOf(a.slot) - slots.indexOf(b.slot));
-  return {
-    parts,
-    /** Worked out when first asked for: the stage does it in steps, ahead of its first picture. */
-    get whole() {
-      return occlusionGrid(parts);
-    },
-  };
+  return { parts, whole: occlusionGrid(parts) };
 }
 
 /**

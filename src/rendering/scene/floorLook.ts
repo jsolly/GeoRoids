@@ -21,7 +21,11 @@
  * - The ink is dim until something lights it: ships, rocks and hearths are floor
  *   lights that lift nearby lines toward full in their own color, pool a soft
  *   ground glow that rakes across the relief (slopes facing the light catch it,
- *   their backs stay dark) and cast a contact shadow (`FLOOR_LIGHT`).
+ *   their backs stay dark) and press the ground dark around their bodies (`FLOOR_LIGHT`).
+ * - Three steps of brightness, always: hulls and rocks, then the lines and lit bands of the
+ *   ground at a little over half of that, then the dark between. Where lines crowd together
+ *   on a steep slope most of them step back and the slope is shaded as one (`CROWD`), and no lit
+ *   ground passes `GROUND_CEILING`. Only a ridden rail and the line under a hull burn near white.
  * - Contour lock lights the ridden level in the pilot's color around the ship
  *   on the frame the lock lands, sends a pulse running out along the rail, and
  *   fades over a short release when the lock lets go.
@@ -33,10 +37,39 @@ import { splineSlopes, splineWeights } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { PALETTE } from '../../constants';
 import type { TerrainHeights } from '../../physics/terrain/terrainSession';
+import type { FloorShade } from './sceneFrame';
 import { glslFloat, glslVec3, hexToRgb, KEY_LIGHT, type Rgb, SHADOW_DIRECTION } from './shading';
 
 /** Every 4th contour level is an index line, over twice as heavy as the rest. */
 const CONTOUR_INDEX_EVERY = 4;
+
+/**
+ * Where the contour levels lie close together, ground cut and lined at every one of them would be a
+ * zebra as loud as the rocks on it. So as neighbouring levels come nearer than `from` CSS pixels, and
+ * wholly by `to`, every four terraces give way to one broad one between two index lines, whose light
+ * runs from brow to foot with `band` of the contrast and whose edge casts its shadow and catches its
+ * lip at `edge` of their strength, so the slope is one form, and the lines between fade:
+ * the middle one down to `middle` of its light and the two beside it to `side`; an index line keeps
+ * `index`. A hairline has gone by the time the levels are `hairTo` apart. Seen from farther out more of
+ * the ground is crowded, so more of the lines go.
+ */
+const CROWD = {
+  from: 58,
+  to: 22,
+  band: 0.85,
+  edge: 0.8,
+  index: 0.8,
+  middle: 0.34,
+  side: 0.1,
+  hairFrom: 84,
+  hairTo: 44,
+} as const;
+
+/**
+ * No ground, however lit, passes this: its brightness rolls off above `knee`, within `room` more, so
+ * every hull and rock stands off it. Lines are drawn over it and the rail burns past it.
+ */
+const GROUND_CEILING = { knee: 0.17, room: 0.2 } as const;
 
 /**
  * The shaded relief: the floor reads as a stack of terraces cut at the contour
@@ -168,6 +201,20 @@ const RELIEF = {
   slopeStore: 1000,
 } as const;
 
+/**
+ * Loose stones on the ground (GL only) that show only while a light rakes over them, so close up the
+ * ground is rock and in the dark it is calm: one in each `cell` world units of ground, in this `share`
+ * of the cells, from `least` to `most` across its middle, and how much more of that light its near side
+ * throws back.
+ */
+export const LIT_DETAIL = {
+  cell: 15,
+  share: 0.42,
+  least: 0.8,
+  most: 3.4,
+  gain: 0.75,
+} as const;
+
 /** Unit direction toward the key light in the floor plane. */
 const KEY_PLANAR = (() => {
   const length = Math.hypot(KEY_LIGHT[0], KEY_LIGHT[1]);
@@ -190,15 +237,13 @@ export const CONTOUR_INK = {
   indexAlpha: 1,
   indexHalfWidth: 1.05,
   indexGlow: 6,
-  indexWhiteMix: 0.22,
   /**
    * Slow light travels along the index lines, so the ground is never quite still (GL only): a wave
    * of it crosses each height its own way, so it runs along the lines, `wave` world units from
    * crest to crest at `speed` a second, `sharp` as a power of its cosine. At its crest a line is
-   * `gain` brighter, turned `white` of the way to white and `widen` CSS pixels wider each side.
-   * Reduced motion stops it where it is.
+   * `gain` brighter and `widen` CSS pixels wider each side. Reduced motion stops it where it is.
    */
-  idle: { wave: 1100, speed: 130, sharp: 14, gain: 1.3, white: 0.45, widen: 0.35 },
+  idle: { wave: 1100, speed: 130, sharp: 14, gain: 0.35, widen: 0.3 },
   /** Hairline halfway between two levels: a faint, glowless thread that is never caught. */
   hairAlpha: 0.2,
   hairHalfWidth: 0.34,
@@ -226,7 +271,7 @@ export const FLOOR_LIGHT = {
   /** Contour ink brightness with no light near it, as a share of its lit look. */
   ambient: 0.62,
   /** The most light can lift a line, as a share of its lit look. */
-  maxGain: 1.4,
+  maxGain: 0.9,
   /** How far a fully lit line turns toward the light's color. */
   tint: 0.5,
   /** Ground glow on the floor, per unit of light intensity, and how much tighter it falls off. */
@@ -246,17 +291,26 @@ export const FLOOR_LIGHT = {
    * is held back deepens the light's color by `deepen` instead of paling it. The ground it falls on
    * turns to its hue by up to `stain`, so firelight on blue ground is amber, not grey (GL only).
    */
-  held: { least: 0.06, own: 1.5, lip: 0.34, lipShare: 0.3, deepen: 0.9, stain: 0.88 },
+  held: {
+    least: 0.04,
+    own: 0.9,
+    lip: 0.2,
+    lipShare: 0.3,
+    deepen: 0.9,
+    stain: 0.88,
+  },
   /**
    * The shadow of a building (`SceneFrame.cast`, GL only), away from the key light: how dark it is,
    * how far it falls where the ground is level with its foot, and how much further it falls on every
    * terrace below that, in world units, so its edge breaks at each step down.
    */
   cast: { dark: 0.7, fall: 30, step: 20, steps: 4, from: 0.86, to: 1.3 },
-  /** Contact shadow: how dark the floor and its ink get right under a body. */
-  shadow: 0.78,
-  /** And how much of the light thrown there it keeps off (GL only), so a body sits firmly on lit ground. */
-  litShadow: 0.35,
+  /**
+   * Every body presses the ground round it down: a wide, soft shade (`shade` of each source below)
+   * that dims the ground and its lines alike and has no edge to see; where two meet the darker one
+   * shows. This is how much of the light thrown there it keeps off too (GL only).
+   */
+  litShade: 0.5,
   /**
    * A light hangs this share of its reach above the floor, so it rakes across the
    * relief: a slope facing it catches up to `reliefMax` times a flat face's
@@ -274,12 +328,12 @@ export const FLOOR_LIGHT = {
    * how dark a wall between the light and the ground throws its shadow. What a level top does
    * throw back of a low light is lit ground, not a coat of the light: `own` is how much of it is the
    * ground's own color under that light, so no light lies on a plateau as a patch of paint.
-   * A light on a body burns from the top of it, `mast` of its contact shadow's radius higher.
+   * A light on a body burns from the top of it, `mast` of its shade's radius higher.
    */
   terrace: {
     top: 0.2,
     own: 0.9,
-    mast: 0.5,
+    mast: 0.35,
     slope: 2.1,
     edge: 2.6,
     edgeWidth: 8,
@@ -288,9 +342,14 @@ export const FLOOR_LIGHT = {
   },
   /**
    * Light sources. Reach is world units (a hull or rock reach also grows with
-   * its radius); shadow is the contact shadow's radius in body radii.
+   * its radius). Their shade is `perRadius` body radii and `past` world units more across, and
+   * `depth` dark at its middle.
    */
-  localShip: { reach: 270, intensity: 0.48, shadow: 3 },
+  localShip: {
+    reach: 270,
+    intensity: 0.48,
+    shade: { perRadius: 3.2, past: 0, depth: 0.74 },
+  },
   /**
    * Ship pools are sized for a view whose short side spans this many world
    * units (a desktop window); a narrower view (a phone) shrinks them in
@@ -298,8 +357,19 @@ export const FLOOR_LIGHT = {
    */
   poolView: 900,
   minPoolShare: 0.5,
-  crewShip: { reach: 230, intensity: 0.52, shadow: 2.6 },
-  rock: { reach: 62, reachPerRadius: 2.3, intensity: 0.85, shadow: 2.1 },
+  crewShip: {
+    reach: 230,
+    intensity: 0.52,
+    shade: { perRadius: 3, past: 0, depth: 0.74 },
+  },
+  /** Ice is the ground's own blue, so the ground behind it is pressed down twice as hard. */
+  rock: {
+    reach: 62,
+    reachPerRadius: 3.1,
+    intensity: 0.45,
+    shade: { perRadius: 3.1, past: 14, depth: 0.48 },
+    iceDepth: 0.95,
+  },
   hearth: { reach: 300, reachPerRadius: 2, intensity: 1.5 },
   /**
    * The light a hull leaves behind it, low enough to rake the slopes it passed: reach, and
@@ -308,15 +378,24 @@ export const FLOOR_LIGHT = {
   wake: { reach: 185, intensity: 1.5 },
 } as const;
 
-/** x, y, reach, intensity | r, g, b, contact shadow radius (0: none). */
-export const FLOOR_LIGHT_ROW = 8;
+/** x, y, reach, intensity | r, g, b, shade radius (0: none) | shade depth, and three unused. */
+export const FLOOR_LIGHT_ROW = 12;
+
+/** The shade of a body of `radius` whose source is described by `look`, `depth` dark. */
+export function bodyShade(
+  look: Readonly<{ perRadius: number; past: number; depth: number }>,
+  radius: number,
+  depth = look.depth
+): FloorShade {
+  return { radius: radius * look.perRadius + look.past, depth };
+}
 
 export interface FloorLightSample {
   /** Summed light (0 when nothing is near). */
   gain: number;
   /** Light color weighted by its contribution. */
   tint: Rgb;
-  /** 0..1 contact shadow. */
+  /** 0..1: how dark the bodies near it press the point. */
   shade: number;
 }
 
@@ -374,7 +453,7 @@ export function floorLightAt(
     const shadow = lights[o + 7] as number;
     if (shadow > 0) {
       const s = Math.max(0, 1 - d2 / (shadow * shadow));
-      out.shade = Math.max(out.shade, s * s);
+      out.shade = Math.max(out.shade, (lights[o + 8] as number) * s * s);
     }
   }
   if (weight > 0) {
@@ -394,8 +473,8 @@ export function inkKeyShade(n: Readonly<ReliefNormal>): number {
 
 /**
  * Light the ink of one contour line point: the same arithmetic as the GL line
- * shader's `litInk` with its contact shadow applied. (The twin paints the
- * contact shadows over the lock afterwards, as the shader applies it after
+ * shader's `litInk` with the bodies' shade applied. (The twin paints their
+ * shade over the lock afterwards, as the shader applies it after
  * the lock.) `keyShade` is `inkKeyShade` of the face under the point (1: flat).
  * Writes into `out`, starting from the line's own ink.
  */
@@ -406,8 +485,7 @@ export function litInk(
   keyShade = 1
 ): ContourInkStyle {
   const lift =
-    Math.min(FLOOR_LIGHT.maxGain, FLOOR_LIGHT.ambient * keyShade + light.gain) *
-    (1 - FLOOR_LIGHT.shadow * light.shade);
+    Math.min(FLOOR_LIGHT.maxGain, FLOOR_LIGHT.ambient * keyShade + light.gain) * (1 - light.shade);
   const turn = light.gain > 1e-4 ? Math.min(1, light.gain) * FLOOR_LIGHT.tint : 0;
   for (let c = 0; c < 3; c++) {
     const base = ink.color[c] as number;
@@ -472,15 +550,17 @@ vec3 terraceHue(vec3 light, vec3 ground, float share) {
  */
 const FAINTEST_LIGHT = '1e-12';
 
+const LIGHT_VEC4S = (FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW) / 4;
+
 /**
  * GLSL twin of `floorLightAt`, `inkKeyShade` and `litInk`, and the same lights on the ground
- * (`groundLight`); `u_lights` holds two vec4 per light. `litInk` keeps a flat face; the `On` forms
+ * (`groundLight`); `u_lights` holds three vec4 per light. `litInk` keeps a flat face; the `On` forms
  * take the relief normal under the point and the lights to add up, one bit each, so a vertex
  * stage that lists the few near its piece of floor (`FLOOR_LIGHT_NEAR_GLSL`)
  * spares every pixel there the rest.
  */
 export const FLOOR_LIGHT_GLSL = `
-uniform vec4 u_lights[${FLOOR_LIGHT.capacity * 2}];
+uniform vec4 u_lights[${LIGHT_VEC4S}];
 uniform int u_lightCount;
 ${TERRACE_LIGHT_GLSL}
 // The place in the list of the light the lowest bit of 'near' names.
@@ -492,8 +572,8 @@ void inkLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 ti
   float weight = 0.0;
   for (; near != 0u; near &= near - 1u) {
     int i = nextLight(near);
-    vec4 a = u_lights[i * 2];
-    vec4 b = u_lights[i * 2 + 1];
+    vec4 a = u_lights[i * 3];
+    vec4 b = u_lights[i * 3 + 1];
     vec2 d = world - a.xy;
     float d2 = dot(d, d);
     float t = max(0.0, 1.0 - d2 / (a.z * a.z));
@@ -507,42 +587,54 @@ void inkLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 ti
     tint += b.rgb * f * f;
     if (b.w > 0.0) {
       float s = max(0.0, 1.0 - d2 / (b.w * b.w));
-      shade = max(shade, s * s);
+      shade = max(shade, u_lights[i * 3 + 2].x * s * s);
     }
   }
   if (weight > ${FAINTEST_LIGHT}) { tint *= gain / weight; }
 }
-// The lights' glow on 'ground'; 'shade' is the bodies' contact shadow there.
-vec3 groundLight(highp uint near, vec2 world, vec3 n, Terrace at, vec3 ground, out float shade) {
+// The lights' glow on 'ground'; 'shade' is how dark the bodies there press it, 'from' the way the
+// light comes from along the ground, as long as it is low.
+vec3 groundLight(highp uint near, vec2 world, vec3 n, Terrace at, vec3 ground, out float shade, out vec2 from) {
   vec3 tint = vec3(0.0);
   shade = 0.0;
+  from = vec2(0.0);
   vec2 glow = vec2(0.0); // all of it, and what level tops throw back
   float weight = 0.0;
   for (; near != 0u; near &= near - 1u) {
     int i = nextLight(near);
-    vec4 a = u_lights[i * 2];
-    vec4 b = u_lights[i * 2 + 1];
+    vec4 a = u_lights[i * 3];
+    vec4 b = u_lights[i * 3 + 1];
     vec2 d = world - a.xy;
     float d2 = dot(d, d);
     float t = max(0.0, 1.0 - d2 / (a.z * a.z));
     if (t <= 0.0) { continue; }
     float lift = a.z * ${glslFloat(FLOOR_LIGHT.height)} + b.w * ${glslFloat(FLOOR_LIGHT.terrace.mast)};
-    vec2 f = t * t * t * t * a.w * terraceCatch(at, n, -d / sqrt(d2 + lift * lift));
+    vec2 low = -d / sqrt(d2 + lift * lift);
+    vec2 f = t * t * t * t * a.w * terraceCatch(at, n, low);
+    from += low * f.x * f.x;
     glow += f * ${glslFloat(FLOOR_LIGHT.groundGlow)};
     weight += f.x * f.x;
     tint += b.rgb * f.x * f.x;
     if (b.w > 0.0) {
       float s = max(0.0, 1.0 - d2 / (b.w * b.w));
-      shade = max(shade, s * s);
+      shade = max(shade, u_lights[i * 3 + 2].x * s * s);
     }
   }
   if (weight <= ${FAINTEST_LIGHT}) { return vec3(0.0); }
+  from /= weight;
   float over = max(0.0, glow.x - ${glslFloat(FLOOR_LIGHT.glowKnee)});
   float kept = min(glow.x, ${glslFloat(FLOOR_LIGHT.glowKnee)}) + ${glslFloat(FLOOR_LIGHT.glowRoom)} * (1.0 - exp(-over / ${glslFloat(FLOOR_LIGHT.glowRoom)}));
   return terraceHue(tint / weight * kept, ground, glow.y / glow.x);
 }
+// Lit ground never as bright as what stands on it ('GROUND_CEILING').
+vec3 groundUnderCeiling(vec3 c) {
+  float bright = dot(c, vec3(0.3, 0.5, 0.2));
+  float over = max(0.0, bright - ${glslFloat(GROUND_CEILING.knee)});
+  float most = bright - over + ${glslFloat(GROUND_CEILING.room)} * (1.0 - exp(-over / ${glslFloat(GROUND_CEILING.room)}));
+  return c * (most / max(bright, 1e-4));
+}
 // Ground under all the colored light on it, held to what its relief can show ('FLOOR_LIGHT.held').
-// 'ground' is as bright as it would be with no body's shadow on it, 'shaded' as it is.
+// 'ground' is as bright as it would be with no body's shade on it, 'shaded' as it is.
 vec3 litGround(vec3 light, vec3 ground, vec3 shaded, Terrace at) {
   float bright = max(light.r, max(light.g, light.b));
   if (bright < 1e-4) { return shaded; }
@@ -560,7 +652,7 @@ float inkKeyShade(vec3 n) {
   return ${glslFloat(CONTOUR_INK.keyShadow)} + ${glslFloat(1 - CONTOUR_INK.keyShadow)}
     * max(0.0, dot(n, ${glslVec3(KEY_LIGHT)})) / ${glslFloat(KEY_LIGHT[2])};
 }
-// Lifts and tints the ink; returns how much the contact shadow keeps (1: none), which the
+// Lifts and tints the ink; returns how much of it the bodies' shade leaves (1: all), which the
 // caller applies after the lock, so a hull sits in a dark pocket even on its own lit rail.
 float litInkOn(highp uint near, vec2 world, vec3 n, inout vec3 color, inout float alpha) {
   float gain;
@@ -572,7 +664,7 @@ float litInkOn(highp uint near, vec2 world, vec3 n, inout vec3 color, inout floa
     color = mix(color, tint / gain, min(1.0, gain) * ${glslFloat(FLOOR_LIGHT.tint)});
   }
   alpha *= lift;
-  return 1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade;
+  return 1.0 - shade;
 }
 float litInk(vec2 world, inout vec3 color, inout float alpha) {
   return litInkOn((1u << uint(u_lightCount)) - 1u, world, vec3(0.0, 0.0, 1.0), color, alpha);
@@ -593,16 +685,48 @@ float castShade(vec2 world, float height) {
 
 /** For a vertex stage: which of the lights reach within `around` of a point, one bit each. */
 export const FLOOR_LIGHT_NEAR_GLSL = `
-uniform vec4 u_lights[${FLOOR_LIGHT.capacity * 2}];
+uniform vec4 u_lights[${LIGHT_VEC4S}];
 uniform int u_lightCount;
 uint floorLightsNear(vec2 world, float around) {
   uint near = 0u;
   for (int i = 0; i < u_lightCount; i++) {
-    vec4 light = u_lights[i * 2];
+    vec4 light = u_lights[i * 3];
     if (distance(light.xy, world) < light.z + around) { near |= 1u << uint(i); }
   }
   return near;
 }`;
+
+/**
+ * GLSL twins of `crowdedAt` and `keptInk`: how crowded levels `spacing` CSS pixels apart are, and how
+ * much light a line of `level` keeps there.
+ */
+const CROWD_GLSL = `
+float crowdedAt(float spacing) {
+  return 1.0 - smoothstep(${glslFloat(CROWD.to)}, ${glslFloat(CROWD.from)}, spacing);
+}
+float keptInk(float level, float spacing) {
+  if (abs(fract(level) - 0.5) < 0.25) {
+    return smoothstep(${glslFloat(CROWD.hairTo)}, ${glslFloat(CROWD.hairFrom)}, spacing);
+  }
+  float off = abs(level - ${glslFloat(CONTOUR_INDEX_EVERY)} * floor(level / ${glslFloat(CONTOUR_INDEX_EVERY)} + 0.5));
+  float kept = off < 0.5 ? ${glslFloat(CROWD.index)} : off > 1.5 ? ${glslFloat(CROWD.middle)} : ${glslFloat(CROWD.side)};
+  return mix(1.0, kept, crowdedAt(spacing));
+}`;
+
+/** The share of its light a line of `level` keeps where the levels lie `spacing` CSS pixels apart (`CROWD`). */
+export function keptInk(level: number, spacing: number): number {
+  if (!Number.isInteger(level)) {
+    return smoothstep(CROWD.hairTo, CROWD.hairFrom, spacing);
+  }
+  const off = Math.abs(level - CONTOUR_INDEX_EVERY * Math.round(level / CONTOUR_INDEX_EVERY));
+  const kept = off === 0 ? CROWD.index : off === 2 ? CROWD.middle : CROWD.side;
+  return 1 + (kept - 1) * crowdedAt(spacing);
+}
+
+/** World units between neighbouring levels where the ground has the slope of `sample`. */
+export function levelSpacing(sample: Readonly<ReliefSample>): number {
+  return TERRAIN.CONTOUR_INTERVAL / Math.max(Math.hypot(sample.slopeX, sample.slopeY), 1e-6);
+}
 
 /**
  * GL contour rows carry their level and rail in one float, `rail × stride +
@@ -654,6 +778,8 @@ export const CONTOUR_LOCK_LOOK = {
   hush: { ink: 0.55, from: 0.1, press: 2.4, seconds: 0.25, threat: 0.8 },
   /** A capture in reach breathes at this strength and rate. */
   candidate: 0.4,
+  /** The nearest line a press could not catch yet shows this much, so it is plain which it is. */
+  outOfReach: 0.16,
   candidateSwing: 0.1,
   candidateHz: 1.1,
   /** And where the hull would meet it, the line is lit this much more. */
@@ -891,12 +1017,9 @@ export function contourInk(index: number, out: ContourInkStyle): ContourInkStyle
     return out;
   }
   const major = index % CONTOUR_INDEX_EVERY === 0;
-  const white = major ? CONTOUR_INK.indexWhiteMix : 0;
   for (let c = 0; c < 3; c++) {
     const low = CONTOUR_INK.low[c] as number;
-    const high = CONTOUR_INK.high[c] as number;
-    const hue = low + (high - low) * tone;
-    out.color[c] = hue + (1 - hue) * white;
+    out.color[c] = low + ((CONTOUR_INK.high[c] as number) - low) * tone;
   }
   out.alpha = major ? CONTOUR_INK.indexAlpha : CONTOUR_INK.alpha;
   out.halfWidth = major ? CONTOUR_INK.indexHalfWidth : CONTOUR_INK.halfWidth;
@@ -982,9 +1105,72 @@ interface TerraceSample {
   shadow: number;
   /** 0..1 light on its terrace's lit edge. */
   lip: number;
-  /** 0 at the foot of its terrace, under the step up, to 1 on the brow over the step down. */
-  brow: number;
+  /**
+   * The light from the foot of its terrace, under the step up, to its brow over the step down, as a
+   * share of a level face's: `RELIEF.foot` and `brow`, or on crowded ground the one run across four.
+   */
+  run: number;
 }
+
+/** How a terrace's light climbs from its foot (0) to its brow (1): late, so its open top stays dark. */
+function browRise(brow: number): number {
+  return (brow * brow * (3 - 2 * brow)) ** RELIEF.plateau;
+}
+
+/** The mean of `browRise` across a terrace: what the bands between crowded lines settle to. */
+const MEAN_RISE = (() => {
+  let sum = 0;
+  for (let n = 0; n < 100; n++) {
+    sum += browRise((n + 0.5) / 100);
+  }
+  return sum / 100;
+})();
+
+/** 0..1: how crowded levels `spacing` CSS pixels apart are. */
+function crowdedAt(spacing: number): number {
+  return 1 - smoothstep(CROWD.to, CROWD.from, spacing);
+}
+
+/** The light of one flight of steps at a point: up its terrace (`browRise`), in its shadow, on its lip. */
+interface StepLight {
+  rise: number;
+  shadow: number;
+  lip: number;
+}
+
+/**
+ * The light of steps `run` world units apart at a point `above` (0..1) of the way up from one to the
+ * next, on ground turned `facing` (-1..1) away from the key light.
+ */
+function stepLight(
+  above: number,
+  run: number,
+  footprint: number,
+  facing: number,
+  out: StepLight
+): StepLight {
+  const { stepShadow, lipWidth } = RELIEF;
+  const toUp = (1 - above) * run;
+  const toDown = above * run;
+  // How much of this pixel lies on the terrace over the edge above, and under the one below.
+  const over = Math.max(0, 0.5 - toUp / footprint);
+  const under = Math.max(0, 0.5 - toDown / footprint);
+  out.rise = browRise((1 - above) * (1 - over - under) + over);
+  out.shadow = 0;
+  out.lip = 0;
+  if (facing > 0) {
+    const t = Math.max(0, 1 - toUp / (stepShadow * facing + footprint));
+    out.shadow = Math.max(t * t * (1 - over), under);
+  } else {
+    const width = lipWidth + footprint;
+    const t = Math.max(0, 1 - toDown / width);
+    out.lip = Math.max(t * t * (1 - under), over) * -facing * (lipWidth / width);
+  }
+  return out;
+}
+
+const eachStep: StepLight = { rise: 0, shadow: 0, lip: 0 };
+const everyFourth: StepLight = { rise: 0, shadow: 0, lip: 0 };
 
 /**
  * The terrace steps around a point: the step up (the next contour level, which
@@ -994,53 +1180,45 @@ interface TerraceSample {
  * steps come from the height and slope. `footprint` is the world size of one
  * pixel or sample: a pixel an edge crosses takes its share of either side, so an edge is as
  * smooth as the line drawn on it, and narrow features widen to the footprint and dim in
- * step, so they neither alias nor vanish.
+ * step, so they neither alias nor vanish. `css` is the world size of a CSS pixel: steps crowded
+ * together on the screen give way to one broad step for every four (`CROWD`).
  */
 function terraceAt(
   sample: Readonly<ReliefSample>,
   footprint: number,
+  css: number,
   out: TerraceSample
 ): TerraceSample {
   const r = RELIEF;
   const interval = TERRAIN.CONTOUR_INTERVAL;
-  const steep = Math.hypot(sample.slopeX, sample.slopeY);
+  const steep = Math.max(1e-6, Math.hypot(sample.slopeX, sample.slopeY));
   const level = sample.height / interval;
   const above = level - Math.floor(level);
-  const run = interval / Math.max(steep, 1e-6);
-  const toUp = (1 - above) * run;
-  const toDown = above * run;
-  // How much of this pixel lies on the terrace over the edge above, and under the one below.
-  const over = Math.max(0, 0.5 - toUp / footprint);
-  const under = Math.max(0, 0.5 - toDown / footprint);
+  const run = interval / steep;
   const cut = smoothstep(r.stepSlope, r.stepFull, steep);
+  const over = Math.max(0, 0.5 - ((1 - above) * run) / footprint);
+  const under = Math.max(0, 0.5 - (above * run) / footprint);
   const terrace = (Math.floor(level) + 0.5 + over - under) * interval;
   out.height = sample.height + (terrace - sample.height) * cut;
-  // Where the steps melt into flat ground there is no foot or brow either.
-  out.brow = 0.5 + ((1 - above) * (1 - over - under) + over - 0.5) * cut;
-  out.shadow = 0;
-  out.lip = 0;
-  if (cut <= 0) {
-    return out;
-  }
   const facing = (sample.slopeX * KEY_PLANAR[0] + sample.slopeY * KEY_PLANAR[1]) / steep;
-  if (facing > 0) {
-    const t = Math.max(0, 1 - toUp / (r.stepShadow * facing + footprint));
-    out.shadow = Math.max(t * t * (1 - over), under) * cut;
-  } else {
-    const width = r.lipWidth + footprint;
-    const t = Math.max(0, 1 - toDown / width);
-    out.lip = Math.max(t * t * (1 - under), over) * -facing * (r.lipWidth / width) * cut;
-  }
+  const four = level / CONTOUR_INDEX_EVERY - Math.floor(level / CONTOUR_INDEX_EVERY);
+  const crowd = crowdedAt(run / css);
+  const each = stepLight(above, run, footprint, facing, eachStep);
+  const broad = stepLight(four, run * CONTOUR_INDEX_EVERY, footprint, facing, everyFourth);
+  const band = MEAN_RISE + (broad.rise - MEAN_RISE) * CROWD.band;
+  out.run = 1 - r.foot + (r.foot + r.brow) * (each.rise + (band - each.rise) * crowd);
+  out.shadow = cut * (each.shadow + (broad.shadow * CROWD.edge - each.shadow) * crowd);
+  out.lip = cut * (each.lip + (broad.lip * CROWD.edge - each.lip) * crowd);
   return out;
 }
 
-const shadeTerrace: TerraceSample = { height: 0, shadow: 0, lip: 0, brow: 0.5 };
+const shadeTerrace: TerraceSample = { height: 0, shadow: 0, lip: 0, run: 1 };
 
 /**
  * The floor's color at world point (`x`, `y`) from its relief sample, before
  * any floor light: terraces tinted by their level, broad slope light from the
  * key, step shadows and lit lips, occlusion in hollows, crest lift and basin
- * haze. `footprint` is the world size of one pixel or sample. `RELIEF_GLSL`'s
+ * haze. `footprint` is the world size of one pixel or sample, `css` of a CSS pixel. `RELIEF_GLSL`'s
  * `shadeRelief` is the same expression with the surface material (grain, swells and
  * bedding) worked in, most of which averages out over one of the twin's samples.
  */
@@ -1049,10 +1227,11 @@ function shadeRelief(
   x: number,
   y: number,
   footprint: number,
+  css: number,
   out: Rgb
 ): Rgb {
   const r = RELIEF;
-  const step = terraceAt(sample, footprint, shadeTerrace);
+  const step = terraceAt(sample, footprint, css, shadeTerrace);
   const tone = elevationTone(sample.height + (step.height - sample.height) * r.terrace);
   const n = reliefNormal(sample, shadeNormal);
   const lambert = Math.max(0, n[0] * KEY_LIGHT[0] + n[1] * KEY_LIGHT[1] + n[2] * KEY_LIGHT[2]);
@@ -1060,8 +1239,7 @@ function shadeRelief(
   const hollow = Math.max(0, sample.cavity);
   const crest = Math.max(0, -sample.cavity);
   const occlusion = (1 - r.cavityShade * hollow) * (1 - r.stepShadowShade * step.shadow);
-  const rise = (step.brow * step.brow * (3 - 2 * step.brow)) ** r.plateau;
-  const light = (r.ambient + r.direct * key) * occlusion * (1 - r.foot + (r.foot + r.brow) * rise);
+  const light = (r.ambient + r.direct * key) * occlusion * step.run;
   const lift = Math.max(0, key - 1) * occlusion;
   const fill = Math.max(0, 1 - key) * occlusion;
   const haze =
@@ -1268,7 +1446,7 @@ export function shadedReliefFor(relief: FloorRelief): ShadedRelief {
     for (let i = 0; i < dim; i++) {
       const x = relief.originX + i * cell;
       reliefAt(relief, x, y, bakeSample);
-      shadeRelief(bakeSample, x, y, cell, bakeColor);
+      shadeRelief(bakeSample, x, y, cell, 1, bakeColor);
       const k = (j * dim + i) * 3;
       colors[k] = Math.round(Math.min(1, bakeColor[0]) * 255);
       colors[k + 1] = Math.round(Math.min(1, bakeColor[1]) * 255);
@@ -1324,6 +1502,7 @@ vec2 hazeNoise(vec2 world) {
  * lattice samples per world unit and 1 / samples per side.
  */
 export const RELIEF_GLSL = `${CELL_HASH_GLSL}
+${CROWD_GLSL}
 // height, slope x, slope y (height per world unit), cavity: the exact surface, from the 4 x 4
 // control heights round the point, packed 2 x 2 to a texel of the controls (packFloorControls).
 // They are full floats, fetched and never filtered: half floats and filter weights are too
@@ -1358,39 +1537,40 @@ vec3 reliefSampleNormal(vec4 relief) {
   float tilt = ${glslFloat(RELIEF.exaggeration)} * (1.0 + ${glslFloat(RELIEF.gentle)} / (1.0 + steep));
   return normalize(vec3(-relief.yz * tilt, 1.0));
 }
-// How far a point has come from the foot of its terrace to its brow, eased (terraceAt's brow).
-float terraceBrow(float height, float steep, float footprint) {
-  float level = height / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
-  float above = level - floor(level);
-  float run = ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / max(steep, 1e-6);
-  float over = max(0.0, 0.5 - (1.0 - above) * run / footprint);
-  float under = max(0.0, 0.5 - above * run / footprint);
-  float cut = smoothstep(${glslFloat(RELIEF.stepSlope)}, ${glslFloat(RELIEF.stepFull)}, steep);
-  float brow = 0.5 + ((1.0 - above) * (1.0 - over - under) + over - 0.5) * cut;
-  return pow(brow * brow * (3.0 - 2.0 * brow), ${glslFloat(RELIEF.plateau)});
-}
-// terrace height, shadow, lip, slope: the GLSL twin of terraceAt.
-vec4 terraceAt(vec4 relief, float footprint) {
-  float steep = length(relief.yz);
-  float level = relief.x / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
-  float above = level - floor(level);
-  float run = ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / max(steep, 1e-6);
+float browRise(float brow) { return pow(brow * brow * (3.0 - 2.0 * brow), ${glslFloat(RELIEF.plateau)}); }
+// Rise, shadow and lip: the GLSL twin of stepLight.
+vec3 stepLight(float above, float run, float footprint, float facing) {
   float toUp = (1.0 - above) * run;
   float toDown = above * run;
   float over = max(0.0, 0.5 - toUp / footprint);
   float under = max(0.0, 0.5 - toDown / footprint);
-  float cut = smoothstep(${glslFloat(RELIEF.stepSlope)}, ${glslFloat(RELIEF.stepFull)}, steep);
-  float height = mix(relief.x, (floor(level) + 0.5 + over - under) * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)}, cut);
-  if (cut <= 0.0) { return vec4(height, 0.0, 0.0, steep); }
-  float facing = dot(relief.yz, vec2(${glslFloat(KEY_PLANAR[0])}, ${glslFloat(KEY_PLANAR[1])})) / steep;
+  float rise = browRise((1.0 - above) * (1.0 - over - under) + over);
   if (facing > 0.0) {
     float t = max(0.0, 1.0 - toUp / (${glslFloat(RELIEF.stepShadow)} * facing + footprint));
-    return vec4(height, max(t * t * (1.0 - over), under) * cut, 0.0, steep);
+    return vec3(rise, max(t * t * (1.0 - over), under), 0.0);
   }
   float width = ${glslFloat(RELIEF.lipWidth)} + footprint;
   float t = max(0.0, 1.0 - toDown / width);
-  float lip = max(t * t * (1.0 - under), over) * -facing * ${glslFloat(RELIEF.lipWidth)} / width * cut;
-  return vec4(height, 0.0, lip, steep);
+  return vec3(rise, 0.0, max(t * t * (1.0 - under), over) * -facing * ${glslFloat(RELIEF.lipWidth)} / width);
+}
+// terrace height, shadow, lip and the light from foot to brow: the GLSL twin of terraceAt.
+vec4 terraceAt(vec4 relief, float footprint, float css) {
+  float steep = max(length(relief.yz), 1e-6);
+  float level = relief.x / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
+  float above = level - floor(level);
+  float run = ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / steep;
+  float cut = smoothstep(${glslFloat(RELIEF.stepSlope)}, ${glslFloat(RELIEF.stepFull)}, steep);
+  float edge = max(0.0, 0.5 - (1.0 - above) * run / footprint) - max(0.0, 0.5 - above * run / footprint);
+  float height = mix(relief.x, (floor(level) + 0.5 + edge) * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)}, cut);
+  float facing = dot(relief.yz, vec2(${glslFloat(KEY_PLANAR[0])}, ${glslFloat(KEY_PLANAR[1])})) / steep;
+  float crowd = crowdedAt(run / css);
+  vec3 light = stepLight(above, run, footprint, facing);
+  if (crowd > 0.0) {
+    vec3 broad = stepLight(fract(level * ${glslFloat(1 / CONTOUR_INDEX_EVERY)}), run * ${glslFloat(CONTOUR_INDEX_EVERY)}, footprint, facing);
+    broad = vec3(mix(${glslFloat(MEAN_RISE)}, broad.x, ${glslFloat(CROWD.band)}), broad.yz * ${glslFloat(CROWD.edge)});
+    light = mix(light, broad, crowd);
+  }
+  return vec4(height, light.yz * cut, ${glslFloat(1 - RELIEF.foot)} + ${glslFloat(RELIEF.foot + RELIEF.brow)} * light.x);
 }`;
 
 /**
@@ -1433,6 +1613,27 @@ float fineContours(vec4 relief, float pixel, float css) {
   }
   return ink;
 }
+// Loose stones that show only by a light raking over them ('LIT_DETAIL'): 'from' is the way it comes
+// from along the ground, as long as it is low. A stone's near side burns and its far side falls dark.
+float litGravel(vec2 world, vec2 from, float pixel) {
+  float seen = 1.0 - smoothstep(${glslFloat(LIT_DETAIL.most * 0.35)}, ${glslFloat(LIT_DETAIL.most)}, pixel);
+  if (seen <= 0.0) { return 0.0; }
+  vec2 at = world / ${glslFloat(LIT_DETAIL.cell)};
+  ivec2 cell = ivec2(floor(at));
+  float shown = cellHash(cell, 401u);
+  if (shown > ${glslFloat(LIT_DETAIL.share)}) { return 0.0; }
+  float size = mix(${glslFloat(LIT_DETAIL.least)}, ${glslFloat(LIT_DETAIL.most)}, pow(shown / ${glslFloat(LIT_DETAIL.share)}, 3.0));
+  vec2 room = vec2(0.5) + (vec2(cellHash(cell, 402u), cellHash(cell, 403u)) - 0.5) * 0.4;
+  vec2 off = (at - vec2(cell) - room) * ${glslFloat(LIT_DETAIL.cell)} / size;
+  // Broken rock, not beads: longer one way than the other, and cut with corners.
+  float turn = cellHash(cell, 404u) * 6.2831853;
+  vec2 own = vec2(dot(off, vec2(cos(turn), sin(turn))), dot(off, vec2(-sin(turn), cos(turn))) * 1.5);
+  float edge = mix(length(own), max(abs(own.x) + abs(own.y) * 0.5, abs(own.y) * 1.2), 0.6);
+  float inside = 1.0 - smoothstep(1.0 - pixel / size, 1.0 + pixel / size, edge);
+  float toward = dot(off, from);
+  float thrown = max(0.0, 1.0 - abs(dot(off, vec2(-from.y, from.x)) / max(length(from), 1e-3))) * smoothstep(0.6, 1.0, -toward) * smoothstep(3.0, 1.0, -toward);
+  return seen * mix(-0.6 * thrown, toward * 1.8, inside);
+}
 // How bright the drifting sheen makes the ground: 1 on a slope.
 float floorSheen(vec4 relief, vec2 world, vec2 drift) {
   float open = 1.0 - smoothstep(${glslFloat(RELIEF.sheenFrom)}, ${glslFloat(RELIEF.sheenTo)}, length(relief.yz));
@@ -1442,13 +1643,14 @@ float floorSheen(vec4 relief, vec2 world, vec2 drift) {
 }
 // n: the relief's normal in, the rock's normal out, for the floor lights to rake across; clouds: hazeNoise.
 vec3 shadeRelief(vec4 relief, vec2 world, vec2 clouds, float footprint, float css, inout vec3 n) {
-  vec4 step = terraceAt(relief, footprint);
+  vec4 step = terraceAt(relief, footprint, css);
+  float steep = length(relief.yz);
   float tone = 0.5 + 0.5 * tanh(mix(relief.x, step.x, ${glslFloat(RELIEF.terrace)}) / ${glslFloat(RELIEF.elevationScale)});
   vec3 fine = grainAt(world, mat2(0.921, 0.389, -0.389, 0.921), footprint, ${glslFloat(RELIEF.grainTile)});
   vec3 dust = grainAt(world, mat2(-0.682, 0.731, -0.731, -0.682), footprint, ${glslFloat(RELIEF.grainDustTile)});
   vec3 broad = grainAt(world, mat2(0.326, -0.945, 0.945, 0.326), footprint, ${glslFloat(RELIEF.grainBroadTile)});
   vec3 swell = grainAt(world, mat2(0.809, 0.588, -0.588, 0.809), footprint, ${glslFloat(RELIEF.grainSwellTile)});
-  float cliff = smoothstep(${glslFloat(RELIEF.bedFrom)}, ${glslFloat(RELIEF.bedTo)}, step.w);
+  float cliff = smoothstep(${glslFloat(RELIEF.bedFrom)}, ${glslFloat(RELIEF.bedTo)}, steep);
   float ridge = max(0.0, tone * 2.0 - 1.0);
   float rough = mix(${glslFloat(RELIEF.grainFlat)}, 1.0, cliff) * (1.0 - ${glslFloat(RELIEF.grainWorn)} * ridge * ridge);
   float dusty = (1.0 - cliff) * (1.0 - 0.7 * ridge);
@@ -1456,15 +1658,14 @@ vec3 shadeRelief(vec4 relief, vec2 world, vec2 clouds, float footprint, float cs
     + dust.yz * dusty * ${glslFloat(RELIEF.grainDustRelief)} + broad.yz * ${glslFloat(RELIEF.grainBroadRelief)}
     + swell.yz * ${glslFloat(RELIEF.grainSwellRelief)}), 0.0));
   float key = max(0.0, dot(n, ${glslVec3(KEY_LIGHT)})) / ${glslFloat(KEY_LIGHT[2])};
-  float bedRun = ${glslFloat(TERRAIN.CONTOUR_INTERVAL / RELIEF.beds)} / max(step.w, 1e-6);
+  float bedRun = ${glslFloat(TERRAIN.CONTOUR_INTERVAL / RELIEF.beds)} / max(steep, 1e-6);
   cliff *= smoothstep(1.5, 4.0, bedRun / footprint);
   float beds = bedNoise((relief.x / ${glslFloat(TERRAIN.CONTOUR_INTERVAL)}) * ${glslFloat(RELIEF.beds)} + (fine.x + broad.x - 1.0) * 1.1);
   float strata = 1.0 + (beds - 0.5) * 2.0 * ${glslFloat(RELIEF.bedContrast)} * cliff;
   float hollow = max(0.0, relief.w);
   float crest = max(0.0, -relief.w);
   float occlusion = (1.0 - ${glslFloat(RELIEF.cavityShade)} * hollow) * (1.0 - ${glslFloat(RELIEF.stepShadowShade)} * step.y);
-  float light = (${glslFloat(RELIEF.ambient)} + ${glslFloat(RELIEF.direct)} * key) * occlusion * strata
-    * (${glslFloat(1 - RELIEF.foot)} + ${glslFloat(RELIEF.foot + RELIEF.brow)} * terraceBrow(relief.x, step.w, footprint));
+  float light = (${glslFloat(RELIEF.ambient)} + ${glslFloat(RELIEF.direct)} * key) * occlusion * strata * step.w;
   vec3 albedo = tone < 0.5
     ? mix(${glslVec3(RELIEF.deep)}, ${glslVec3(RELIEF.flank)}, tone * 2.0)
     : mix(${glslVec3(RELIEF.flank)}, ${glslVec3(RELIEF.high)}, tone * 2.0 - 1.0);

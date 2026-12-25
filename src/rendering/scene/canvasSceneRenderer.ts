@@ -22,6 +22,8 @@ import {
   type FloorLightSample,
   floorLightAt,
   inkKeyShade,
+  keptInk,
+  levelSpacing,
   litInk,
   lockedInk,
   type RailLight,
@@ -457,7 +459,7 @@ export class CanvasSceneRenderer {
     }
   }
 
-  /** Bodies sit in a soft contact shadow that darkens the floor and its ink under them. */
+  /** Every body presses the floor and its ink dark round it; where two meet they add up a little here. */
   private paintContactShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
     const rows = frame.floorLights;
     for (let i = 0; i < frame.floorLightCount; i++) {
@@ -468,13 +470,11 @@ export class CanvasSceneRenderer {
       }
       const x = rows[o] as number;
       const y = rows[o + 1] as number;
+      const depth = rows[o + 8] as number;
       const shadow = ctx.createRadialGradient(x, y, 0, x, y, radius);
       for (const [at, share] of GROUND_FALLOFF) {
         // (1 - d²/R²)² is the square root of the ground falloff.
-        shadow.addColorStop(
-          at,
-          `rgba(0,0,0,${(FLOOR_LIGHT.shadow * Math.sqrt(share)).toFixed(3)})`
-        );
+        shadow.addColorStop(at, `rgba(0,0,0,${(depth * Math.sqrt(share)).toFixed(3)})`);
       }
       ctx.fillStyle = shadow;
       ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
@@ -506,8 +506,13 @@ export class CanvasSceneRenderer {
       for (const segment of segments) {
         const x = (segment.ax + segment.bx) / 2;
         const y = (segment.ay + segment.by) / 2;
+        let crowd = 1;
         if (frame.floor) {
           reliefNormal(reliefAt(frame.floor, x, y, segmentRelief), segmentNormal);
+          crowd = keptInk(layer.index, levelSpacing(segmentRelief) / widthScale);
+          if (crowd < 0.02) {
+            continue;
+          }
         } else {
           segmentNormal[0] = 0;
           segmentNormal[1] = 0;
@@ -524,7 +529,7 @@ export class CanvasSceneRenderer {
           }
           lightInk.alpha = Math.min(1, lightInk.alpha * (1 + FLOOR_SURGE.inkGain * swell));
         }
-        lightInk.alpha *= kept;
+        lightInk.alpha *= kept * crowd;
         const [r, g, b] = lightInk.color;
         const { ax, ay, bx, by } = segment;
         lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);

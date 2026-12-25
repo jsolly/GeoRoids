@@ -517,8 +517,14 @@ interface FloorLightLook {
   /** World radius the light reaches on the floor. */
   reach: number;
   intensity: number;
-  /** World radius of the body's contact shadow; 0 for pure light. */
-  shadow?: number;
+  /** How a body presses the ground round it down; none for pure light. */
+  shade?: FloorShade;
+}
+
+/** A body's soft shade on the ground: how far across it is (world units) and how dark at its middle, 0..1. */
+export interface FloorShade {
+  radius: number;
+  depth: number;
 }
 
 /**
@@ -559,7 +565,8 @@ export function pushFloorLight(
   rows[o + 4] = look.color[0];
   rows[o + 5] = look.color[1];
   rows[o + 6] = look.color[2];
-  rows[o + 7] = look.shadow ?? 0;
+  rows[o + 7] = look.shade?.radius ?? 0;
+  rows[o + 8] = look.shade?.depth ?? 0;
 }
 
 /** Where a swell's gaussian ends, in radii from its middle line. */

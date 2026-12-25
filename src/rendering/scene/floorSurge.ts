@@ -31,7 +31,7 @@ import { sampleSurface } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position } from '../../../shared-types';
-import { emitHeaveRing, emitPluck, emitPress, emitWhip } from './floorHeave';
+import { emitHeaveRing, emitPluck, emitPress, emitWhip, ringShare } from './floorHeave';
 import { CONTOUR_LOCK_LOOK, FLOOR_LIGHT, whipReach } from './floorLook';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { pushSurge, type SceneFrame } from './sceneFrame';
@@ -89,13 +89,16 @@ export const FLOOR_SURGE = {
  */
 export const FLOOR_HEAVE = { divisor: 8, most: 24 } as const;
 
+/** World units per second at full cruise. */
+export const CRUISE = SHIP.MAX_VELOCITY * GAME.FPS;
+
 /**
  * How hard a hull drives the floor. Free cruise across the contours is a plain, lit wake already;
  * only the current along them, and a rail above all, takes it the rest of the way.
  */
 const PACE = {
   /** World units per second flown at cruise and at a rail's top speed. */
-  cruise: SHIP.MAX_VELOCITY * GAME.FPS,
+  cruise: CRUISE,
   ride: contourLockSpeed(SHIP.MAX_VELOCITY) * GAME.FPS,
   /** The share of full strength a hull at cruise has. */
   atCruise: 0.8,
@@ -172,10 +175,15 @@ const WAKE = {
   washRadius: 0.4,
   washGrowth: 20,
   washLight: 0.5,
-  /** Cross waves: one stands in the ground every this many world units flown. */
-  crossEvery: 40,
-  crossHeight: 13,
-  crossLight: 0.26,
+  /**
+   * Cross waves: one stands in the ground every this many world units flown, this wide against an
+   * arm, so the lines it crosses lean over it in one long curve. None stands behind a ride: it would
+   * cross the rail itself and bend it to a zigzag.
+   */
+  crossEvery: 56,
+  crossWidth: 1.35,
+  crossHeight: 10,
+  crossLight: 0.24,
   /** A swell rises over this many seconds. */
   rise: 0.05,
 } as const;
@@ -251,7 +259,7 @@ export class WakeSurge {
         y - acrossY,
         x + acrossX,
         y + acrossY,
-        wide * 0.8,
+        wide * WAKE.crossWidth,
         WAKE.crossHeight * strength,
         color,
         WAKE.crossLight * strength
@@ -947,6 +955,8 @@ const STRIKE = {
   hit: { seconds: 0.36, reach: 105, width: 13, height: 8, light: 0.5, push: 0 },
   knock: { seconds: 0.42, reach: 150, width: 17, height: 13, light: 0.5, push: 4 },
   lock: { seconds: 0.5, reach: 400, width: 24, height: 30, light: 3.4, push: 10 },
+  /** The ground's one kick back behind a hull that lets its rail go: two thirds of the lock's. */
+  release: { seconds: 0.5, reach: 270, width: 24, height: 20, light: 2.2, push: 7 },
   break: { seconds: 0.85, reach: 340, width: 32, height: 44, light: 3.8, push: 18 },
   blast: { seconds: 0.95, reach: 500, width: 36, height: 44, light: 2.4, push: 16 },
   land: { seconds: 0.95, reach: 430, width: 30, height: 38, light: 1.5, push: 11 },
@@ -983,6 +993,8 @@ interface Strike {
   strength: number;
   color: Readonly<Rgb>;
   wait: number;
+  /** The way (radians) the ring opens; null when it runs out all round. */
+  toward: number | null;
   /** Whether the ground stays hot after it (`AFTERGLOW`). */
   glows: boolean;
   /** Null until a frame draws it, so a slow frame never swallows its start. */
@@ -993,18 +1005,33 @@ interface Strike {
 export class FloorStrikes {
   private readonly live: Strike[] = [];
 
-  /** A blow of 0..1 `strength` on a body of radius `size`, felt `wait` seconds from the next frame. */
+  /**
+   * A blow of 0..1 `strength` on a body of radius `size`, felt `wait` seconds from the next frame, its
+   * ring opening only `toward` one way if that is given.
+   */
   add(
     kind: keyof typeof STRIKE,
     { x, y }: Position,
     size: number,
     strength: number,
     color: Readonly<Rgb>,
-    wait = 0
+    { wait = 0, toward = null }: { wait?: number; toward?: number | null } = {}
   ): void {
     const breakup = kind === 'break' || kind === 'blast';
     const scale = breakup ? BREAKUP.least + size / BREAKUP.radius : 1;
-    this.send({ kind, x, y, size, scale, strength, color, wait, glows: breakup, from: null });
+    this.send({
+      kind,
+      x,
+      y,
+      size,
+      scale,
+      strength,
+      color,
+      wait,
+      toward,
+      glows: breakup,
+      from: null,
+    });
     if (breakup) {
       this.send({
         kind,
@@ -1015,6 +1042,7 @@ export class FloorStrikes {
         strength: strength * BREAKUP.echo,
         color,
         wait: wait + BREAKUP.echoAfter,
+        toward,
         glows: false,
         from: null,
       });
@@ -1075,19 +1103,20 @@ export class FloorStrikes {
     }
     const left = (1 - age) ** 1.4 * strike.strength;
     const push = Math.min(FLOOR_HEAVE.most, look.push * Math.sqrt(strike.scale)) * left;
-    emitHeaveRing(frame, strike.x, strike.y, out, wide, push);
+    emitHeaveRing(frame, strike.x, strike.y, out, wide, push, strike.toward);
     const count = Math.max(12, Math.ceil((Math.PI * 2 * out) / (wide * RING_STEP)));
     run.lift();
     for (let i = 0; i <= count; i++) {
       const angle = (i / count) * Math.PI * 2;
+      const share = left * ringShare(angle, strike.toward);
       run.to(
         frame,
         strike.x + Math.cos(angle) * out,
         strike.y + Math.sin(angle) * out,
         wide,
-        look.height * strike.scale * left,
+        look.height * strike.scale * share,
         strike.color,
-        look.light * left
+        look.light * share
       );
     }
   }

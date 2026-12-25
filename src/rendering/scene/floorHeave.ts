@@ -9,7 +9,8 @@
  *   second, while a dent runs off along the rail both ways.
  * - `emitPress`: a ride presses the lines on either side of its rail apart, in a bow wave that
  *   moves with the hull. The rail itself stays under it.
- * - `emitWhip`: a rail let go springs the other way and a wave cracks off along it, ahead.
+ * - `emitWhip`: a rail let go swings back and forth like a plucked string, and a wave cracks off
+ *   along it, ahead.
  * - `emitHeaveRing`: a blow's ring shoves the ground outward as it passes.
  *
  * Reduced motion pushes nothing. Neither does the Canvas 2D twin, which bends no line, nor a GL
@@ -20,25 +21,52 @@ import { whipReach } from './floorLook';
 import type { LockedRail, RailPoint } from './lockedRail';
 import { pushHeave, type SceneFrame } from './sceneFrame';
 
-/** The rail a hull catches, as a struck string; lengths are world units. */
-const PLUCK = {
+/** A rail as a struck string; lengths are world units. */
+interface StringLook {
   /** Seconds until it is still, how fast the swing dies, and the time of one swing there and back. */
+  seconds: number;
+  settle: number;
+  swing: number;
+  /** The bow takes this long to be driven in. */
+  drive: number;
+  /** How far the rail bows at the hull, over how much of it, and how far out the lines beside it follow. */
+  bow: number;
+  reach: number;
+  across: number;
+  /** The dent that runs off along it each way: how deep, how long, how fast, and how soon it dies. */
+  dent: number;
+  dentLength: number;
+  dentSpeed: number;
+  dentSettle: number;
+  step: number;
+}
+
+/** The rail a hull catches: one hard blow, soon still. */
+const CAUGHT: StringLook = {
   seconds: 0.42,
   settle: 0.1,
   swing: 0.19,
-  /** The bow takes this long to be driven in. */
   drive: 0.012,
-  /** How far the rail bows at the hull, over how much of it, and how far out the lines beside it follow. */
   bow: 23,
   reach: 210,
   across: 82,
-  /** The dent that runs off along it each way: how deep, how long, how fast, and how soon it dies. */
   dent: 13,
   dentLength: 62,
   dentSpeed: 1500,
   dentSettle: 0.17,
   step: 26,
-} as const;
+};
+
+/** The rail a hull lets go: two thirds as far, and swinging to and fro for longer. */
+const LET_GO: StringLook = {
+  ...CAUGHT,
+  seconds: 0.54,
+  settle: 0.19,
+  swing: 0.21,
+  bow: 15,
+  reach: 250,
+  dent: 8,
+};
 
 /** The bow wave of a ride at full pace: two arms pressed off the rail, swept back from the nose. */
 const PRESS = {
@@ -55,9 +83,8 @@ const PRESS = {
   push: 11,
 } as const;
 
-/** A rail let go: the swing back at the hull, and the wave that cracks off along the rail. */
+/** The wave that cracks off along a rail let go. */
 const WHIP = {
-  back: 0.85,
   wave: 15,
   length: 200,
   tail: 230,
@@ -99,8 +126,7 @@ class HeaveRun {
 const run = new HeaveRun();
 
 /** How far a plucked rail stands off its line `since` seconds after the blow, 1 at its first bow. */
-function swingAt(since: number): number {
-  const { seconds, settle, swing, drive } = PLUCK;
+function swingAt({ seconds, settle, swing, drive }: StringLook, since: number): number {
   if (since >= seconds) {
     return 0;
   }
@@ -118,26 +144,27 @@ export function emitPluck(
   struck: number,
   since: number,
   side: number,
-  strength: number
+  strength: number,
+  look: StringLook = CAUGHT
 ): void {
-  if (!(since >= 0 && since < PLUCK.seconds)) {
+  if (!(since >= 0 && since < look.seconds)) {
     return;
   }
-  const bow = PLUCK.bow * swingAt(since);
-  const dent = PLUCK.dent * Math.exp(-since / PLUCK.dentSettle) * (1 - since / PLUCK.seconds);
-  const dentAt = PLUCK.dentSpeed * since;
-  const reach = Math.max(PLUCK.reach, dentAt + PLUCK.dentLength * 2);
+  const bow = look.bow * swingAt(look, since);
+  const dent = look.dent * Math.exp(-since / look.dentSettle) * (1 - since / look.seconds);
+  const dentAt = look.dentSpeed * since;
+  const reach = Math.max(look.reach, dentAt + look.dentLength * 2);
   for (let way = -1; way <= 1; way += 2) {
     run.lift();
-    for (let s = 0; s <= reach; s += PLUCK.step) {
+    for (let s = 0; s <= reach; s += look.step) {
       if (!rail.pointAt(struck + way * s, point)) {
         break;
       }
       // A string drawn aside runs straight from its peak to where it is still at rest.
-      const drawn = bow * Math.max(0, 1 - s / PLUCK.reach);
-      const running = dent * Math.exp(-(((s - dentAt) / PLUCK.dentLength) ** 2));
+      const drawn = bow * Math.max(0, 1 - s / look.reach);
+      const running = dent * Math.exp(-(((s - dentAt) / look.dentLength) ** 2));
       const push = (drawn + running) * side * strength;
-      run.to(frame, point.x, point.y, PLUCK.across, -point.ty * push, point.tx * push);
+      run.to(frame, point.x, point.y, look.across, -point.ty * push, point.tx * push);
     }
   }
 }
@@ -190,7 +217,7 @@ export function emitWhip(
   side: number,
   strength: number
 ): void {
-  emitPluck(frame, rail, 0, since, side, WHIP.back * strength);
+  emitPluck(frame, rail, 0, since, side, strength, LET_GO);
   const reach = whipReach(age);
   const left = WHIP.wave * (1 - age) ** 1.3 * strength * side;
   run.lift();
@@ -209,6 +236,15 @@ export function emitWhip(
   }
 }
 
+/** How much of a ring stands at `angle` when it opens only `toward` one way (null: all round). */
+export function ringShare(angle: number, toward: number | null): number {
+  if (toward === null) {
+    return 1;
+  }
+  const facing = Math.min(1, Math.max(0, (Math.cos(angle - toward) + 0.1) / 0.8));
+  return facing * facing * (3 - 2 * facing);
+}
+
 /** A blow's ring, `out` from its middle and `wide` across, shoving the ground `push` outward. */
 export function emitHeaveRing(
   frame: SceneFrame,
@@ -216,15 +252,16 @@ export function emitHeaveRing(
   y: number,
   out: number,
   wide: number,
-  push: number
+  push: number,
+  toward: number | null
 ): void {
   if (push < 0.2) {
     return;
   }
-  ring(frame, x, y, out, wide, push);
+  ring(frame, x, y, out, wide, push, toward);
   const behind = out - wide * RING_WAKE.behind;
   if (behind > wide) {
-    ring(frame, x, y, behind, wide, -push * RING_WAKE.share);
+    ring(frame, x, y, behind, wide, -push * RING_WAKE.share, toward);
   }
 }
 
@@ -234,7 +271,8 @@ function ring(
   y: number,
   out: number,
   wide: number,
-  push: number
+  push: number,
+  toward: number | null
 ): void {
   const count = Math.max(12, Math.ceil((Math.PI * 2 * out) / wide));
   run.lift();
@@ -242,6 +280,7 @@ function ring(
     const angle = (i / count) * Math.PI * 2;
     const ux = Math.cos(angle);
     const uy = Math.sin(angle);
-    run.to(frame, x + ux * out, y + uy * out, wide, ux * push, uy * push);
+    const shove = push * ringShare(angle, toward);
+    run.to(frame, x + ux * out, y + uy * out, wide, ux * shove, uy * shove);
   }
 }

@@ -279,8 +279,9 @@ rings, rubble scatters.
   within its reach (about 300 px round the local ship on desktop, half that
   on a phone) toward full in its own color (teal, sky blue, the mineral
   colors, gold), pools a ground glow that rakes across the relief (slopes
-  facing the light catch it, their backs stay dark), and sits in a contact
-  shadow. Flashes from blows have light slots of their own, so a hit never puts
+  facing the light catch it, their backs stay dark), and presses the ground and its lines
+  down round it in a wide, soft shade with no edge, twice as dark behind ice, which is the ground's
+  own blue. Flashes from blows have light slots of their own, so a hit never puts
   out a rock's light elsewhere. Line widths are screen sized, so they stay crisp at every zoom.
   Lines brighten under a ship within one frame on contour lock: the ridden
   line turns the pilot's color at full brightness, sparks fly both ways
@@ -291,7 +292,9 @@ rings, rubble scatters.
   runs to white in a halo of the pilot's color. As the ride goes on the rail ahead
   burns brighter and further, hard bends grind sparks and dust off the
   terrace lip, and on release it drains away along the rail in half a second,
-  dark from the ship outward, while one hot streak and its sparks sling on ahead.
+  dark from the ship outward, while one hot streak and its sparks sling on ahead: a flare leaves the
+  nose, the line swings back like a plucked string and the ground kicks back once behind the hull, all
+  at two thirds of the lock's strength.
   A rock in the way shows before it is met: the rail turns danger red toward it,
   the ground there pulses red and the line breaks, while light runs off the hull and
   down the clear line beside it, the way out. The nose swings once, the short way, down
@@ -302,7 +305,8 @@ rings, rubble scatters.
   flown, and beyond them light that streams back down the contours themselves, opening
   outward line by line as the ride goes on, so none ever crosses a line: hot and narrow at the hull, fullest a moment later, then
   tapering and fading in a little over half a second; faster flight lays
-  longer, brighter ribbons, and they briefly light the contours they pass.
+  longer, brighter ribbons, a drift hardly any, and they briefly light the contours they pass.
+  The rail behind a hull is as smooth a curve as the one ahead.
   They burn in a light of their own, pale at the wing cooling fast to the
   violet of contour speed with a trace of the callsign color, and the exhaust
   dims while a rail is held, so rail (teal), streamlines (violet) and plume
@@ -349,11 +353,20 @@ rings, rubble scatters.
   **The ground takes force.** A lock plucks the ridden line: it and the lines beside it bow the way the
   hull flew and spring back within a quarter of a second while a bright ripple crosses the
   terraces and sparks burst at the hull. A ride presses the lines beside it aside in a moving bow
-  wave, a release whips the line back, and a big break shoves the same ripple out through the
+  wave, a release swings the line to and fro, and a big break shoves the same ripple out through the
   relief. Reduced motion keeps the light and moves nothing.
   **The ground is dark.** Level tops stay a deep, saturated blue well below the hulls and rocks
   over them; brows, lips and step shadows carry the form, so every view keeps one clear lit form and
-  one deep basin. While a rail is ridden or a rock threatens, every other line steps back. At
+  one deep basin.
+  **Three steps of brightness, always:** hulls and rocks, then the ground's lines and lit bands at a
+  little over half of that, then the dark between. Near-white belongs to a ridden rail and the line under
+  a hull. Where levels crowd together their own steps give way to one shaded slope between index
+  lines, and most of the lines between fade, more of them the farther out the view. In a full rock field no
+  more than one point of ground in a hundred passes 140 of 255.
+  Loose stones show only where a ship's or furnace's light rakes over them, never in unlit ground.
+  The line a press of Contour Lock would catch glows softly, the nearest one out of reach fainter, and
+  a refused press burns it once in red.
+  While a rail is ridden or a rock threatens, every other line steps back. At
   rest a slow light travels along every fourth line.
 - **Town Square.** A solid, lit forge: an octagon of dark plates stepping down like a shallow bowl
   to an open well, low over the ground on a cast shadow. Every plate is slate with a hair of worn

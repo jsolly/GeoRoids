@@ -45,11 +45,11 @@ import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
 import { BOLT_LENGTH, pushBolt } from './bolts';
 import {
+  bodyShade,
   CONTOUR_LOCK_LOOK,
   FLOOR_LIGHT,
   floorReliefFor,
   idleRun,
-  railLight,
   sheenDrift,
   whipReach,
 } from './floorLook';
@@ -62,7 +62,7 @@ import {
   RAIL_BREAK_COLOR,
   RideSurge,
 } from './floorSurge';
-import { emitFurnaces, underTownSquare } from './furnaceScene';
+import { emitFurnaces } from './furnaceScene';
 import { HEADLIGHT, writeHeadlight } from './headlights';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
@@ -89,7 +89,7 @@ import { ShipScene } from './shipScene';
 import { emitTerrainSpiders } from './spiderScene';
 import { StreamlineTrails } from './streamlines';
 
-interface SceneInputs {
+export interface SceneInputs {
   localPlayer: Player;
   players: readonly Player[];
   roids: readonly Roid[];
@@ -99,10 +99,10 @@ interface SceneInputs {
   /** What is on course to hit the local ship, soonest first. */
   threats: readonly CollisionThreat[];
   /**
-   * Contour lock or capture candidate: the target level's line brightens along
-   * the ship's track, at full strength on the frame the lock lands.
+   * The line the ship rides (at full strength on the frame the lock lands), the one a press would
+   * catch now, or the nearest one it is still too far from (`near`): the closer, the brighter.
    */
-  contourFocus: { height: number; locked: boolean } | null;
+  contourFocus: { height: number; hold: 'locked' | 'catch' | 'near' } | null;
   /** Real-time milliseconds since the previous build (emission rates). */
   dtMs: number;
   /** Real-time clock in milliseconds (furnace pulses and conduit embers). */
@@ -323,28 +323,15 @@ const REFUSAL = {
   open: 2.3,
   shut: 1.45,
   arc: 0.62,
-  pieces: 8,
-  look: { color: FIRE, halfWidth: 1.6, glow: 7, alpha: 1, occlusion: 0 },
+  pieces: 10,
+  halfWidth: 7,
+  heat: 0.45,
 } as const;
 
 /**
  * The flash where a lock strikes: how long, how far it lights the floor and the hull and how
  * brightly, and the size of its white-hot spot on the line itself (world units).
  */
-/**
- * A ridden rail seen through Town Square's deck, as one light ribbon: how finely and how far each
- * way along it is looked at, how near a hull it stops (world units), its half width, how hot its
- * core is and how much of its light comes through.
- */
-const DECK_RAIL = {
-  step: 8,
-  reach: 900,
-  clear: 34,
-  halfWidth: 8,
-  heat: 0.5,
-  alpha: 0.75,
-} as const;
-const deckRailKnots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
 const LOCK_STRIKE = {
   seconds: 0.1,
   reach: 150,
@@ -353,6 +340,28 @@ const LOCK_STRIKE = {
   body: 3,
   color: [1.15, 1.12, 1] as Rgb,
 } as const;
+
+/**
+ * Letting go answers the lock at `share` of its flash, and a flare leaves the nose: a spear of light
+ * this wide that springs `reach` world units out ahead in `seconds` and is drawn after its own tip.
+ */
+const LET_GO = {
+  share: 0.66,
+  seconds: 0.3,
+  reach: 130,
+  halfWidth: 9,
+  heat: 0.85,
+  alpha: 0.95,
+  knots: 6,
+} as const;
+const flareKnots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
+const jawKnots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
+
+/**
+ * A refused lock's own line burns in the danger color over this long: it catches at once, goes out
+ * for a moment `out` of the way through and dies, at most this lit.
+ */
+const REFUSED_LINE = { ms: 480, lit: 1, out: 0.34, gap: 0.12 } as const;
 
 /** A lock that turns a hull's course farther than this (radians) starts its wake afresh. */
 const LOCK_SNAP = 0.2;
@@ -407,7 +416,6 @@ export class SceneBuilder {
   private readonly partnerRail = new LockedRail();
   private readonly lockedRail = new LockedRail();
   private readonly railPoint: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
-  private readonly deckLight = { light: 0, danger: 0 };
   private grindCarry = 0;
   /** Rocks close enough to stand on the rail ahead, rebuilt each frame. */
   private readonly nearRocks: Roid[] = [];
@@ -460,7 +468,7 @@ export class SceneBuilder {
     // The deep color of the mineral's own light: its pale identity would wash the ground white.
     const color = furnace ? SWALLOW : mineralLook(roid.material).veinColor;
     const holdSeconds = furnace ? 0 : rockBreakHoldMs(0) / 1000;
-    this.strikes.add('break', roid.position, roid.r, 1, color, holdSeconds);
+    this.strikes.add('break', roid.position, roid.r, 1, color, { wait: holdSeconds });
     if (furnace) {
       if (this.pendingBreaks.length < 64) {
         this.pendingBreaks.push({
@@ -559,7 +567,6 @@ export class SceneBuilder {
     const flames = Math.floor(this.flameCarry);
     this.flameCarry -= flames;
     emitFurnaces(frame, inputs.nowMs, flames, this.randomSource);
-    this.railOverDeck(frame, inputs.players);
     emitTerrainSpiders(frame);
     this.loot(frame, inputs.loot, inputs.nowMs);
     this.pickups(frame, inputs.pickups);
@@ -590,12 +597,14 @@ export class SceneBuilder {
   /**
    * Light the ridden rail around the ship. A lock is at full strength on the frame it lands
    * and sends a pulse out along the rail both ways (a hop to another level pulses again), and
-   * its light runs farther ahead as the ride goes on; the line a press would catch breathes softly, brightest where the hull would meet it; a
-   * released lock fades. Where a rock stands in the way, the rail turns red and breaks.
+   * its light runs farther ahead as the ride goes on. The line a press would catch breathes softly,
+   * brightest where the hull would meet it, and one out of reach only shows which it is; a press
+   * refused burns that line once in red. A released lock fades. Where a rock stands in the way, the
+   * rail turns red and breaks.
    */
   private lockFocus(
     frame: SceneFrame,
-    { localPlayer, contourFocus: focus, roids, threats, dtMs }: SceneInputs
+    { localPlayer, contourFocus: focus, roids, threats, dtMs, nowMs }: SceneInputs
   ): void {
     const { ship } = localPlayer;
     const look = CONTOUR_LOCK_LOOK;
@@ -604,13 +613,14 @@ export class SceneBuilder {
     const out = frame.contourFocus;
     const { x, y } = ship.position;
     const level = focus === null ? null : Math.round(focus.height / TERRAIN.CONTOUR_INTERVAL);
-    const step = ride.note(time, focus?.locked === true ? level : null, ship.contourLockBroke);
+    const step = ride.note(time, focus?.hold === 'locked' ? level : null, ship.contourLockBroke);
     const ended = (time - ride.endedAt) / (ride.broke ? look.breakSeconds : look.releaseSeconds);
     // A broken rail stutters as it dies; one let go fades smoothly.
     const stutter = ride.broke && !this.still ? 0.55 + 0.45 * Math.cos(ended * Math.PI * 9) : 1;
     const dying = ride.broke ? (1 - ended) ** 2 * stutter : 1 - ended;
     const fading = !ride.locked && ended >= 0 && ended < 1 ? dying : 0;
     let strength = 0;
+    let refused = 0;
     // One loud line at a time: a threat hushes the floor as a ride does.
     const threat = threats.reduce((most, { urgency }) => Math.max(most, urgency), 0);
     out.hush = Math.max(ride.hush(time), look.hush.threat * threat);
@@ -621,7 +631,10 @@ export class SceneBuilder {
       out.level = ride.level;
     } else if (level !== null) {
       const breath = Math.sin(time * Math.PI * 2 * look.candidateHz);
-      strength = look.candidate + look.candidateSwing * breath;
+      strength =
+        focus?.hold === 'near' ? look.outOfReach : look.candidate + look.candidateSwing * breath;
+      refused = this.refusedLight(ship, nowMs);
+      strength = Math.max(strength * (refused < 0 ? 0 : 1), refused);
       if (fading > 0) {
         // The rail let go drains first; what it leaves breathes on as the next capture.
         out.darkShare = level === ride.level ? strength / Math.max(strength, fading) : 0;
@@ -657,12 +670,17 @@ export class SceneBuilder {
     out.contact =
       out.level === ride.level && (ride.locked || fading > 0)
         ? ride.contact(time)
-        : look.candidateMark;
-    const crew = fading > 0 && ride.broke ? RAIL_BREAK_COLOR : CREW_LOOK.local.identity;
+        : look.candidateMark * Math.min(1, strength / look.candidate);
+    const crew =
+      refused > 0
+        ? look.block.color
+        : fading > 0 && ride.broke
+          ? RAIL_BREAK_COLOR
+          : CREW_LOOK.local.identity;
     out.color[0] = crew[0];
     out.color[1] = crew[1];
     out.color[2] = crew[2];
-    if (fading <= 0) {
+    if (fading <= 0 && focus?.hold !== 'near') {
       out.blocked = this.railBlock(frame, ship, roids, out.way, ride.locked);
       if (ride.locked && out.blocked > 0 && out.blocked < HOP_AHEAD.from) {
         this.hopGuide(frame, ship, out.blocked);
@@ -720,6 +738,7 @@ export class SceneBuilder {
     } else if (step.broke) {
       this.lockSparks(frame, ship.position, RAIL_BREAK_COLOR, look.burst.breakSpeed);
     } else if (step.released) {
+      this.recoil(ship, CREW_LOOK.local.identity, 1);
       const { slingSpeed, sparkSpeed } = look.burst;
       this.lockSparks(
         frame,
@@ -731,51 +750,72 @@ export class SceneBuilder {
     }
     if (ride.locked) {
       this.grindRail(frame, ship, out.way, dtMs / 1000);
+    } else if (!ride.broke) {
+      this.releaseFlare(frame, ship, (time - ride.endedAt) / LET_GO.seconds);
     }
   }
 
-  /**
-   * Town Square stands over the lines it was built on: a ridden rail shines on through its deck and
-   * arms, short of every hull, which flies above them.
-   */
-  private railOverDeck(frame: SceneFrame, players: SceneInputs['players']): void {
-    const focus = frame.contourFocus;
-    if (frame.cast.radius <= 0 || focus.strength <= 0) {
+  /** How lit the line a press was refused is now, in the danger color: 0 none, below 0 dark between. */
+  private refusedLight(ship: Ship, nowMs: number): number {
+    const { ms, lit, out, gap } = REFUSED_LINE;
+    const age = (nowMs - ship.lockRefusedAt) / ms;
+    if (!(age >= 0 && age < 1)) {
+      return 0;
+    }
+    if (!this.still && Math.abs(age - out) < gap / 2) {
+      return -1;
+    }
+    return lit * (1 - age) ** 0.8;
+  }
+
+  /** The ground kicks back once behind a hull that has let its rail go. */
+  private recoil(ship: Ship, color: Readonly<Rgb>, strength: number): void {
+    const { x, y } = ship.velocity;
+    this.strikes.add('release', ship.position, 0, strength, color, {
+      toward: Math.atan2(-y, -x),
+    });
+  }
+
+  /** The flare off the nose of a hull that let its rail go, `age` 0..1 of it gone, with its flash. */
+  private releaseFlare(frame: SceneFrame, ship: Ship, age: number): void {
+    if (!(age >= 0 && age < 1) || ship.exploding) {
       return;
     }
-    const { step, reach, clear } = DECK_RAIL;
-    const point = this.railPoint;
-    const most = focus.loop > 0 ? Math.min(reach, focus.loop / 2) : reach;
-    // Each way from the ship outward, as `pointAt` likes to be asked.
-    for (let way = -1; way <= 1; way += 2) {
-      let covered = false;
-      let [from, to] = deckRailKnots;
-      for (let s = clear; s <= most && this.lockedRail.pointAt(way * s, point); s += step) {
-        const hidden =
-          underTownSquare(point.x, point.y) &&
-          !players.some(
-            ({ ship }) => Math.hypot(ship.position.x - point.x, ship.position.y - point.y) < clear
-          );
-        if (hidden) {
-          const { light, danger } = railLight(focus, focus.along + way * s, this.deckLight);
-          const { color } = CONTOUR_LOCK_LOOK.block;
-          to.x = point.x;
-          to.y = point.y;
-          to.nx = -point.ty;
-          to.ny = point.tx;
-          to.halfWidth = DECK_RAIL.halfWidth;
-          to.heat = DECK_RAIL.heat;
-          to.alpha = Math.min(1, light) * DECK_RAIL.alpha;
-          to.r = focus.color[0] + (color[0] - focus.color[0]) * danger;
-          to.g = focus.color[1] + (color[1] - focus.color[1]) * danger;
-          to.b = focus.color[2] + (color[2] - focus.color[2]) * danger;
-          if (covered) {
-            pushRibbonSegment(frame, from, to);
-          }
-          [from, to] = [to, from];
-        }
-        covered = hidden;
+    const { share, reach, halfWidth, heat, alpha, knots } = LET_GO;
+    const ux = Math.cos(ship.angle);
+    const uy = -Math.sin(ship.angle);
+    const nose = { x: ship.position.x + ux * ship.r, y: ship.position.y + uy * ship.r };
+    const { reach: lit, floor, body, color } = LOCK_STRIKE;
+    const left = (1 - age) ** 2;
+    const flash = { color, reach: lit, intensity: floor * share * left };
+    pushFloorLight(frame, nose.x, nose.y, flash, true);
+    pushBurstLight(frame, nose.x, nose.y, lit, body * share * left, color);
+    if (this.still) {
+      return;
+    }
+    const head = reach * (1 - (1 - age) ** 2.2);
+    const tail = head * age ** 3;
+    const { identity } = CREW_LOOK.local;
+    let [from, to] = flareKnots;
+    for (let n = 0; n < knots; n++) {
+      const t = n / (knots - 1);
+      const out = tail + (head - tail) * t;
+      to.x = nose.x + ux * out;
+      to.y = nose.y + uy * out;
+      to.nx = -uy;
+      to.ny = ux;
+      // Fullest near the nose and drawn out to a point ahead.
+      const full = Math.sin(Math.PI * t ** 0.7);
+      to.halfWidth = halfWidth * (0.3 + 0.7 * full);
+      to.heat = heat * (1 - age);
+      to.alpha = alpha * full * (1 - age);
+      to.r = identity[0];
+      to.g = identity[1];
+      to.b = identity[2];
+      if (n > 0) {
+        pushRibbonSegment(frame, from, to);
       }
+      [from, to] = [to, from];
     }
   }
 
@@ -923,21 +963,25 @@ export class SceneBuilder {
     const { x, y } = ship.position;
     const shut = this.still ? 0.5 : Math.sin(Math.min(1, age * 2.6) * Math.PI) ** 0.8;
     const radius = ship.r * (REFUSAL.open - (REFUSAL.open - REFUSAL.shut) * shut);
-    const look = { ...REFUSAL.look, alpha: (1 - age) ** 0.7 };
+    let [from, to] = jawKnots;
     for (const side of [Math.PI / 2, -Math.PI / 2]) {
-      const middle = -ship.angle + side;
-      for (let n = 0; n < REFUSAL.pieces; n++) {
-        const a = middle + REFUSAL.arc * ((2 * n) / REFUSAL.pieces - 1);
-        const b = middle + REFUSAL.arc * ((2 * (n + 1)) / REFUSAL.pieces - 1);
-        pushLine(
-          frame,
-          'air',
-          x + Math.cos(a) * radius,
-          y + Math.sin(a) * radius,
-          x + Math.cos(b) * radius,
-          y + Math.sin(b) * radius,
-          look
-        );
+      for (let n = 0; n <= REFUSAL.pieces; n++) {
+        const across = (2 * n) / REFUSAL.pieces - 1;
+        const angle = side - ship.angle + REFUSAL.arc * across;
+        to.nx = Math.cos(angle);
+        to.ny = Math.sin(angle);
+        to.x = x + to.nx * radius;
+        to.y = y + to.ny * radius;
+        // Fullest in the middle of the jaw, and closed at both its tips.
+        const full = Math.sqrt(1 - across * across);
+        to.halfWidth = REFUSAL.halfWidth * (0.3 + 0.7 * full);
+        to.heat = REFUSAL.heat;
+        to.alpha = full * (1 - age) ** 0.7;
+        [to.r, to.g, to.b] = FIRE;
+        if (n > 0) {
+          pushRibbonSegment(frame, from, to);
+        }
+        [from, to] = [to, from];
       }
     }
   }
@@ -984,6 +1028,8 @@ export class SceneBuilder {
         if (step.landed) {
           ride.strike(rail, this.courseBefore(player.id));
           this.strikes.add('lock', rail.tangent, 0, PARTNER_RIDE_LIGHT, crew);
+        } else if (step.released) {
+          this.recoil(ship, crew, PARTNER_RIDE_LIGHT);
         }
         ride.emit(frame, rail, way, ridePace(ship), partnerLight, this.still);
       }
@@ -1350,14 +1396,14 @@ export class SceneBuilder {
       if (!frame.isVisible(ship.position.x, ship.position.y, ship.r * 3)) {
         continue;
       }
-      // Every hull lights the floor around it in its pilot's color and sits in a contact shadow.
+      // Every hull lights the floor around it in its pilot's color and presses it dark under itself.
       const pool = isLocal ? FLOOR_LIGHT.localShip : FLOOR_LIGHT.crewShip;
       pushFloorLight(frame, ship.position.x, ship.position.y, {
         color,
         reach: pool.reach * shipPoolShare(frame),
         intensity: pool.intensity,
-        // A ridden rail lights the ground under its hull, which stands off it in a deeper pocket.
-        shadow: ship.r * pool.shadow * (ship.contourLock === null ? 1 : 1.2),
+        // A ridden rail lights the ground under its hull, which stands off it in a wider pocket.
+        shade: bodyShade(pool.shade, ship.r * (ship.contourLock === null ? 1 : 1.2)),
       });
       if (isLocal && inputs.launchingLocal) {
         continue;
@@ -1528,10 +1574,12 @@ export class SceneBuilder {
     const { x, y } = ship.position;
     this.landedAt = frame.time;
     this.strikes.add('land', ship.position, ship.r, 1, CREW_LOOK.local.identity);
-    this.strikes.add('land', ship.position, ship.r, 0.45, CREW_LOOK.local.identity, 0.16);
+    this.strikes.add('land', ship.position, ship.r, 0.45, CREW_LOOK.local.identity, {
+      wait: 0.16,
+    });
     for (const furnace of worldFurnaces.nearby(ship.position, LANDING.hearthReach)) {
       if (worldFurnaces.isLit(furnace.id)) {
-        this.strikes.add('land', furnace.position, furnace.radius, 0.8, FIRE, 0.28);
+        this.strikes.add('land', furnace.position, furnace.radius, 0.8, FIRE, { wait: 0.28 });
       }
     }
     for (let i = 0; i < LANDING.dust; i++) {

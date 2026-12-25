@@ -49,9 +49,9 @@ const FURNACE_LOOK = {
 } as const;
 /** The light a hearth throws across the floor: far redder than its flames, to be amber on teal ground. */
 const HEARTH_LIGHT = hexToRgb('#FF420A');
-/** What a hearth stands in: its contact shadow (world units), and how much further and brighter it lights the floor. */
+/** What a hearth stands in: how wide it shades the floor (world units), and how much further and brighter it lights it. */
 interface HearthPlace {
-  shadow: number;
+  shade: number;
   reach: number;
   spill: number;
   /** How hard it lights what stands by it. */
@@ -60,10 +60,17 @@ interface HearthPlace {
   kerb: boolean;
 }
 /**
- * The contact shadow under a hearth, and under Town Square's deck, in radii of each. The town's fire
- * lights the terraces out past its deck: it reaches `reach` and burns `spill` times as far and bright.
+ * The shade under a hearth, and under Town Square's deck, in radii of each, and how dark it is. The
+ * town's fire lights the terraces out past its deck: it reaches `reach` and burns `spill` times as far and bright.
  */
-const FOOTING = { hearth: 1.8, deck: 1.5, reach: 1.2, spill: 2.4, key: 1.05 } as const;
+const FOOTING = {
+  hearth: 1.8,
+  deck: 1.5,
+  dark: 0.78,
+  reach: 1.2,
+  spill: 2.4,
+  key: 1.05,
+} as const;
 /** The fire's light on hulls and rocks that come near: its near side in amber, from this far. */
 const HEARTH_KEY = { color: hexToRgb('#FF8A2A'), reach: 240, reachPerRadius: 1.5, intensity: 1.15 };
 /** Hulls fly over the settlement: its deck and arms draw this far under every body (world units). */
@@ -272,7 +279,7 @@ export function emitFurnaces(
     }
     const place = town
       ? {
-          shadow: furnace.radius * DECK_SHARE * FOOTING.deck,
+          shade: furnace.radius * DECK_SHARE * FOOTING.deck,
           reach: FOOTING.reach,
           spill: FOOTING.spill,
           key: FOOTING.key,
@@ -296,7 +303,7 @@ export function emitHearth(
   emit: number,
   random: FurnaceSceneRandom,
   place: HearthPlace = {
-    shadow: radius * HEARTH_SHARE * FOOTING.hearth,
+    shade: radius * HEARTH_SHARE * FOOTING.hearth,
     reach: 1,
     spill: 1,
     key: 1,
@@ -307,7 +314,7 @@ export function emitHearth(
   // A payout answered: the hearth that paid flares over the floor while the HUD counts it.
   const flare = payoutMoment.glowAt({ x, y }, nowMs);
   pushFloorLight(frame, x, y, {
-    shadow: place.shadow,
+    shade: { radius: place.shade, depth: FOOTING.dark },
     color: HEARTH_LIGHT,
     reach:
       (FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius) *

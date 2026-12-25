@@ -24,7 +24,14 @@ import { type SurfaceSample, sampleSurface } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import { FLOOR_LIGHT } from './floorLook';
-import { floorPace, WAKE_CROSS_EVERY, WAKE_SECONDS, type WakePoint, WakeSurge } from './floorSurge';
+import {
+  CRUISE,
+  floorPace,
+  WAKE_CROSS_EVERY,
+  WAKE_SECONDS,
+  type WakePoint,
+  WakeSurge,
+} from './floorSurge';
 import {
   pushFloorLight,
   pushRibbonCurve,
@@ -35,8 +42,12 @@ import {
 import { hexToRgb, type Rgb } from './shading';
 
 const STREAMLINE = {
-  /** A sample fades from full to nothing over this many effects-clock seconds. */
+  /**
+   * A sample laid at cruise, or on the current, fades from full to nothing over this many
+   * effects-clock seconds; one laid at a drift is gone in `driftSeconds`, so a wake grows with speed.
+   */
   lifeSeconds: 0.6,
+  driftSeconds: 0.3,
   /**
    * Ribbons per side, inner to outer: lateral offset and aft offset in hull radii,
    * how fast the ribbon drifts outward (world units per second of age), peak
@@ -73,7 +84,7 @@ const STREAMLINE = {
    * width; slower ribbons dim and thin toward `slowShare`, faster ones grow to `fastShare`.
    */
   fullSpeed: 250,
-  slowShare: 0.45,
+  slowShare: 0.25,
   fastShare: 1.25,
   /** Wake ages (seconds) whose points light the contours around them. */
   lightAges: [0.2, 0.5],
@@ -511,8 +522,10 @@ function laneKnot(
   const look = STREAMLINE;
   const { radius, young, old, hue } = trail;
   const age = path.age(k, time);
-  const life = Math.max(0, 1 - age / look.lifeSeconds);
   const riding = path.strength[k] as number;
+  const swift = Math.max(riding, floorPace(path.speed[k] as number) / floorPace(CRUISE));
+  const lasts = look.driftSeconds + (look.lifeSeconds - look.driftSeconds) * Math.min(1, swift);
+  const life = Math.max(0, 1 - age / lasts);
   const wash = lane.cruise * floorPace(path.speed[k] as number);
   const strength = Math.max(riding, wash);
   // The slipstream wears the pilot's color; the current turns it to its own.
@@ -529,7 +542,7 @@ function laneKnot(
   );
   const taper = cap * (2 - cap);
   const grow = Math.min(1, look.birthWidth + ((1 - look.birthWidth) * age) / look.fullAt);
-  const half = lane.halfWidth * radius * grow * life ** 0.7 * (0.75 + 0.25 * pace) * taper;
+  const half = lane.halfWidth * radius * grow * life ** 0.7 * (0.5 + 0.5 * pace) * taper;
   const room = ((side > 0 ? path.roomLeft[k] : path.roomRight[k]) as number) - half;
   const reach = lane.offset * radius + lane.spread * age;
   const lateral = side * reach;
@@ -539,7 +552,7 @@ function laneKnot(
   out.y = (path.y[k] as number) + out.ny * lateral;
   out.halfWidth = half;
   out.heat = Math.max(0, 1 - age / look.hotSeconds) * strength * look.hot;
-  const cooled = Math.min(1, age / (look.lifeSeconds * look.coolShare));
+  const cooled = Math.min(1, age / (lasts * look.coolShare));
   const current = (c: 0 | 1 | 2) => {
     const flow = young[c] + (old[c] - young[c]) * cooled;
     return flow + (hue[c] - flow) * own;
@@ -755,7 +768,8 @@ export class StreamlineTrails {
     const { path } = this;
     const waves = (at: number) =>
       Math.floor((this.newest - (path.back[at] as number)) / WAKE_CROSS_EVERY);
-    const cross = waves(k - 1) !== waves(k);
+    // Cross waves would bend a ridden rail to a zigzag: they stand only behind free flight.
+    const cross = (path.strength[k] as number) < STREAMLINE.chargeFrom && waves(k - 1) !== waves(k);
     if (k % 2 === 1 && !cross) {
       return;
     }

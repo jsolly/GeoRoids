@@ -565,8 +565,9 @@ haul before the hearth, so a delivery run tightens all the way to the furnace an
 a row in `CUE_SECTION`. Pair every `pushMusicThreat()` with `clearMusicThreat()`
 (`src/audio/musicThreat.ts`); counts nest and leaving the playfield clears them.
 
-Danger comes in on the very next beat, with a slam of its own (`score-slam`); the hit that starts it wakes the score at once. Every
-other change waits for the bar line, and the section before it rings out under it. The score
+A step up comes in on the very next beat: the kit is there a beat after the first chip or the latch, and danger brings a slam of
+its own (`score-slam`). The event that starts a section wakes the score at once. Every
+step down or across waits for the bar line, and the section before it rings out under it. The score
 looks every 250 ms otherwise. Four readings move the levels inside a section:
 
 - **lift**, how much of that layer plays: speed and hard turns in open space, and up to 45% more for a crew heard firing, chipping and breaking near by; at work how worn the rock under the laser is, and a step more with each break in a chain, full at three;

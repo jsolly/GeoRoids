@@ -5,7 +5,7 @@
  * A section plays as a deck: eight-bar phrases queued end to end on the audio clock, each ringing on
  * under the next, in the order and with the rests and fills its plan gives them. Another section
  * is another deck, started from the top of one of its ideas while the first is let go: danger on the
- * next beat with a slam of its own, anything else on the next bar line. A section that is not decoded yet
+ * next beat with a slam of its own, work and a haul on the next beat too, anything else on the next bar line. A section that is not decoded yet
  * waits, and one that cannot be loaded never comes: the deck that plays keeps playing.
  *
  * As a collision nears the score holds its
@@ -77,7 +77,7 @@ const SECTION_LEVEL: Record<ScoreSection, number> = {
   explore: 0.34,
   home: 0.36,
   work: 0.45,
-  haul: 0.42,
+  haul: 0.37,
   danger: 0.6,
 };
 /**
@@ -89,14 +89,14 @@ const KIT_LEAN: Record<ScoreSection, number> = {
   home: 1,
   work: 1.9,
   haul: 1.4,
-  danger: 1.25,
+  danger: 1.5,
 };
 const BAND_LEAN: Record<ScoreSection, number> = {
   explore: 1,
   home: 1,
   work: 0.72,
   haul: 0.95,
-  danger: 0.9,
+  danger: 0.85,
 };
 /** Quieter sections let a louder one in at once, and wait for its bar line on the way down. */
 const SECTION_ORDER: Record<ScoreSection, number> = {
@@ -741,7 +741,7 @@ function followGame(hitIn?: number): void {
     // A section on its way in is heard before another replaces it, unless that is danger.
     if (danger || now >= deck.startsAt) {
       const louder = SECTION_ORDER[state.section] > SECTION_ORDER[deck.section];
-      const at = nextGridTime(mixer, danger ? 'beat' : 'bar', hitIn);
+      const at = nextGridTime(mixer, louder ? 'beat' : 'bar', hitIn);
       const entered = enterSection(mixer, state.section, at, {
         rise: louder ? ENTER_CONSTANT : SETTLE_CONSTANT,
         fall: louder ? CUT_CONSTANT : RING_CONSTANT,

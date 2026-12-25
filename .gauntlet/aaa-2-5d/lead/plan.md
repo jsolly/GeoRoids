@@ -1442,3 +1442,38 @@ the rocks. **Judge yourself in the real belt with three pilots and ten or more r
 **For the gameplay wave, not this piece:** eight of nine rides in the belt ended within 1.1 to 2.6 s, mostly
 by hitting a rock, and a lock took up to seven tries. The signature move has to pay: a riding ship
 shoulders small rocks aside, the ride takes the clearer direction, and the warning comes earlier.
+
+## Sound after its round 12 (2026-12-25)
+
+Round 12 won 7 of 11 and scored 7 (10 and 7.5 before). The hull blow, the smash, the launch, the
+delivery and the crew's mining win outright: **keep their sounds**. All four losses (cruise, tow on both
+sizes, the phone's mining run) have one cause: a reference with a beat beat a pad. It is the fourth
+round that names the score, so change how it is made, not its levels.
+
+1. **A real rhythm section, in code, from recorded drums.** Synthesised kicks and hats have not carried it.
+   Take single CC0 or CC-BY hits (Freesound, or ElevenLabs within the cap): two kicks, two snares or
+   claps, closed and open hats, a shaker, toms, a crash, and at most one bass note. The *score* stays
+   in code (John's ruling): `score.ts` places every hit, with velocity and small timing changes. Log
+   source, licence and spend. The build must still give the same bytes on every machine.
+   - 120 BPM as now. Kick 90 to 150 Hz with a 2 to 4 kHz click; sixteenth hats; a moving bass line at
+     150 to 600 Hz that a phone speaker plays; 20 to 60 Hz pads down 4 to 6 dB.
+   - `explore`: a light groove that you can tap to, not half-time pads. `work`: the full kit from the
+     first hit, a layer more with each break in a chain. Tow: heavy half-time drums that tighten as the
+     furnace nears (the strain step-back takes the pads and lead, no longer the kit). `danger` keeps its drive.
+   - *Limits:* total loudness of each section stays as it is; it gets its room from the pads. Every
+     section keeps one breather of 8 bars without a kit in each pass, so ten minutes do not tire.
+     Hits, breaks and the hull blow stay at least as far above the bed as in round 12.
+   - *Check:* high-band pulse at least 0.6 in cruise, mining and tow (now 0.28 to 0.38; the references have
+     0.58 to 0.74), five or more onsets a second in action, measured on a natural session.
+2. **A ladder of impacts.** Ordinary break, hull blow and smash all sit at -5 to -7 dB for 300 to 500 ms.
+   Ordinary breaks come down 4 dB and shorter; the ceiling is for the smash and the colossal rocks. Each
+   big hit has a 10 to 30 ms front 4 to 6 dB over its body, then falls: no 500 ms slab.
+3. **Ice and crystal breaks** stand +12 dB or more over the bed, as metal does: a glassy 3 to 10 kHz burst, a
+   pitched ring, a low thump.
+4. **The hole before a hit** is 150 to 250 ms, only for smashes, colossal breaks and blows that will cost
+   hull, and closes softly if the predicted contact misses. Wingmen are silent inside it.
+5. **Wingmen** fall back with distance and vary their pattern: no metronome under your tow.
+6. **Phone:** harmonics at 300 to 900 Hz on bass, engine and strain. Master true peak at most -1.5 dB (the phone's
+   smash reads +0.7). Debris and tails open to the sides in big hits.
+
+Out of scope: new mechanics. If time is short, 1 and 2 decide the round.

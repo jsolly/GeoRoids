@@ -232,9 +232,8 @@ export class LaserCombat {
         this.lasers.splice(i, 1);
         continue;
       }
-      // Powered cargo ignores ordinary laser traffic; fragments join the shared
-      // index as they split, before the next shot resolves.
-      const hit = this.fly(laser, 1, (rock) => rock.boost?.phase !== 'burning');
+      // Fragments join the shared index as they split, before the next shot resolves.
+      const hit = this.fly(laser, 1);
       if (hit) {
         hits.push(hit);
       }
@@ -257,7 +256,7 @@ export class LaserCombat {
       return [];
     }
     const shooter = this.inputs.actors.getEntity(laser.ownerId);
-    const hit = this.fly(laser, 0, () => true, shooter);
+    const hit = this.fly(laser, 0, shooter);
     if (laser.hasExploded) {
       this.lasers.splice(index, 1);
     }
@@ -265,21 +264,17 @@ export class LaserCombat {
   }
 
   /** Fly a shot for `ticks`, out of the guns of `shooter` if just fired, and settle whatever ends it. */
-  private fly(
-    laser: ServerLaser,
-    ticks: number,
-    include: (rock: AsteroidData) => boolean,
-    shooter?: GameEntity
-  ): AppliedAsteroidHit | null {
+  private fly(laser: ServerLaser, ticks: number, shooter?: GameEntity): AppliedAsteroidHit | null {
     const { position, velocity } = laser;
     const reach =
       Math.hypot(velocity.x, velocity.y) * ticks +
       (shooter ? MUZZLE_REACH * hullRadiusForKit(shooter.kitId) : 0) +
       SURVEY_PROBE.RADIUS * 2;
+    // Powered cargo lets bolts by, even one lying across the guns, and so does cargo in tow.
     const nearby = this.inputs.rocks
       .spatialIndex()
       .query(spatialQueryBounds(laser.position, reach))
-      .filter(include);
+      .filter((rock) => rock.boost?.phase !== 'burning');
     const cargo = new Set(
       this.inputs.actors.getAllEntities().map((actor) => actor.harpoonTargetId)
     );

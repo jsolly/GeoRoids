@@ -856,6 +856,54 @@ test('A pilot whose ship lies against a rock can shoot it, though their guns sta
   }
 });
 
+test('A Hauler who has just lit a boost on the rock at their nose can shoot on through it', async () => {
+  const SIZE = 20;
+  const world = await testWorld({
+    seed: 37,
+    scene: {
+      pilots: [{ name: 'Bob', kit: 'hauler', at: FIELD }],
+      rocks: [
+        {
+          id: 'cargo',
+          material: 'metal',
+          size: SIZE,
+          at: { x: FIELD.x + SIZE + hullRadiusForKit('hauler') + 1, y: FIELD.y },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const bob = world.pilot('Bob');
+  // A Hauler who has picked up a Boost Coupling.
+  world.engine.updatePlayer(bob.id, { equipment: ['boost_coupling'] });
+  bob.send('setHaulerUtility', { utilityId: 'boost_coupling' });
+  const client = new PredictingClient(bob, await bob.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], WARM_UP_FRAMES, () => face(0));
+  // Couples to the rock and lights the boost at once.
+  bob.send('useAbility');
+  bob.send('useAbility');
+  await flyTogether(world, [client], 2 * ONE_WAY_FRAMES + 2, () => hold);
+  const lit = rockIn(await bob.frame(), 'cargo');
+  expect(lit.boost?.phase).toBe('burning');
+
+  const shot = client.fire();
+  expect(gap(shot.position, lit.position)).toBeLessThan(SIZE);
+  // Bob sees it fly on every frame, and it flies on the server too from the frame it is heard.
+  await flyTogether(
+    world,
+    [client],
+    40,
+    () => hold,
+    (frame) => {
+      expect(client.boltsOf(bob.id), `frame ${frame}`).toHaveLength(1);
+      expect(world.engine.laserCombat.shots(), `frame ${frame}`).toHaveLength(
+        frame + 1 < ONE_WAY_FRAMES ? 0 : 1
+      );
+    }
+  );
+  expect(rockIn(await bob.frame(), 'cargo').health).toBe(lit.health);
+});
+
 test('A pilot can shoot a chip of rock that has drifted half under their nose', async () => {
   const world = await testWorld({
     seed: 37,

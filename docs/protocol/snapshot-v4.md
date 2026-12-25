@@ -258,8 +258,9 @@ far as sixty steps of its fading throw could carry it has spent sixty steps of
 server time, and the throw fades by them however few numbers the poses used
 (`stepsToFly` in `server/core/PlayerMotionService.ts`). An honest pose never
 travels further than its own steps, bar the little a rock pushes a hull that leans
-on it, which the lead covers. Poses still waiting for their tick when a pilot comes
-back on a new socket are dropped: the new page flies on from the row, not from them.
+on it, which the lead covers. Poses still waiting for their tick when a pilot's
+socket closes, or when they come back on a new one, are dropped: the hull coasts, and
+the new page flies on, from the row, not from them.
 Steps of server time that no pose has been flown for yet are how far the pilot's
 page and link are behind, at most the 6 s a live link can hold their poses
 (`CONNECTION_STALE_TIMEOUT_MS`). They stay spendable until poses fly them,
@@ -769,7 +770,8 @@ IDs, geometry, bounded fractional energy, bounce count, and age. The client
 flies each keyed row's bolt itself (`src/network/prediction/boltMotion.ts`). A shot leaves the
 muzzle, a third of the hull's radius out from the hull, and a plain rock anywhere between the two, or
 around the muzzle, swallows it at once whichever way it points (`rockBeforeMuzzle` in
-`shared/boltFlight.ts`). Around a muzzle inside a mirror, only the nearest face can throw the shot
+`shared/boltFlight.ts`). Cargo in tow or burning under a boost lets every bolt by, there as in
+flight. Around a muzzle inside a mirror, only the nearest face can throw the shot
 back, and only when the shot heads in. Reflection energy uses finite
 numbers in [0,8]; sequences, epochs, and bounce counters remain integers. Core
 upgrades carry bounded charges and expiry.

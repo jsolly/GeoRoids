@@ -4,9 +4,11 @@
  */
 
 import { BURST_LIGHT_GLSL } from '../scene/burstLights';
+import { HULL_SLOTS } from '../scene/sceneFrame';
 import { glslFloat, SHADING_GLSL } from '../scene/shading';
 import { HULL_LIGHT_GLSL } from '../scene/shipLight';
 import { HULL_REACH } from '../scene/shipPictures';
+import { SHIP_POOL, SHIP_POOL_GLSL } from '../scene/shipPool';
 import { HEADER, POST_GLSL } from './glCommon';
 
 /** A deploying hull is cut into this many pieces a side; a whole one is a single piece. */
@@ -66,7 +68,7 @@ void main() {
 /**
  * The hull's shadow on the floor: its own silhouette, read from a coarse level of its
  * coverage so the edge is soft, rolled and turned with the hull and set down away from the
- * key; plus a tight contact shade straight below.
+ * key; plus a tight contact shade straight below, and round a hull over another a dark gap.
  */
 export const HULL_SHADOW_VERTEX = `${HEADER}
 uniform vec4 u_view;
@@ -83,6 +85,7 @@ void main() {
 export const HULL_SHADOW_FRAGMENT = `${HEADER}
 in vec2 v_hull;
 uniform sampler2D u_paint;
+uniform float u_gap; // strength of the gap all round it
 uniform vec4 u_cast; // offset x, y in the hull's turned axes, how far the roll narrows it, alpha
 out vec4 outColor;
 float cover(vec2 p, float level) {
@@ -98,7 +101,47 @@ void main() {
     drop += cover(dropped + o * 0.035, 4.6);
     contact += cover(below + o * 0.03, 4.0);
   }
-  outColor = vec4(0.0, 0.0, 0.0, max(drop * 0.155, contact * 0.2) * u_cast.w);
+  float gap = 0.0;
+  if (u_gap > 0.0) {
+    for (int i = 0; i < 8; i++) {
+      float turn = float(i) * 0.7853982;
+      gap = max(gap, cover(below + vec2(cos(turn), sin(turn)) * 0.07, 3.0));
+    }
+    gap = smoothstep(0.1, 0.7, gap) * u_gap;
+  }
+  outColor = vec4(0.0, 0.0, 0.0, max(gap, max(drop * 0.155, contact * 0.2) * u_cast.w));
+}`;
+
+/** The shade round every ship (`shipPool.ts`): one square a hull, each drawn where its own is the deepest. */
+export const SHIP_POOL_VERTEX = `${HEADER}
+uniform vec4 u_view;
+uniform vec4 u_pools[${HULL_SLOTS}]; // world x, y, hull radius, strength
+out vec2 v_world;
+flat out int v_pool;
+void main() {
+  vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
+  vec4 pool = u_pools[gl_InstanceID];
+  v_world = pool.xy + corner * pool.z * ${glslFloat(SHIP_POOL.reach)};
+  v_pool = gl_InstanceID;
+  gl_Position = vec4((v_world - u_view.xy) * u_view.zw, 0.0, 1.0);
+}`;
+
+export const SHIP_POOL_FRAGMENT = `${HEADER}
+in vec2 v_world;
+flat in int v_pool;
+uniform vec4 u_pools[${HULL_SLOTS}];
+uniform int u_poolCount;
+out vec4 outColor;
+${SHIP_POOL_GLSL}
+float depthOf(vec4 pool) { return poolDepth(distance(v_world, pool.xy), pool.z, pool.w); }
+void main() {
+  float own = depthOf(u_pools[v_pool]);
+  for (int i = 0; i < ${HULL_SLOTS}; i++) {
+    if (i >= u_poolCount) { break; }
+    float other = i == v_pool ? 0.0 : depthOf(u_pools[i]);
+    if (other > own || (other == own && i < v_pool)) { discard; }
+  }
+  outColor = vec4(0.0, 0.0, 0.0, own);
 }`;
 
 /** Lay the finished tiles over the composited world, supersampled down, the local hull last. */
@@ -142,6 +185,6 @@ void main() {
   vec3 glare = texture(u_bloom, v_screen).rgb;
   float strongest = max(glare.r, max(glare.g, glare.b));
   c += mix(glare, strongest * h.rgb / max(max(h.r, max(h.g, h.b)), 0.02), 0.7) * u_bloomGain * 0.35 * h.a;
-  c = screenFinish(c, v_screen, u_aspect, 1.0);
+  c = screenFinish(c, v_screen, u_aspect);
   outColor = vec4(c, h.a);
 }`;

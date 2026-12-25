@@ -29,14 +29,12 @@ import {
   valueFont,
 } from '../rendering/hud/hudStyle';
 import {
-  crewArrowReach,
   drawCargoMark,
   drawCourtGlyph,
   drawFoundationGlyph,
   drawGemMark,
   drawPilotMark,
   drawRemainsGlyph,
-  drawRescueMark,
   drawSatelliteMark,
   drawThreatMark,
 } from '../rendering/hud/mapGlyphs';
@@ -504,14 +502,17 @@ export class UniverseMapPainter {
       const world = this.at(ship.position);
       const at = this.pinned(world, chrome);
       const off = at.x !== world.x || at.y !== world.y;
-      const size = this.sized(12);
-      if (downed) {
-        drawRescueMark(ctx, at.x, at.y, size, ink);
-      } else {
-        const bearing = off ? Math.atan2(world.y - at.y, world.x - at.x) : -ship.angle;
-        drawPilotMark(ctx, at.x, at.y, size, bearing, ink, you);
-      }
-      const reach = crewArrowReach(size);
+      const size = you ? this.sized(12) : this.sized(10);
+      drawPilotMark(
+        ctx,
+        at.x,
+        at.y,
+        size,
+        off ? Math.atan2(world.y - at.y, world.x - at.x) : -ship.angle,
+        ink,
+        you ? 0 : 1
+      );
+      const reach = you ? size : size * 1.75;
       this.labels.reserve(at.x, at.y, reach * 2, reach * 2);
       const range =
         local && !you
@@ -639,8 +640,8 @@ export const MAP_LEGEND_KINDS = [
 type MapLegendKind = (typeof MAP_LEGEND_KINDS)[number];
 
 const LEGEND_MARKS: Record<MapLegendKind, (ctx: CanvasRenderingContext2D) => void> = {
-  You: (ctx) => drawPilotMark(ctx, 9.5, 10, 7, -Math.PI / 2, PALETTE.LOCAL, true),
-  Crew: (ctx) => drawPilotMark(ctx, 10, 10, 7, -Math.PI / 2, HUD_INK.teammate, false),
+  You: (ctx) => drawPilotMark(ctx, 9.5, 10, 7, -Math.PI / 2, PALETTE.LOCAL, 0),
+  Crew: (ctx) => drawPilotMark(ctx, 10, 10, 5, -Math.PI / 2, HUD_INK.teammate, 1),
   Furnace: (ctx) => drawFurnaceMapMark(ctx, 10, 10, 8),
   'Build site': (ctx) => drawFoundationGlyph(ctx, 10, 10, 6.5),
   Ore: (ctx) => {

@@ -33,6 +33,7 @@ import {
   type StageGrids,
   stageRimEdge,
 } from './stageFloor';
+import { FOUNDRY_HEAT, FOUNDRY_MELT } from './stageFoundry';
 import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
 import type { StageDecal, StageFrame, StageHero, StageRock, StageStreak } from './stageScene';
 import { paintShimmer } from './stageShimmer';
@@ -281,7 +282,6 @@ class Plate {
       return;
     }
     const grown = this.box.depth / at.depth;
-    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(
       this.ctx.canvas,
       at.x + this.box.x * grown,
@@ -289,7 +289,6 @@ class Plate {
       this.box.width * grown,
       this.box.height * grown
     );
-    ctx.imageSmoothingQuality = 'low';
   }
 
   /** The depth of what the picture shows at a CSS pixel, or Infinity where it is empty. */
@@ -330,7 +329,6 @@ export class CanvasStageRenderer {
   private readonly dome = scratchCanvas();
   private readonly moon = scratchCanvas();
   private readonly cloud = scratchCanvas();
-  private readonly air = scratchCanvas();
   private readonly fire: CanvasFire;
   private budget: number = BUDGET.least;
   /** The chosen ship's last plate: the launch seconds it was lit at, and how the hull lay. */
@@ -362,13 +360,12 @@ export class CanvasStageRenderer {
     const { view } = frame;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
-    // Sky, cloud, smoke and fire are soft already: only a sharp picture is worth the finer smoothing.
-    ctx.imageSmoothingQuality = 'low';
+    ctx.imageSmoothingQuality = 'high';
     const { veil } = frame;
     if (!frame.crossed) {
       this.drawStage(frame, veil !== null);
       if (frame.shimmer) {
-        paintShimmer(ctx, frame.shimmer, dpr, this.air);
+        paintShimmer(ctx, frame.shimmer, dpr);
       }
     }
     if (veil) {
@@ -546,13 +543,14 @@ export class CanvasStageRenderer {
       casters: 0,
       centre: [0.3, 0.6, 1.1],
       half: [4.6, 2, 1.7],
-      identity: GRID_COLOR,
+      identity: FOUNDRY_HEAT,
       lamp: LAMP_OUT,
       deck: { spacing: 1, ringRadius: 0, ringStrength: 0 },
     };
     if (this.horizon.take(frame, subject, FAR_PIXELS, FAR_KEPT)) {
       out.push({
-        depth: depthOf(place.x, place.y, place.z),
+        // Its near wall stands in front of the fire it holds.
+        depth: depthOf(place.x, place.y, place.z) - FOUNDRY_MELT.radius * place.scale,
         paint: () => this.horizon.paint(ctx, view),
       });
     }
@@ -943,6 +941,19 @@ export class CanvasStageRenderer {
     }
     ctx.globalCompositeOperation = 'lighter';
     const { intensity } = streak;
+    if (streak.disc === true) {
+      const flat = ctx.createRadialGradient(a.x, a.y, 0, a.x, a.y, radius);
+      flat.addColorStop(0, rgba(streak.color, intensity * 0.6));
+      flat.addColorStop(0.55, rgba(streak.color, intensity * 0.6));
+      flat.addColorStop(0.93, rgba(streak.color, intensity));
+      flat.addColorStop(1, rgba(streak.color, 0));
+      ctx.fillStyle = flat;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      return;
+    }
     const length = Math.hypot(b.x - a.x, b.y - a.y);
     if (length < radius * 0.25) {
       const gradient = ctx.createRadialGradient(a.x, a.y, 0, a.x, a.y, radius * 2);

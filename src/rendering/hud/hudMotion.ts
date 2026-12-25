@@ -1,17 +1,22 @@
 import { localHit } from '../localHit';
 import type { HudModel } from './hudModel';
+import { spillForce } from './lossFigure';
 
 /** A gauge's lost share keeps glowing this long before it drains away. */
 const TRAIL_HOLD_MS = 380;
 /** Then it drains at this share of the full bar per second. */
 const TRAIL_DRAIN_PER_S = 0.9;
 const HIT_FLASH_MS = 220;
+/** A hit's light sweep crosses the pilot panel in this long. */
+const SWEEP_MS = 520;
+/** Losing this share of the hull at once alarms the panel at full strength; less, by its share. */
+const FULL_ALARM = 0.2;
 /** Points roll up to a new balance over this long. */
 export const ROLL_MS = 650;
 const EVENT_IN_MS = 260;
 const TOAST_IN_MS = 220;
-/** The pilot panel's tow row unfolds and folds over this long. */
-const TOW_MS = 180;
+/** The pilot panel's status row unfolds and folds over this long. */
+const STATUS_MS = 180;
 
 /** A gauge's just-lost share: it glows where it was for a moment, then drains away. */
 class LossTrail {
@@ -55,12 +60,13 @@ class LossTrail {
 export class HudMotion {
   private readonly hull = new LossTrail();
   private readonly hold = new LossTrail();
+  private hitForce = 0;
   private lastNow = Number.NaN;
   private shownPoints = Number.NaN;
   private rollFrom = 0;
   private rollTo = 0;
   private rollAt = Number.NEGATIVE_INFINITY;
-  private tow = 0;
+  private status = 0;
   private eventId: string | null = null;
   private eventAt = Number.NEGATIVE_INFINITY;
   private toast: string | null = null;
@@ -77,6 +83,12 @@ export class HudMotion {
     this.lastNow = now;
     this.hull.observe(pilot.health / pilot.maxHealth, localHit.freshHull > 0, elapsed, now);
     this.hold.observe(pilot.cargo / pilot.cargoCapacity, localHit.freshOre > 0, elapsed, now);
+    if (localHit.at() === now) {
+      this.hitForce = Math.max(
+        localHit.hullAt === now ? Math.min(1, localHit.hull / pilot.maxHealth / FULL_ALARM) : 0,
+        localHit.oreAt === now ? spillForce(localHit.ore) : 0
+      );
+    }
 
     if (Number.isNaN(this.shownPoints)) {
       this.shownPoints = balance;
@@ -91,8 +103,9 @@ export class HudMotion {
     const eased = 1 - (1 - t) ** 3;
     this.shownPoints = this.rollFrom + (this.rollTo - this.rollFrom) * eased;
 
-    const turn = elapsed / TOW_MS;
-    this.tow += Math.max(-turn, Math.min(turn, Number(pilot.tow !== null) - this.tow));
+    const working = pilot.tow !== null || pilot.abilityActive || pilot.abilityCooldown > 0;
+    const turn = elapsed / STATUS_MS;
+    this.status += Math.max(-turn, Math.min(turn, Number(working) - this.status));
 
     const event = model.events[0];
     const eventId = event ? event.id : null;
@@ -128,14 +141,26 @@ export class HudMotion {
     return t >= 0 && t < 1 ? (1 - t) ** 2 : 0;
   }
 
+  /** 0..1 progress of the light sweep a heavy hit sends across the pilot panel; -1 when none. */
+  hitSweep(now: number): number {
+    const t = (now - localHit.at()) / SWEEP_MS;
+    return this.hitForce >= 0.6 && t >= 0 && t < 1 ? t : -1;
+  }
+
+  /** 0..1 rim alert as strong as the blow, lingering a little longer than the flash. */
+  hitAlert(now: number): number {
+    const t = (now - localHit.at()) / (HIT_FLASH_MS * 2.5);
+    return t >= 0 && t < 1 ? (1 - t) * this.hitForce : 0;
+  }
+
   /** The points figure as it rolls toward the real balance. */
   points(): number {
     return Math.round(this.shownPoints);
   }
 
-  /** 0..1 how far the pilot panel's tow row is open. */
-  towRow(): number {
-    return this.tow;
+  /** 0..1 how far the pilot panel's status row (the tow, or a tool at work) is open. */
+  statusRow(): number {
+    return this.status;
   }
 
   /** 0..1 slide-in of the current top event. */
@@ -153,7 +178,7 @@ export class HudMotion {
     this.hold.reset();
     this.lastNow = Number.NaN;
     this.shownPoints = Number.NaN;
-    this.tow = 0;
+    this.status = 0;
     this.eventId = null;
     this.toast = null;
   }

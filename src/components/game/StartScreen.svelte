@@ -126,6 +126,7 @@
     <div
       id="title-stage-window"
       class="stage-window"
+      data-ship={view.selectedKit}
       aria-hidden="true"
       onpointerdown={() => {
         turned = true;
@@ -401,6 +402,7 @@
 
   .brand {
     grid-area: brand;
+    position: relative;
     display: grid;
     justify-items: start;
     gap: 4px;
@@ -831,6 +833,10 @@
   }
 
   @media (max-width: 1180px) {
+    /* A whole pilot name and the invite come before a wider launch. */
+    .dock {
+      grid-template-columns: minmax(12rem, 1fr) minmax(280px, 26rem) minmax(10rem, 1fr);
+    }
     .crew-copy {
       display: none;
     }
@@ -975,6 +981,9 @@
       align-items: flex-start;
       padding: 6px 0 0;
     }
+    .tools :global(.key) {
+      width: 60px;
+    }
     .bay {
       grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr) auto;
@@ -1030,7 +1039,11 @@
     .partner-tag {
       display: none;
     }
+    /* The partner's ship and the horizon pass close under it. */
     .tagline {
+      margin-left: -8px;
+      padding: 1px 8px 2px;
+      background: rgb(4 10 20 / 68%);
       font-size: clamp(0.88rem, 4.1vw, 1rem);
     }
     .brand {

@@ -1,7 +1,5 @@
-import { hiveBoltBodies } from '../../shared/boltBodies';
-import type { BoltBody } from '../../shared/boltFlight';
 import { COOPERATIVE, QUEEN_COMBAT } from '../../shared/cooperativeRules';
-import { frontierSite, frontierSitesNear } from '../../shared/frontier';
+import { frontierSite, frontierSitesNear, sacPosition } from '../../shared/frontier';
 import { type AbilityBody, harpoonSurfaceGap } from '../../shared/shipAbilities';
 import { SHIP_ABILITY } from '../../shared/shipKits';
 import { isTowCableUtility } from '../../shared/shipUtilities';
@@ -183,9 +181,26 @@ export class HiveEncounters {
         return site ? [site] : [];
       });
   }
-  /** What of the hives within `radius` of `position` a bolt may strike. */
-  boltBodiesNear(position: Position, radius: number): BoltBody[] {
-    return this.nearby(position, radius + COOPERATIVE.sacSpacing).flatMap(hiveBoltBodies);
+  targetsNear(
+    position: Position,
+    radius: number
+  ): { id: string; position: Position; radius: number }[] {
+    return this.nearby(position, radius + COOPERATIVE.sacSpacing).flatMap((h) => [
+      ...(h.clearedAt === null
+        ? [{ id: h.id, position: h.position, radius: QUEEN_COMBAT.radius }]
+        : []),
+      ...h.sacs.flatMap((hp, i) =>
+        hp > 0
+          ? [
+              {
+                id: `${h.id}/sac/${i}`,
+                position: sacPosition(h.position, i, h.sacs.length),
+                radius: 34,
+              },
+            ]
+          : []
+      ),
+    ]);
   }
   private shieldOpen(id: string, now: number): boolean {
     return this.pinned.has(id) || now < (this.shieldUntil.get(id) ?? 0);

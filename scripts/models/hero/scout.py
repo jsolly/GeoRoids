@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import math
 
-import bpy
 from kit import (
     AFT,
     DOWN,
@@ -89,7 +88,6 @@ SCRIBED = {"gap": 0.00035, "bevel": 0.0009}
 def skins(p: Part) -> None:
     """Three scales: big quiet painted plates, a few doors let into them, bolts only at the joints."""
     open_bays = [opening(p, OPEN_BAYS)]
-    cockpit_well = [well(p)]
     # Aft collar.
     plate(p, [(-0.655, 0.0), (-0.508, 0.0), (-0.508, 1.0), (-0.655, 1.0)], "slate", grid=(5, 14), cuts=open_bays, worn=0.6)
     # Crew colour over the whole top, on a pale lower flank that runs on into the belly.
@@ -100,12 +98,12 @@ def skins(p: Part) -> None:
     plate(p, [(-0.209, 0.306), (0.0942, 0.306), (0.0942, 0.7), (-0.2589, 0.7)], "paint", grid=(8, 8), cuts=open_bays, **SCRIBED)
     plate(p, [(-0.259, 0.7012), (0.0942, 0.7012), (0.0942, 1.0), (-0.2968, 1.0)], "paint", grid=(8, 5), cuts=open_bays, **SCRIBED)
     plate(p, [(0.0964, 0.0), (0.3698, 0.0), (0.3698, 0.304), (0.0964, 0.304)], "ceramic", grid=(8, 4))
-    plate(p, [(0.0964, 0.306), (0.236, 0.306), (0.236, 1.0), (0.0964, 1.0)], "paint", grid=(4, 12), cuts=cockpit_well, **SCRIBED)
-    plate(p, [(0.2368, 0.306), (0.3698, 0.306), (0.3698, 1.0), (0.2368, 1.0)], "paint", grid=(4, 12), cuts=cockpit_well, **SCRIBED)
+    plate(p, [(0.0964, 0.306), (0.236, 0.306), (0.236, 1.0), (0.0964, 1.0)], "paint", grid=(4, 12), **SCRIBED)
+    plate(p, [(0.2368, 0.306), (0.3698, 0.306), (0.3698, 1.0), (0.2368, 1.0)], "paint", grid=(4, 12), **SCRIBED)
     # Nose, with a dark cap at the scanner's collar.
     plate(p, [(0.372, 0.0), (0.6146, 0.0), (0.5978, 0.304), (0.372, 0.304)], "ceramic", grid=(7, 4), worn=0.6)
-    plate(p, [(0.372, 0.306), (0.488, 0.306), (0.478, 1.0), (0.372, 1.0)], "paint", grid=(4, 12), cuts=cockpit_well, **SCRIBED)
-    plate(p, [(0.4888, 0.306), (0.5977, 0.306), (0.5593, 1.0), (0.4788, 1.0)], "paint", grid=(4, 12), worn=0.7, cuts=cockpit_well, **SCRIBED)
+    plate(p, [(0.372, 0.306), (0.488, 0.306), (0.478, 1.0), (0.372, 1.0)], "paint", grid=(4, 12), **SCRIBED)
+    plate(p, [(0.4888, 0.306), (0.5977, 0.306), (0.5593, 1.0), (0.4788, 1.0)], "paint", grid=(4, 12), worn=0.7, **SCRIBED)
     plate(p, [(0.617, 0.0), (0.66, 0.0), (0.66, 1.0), (0.5617, 1.0)], "slate", grid=(4, 14), worn=1.0)
     # Doors and access plates, set a hair proud, each with its own fasteners.
     doors: list[tuple[list[P2], str]] = [
@@ -162,14 +160,13 @@ def chassis(p: Part) -> None:
         half = [(x, y * (1 - inset / 0.13), 0.05 + (z - 0.05) * (1 - inset / 0.17)) for _, y, z in side]
         return [*half, *[(x, -y, z) for _, y, z in reversed(half[:-1])]]
 
-    p.loft([core(-0.65 + k * 0.1308, 0.0068) for k in range(11)], "mech", split=0.06, cuts=[opening(p, OPEN_BAYS, both=True), well(p)])
+    p.loft([core(-0.65 + k * 0.1308, 0.0068) for k in range(11)], "mech", split=0.06, cuts=[opening(p, OPEN_BAYS, both=True)])
     p.loft(
         [
             [(x, a, b) for a, b in rounded([(-w, lo), (w, lo), (w, 0.07), (-w, 0.07)], 0.014, 3)]
             for x, w, lo in ((-0.655, 0.112, -0.02), (-0.3, 0.132, -0.03), (0.2, 0.12, -0.03), (0.56, 0.07, 0.0), (0.655, 0.05, 0.02))
         ],
         "mech",
-        cuts=[well(p)],
     )
 
     def keel(x: float, w: float, lo: float, hi: float) -> list[P3]:
@@ -214,39 +211,18 @@ def chassis(p: Part) -> None:
         p.loft(chine, "slate", bevel=0.0022, angle=20, worn=1.0)
 
 
-#: The canopy from its hinge to the nose: half width, sill and crown.
-CANOPY = ((0.085, 0.066, 0.214, 0.25), (0.16, 0.092, 0.2, 0.294), (0.26, 0.095, 0.18, 0.287), (0.38, 0.081, 0.154, 0.24), (0.49, 0.057, 0.13, 0.179), (0.548, 0.03, 0.12, 0.14))
-
-
-def blown(x: float, v: float, lift: float = 0) -> P3:
-    half, z0, z1 = fair(CANOPY, x)
-    a = math.pi * v
-    return (x, math.cos(a) * (half + lift), z0 + math.sin(a) ** 0.92 * (z1 - z0 + lift) if 0 < v < 1 else z0)
-
-
-def canopy(p: Part) -> None:
-    """The blown glass, a shell of its own: the cabin shows through it."""
-    first, last = CANOPY[0][0], CANOPY[-1][0]
-    p.loft([[blown(first + (last - first) * k / 24, v / 28) for v in range(29)] for k in range(25)], "glass", closed=False, smooth=80, split=1)
-
-
-def well(p: Part) -> bpy.types.Object:
-    """The tool that opens the hull under the canopy, down to the belly pans."""
-
-    def carve(tool: Part) -> None:
-        rows = []
-        for x in (0.0985, 0.16, 0.22, 0.28, 0.34, 0.4, 0.46, 0.5, 0.532):
-            half = fair(CANOPY, x)[0] - 0.0072
-            rows.append([(x, half, 0.4), (x, half, 0.034), (x, -half, 0.034), (x, -half, 0.4)])
-        tool.loft(rows, "mech")
-
-    return p.cutter(carve)
-
-
 def cockpit(p: Part) -> None:
-    """The canopy's painted frame, hinged at a dark sill."""
-    line = CANOPY
+    """A blown canopy in a painted frame, hinged at a dark sill."""
+    line = ((0.085, 0.066, 0.214, 0.25), (0.16, 0.092, 0.2, 0.294), (0.26, 0.095, 0.18, 0.287), (0.38, 0.081, 0.154, 0.24), (0.49, 0.057, 0.13, 0.179), (0.548, 0.03, 0.12, 0.14))
+
+    def blown(x: float, v: float, lift: float = 0) -> P3:
+        half, z0, z1 = fair(line, x)
+        a = math.pi * v
+        return (x, math.cos(a) * (half + lift), z0 + math.sin(a) ** 0.92 * (z1 - z0 + lift) if 0 < v < 1 else z0)
+
     first, last = line[0][0], line[-1][0]
+    p.loft([[blown(first + (last - first) * k / 16, v / 20) for v in range(21)] for k in range(17)], "glass", smooth=80, split=1)
+
     def frame_at(u: float, v: float) -> P3:
         return blown(u, v, 0.0052)
 

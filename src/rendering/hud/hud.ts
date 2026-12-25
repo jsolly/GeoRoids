@@ -8,6 +8,7 @@ import { fallingMeteors } from '../../network/meteorField';
 import { worldFurnaces } from '../../network/worldExploration';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { readFieldHints } from '../../ui/fieldHint';
+import type { BlowSources } from '../blowBearing';
 import { canvasManager } from '../canvasSurface';
 import { collisionCourse } from '../collisionCourse';
 import { crewCallsigns } from '../crewCallsigns';
@@ -15,25 +16,22 @@ import { localHit } from '../localHit';
 import { drawCrewHaul, resetCrewHaul } from './crewHaul';
 import { CrewRows, crewRosterHeight, drawCrewRoster } from './crewRoster';
 import { beginEdgeMarkers, drawEdgeMarkers } from './edgeMarkers';
-import { drawEventLine, drawToast, eventLineRect, toastRect } from './eventLine';
+import { drawEventChip, drawToast, eventChipRect, toastRect } from './eventLine';
 import { HUD_ARRIVAL, HudArrival } from './hudArrival';
-import { type HudThreatSet, PanelClearance } from './hudClearance';
 import { HudDamage } from './hudDamage';
 import { HudFx, type HudFxShip, type HudHull, hudPayoffQuiet, noteHudEngaged } from './hudFx';
-import { HudLabels, LABEL_RANK } from './hudLabels';
+import { HudLabels } from './hudLabels';
 import type { HudLayout, HudPanels } from './hudLayout';
-import { readHudModel } from './hudModel';
+import { HULL_CRITICAL, readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
 import type { HudCover, HudRect } from './hudStyle';
-import { HullAlert } from './hullAlert';
-import { IncomingAlert } from './incomingAlert';
 import { drawLosses } from './lossFigure';
 import { drawMiniMap, radarScanners, resetRadar } from './minimap';
 import { ObjectiveCard } from './objectiveCard';
 import { drawPilotPanel, pilotPanelAnchors, pilotPanelFold } from './pilotPanel';
 import { RockTarget } from './rockTarget';
 import { ShipTags } from './shipTags';
-import { ThreatWarning } from './threatWarning';
+import { ThreatMarks } from './threatMarks';
 import { requestWorldLabels } from './worldLabels';
 
 const motion = new HudMotion();
@@ -41,9 +39,7 @@ const arrival = new HudArrival();
 const fx = new HudFx();
 const damage = new HudDamage();
 const tags = new ShipTags();
-const hullAlert = new HullAlert();
-const incoming = new IncomingAlert();
-const warning = new ThreatWarning();
+const threatMarks = new ThreatMarks();
 const rockTarget = new RockTarget();
 const buildOrder = new ObjectiveCard();
 const crewRows = new CrewRows();
@@ -53,28 +49,17 @@ const fxShip: HudFxShip = { position: { x: 0, y: 0 }, intake: null, gathering: u
 /** Loose ore this close to the hull is about to be picked up, in world units. */
 const PICKUP_REACH = 110;
 const payoffSafe: HudRect = { x: 0, y: 0, width: 0, height: 0 };
-const clearance = new PanelClearance();
 const pilotRect: HudRect = { x: 0, y: 0, width: 0, height: 0 };
 const orderSlot: HudRect = { x: 0, y: 0, width: 0, height: 0 };
 const panels: HudRect[] = [];
-/** The opaque chrome a crewmate can be hidden behind; `panels` is the ground words keep clear of. */
+/** What a crewmate can be hidden behind: every panel, and the pads and the radar themselves. */
 const covers: HudCover[] = [];
-/** The panels whose glass clears over a threat, in `PanelClearance` order. */
-const glass: HudRect[] = [];
-const PILOT_GLASS = 0;
-const OBJECTIVE_GLASS = 1;
-const ROSTER_GLASS = 2;
-/** The gap between the top call-out and the line it pushes down. */
-const ALERT_GAP = 10;
-// Spiders vary in size; the HUD clears for the largest so no leg hides under a panel.
+// Spiders vary in size; the largest is what can strike.
 const SPIDER_REACH = SPIDER.HIT_RADIUS * 1.38;
-const spiderThreats: HudThreatSet = { bodies: [], radius: SPIDER_REACH };
-const meteorThreats: HudThreatSet = { bodies: [], radius: METEOR.radius };
-const rockThreats: HudThreatSet = { bodies: [], radius: 0 };
-const threats: readonly HudThreatSet[] = [spiderThreats, meteorThreats, rockThreats];
-/** A crewmate under a panel clears it too: the glass never hides the crew. */
-const crewShips: HudThreatSet = { bodies: [], radius: 0, crew: true };
-const seenThrough: readonly HudThreatSet[] = [...threats, crewShips];
+const spiderThreats: BlowSources = { bodies: [], radius: SPIDER_REACH };
+const meteorThreats: BlowSources = { bodies: [], radius: METEOR.radius };
+const rockThreats: BlowSources = { bodies: [], radius: 0 };
+const threats: readonly BlowSources[] = [spiderThreats, meteorThreats, rockThreats];
 const hudViewport = { width: 0, height: 0 };
 const radarView = { halfWidth: 0, halfHeight: 0 };
 /** Your own ring's radius, as `ShipTags` draws it: the shares of the hull and its least size. */
@@ -97,15 +82,12 @@ export function resetHud(): void {
   fx.reset();
   damage.reset();
   tags.reset();
-  hullAlert.reset();
-  incoming.reset();
-  warning.reset();
+  threatMarks.reset();
   resetCrewHaul();
   rockTarget.reset();
   buildOrder.reset();
   crewRows.reset();
   labels.reset();
-  clearance.reset();
   crewCallsigns.reset();
   resetRadar();
 }
@@ -116,10 +98,11 @@ export function holdHud(): void {
 }
 
 /**
- * The in-play HUD, painted on the HUD canvas after the world: the warning before a crash first,
- * so it owns the edge of the screen, then the off-screen partner markers and the mining readout
- * (under the panels), then the radar, the pilot panel, the build order, the crew roster, the top
- * call-out, the event line and notices.
+ * The in-play HUD, painted on the HUD canvas after the world. Every panel is solid and keeps to a
+ * corner. The marks of what is about to strike take their ground first, then the off-screen partner
+ * markers and the mining readout (under the panels), then the radar, the pilot panel, the build
+ * order, the crew roster, the world event's chip and notices, and last the words on the playfield,
+ * which one layout (`HudLabels`) places clear of all of it.
  */
 export function drawHud(
   ctx: CanvasRenderingContext2D,
@@ -150,10 +133,8 @@ export function drawHud(
   const objective = fx.buildOrder(model.objective, now);
   const laden = model.pilot.tow !== null || model.pilot.cargo > 0;
   buildOrder.observe(objective, model.pilot.tow?.material ?? null, fx.orderKinds(), now);
-  hullAlert.observe(model.pilot, now);
   const crash = collisionCourse.imminent();
-  incoming.observe(crash, ship.position, model.pilot.alive, hullAlert.presence(now) > 0, now);
-  warning.listen(crash, collisionCourse.dodgedAt(), ship.position, now);
+  threatMarks.listen(crash, collisionCourse.dodgedAt(), ship.position, now);
   rockTarget.observe(roids, now);
   if (
     model.pilot.tow !== null ||
@@ -161,8 +142,8 @@ export function drawHud(
     model.crew.some((member) => member.downed) ||
     model.events.length > 0 ||
     rockTarget.active() ||
-    hullAlert.presence(now) > 0 ||
-    incoming.presence(now) > 0
+    crash !== undefined ||
+    model.pilot.health / model.pilot.maxHealth < HULL_CRITICAL
   ) {
     noteHudEngaged(now);
   }
@@ -184,7 +165,7 @@ export function drawHud(
     width: layout.roster.width,
     height: crewRosterHeight(layout.roster, crew.length),
   };
-  const fold = pilotPanelFold(layout.compact, motion.statusRow());
+  const fold = pilotPanelFold(layout.compact, motion.towRow());
   Object.assign(pilotRect, layout.pilot);
   pilotRect.height -= fold;
   Object.assign(orderSlot, layout.objective);
@@ -192,21 +173,10 @@ export function drawHud(
     // The build order hangs from the pilot panel and closes up with it.
     orderSlot.y -= fold;
   }
-  glass.length = 0;
-  const objectiveRect = buildOrder.place(orderSlot, layout.compact);
-  glass.push(pilotRect, objectiveRect, rosterRect);
-  // One plate at the top: the call before a crash takes the hull's place while it is up.
-  const called = incoming.presence(now);
-  const alertPresence = Math.max(called, hullAlert.presence(now));
-  const alertRect = (called > 0 ? incoming : hullAlert).place(layout);
-  // Notices step clear of the call-out for as long as any of it shows, never sliding through it.
-  const alertDrop = alertPresence > 0 ? alertRect.height + ALERT_GAP : 0;
+  const objectiveRect = buildOrder.place(ctx, orderSlot, layout.compact);
   spiderThreats.bodies = getSpiderField().spiders;
   meteorThreats.bodies = fallingMeteors();
   rockThreats.bodies = roids;
-  crewShips.bodies = players
-    .filter((player) => player.id !== local.id && !player.ship.exploding)
-    .map(({ ship: { position, r } }) => ({ position, r }));
   damage.observe(
     {
       position: ship.position,
@@ -216,17 +186,6 @@ export function drawHud(
     threats,
     now
   );
-  clearance.update(
-    glass,
-    project,
-    canvasManager.presentedWorldScale() / scale,
-    ship.position,
-    ship.velocity,
-    seenThrough,
-    fx.fillingOrder(now) ? OBJECTIVE_GLASS : -1,
-    now
-  );
-
   const others = players.filter((player) => player.id !== local.id);
   const event = model.events[0];
   const radarPad = 8;
@@ -236,20 +195,16 @@ export function drawHud(
     width: layout.miniMap.size + radarPad * 2,
     height: layout.miniMap.size + radarPad * 2 + 12,
   };
-  // On an upright phone the call before a crash has the band to itself: the storm's clock can wait.
-  const shared = layout.compact && layout.callout.y > layout.pilot.y;
-  const eventShown = !shared || called === 0;
-  const eventDrop = layout.compact && (called > 0 || !shared) ? 0 : alertDrop;
   const shown: HudPanels = {
     pilot: pilotRect,
     objective: objectiveRect,
     roster: rosterRect,
-    event: eventShown ? eventLineRect(ctx, layout, event, eventDrop) : null,
-    callout: alertPresence > 0 ? alertRect : null,
-    // Nothing sits beside a payout: notices wait until it has landed.
-    notificationY: hudPayoffQuiet(now)
-      ? null
-      : toastRect(ctx, layout, model.toast, alertDrop, hudViewport.width),
+    event: eventChipRect(ctx, layout, event, objectiveRect),
+    // Nothing sits beside a payout or in the way of a blow: notices wait until it is over.
+    notificationY:
+      crash !== undefined || hudPayoffQuiet(now)
+        ? null
+        : toastRect(ctx, layout, model.toast, hudViewport.width),
     miniMap: radarRect,
     mineralKey: radarScanners(ship, others).length > 0 ? layout.mineralKey : null,
     controls: layout.controls,
@@ -263,42 +218,41 @@ export function drawHud(
     }
   }
   covers.length = 0;
-  // Not the build order: it stands aside for a ship under it (`ObjectiveCard`).
-  covers.push(pilotRect, rosterRect, ...layout.lowerCover);
-  for (const cover of [shown.mineralKey, shown.rescue, shown.callout]) {
+  covers.push(...layout.lowerCover);
+  for (const cover of [
+    pilotRect,
+    objectiveRect,
+    rosterRect,
+    shown.event,
+    shown.notificationY,
+    shown.mineralKey,
+    shown.rescue,
+  ]) {
     if (cover) {
       covers.push(cover);
     }
   }
-  // A build order that has stood aside gives its ground to the name of the crewmate under it.
-  const orderAside = clearance.level(OBJECTIVE_GLASS) > 0.5;
-  labels.begin(
-    orderAside ? panels.filter((panel) => panel !== objectiveRect) : panels,
-    underFire(now)
-  );
-  if (orderAside) {
-    labels.reserve(
-      objectiveRect.x + objectiveRect.width / 2,
-      objectiveRect.y + objectiveRect.height / 2,
-      objectiveRect.width,
-      objectiveRect.height,
-      LABEL_RANK.oreGain
-    );
-  }
+  labels.begin(panels, underFire(now));
   const worldScale = canvasManager.presentedWorldScale() / scale;
   const ownRing = Math.max(
     ship.r * worldScale * OWN_RING.share,
     layout.compact ? OWN_RING.phone : OWN_RING.desktop
   );
 
+  const crewOnScreen = others
+    .filter((player) => !player.ship.exploding)
+    .map((player) => {
+      const at = { x: 0, y: 0 };
+      project(at, player.ship.position);
+      return at;
+    });
+
   ctx.save();
   try {
     ctx.scale(scale, scale);
-    hullAlert.drawEdge(ctx, hudViewport, model.pilot);
-    warning.drawFrame(ctx, hudViewport, crash, ship.position, now);
+    damage.drawPulse(ctx, hudViewport, now);
     beginEdgeMarkers();
-    warning.drawThreats(
-      ctx,
+    threatMarks.place(
       labels,
       collisionCourse.threats(),
       project,
@@ -306,8 +260,8 @@ export function drawHud(
       worldScale,
       hudViewport,
       panels,
+      crewOnScreen,
       ownRing,
-      incoming.counting(),
       layout.compact,
       now
     );
@@ -330,7 +284,6 @@ export function drawHud(
     rockTarget.draw(
       ctx,
       labels,
-      model.crew,
       project,
       worldScale,
       panels,
@@ -356,46 +309,21 @@ export function drawHud(
       );
     });
     arrival.slide(ctx, pilotRect, hudViewport.width, HUD_ARRIVAL.pilot, now, () => {
-      drawPilotPanel(
-        ctx,
-        pilotRect,
-        model.pilot,
-        motion,
-        fx,
-        { rock: rockTarget.mining(now), streak: rockTarget.streak(now) },
-        layout.compact,
-        now,
-        clearance.level(PILOT_GLASS)
-      );
+      drawPilotPanel(ctx, pilotRect, model.pilot, motion, fx, crash, layout.compact, now);
     });
     arrival.slide(ctx, objectiveRect, hudViewport.width, HUD_ARRIVAL.objective, now, () => {
-      buildOrder.draw(
-        ctx,
-        orderSlot,
-        objective,
-        layout.compact,
-        now,
-        clearance.level(OBJECTIVE_GLASS)
-      );
+      buildOrder.draw(ctx, orderSlot, objective, layout.compact, now);
     });
     arrival.slide(ctx, rosterRect, hudViewport.width, HUD_ARRIVAL.roster, now, () => {
-      drawCrewRoster(ctx, layout, crew, now, clearance.level(ROSTER_GLASS));
+      drawCrewRoster(ctx, layout, crew, now);
     });
-    drawEventLine(ctx, layout, event, shown.event, motion.eventIn(now), now);
-    hullAlert.draw(
-      ctx,
-      layout,
-      model.pilot,
-      motion,
-      canvasManager.camera.allowsMotion(),
-      called > 0,
-      now
-    );
-    incoming.draw(ctx, layout, canvasManager.camera.allowsMotion(), now);
+    drawEventChip(ctx, layout, event, shown.event, motion.eventIn(now), now);
     drawToast(ctx, layout, model.toast, shown.notificationY, motion.toastIn(now));
-    drawCrewHaul(ctx, layout, hudViewport, objectiveRect, project, alertDrop, now);
-    // Crew rings and flying rewards ride above the panels, so a reward visibly lands in the
-    // counter; every word on the playfield then takes its place in one layout.
+    drawCrewHaul(ctx, layout, hudViewport, objectiveRect, project, crash !== undefined, now);
+    // The marks of a coming blow stand over the panels they wait beside. Crew rings and flying
+    // rewards ride above the panels, so a reward visibly lands in the counter; every word on the
+    // playfield then takes its place in one layout.
+    threatMarks.draw(ctx, labels, ownRing, layout.compact, now);
     if (fielded) {
       tags.draw(
         ctx,
@@ -440,7 +368,7 @@ export function drawHud(
         now
       );
     }
-    pilotPanelAnchors(ctx, pilotRect, motion.points(), layout.compact, anchors);
+    pilotPanelAnchors(pilotRect, layout.compact, anchors);
     const hulls: HudHull[] = [];
     if (fx.earning(now)) {
       for (const player of [local, ...others]) {

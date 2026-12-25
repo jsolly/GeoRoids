@@ -1,0 +1,39 @@
+const Z = 900 / 720, N = 900 / 550;
+const desk = [['base', 'all', Z], ['new', 'all', N], ['new', 'all', Z]];
+const cuts = ['noRocks', 'noRockShadow', 'noMesh', 'noLines', 'noFloor'];
+const both = (a, b) => ['all', 'noRock', 'noRockShadow', 'noShip', 'noRibbon', 'noLines'].flatMap((m) => [['base', m, a], ['new', m, b]]);
+const phone = [['base', 'all', 1], ['new', 'all', 1]];
+const P = { profile: 'phone', w: 390, h: 844, dpr: 2, samples: 0 };
+export const jobs = {
+  smoke: { builds: ['base', 'new'], cases: [{ label: 'field', w: 700, h: 440, dpr: 1, shots: true, takes: [['base', 'all', 0.61], ['new', 'all', 0.8]] }, { label: 'x', w: 320, h: 200, rounds: 1, count: 1, takes: [...desk, ['new', 'noRocks', N], ['new', 'noFloor', N]] }] },
+  all: { builds: ['base', 'new'], cases: [
+    { label: 'field', rounds: 60, count: 4, takes: desk },
+    { label: 'turns', frame: { scene: 'fly-turns' }, rounds: 60, count: 4, takes: desk },
+    { label: 'phone', ...P, rounds: 60, count: 4, takes: phone },
+    { label: 'phoneturns', ...P, frame: { scene: 'fly-turns' }, rounds: 60, count: 4, takes: phone },
+    { label: 'retina', dpr: 2, samples: 0, rounds: 40, count: 2, takes: desk },
+    { label: 'burst', frame: { burst: 16, seconds: 1.5 }, rounds: 40, count: 4, takes: desk },
+    { label: 'field2', rounds: 60, count: 4, takes: desk },
+  ] },
+  parts: { builds: ['base', 'new'], cases: [
+    { label: 'field', rounds: 50, count: 4, takes: [...desk, ...cuts.map((m) => ['base', m, Z]), ...cuts.map((m) => ['new', m, N])] },
+    { label: 'phone', ...P, rounds: 50, count: 4, takes: [...phone, ...cuts.map((m) => ['base', m, 1]), ...cuts.map((m) => ['new', m, 1])] },
+  ] },
+  cut: { builds: ['base', 'new'], cases: [
+    { label: 'phone', ...P, rounds: 60, count: 4, takes: both(1, 1) },
+    { label: 'retina', dpr: 2, samples: 0, rounds: 30, count: 2, takes: both(Z, Z) },
+  ] },
+  look: { builds: ['base', 'new'], cases: [
+    { label: 'town', w: 900, h: 640, dpr: 1, shots: true, frame: { at: { x: 90, y: 60 } }, takes: [['base', 'all', 1], ['new', 'all', 1.2]] },
+    { label: 'field', w: 900, h: 640, dpr: 1, shots: true, takes: [['base', 'all', 1], ['new', 'all', 1.2], ['new', 'noRock', 1.2], ['new', 'noShip', 1.2]] },
+  ] },
+  final: { builds: ['base', 'new'], cases: [
+    { label: 'phone', ...P, rounds: 60, count: 4, takes: both(1, 1) },
+    { label: 'field', rounds: 60, count: 4, takes: desk },
+    { label: 'town', frame: { at: { x: 90, y: 60 } }, rounds: 60, count: 4, takes: desk },
+    { label: 'phonetown', ...P, frame: { at: { x: 40, y: 60 } }, rounds: 60, count: 4, takes: phone },
+    { label: 'phoneturns', ...P, frame: { scene: 'fly-turns' }, rounds: 60, count: 4, takes: phone },
+    { label: 'turns', frame: { scene: 'fly-turns' }, rounds: 60, count: 4, takes: desk },
+    { label: 'retina', dpr: 2, samples: 0, rounds: 40, count: 2, takes: desk },
+  ] },
+};

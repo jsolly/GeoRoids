@@ -4,29 +4,27 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 25
     }
   ],
-  "port": 4310,
-  "stackArgs": [
-    "--mode",
-    "dev"
-  ],
-  "command": "'bash' 'bounds.sh'",
-  "askedAt": 1798156881610,
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'both.sh' 'final'",
+  "askedAt": 1798156893962,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r12/probe",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r12/probe",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r12/probe/out"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/look"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/wt-join-r5",
         "."
       ],
       [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -35,5 +33,5 @@
       ]
     ]
   },
-  "target": "bdd84fa6fd83280b59846d51cfcbe0a784a481b1"
+  "target": "346ddbe5513c4cd3313aabcef0bbb958bae956cf"
 }

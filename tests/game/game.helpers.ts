@@ -189,6 +189,25 @@ export async function openHangar(page: Page, frames: Frames): Promise<void> {
   await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
 }
 
+/** Plays the opened hangar until both its bay doors have parted, which they do once the ship stands behind them. */
+export async function doorsPart(page: Page, frames: Frames): Promise<void> {
+  const doors = page.locator('#hangar-dialog .door');
+  let hung = false;
+  const ceiling = setTimeout(() => {
+    hung = true;
+  }, HANG_GUARD_MS);
+  try {
+    while ((await doors.filter({ visible: true }).count()) > 0) {
+      if (hung) {
+        throw new Error('Timed out: the bay doors part');
+      }
+      await frames.play(1);
+    }
+  } finally {
+    clearTimeout(ceiling);
+  }
+}
+
 /** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
 export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
   await openHangar(page, frames);
@@ -200,9 +219,13 @@ export function mountKey(page: Page, slot: LoadoutSlot): Locator {
   return page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`);
 }
 
-/** The lines of text on `key` that run past its left or right edge, by more than a pixel's rounding. */
+/**
+ * The lines of text on `key` that run past its left or right edge, by more than a pixel's rounding,
+ * once the page's own fonts are in: until then a stand-in of another width holds their place.
+ */
 export async function spillOver(key: Locator): Promise<string[]> {
-  return await key.evaluate((host) => {
+  return await key.evaluate(async (host) => {
+    await document.fonts.ready;
     const { left, right } = host.getBoundingClientRect();
     const spilled: string[] = [];
     const texts = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
@@ -278,8 +301,13 @@ export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<n
 }
 
 /** How far the refits have moved one of those figures from the stock ship's; nothing where they have not. */
-export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'turn'): Locator {
+export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'speed' | 'turn'): Locator {
   return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] .delta`);
+}
+
+/** The name of one of those figures, in the room it has beside its value. */
+export function systemName(page: Page, stat: 'thrust' | 'speed' | 'turn'): Locator {
+  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] dt`);
 }
 
 /** One of the chosen ship's figures on the title, as a number. */

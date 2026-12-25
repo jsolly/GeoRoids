@@ -209,8 +209,8 @@ export interface StageDecal {
 
 export interface StageFrame {
   readonly view: StageView;
-  /** Seconds into the launch, or null at rest. */
-  readonly launched: number | null;
+  /** The stage's own clock. */
+  readonly seconds: number;
   /**
    * World normals into shading axes. At rest the key burns from the foundry's side, beside and
    * behind the ship, so its near flank falls into shade; by the time the launch lands it is
@@ -2238,7 +2238,7 @@ export class TitleStageScene {
       ambient,
       moon,
       veil,
-      launched: launch,
+      seconds,
       crossed,
       landing,
       partner: {

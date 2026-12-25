@@ -38,16 +38,16 @@ const CELLS = GRID * GRID;
 /** No point of a cell lies farther than this from its middle. */
 const CELL_REACH = (GRID_REACH / GRID) * Math.SQRT2;
 /**
- * Lists hold while a rock turns up to this far (radians) from where they were written. A small rock
- * covers few pixels, so longer lists cost it little and it is written half as often.
+ * Lists hold while a rock's rim moves up to `travel` (world units) from where they were written,
+ * between a `least` and a `most` turn (radians). The shorter a list may hold the fewer planes it
+ * needs: a big rock covers the most pixels and turns slowly, so its lists are short and often
+ * written; a small one spins fast over few pixels.
  */
-const LISTS_HOLD = { large: 0.05, small: 0.11, smallTo: 28, largeFrom: 70 } as const;
+const LISTS_HOLD = { travel: 2, least: 0.025, most: 0.11 } as const;
 
 /** How far a rock of radius `size` (world units) may turn before its cells are written again. */
 export function listsHold(size: number): number {
-  const { large, small, smallTo, largeFrom } = LISTS_HOLD;
-  const share = Math.min(1, Math.max(0, (size - smallTo) / (largeFrom - smallTo)));
-  return small + (large - small) * share;
+  return Math.min(LISTS_HOLD.most, Math.max(LISTS_HOLD.least, LISTS_HOLD.travel / size));
 }
 /** Every seam, valley, rim and soft shadow edge ends this near the edge it runs along (unit radius). */
 export const SEAM_REACH = 0.14;

@@ -1,11 +1,17 @@
 import type { Position } from '../../../shared-types';
+import { lastMeteorLanding } from '../../network/meteorField';
 import { hexToRgba } from '../../utils/colorUtils';
-import { type BlowSources, blowBearing } from '../blowBearing';
 import { localHit } from '../localHit';
 import { HUD_INK } from './hudStyle';
 import { spillForce } from './lossFigure';
 
-const HIT_ARROW_MS = 850;
+/** One kind of body that can strike the ship, with the radius the bodies of that kind share. */
+export interface HudThreatSet {
+  bodies: readonly { position: Position; r?: number }[];
+  radius: number;
+}
+
+const HIT_ARROW_MS = 1200;
 /** The screen's edge flashes once on a blow and is dark again in well under half a second. */
 const PULSE_MS = 380;
 const PULSE_ALPHA = 0.62;
@@ -13,6 +19,10 @@ const PULSE_ALPHA = 0.62;
 const PULSE_DEPTH = 0.075;
 /** A blow taking this share of the hull draws at full strength. */
 const FULL_FORCE = 0.25;
+/** A body counts as the hit's source within this much of touching the hull. */
+const SOURCE_REACH = 90;
+/** A meteor that burst this recently is what the hull just lost its health to, in ms. */
+const LANDING_MS = 250;
 
 /**
  * Where the local pilot's last blow came from: a red crescent on the ship's own ring points at
@@ -28,7 +38,7 @@ export class HudDamage {
 
   observe(
     ship: { position: Position; r: number; maxHealth: number },
-    threats: readonly BlowSources[],
+    threats: readonly HudThreatSet[],
     now: number
   ): void {
     if (localHit.at() !== now) {
@@ -38,7 +48,11 @@ export class HudDamage {
       localHit.hullAt === now ? Math.min(1, localHit.hull / ship.maxHealth / FULL_FORCE) : 0,
       localHit.oreAt === now ? spillForce(localHit.ore) : 0
     );
-    this.bearing = blowBearing(ship.position, ship.r, threats, now);
+    const landing = lastMeteorLanding();
+    this.bearing =
+      now - landing.at < LANDING_MS
+        ? Math.atan2(landing.y - ship.position.y, landing.x - ship.position.x)
+        : sourceBearing(ship.position, ship.r, threats);
   }
 
   /** 0..1 how heavy the last blow was, on whichever of the hull and the hold it cost more. */
@@ -105,10 +119,10 @@ export class HudDamage {
     ctx.beginPath();
     ctx.arc(center.x, center.y, r, this.bearing - half, this.bearing + half);
     ctx.strokeStyle = `rgba(20, 0, 6, ${(0.7 * fade).toFixed(3)})`;
-    ctx.lineWidth = 4 + 3 * this.force;
+    ctx.lineWidth = 6 + 4 * this.force;
     ctx.stroke();
     ctx.strokeStyle = hexToRgba(HUD_INK.danger, fade);
-    ctx.lineWidth = 2 + 2 * this.force;
+    ctx.lineWidth = 2.5 + 3 * this.force;
     ctx.stroke();
     // An arrowhead at the crescent's middle points out at the source.
     const tipR = r + 12;
@@ -132,4 +146,22 @@ export class HudDamage {
     this.bearing = Number.NaN;
     this.force = 0;
   }
+}
+
+/** The bearing toward the nearest body touching (or nearly touching) the hull, or NaN. */
+function sourceBearing(ship: Position, shipR: number, threats: readonly HudThreatSet[]): number {
+  let best = Number.POSITIVE_INFINITY;
+  let bearing = Number.NaN;
+  for (const set of threats) {
+    for (const body of set.bodies) {
+      const dx = body.position.x - ship.x;
+      const dy = body.position.y - ship.y;
+      const gap = Math.hypot(dx, dy) - shipR - (body.r ?? set.radius);
+      if (gap < SOURCE_REACH && gap < best) {
+        best = gap;
+        bearing = Math.atan2(dy, dx);
+      }
+    }
+  }
+  return bearing;
 }

@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 50
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
   "port": 4480,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'desktop' 'old1' 'new1' 'old2' 'new2' 'old3' 'new3'",
-  "askedAt": 1798189780632,
+  "command": "'node' 'find.mjs'",
+  "askedAt": 1798189788770,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/full",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/find",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/full"
+      "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/find"
     ],
     "links": [
       [
-        "/home/user/wt-speed-draw",
+        "/home/user/wt-p14-hud",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "a4013c08f2b9ca494754fd3acb0081143ce976ef"
+  "target": "f6ee2b80130477ee75ae54bfcaac32aee83c55b0 with uncommitted edits"
 }

@@ -252,19 +252,14 @@
     /* Half the open lane, the margin and the gap come off the left half (hudLayout.ts). */
     grid-template-columns: repeat(2, minmax(48px, min(76px, calc((50vw - 59px) / 2))));
   }
-  /* `DESKTOP.dock` in hudLayout.ts holds both of these sizes. */
+  /* One HUD unit is `--hud-scale` pixels, so the keys grow with the panels on a large screen:
+     `DESKTOP.dock` in hudLayout.ts holds these sizes. */
   .is-desktop .action-dock {
-    --tile-w: 94px;
-    --tile-h: 58px;
-    left: max(16px, env(safe-area-inset-left, 0px));
-    bottom: max(16px, env(safe-area-inset-bottom, 0px));
-    grid-template-columns: repeat(2, var(--tile-w));
-  }
-  @media (min-width: 1360px) and (min-height: 860px) {
-    .is-desktop .action-dock {
-      --tile-w: 108px;
-      --tile-h: 66px;
-    }
+    --unit: calc(var(--hud-scale, 1) * 1px);
+    left: calc(16 * var(--unit));
+    bottom: calc(16 * var(--unit));
+    gap: calc(8 * var(--unit));
+    grid-template-columns: repeat(2, calc(94 * var(--unit)));
   }
   .action-dock > :global(button) {
     --hud-cut: 9px;
@@ -295,9 +290,9 @@
   /* A desktop tile is wider: the picture over the word on the left, the key in the right corner. */
   .is-desktop .action-dock > :global(button) {
     align-items: flex-start;
-    gap: 5px;
-    height: var(--tile-h);
-    padding: 0 10px 4px 12px;
+    gap: calc(5 * var(--unit));
+    height: calc(58 * var(--unit));
+    padding: 0 calc(10 * var(--unit)) calc(4 * var(--unit)) calc(12 * var(--unit));
   }
   /* A danger or a goal is behind the keys: their glass clears, what is on it stays. */
   .action-dock.is-seen-through > :global(button) {
@@ -321,6 +316,10 @@
     height: 24px;
     stroke-width: 2.2;
   }
+  .is-desktop .action-dock > :global(button > svg) {
+    width: calc(25 * var(--unit));
+    height: calc(25 * var(--unit));
+  }
   .pad-label {
     display: inline-flex;
     align-items: center;
@@ -331,7 +330,7 @@
     line-height: 1;
   }
   .is-desktop .pad-label {
-    font-size: 14px;
+    font-size: calc(14 * var(--unit));
   }
   .pad-label :global(.pad-cycle) {
     width: 12px;
@@ -341,33 +340,21 @@
   }
   .dock-kbd {
     position: absolute;
-    top: 9px;
-    right: 9px;
-    min-width: 21px;
-    padding: 3px 5px;
+    top: calc(9 * var(--unit));
+    right: calc(9 * var(--unit));
+    min-width: calc(21 * var(--unit));
+    padding: calc(3 * var(--unit)) calc(5 * var(--unit));
     border: 1px solid rgb(148 163 184 / 45%);
     border-bottom-width: 2px;
     border-radius: 4px;
     background: rgb(3 7 18 / 72%);
     color: #dbe4f0;
     font-family: var(--font-display);
-    font-size: 13px;
+    font-size: calc(13 * var(--unit));
     font-weight: 700;
     letter-spacing: 0;
     line-height: 1;
     text-align: center;
-  }
-  @media (min-width: 1360px) and (min-height: 860px) {
-    .is-desktop .action-dock > :global(button > svg) {
-      width: 28px;
-      height: 28px;
-    }
-    .is-desktop .pad-label {
-      font-size: 16px;
-    }
-    .dock-kbd {
-      font-size: 14px;
-    }
   }
   .pad-charge {
     position: absolute;

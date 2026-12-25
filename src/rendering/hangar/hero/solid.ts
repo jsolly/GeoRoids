@@ -81,12 +81,6 @@ export const HERO = {
   floor: 22,
   /** Gilded mirror: a still, deep gold. */
   gold: 23,
-  /** A pressure suit's cloth, and dark padding below a tone of 0.2. */
-  cloth: 24,
-  /** A helmet's dark mirror: it shows the cabin's screens. */
-  visor: 25,
-  /** A lit display: its tone says what it shows. */
-  screen: 26,
 } as const;
 export type HeroMaterial = (typeof HERO)[keyof typeof HERO];
 
@@ -248,7 +242,7 @@ export class Solid {
     };
     // What is drawn here over a part from Blender is the lettering on it.
     const marks = this.casts.length > 0 ? this.corners.length / HERO_FLOATS : 0;
-    return { ...joined([built, ...this.casts]), marks, closedFrom: this.index.length };
+    return { ...joined([built, ...this.casts]), marks };
   }
 
   /** Place a part modelled in Blender (`heroMeshes.ts`). */
@@ -376,10 +370,8 @@ export class Solid {
         return least;
       };
       const plate = plateOf(sides, n);
-      // A light told how bright its core is keeps to it, as a built part's does.
-      const bake = face.material === HERO.light && face.tones ? 1 : UNBAKED;
       const lay = (p: Vec3, normal: Vec3, tone: number): number =>
-        this.corners.push(...p, ...normal, tone, inset(p), bake, 0, ...plate(p), this.worn) /
+        this.corners.push(...p, ...normal, tone, inset(p), UNBAKED, 0, ...plate(p), this.worn) /
           HERO_FLOATS -
         1;
       const spot = (i: number) => placed[face.at[i % face.at.length] as number] as Vec3;
@@ -861,19 +853,18 @@ export class Solid {
   }
 
   /** The dark something standing at `at` lays on a level floor: black under it, nothing at its rim. */
-  shade(at: Vec3, reach: Vec2, material: HeroMaterial, turn = 0, open = 0): void {
-    const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
-    const lay = (x: number, y: number, lit: number): number =>
+  shade(at: Vec3, reach: Vec2, material: HeroMaterial): void {
+    const lay = (x: number, y: number, open: number): number =>
       this.corners.push(
-        at[0] + cos * x - sin * y,
-        at[1] + sin * x + cos * y,
+        at[0] + x,
+        at[1] + y,
         at[2],
         0,
         0,
         1,
         material + 0.5,
         NO_EDGE,
-        lit,
+        open,
         0,
         0,
         0,
@@ -883,14 +874,14 @@ export class Solid {
       ) /
         HERO_FLOATS -
       1;
-    const middle = lay(0, 0, open);
+    const middle = lay(0, 0, 0);
     const sides = 20;
-    const ring = (share: number, lit: number) =>
+    const ring = (share: number, open: number) =>
       Array.from({ length: sides }, (_, k) => {
         const angle = (k / sides) * Math.PI * 2;
-        return lay(Math.cos(angle) * reach[0] * share, Math.sin(angle) * reach[1] * share, lit);
+        return lay(Math.cos(angle) * reach[0] * share, Math.sin(angle) * reach[1] * share, open);
       });
-    const [inner, outer] = [ring(0.5, 0.12 + 0.88 * open), ring(1, 1)];
+    const [inner, outer] = [ring(0.5, 0.12), ring(1, 1)];
     for (let k = 0; k < sides; k++) {
       const next = (k + 1) % sides;
       const [a, b, c, d] = [inner[k], inner[next], outer[next], outer[k]] as [

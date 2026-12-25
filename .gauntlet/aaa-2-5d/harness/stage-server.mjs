@@ -7,7 +7,7 @@
 //                  60th of a second for each POST /harness/frame (stepped.mjs)
 //
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
-//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor, cargo, health }
+//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor, cargo }
 //                                              after the crew joined: place everything, now
 //   POST /harness/crew   { pilots }            where the server has each named pilot, and the
 //                                              bodies its hull touches
@@ -46,7 +46,6 @@ const { createServerInstance } = await fromCheckout('server/createServer.ts');
 const { sectorDeposits } = await fromCheckout('server/world/depositLayout.ts');
 const { hullRadiusForKit } = await fromCheckout('shared/shipKits.ts');
 const { parkSatellitePickups } = await fromCheckout('scripts/harness/satellitePickups.ts');
-const { METEOR } = await fromCheckout('shared/meteors.ts');
 const { takesManyLaserHits } = await fromCheckout('shared/asteroidScale.ts');
 const { legacyWorldDigest, migrateCooperativeWorld } = await fromCheckout(
   'server/world/cooperativeSchema.ts'
@@ -240,42 +239,7 @@ async function startHazard(hazard) {
     moveClockTo(hazardMoment - HAZARD_WAIT_MS);
   }
   engine.cooperative.enabled = true;
-  if (hazard.bearings !== undefined) {
-    aimMeteors(hazard);
-  }
   return { kind: hazard.kind, serverTime: engine.getServerTime() };
-}
-
-/**
- * Optional `bearings` (degrees on the screen, 0 = east, 90 = south) of a meteor hazard: in place
- * of the storm's own meteors, one falls on `target` from each bearing in turn, `gapMs` apart from
- * the stage on, and the target's hull is whole again before each.
- */
-let aimedFrom = null;
-function aimMeteors({ bearings, target, gapMs = 3600 }) {
-  const { hazards } = engine;
-  const advance = hazards.advance.bind(hazards);
-  let sent = 0;
-  hazards.advance = (now) => {
-    advance(now);
-    hazards.meteors = hazards.meteors.filter(({ id }) => id.startsWith('meteor:aimed:'));
-    if (aimedFrom === null || sent >= bearings.length || now < aimedFrom + sent * gapMs) {
-      return;
-    }
-    const pilot = humanByName(target);
-    engine.updatePlayer(pilot.id, { health: pilot.maxHealth ?? 100 });
-    const angle = (bearings[sent] * Math.PI) / 180;
-    sent += 1;
-    hazards.meteors.push({
-      id: `meteor:aimed:${sent}`,
-      position: {
-        x: pilot.position.x + Math.cos(angle) * METEOR.spawnDistance,
-        y: pilot.position.y + Math.sin(angle) * METEOR.spawnDistance,
-      },
-      velocity: { x: -Math.cos(angle) * METEOR.speed, y: -Math.sin(angle) * METEOR.speed },
-      expiresAt: now + METEOR.lifetimeMs,
-    });
-  };
 }
 
 async function applyScene(scene) {
@@ -423,10 +387,6 @@ function applyStage(stage) {
     if (stage.cargo?.[name] !== undefined) {
       engine.updatePlayer(actor.id, { cargo: stage.cargo[name] });
     }
-    // Optional `health {name: points}`: what is left of that pilot's hull.
-    if (stage.health?.[name] !== undefined) {
-      engine.updatePlayer(actor.id, { health: stage.health[name] });
-    }
     pilots[name] = { id: actor.id, x: at.x, y: at.y };
   }
   engine.asteroidField.ensure();
@@ -449,7 +409,6 @@ function applyStage(stage) {
       health: row.health,
     };
   }
-  aimedFrom = now + 1000;
   stagedIds = Object.fromEntries(Object.entries(rocks).map(([name, { id }]) => [name, id]));
   engine.lootManager.clear();
   parkSatellitePickups(engine.satellitePickupManager, PICKUP_PARKING);
@@ -548,7 +507,6 @@ async function playFrame({ sent }) {
   return {
     gameTime: engine.getSimulationClock().gameTime,
     staged: stagedHealth(),
-    meteors: engine.hazards.snapshot().map(({ id, position }) => [id, position.x, position.y]),
     owed: Object.fromEntries(Object.keys(sent).map((tag) => [tag, wireOf(tag).sent])),
   };
 }

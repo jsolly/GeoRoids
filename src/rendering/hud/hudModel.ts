@@ -15,6 +15,8 @@ import type { Roid } from '../../entities/roid/Roid';
 import { getWorldCampaign } from '../../network/worldCampaign';
 import { getSettlement, worldFurnaces } from '../../network/worldExploration';
 import { crewCallsigns } from '../crewCallsigns';
+import { type CrewReturn, crewLosses, destroyed } from '../crewLosses';
+import { HULL_CRITICAL } from '../localHit';
 import { formatClock, formatRange, HUD_INK } from './hudStyle';
 
 /**
@@ -74,6 +76,8 @@ export interface HudCrewMember {
   downed: boolean;
   /** Out of the world until they respawn: no hull, no rescue and nowhere to fly to. */
   dead: boolean;
+  /** Their ship was just destroyed: how long until they are back in the fight, else null. */
+  loss: CrewReturn | null;
   /** Dropped off the server a moment ago; the roster holds their row while they may be back. */
   gone: boolean;
   /** The rescue window while they are down, else null. */
@@ -91,11 +95,12 @@ export interface HudCrewMember {
 export interface HudMarker {
   id: string;
   /**
+   * `fallen-partner` is the place a crewmate's ship was destroyed, not the crewmate.
    * `ping` (a find a partner flagged on the star chart) and `discovery` (a signal or derelict at
    * the scanner's edge) are the slots the exploring pieces fill; edge markers already draw either
    * as a chevron in the marker's color.
    */
-  kind: 'partner' | 'downed-partner' | 'ping' | 'discovery';
+  kind: 'partner' | 'downed-partner' | 'fallen-partner' | 'ping' | 'discovery';
   color: string;
   position: Position;
   /** Whose it is, so a mark at the screen's edge can carry their initial. */
@@ -144,8 +149,6 @@ export interface HudModel {
   toast: string | null;
 }
 
-/** Below this share of the hull, the HUD calls the damage critical. */
-export const HULL_CRITICAL = 0.35;
 /** Below this share every hull gauge turns amber, and below `HULL_CRITICAL` red. */
 export const HULL_WORN = 0.55;
 
@@ -278,7 +281,12 @@ function readRescue(pilot: Player, players: readonly Player[], now: number): Hud
   };
 }
 
-function readCrew(local: Player, players: readonly Player[], now: number): HudCrewMember[] {
+function readCrew(
+  local: Player,
+  players: readonly Player[],
+  now: number,
+  frameNow: number
+): HudCrewMember[] {
   const origin = local.ship.position;
   const rows: HudCrewMember[] = [];
   for (const player of players) {
@@ -296,7 +304,8 @@ function readCrew(local: Player, players: readonly Player[], now: number): HudCr
       you,
       health: Math.max(0, Math.min(1, player.ship.health / Math.max(1, player.ship.maxHealth))),
       downed: rescue !== null,
-      dead: rescue === null && (player.ship.exploding || player.ship.health <= 0),
+      dead: destroyed(player),
+      loss: you ? null : crewLosses.wait(player.id, frameNow),
       gone: false,
       rescue,
       distance: you ? 0 : Math.hypot(dx, dy),
@@ -309,11 +318,16 @@ function readCrew(local: Player, players: readonly Player[], now: number): HudCr
   );
 }
 
-function readMarkers(crew: readonly HudCrewMember[], players: readonly Player[]): HudMarker[] {
+function readMarkers(
+  local: Player,
+  crew: readonly HudCrewMember[],
+  players: readonly Player[]
+): HudMarker[] {
   const markers: HudMarker[] = [];
   for (const member of crew) {
     const player = players.find((candidate) => candidate.id === member.id);
-    if (member.you || member.dead || !player) {
+    // Until a destroyed partner is back in the fight, the place they fell is their one mark.
+    if (member.you || member.dead || member.loss !== null || !player) {
       continue;
     }
     markers.push({
@@ -327,19 +341,35 @@ function readMarkers(crew: readonly HudCrewMember[], players: readonly Player[])
       distance: member.distance,
     });
   }
+  for (const { id, name, position } of crewLosses.marks()) {
+    markers.push({
+      id: `fallen:${id}`,
+      kind: 'fallen-partner',
+      color: crewCallsigns.colorOf(id, HUD_INK.teammate),
+      position,
+      name,
+      health: 0,
+      radius: 0,
+      distance: Math.hypot(position.x - local.ship.position.x, position.y - local.ship.position.y),
+    });
+  }
   return markers;
 }
 
-/** Builds the HUD model for one frame. `now` is the server-aligned wall clock in milliseconds. */
+/**
+ * Builds the HUD model for one frame. `now` is the server-aligned wall clock in milliseconds and
+ * `frameNow` the page's own frame time, which what the HUD itself saw happen is timed by.
+ */
 export function readHudModel(
   local: Player,
   players: readonly Player[],
   roids: readonly Roid[],
-  now: number
+  now: number,
+  frameNow: number
 ): HudModel {
   const pilot = readPilot(local, roids);
-  const crew = readCrew(local, players, now);
-  const markers = readMarkers(crew, players);
+  const crew = readCrew(local, players, now, frameNow);
+  const markers = readMarkers(local, crew, players);
 
   const events: HudEvent[] = [];
   const hazard = hazardEvent(getWorldCampaign()?.hazard, now);
@@ -384,22 +414,34 @@ export function compassPoint(bearing: number) {
 export function readCrewReadout(
   local: Player,
   players: readonly Player[],
-  now: number
+  now: number,
+  frameNow: number
 ): { hazard: string | null; crewmates: string[] } {
   crewCallsigns.update(local.id, [local, ...players]);
   const crewmates: string[] = [];
-  for (const member of readCrew(local, [local, ...players], now)) {
+  for (const member of readCrew(local, [local, ...players], now, frameNow)) {
     if (member.you) {
       continue;
     }
     const color = crewCallsigns.nameOf(member.id);
+    const worn = color === null ? '' : `${color}, `;
+    if (member.loss !== null) {
+      // Where they fell is what the crew can act on; their new ship is not in the fight yet.
+      const fell = crewLosses.placeOf(member.id) ?? local.ship.position;
+      const dx = fell.x - local.ship.position.x;
+      const dy = fell.y - local.ship.position.y;
+      crewmates.push(
+        `${member.name}, ${worn}destroyed ${formatRange(Math.hypot(dx, dy))} ${compassPoint(Math.atan2(dy, dx))}, back in ${member.loss.seconds}s`
+      );
+      continue;
+    }
     const state = member.dead
       ? 'respawning'
       : member.downed
         ? 'needs rescue'
         : `hull ${Math.ceil(member.health * 100)}%`;
     crewmates.push(
-      `${member.name}, ${color === null ? '' : `${color}, `}${state}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
+      `${member.name}, ${worn}${state}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
     );
   }
   return {

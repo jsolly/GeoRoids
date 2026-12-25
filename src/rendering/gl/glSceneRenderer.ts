@@ -641,9 +641,6 @@ export class GlSceneRenderer {
     this.warming = true;
     try {
       this.render(frame, pixelRatio);
-      // Nothing shows this canvas behind the title, so nothing else sends its commands on: left in
-      // the queue, all of this work would reach the GPU as the launch first shows play.
-      this.gl.flush();
     } finally {
       this.warming = false;
     }

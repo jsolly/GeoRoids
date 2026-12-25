@@ -1,5 +1,5 @@
 /**
- * What the title shows about each hull: what it does for the crew and a few
+ * What the title shows about each hull: its role on the crew and a few
  * figures from the shared rules, with the loadout the next launch flies. Every
  * bar is scaled against the largest figure either ship has for that stat, as
  * built or refitted, so the hulls' differences read at a glance and a refit
@@ -30,15 +30,14 @@ interface ShipEntry {
   readonly id: ShipKitId;
   readonly name: string;
   readonly rivalName: string;
-  /** What it does, for a pilot who has never flown one. */
-  readonly job: string;
+  readonly role: string;
   readonly ability: string;
   readonly stats: readonly ShipStat[];
 }
 
-const JOBS: Record<ShipKitId, string> = {
-  scout: 'Finds minerals',
-  hauler: 'Tows asteroids',
+const ROLES: Record<ShipKitId, string> = {
+  scout: 'The strategist',
+  hauler: 'The muscle',
 };
 
 const STATS: readonly {
@@ -71,7 +70,7 @@ export function shipEntry(id: ShipKitId, loadout: ShipLoadout): ShipEntry {
     name: kit.name,
     rivalName: getShipKit(rival).name,
     ability: kit.abilityName,
-    job: JOBS[id],
+    role: ROLES[id],
     stats: STATS.map((stat) => {
       const best = (fitted: ShipLoadout) =>
         Math.max(...SHIP_KIT_IDS.map((kitId) => stat.of({ kitId, loadout: fitted })));

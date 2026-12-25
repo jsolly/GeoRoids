@@ -1,35 +1,21 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-wide-hangar",
+      "case": "wide-hangar",
+      "runner": "macos-15",
+      "minutes": 30
+    },
+    {
+      "id": "command-phone-hangar",
+      "case": "phone-hangar",
+      "runner": "macos-15",
+      "minutes": 30
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"b\",\"launch\":0.6,\"dpr\":1.5},{\"name\":\"b2\",\"launch\":1,\"dpr\":1.5},{\"name\":\"hb\",\"kit\":\"hauler\",\"launch\":0.9,\"dpr\":1.5}]'",
-  "askedAt": 1798178136346,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p15-title",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "9ff6375bde34375344035fd178bcd5835c7f919f with uncommitted edits"
+  "collect": "sout",
+  "command": "P=${REMOTE_CASE%%-*}; R=; if [ \"$P\" = calm ]; then P=wide; R=--reduced-motion; fi; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles $P --scenarios ${REMOTE_CASE#*-} --settle 4 $R",
+  "askedAt": 1798178145289,
+  "target": "e91c74b48a517099f7c7edc5499116fc1be01308"
 }

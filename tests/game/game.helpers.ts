@@ -31,7 +31,7 @@ import { WireClient } from '../helpers/wire-client';
  * The game page's query: its Canvas 2D world renderer, the supported fallback that paints the same
  * scene on every machine, so no scenario depends on the GPU, its driver or WebGL2 support.
  */
-const GAME_QUERY = '?worldRenderer=canvas2d';
+export const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
@@ -182,12 +182,60 @@ export async function closeMap(page: Page, frames: Frames, touch: boolean): Prom
 /** Frames the hangar needs to show or hide: its dialog mounts and unmounts on its next frames. */
 export const HANGAR_FRAMES = 10;
 
-/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
-export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
+/** Opens the hangar from the title. */
+export async function openHangar(page: Page, frames: Frames): Promise<void> {
   await frames.act(() => page.locator('#open-hangar').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
-  await frames.act(() => hangar.locator(`[data-hangar-slot="${slot}"]`).click());
+}
+
+/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
+export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
+  await openHangar(page, frames);
+  await frames.act(() => mountKey(page, slot).click());
+}
+
+/** The key of one mount in the hangar's strip: it names the module fitted there and opens its cards. */
+export function mountKey(page: Page, slot: LoadoutSlot): Locator {
+  return page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`);
+}
+
+/** The lines of text on `key` that run past its left or right edge, by more than a pixel's rounding. */
+export async function spillOver(key: Locator): Promise<string[]> {
+  return await key.evaluate((host) => {
+    const { left, right } = host.getBoundingClientRect();
+    const spilled: string[] = [];
+    const texts = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const line = document.createRange();
+      line.selectNodeContents(texts.currentNode);
+      for (const box of line.getClientRects()) {
+        if (box.left < left - 1 || box.right > right + 1) {
+          spilled.push(texts.currentNode.textContent ?? '');
+        }
+      }
+    }
+    return spilled;
+  });
+}
+
+/** Turns the open hangar to one of its inventory tabs. */
+export async function showTab(
+  page: Page,
+  frames: Frames,
+  tab: 'equipment' | 'satellites' | 'cargo'
+): Promise<void> {
+  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-tab="${tab}"]`).click());
+}
+
+/** The inventory's list of what the open tab holds: on a phone, a strip that scrolls sideways. */
+export function inventoryStrip(page: Page): Locator {
+  return page.locator('#hangar-dialog .item-list');
+}
+
+/** One thing in that list, by the inventory's name for it. */
+export function inventoryItem(page: Page, item: string): Locator {
+  return page.locator(`#hangar-dialog [data-hangar-item="${item}"]`);
 }
 
 /** Closes the refit: the modules fly home and the ship's own systems stand again. */
@@ -210,6 +258,13 @@ export function fitKey(page: Page, module: ShipModuleId): Locator {
   return page.locator(`#hangar-dialog [data-hangar-module="${module}"]`);
 }
 
+/** A finger on the middle of `target` where it stands on the glass: no scrolling brings it there. */
+export async function tapInPlace(page: Page, frames: Frames, target: Locator): Promise<void> {
+  const box = await target.boundingBox();
+  assert(box, 'The phone does not show what the finger reaches for');
+  await frames.act(() => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2));
+}
+
 /** One figure on a module's card: what the ship would do with it fitted. */
 export async function cardStat(card: Locator, stat: 'thrust' | 'turn'): Promise<number> {
   const value = card.locator(`[data-stat="${stat}"] strong`);
@@ -220,6 +275,11 @@ export async function cardStat(card: Locator, stat: 'thrust' | 'turn'): Promise<
 export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<number> {
   const value = page.locator(`#hangar-dialog .systems [data-stat="${stat}"] strong`);
   return Number((await value.textContent())?.replaceAll(',', ''));
+}
+
+/** How far the refits have moved one of those figures from the stock ship's; nothing where they have not. */
+export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'turn'): Locator {
+  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] .delta`);
 }
 
 /** One of the chosen ship's figures on the title, as a number. */
@@ -606,4 +666,40 @@ export function toolButton(page: Page): Promise<{ tool: string; charge: number }
     tool: button.querySelector('.tool-name')?.textContent?.trim() ?? '',
     charge: Number((button as HTMLElement).style.getPropertyValue('--action-energy')),
   }));
+}
+
+type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+
+/** Where `part` is drawn on the page. */
+export async function boxOf(part: Locator): Promise<Box> {
+  const box = await part.boundingBox();
+  assert.ok(box, `${part} is not drawn`);
+  return box;
+}
+
+/** Whether no part of one box lies over the other. */
+export function apart(a: Box, b: Box): boolean {
+  return (
+    a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height
+  );
+}
+
+/** Whether `inner` lies inside `outer`, to half a pixel. */
+export function within(inner: Box, outer: Box): boolean {
+  return (
+    inner.x >= outer.x - 0.5 &&
+    inner.y >= outer.y - 0.5 &&
+    inner.x + inner.width <= outer.x + outer.width + 0.5 &&
+    inner.y + inner.height <= outer.y + outer.height + 0.5
+  );
+}
+
+/**
+ * Lets a held page's timers run, a millisecond at a time, until `part` shows: for what follows a
+ * download, which the page's own clock does not hold. The suite's hang guard is the only ceiling.
+ */
+export async function runUntilVisible(page: Page, part: Locator): Promise<void> {
+  while (!(await part.isVisible())) {
+    await page.clock.runFor(1);
+  }
 }

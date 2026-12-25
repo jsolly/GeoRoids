@@ -1,15 +1,15 @@
 /**
  * The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
- * most 15 draw calls plus four per hero hull: the floor's surge and heave
- * fields, contours, floor lines, two
+ * most 14 draw calls plus four per hero hull: the floor's surge field,
+ * contours, floor lines, two
  * shadow passes, rocks, models, air lines, exhaust ribbons, particles, then bright
  * pass, two blur passes and one composite; each hero adds its shadow, its light
  * for the bloom, its tile and the quad that lays the tile over the finished world.
  *
  * Hero hulls (the crew's ships) are the objects the eye rests on, so they never
- * inherit the governed scene scale: `HeroHulls` shades each one, supersampled and
- * multisampled, in a tile of its own. In the scene pass a hero leaves only its
- * soft floor shadow and its emissive light.
+ * inherit the governed scene scale: `HeroHulls` lights each one's baked pictures,
+ * supersampled, in a tile of its own. In the scene pass a hero leaves only its
+ * soft floor shadow and its lamps' light.
  * The scene target starts transparent; the composite lays the baked contour
  * floor (elevation tint, haze and star dust) under whatever the scene left uncovered, so
  * the floor costs no draw call of its own. It never reads pixels back and never
@@ -28,9 +28,9 @@ import {
   type FloorRelief,
   packFloorControls,
 } from '../scene/floorLook';
-import { FLOOR_HEAVE, FLOOR_SURGE } from '../scene/floorSurge';
+import { FLOOR_SURGE } from '../scene/floorSurge';
 import { HEADLIGHT, HEADLIGHT_ROW } from '../scene/headlights';
-import { ATLAS_PAGE_VERTICES, type MeshEntry, meshAtlas } from '../scene/meshes';
+import { meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
 import { ROCK_FORM_TEXELS } from '../scene/rockCells';
@@ -39,7 +39,6 @@ import {
   type ContourLayer,
   LINE_GLOW_ALPHA,
   LINE_ROW,
-  MESH_HERO,
   MESH_ROW,
   RIBBON_SEGMENT_VERTICES,
   RIBBON_VERTEX,
@@ -49,7 +48,6 @@ import {
   SURGE_ROW,
 } from '../scene/sceneFrame';
 import { hexToRgb, SHADOW_DIRECTION } from '../scene/shading';
-import { fittedShips } from '../scene/shipFits';
 import { ATLAS_WIDTH, setBurstLights } from './glCommon';
 import {
   BLUR_FRAGMENT,
@@ -120,14 +118,11 @@ export interface GlFrameStats {
   heroTiles: number;
 }
 
-/** Vertices of the longest mesh the shared instanced draw covers; hero hulls draw their own. */
-function longestSceneMesh(frame: SceneFrame): number {
+/** Vertices of the longest mesh in the frame: the shared instanced draw covers them all. */
+function longestMesh(frame: SceneFrame): number {
   let longest = 0;
   for (let i = 0; i < frame.meshCount; i++) {
-    const o = i * MESH_ROW;
-    if (frame.meshes[o + MESH_HERO] === 0) {
-      longest = Math.max(longest, frame.meshes[o + 5] as number);
-    }
+    longest = Math.max(longest, frame.meshes[i * MESH_ROW + 5] as number);
   }
   return longest;
 }
@@ -165,11 +160,6 @@ interface Targets {
   surgeFbo: WebGLFramebuffer;
   surgeWidth: number;
   surgeHeight: number;
-  /** The floor's heave field, `FLOOR_HEAVE.divisor` times smaller; null where no target holds a push. */
-  heave: WebGLTexture | null;
-  heaveFbo: WebGLFramebuffer | null;
-  heaveWidth: number;
-  heaveHeight: number;
   renderbuffers: WebGLRenderbuffer[];
 }
 
@@ -185,13 +175,11 @@ export class GlSceneRenderer {
     | 'u_widthScale'
     | 'u_glowAlpha'
     | 'u_focusLine'
-    | 'u_idleRun'
     | 'u_focus'
-    | 'u_hush'
     | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
-    | 'u_ends'
+    | 'u_blocked'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
@@ -200,20 +188,11 @@ export class GlSceneRenderer {
     | 'u_surge'
     | 'u_surgeView'
     | 'u_surgeStep'
-    | 'u_heave'
-    | 'u_heaving'
   >;
   private readonly surge: Program<'u_view'>;
   private readonly headlight: Program<'u_view'>;
   private readonly mesh: Program<
-    | 'u_view'
-    | 'u_atlas'
-    | 'u_shadow'
-    | 'u_shadowDir'
-    | 'u_time'
-    | 'u_heroes'
-    | 'u_bursts'
-    | 'u_burstCount'
+    'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir' | 'u_bursts' | 'u_burstCount'
   >;
   private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
@@ -234,16 +213,13 @@ export class GlSceneRenderer {
     | 'u_floorMap'
     | 'u_void'
     | 'u_dustScale'
+    | 'u_dustStreak'
     | 'u_smooth'
     | 'u_sheenDrift'
-    | 'u_cast'
-    | 'u_hush'
     | 'u_lights'
     | 'u_lightCount'
     | 'u_surge'
     | 'u_surgeStep'
-    | 'u_heave'
-    | 'u_heaving'
   >;
   private readonly atlas: WebGLTexture;
   private readonly grain: WebGLTexture;
@@ -275,8 +251,6 @@ export class GlSceneRenderer {
   private readonly ribbonBuffer: WebGLBuffer;
   private readonly surgeArray: WebGLVertexArrayObject;
   private readonly surgeBuffer: WebGLBuffer;
-  private readonly heaveArray: WebGLVertexArrayObject;
-  private readonly heaveBuffer: WebGLBuffer;
   private readonly headlightArray: WebGLVertexArrayObject;
   private readonly headlightBuffer: WebGLBuffer;
   private readonly particleArray: WebGLVertexArrayObject;
@@ -286,8 +260,6 @@ export class GlSceneRenderer {
   private targets: Targets | null = null;
   private sceneScale = 1;
   private targetBytes = 0;
-  /** The refitted hull each atlas slot held when it was last uploaded. */
-  private readonly fitsUploaded: MeshEntry[];
   /** Set while `warm` draws: every draw call runs, with one empty instance at least. */
   private warming = false;
   private readonly dirty = { from: 0, to: 0 };
@@ -332,13 +304,11 @@ export class GlSceneRenderer {
       'u_widthScale',
       'u_glowAlpha',
       'u_focusLine',
-      'u_idleRun',
       'u_focus',
-      'u_hush',
       'u_reach',
       'u_pulse',
       'u_focusColor',
-      'u_ends',
+      'u_blocked',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
@@ -347,20 +317,16 @@ export class GlSceneRenderer {
       'u_surge',
       'u_surgeView',
       'u_surgeStep',
-      'u_heave',
-      'u_heaving',
     ]);
     this.surge = this.link(SURGE_VERTEX, SURGE_FRAGMENT, ['u_view']);
     this.headlight = this.link(HEADLIGHT_VERTEX, HEADLIGHT_FRAGMENT, ['u_view']);
     this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
       'u_view',
       'u_atlas',
-      'u_heroes',
       'u_shadow',
       'u_shadowDir',
       'u_bursts',
       'u_burstCount',
-      'u_time',
     ]);
     this.rock = this.link(ROCK_VERTEX, ROCK_FRAGMENT, [
       'u_view',
@@ -396,16 +362,13 @@ export class GlSceneRenderer {
       'u_floorMap',
       'u_void',
       'u_dustScale',
+      'u_dustStreak',
       'u_smooth',
       'u_sheenDrift',
-      'u_cast',
-      'u_hush',
       'u_lights',
       'u_lightCount',
       'u_surge',
       'u_surgeStep',
-      'u_heave',
-      'u_heaving',
     ]);
 
     const atlasData = meshAtlas();
@@ -413,13 +376,12 @@ export class GlSceneRenderer {
     const rows = Math.ceil(texels / ATLAS_WIDTH);
     const padded = new Float32Array(ATLAS_WIDTH * rows * 4);
     padded.set(atlasData.vertices);
-    if (MESH_FLOATS_PER_VERTEX !== 8 || ATLAS_PAGE_VERTICES * 2 !== ATLAS_WIDTH) {
-      throw new Error('The atlas packs two RGBA texels per vertex and one page per row');
+    if (MESH_FLOATS_PER_VERTEX !== 8) {
+      throw new Error('The atlas packs two RGBA texels per vertex');
     }
     this.atlas = owner.texture(ATLAS_WIDTH, rows, gl.RGBA32F);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ATLAS_WIDTH, rows, gl.RGBA, gl.FLOAT, padded);
     this.nearest();
-    this.fitsUploaded = [...fittedShips()];
 
     this.grain = owner.texture(GRAIN_SIZE, GRAIN_SIZE, gl.RGBA8, GRAIN_LEVELS);
     gl.texSubImage2D(
@@ -467,7 +429,7 @@ export class GlSceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.meshes * MESH_ROW * 4, gl.DYNAMIC_DRAW);
     this.meshArray = this.instanceArray(this.meshBuffer, MESH_ROW, MESH_ROW / 4, 0, null);
-    this.heroes = new HeroHulls(gl, owner, this.atlas, this.meshBuffer);
+    this.heroes = new HeroHulls(gl, owner);
 
     this.rockBuffer = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rockBuffer);
@@ -495,10 +457,6 @@ export class GlSceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.surgeBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.surges * SURGE_ROW * 4, gl.DYNAMIC_DRAW);
     this.surgeArray = this.instanceArray(this.surgeBuffer, SURGE_ROW, SURGE_ROW / 4, 0, null);
-    this.heaveBuffer = owner.buffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.heaveBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, capacity.heaves * SURGE_ROW * 4, gl.DYNAMIC_DRAW);
-    this.heaveArray = this.instanceArray(this.heaveBuffer, SURGE_ROW, SURGE_ROW / 4, 0, null);
 
     this.headlightBuffer = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.headlightBuffer);
@@ -572,19 +530,12 @@ export class GlSceneRenderer {
     }
     if (current) {
       this.owner.releaseTargets(
-        [
-          current.scene,
-          current.bloomA,
-          current.bloomB,
-          current.surge,
-          ...(current.heave ? [current.heave] : []),
-        ],
+        [current.scene, current.bloomA, current.bloomB, current.surge],
         [
           current.sceneFbo,
           current.bloomAFbo,
           current.bloomBFbo,
           current.surgeFbo,
-          ...(current.heaveFbo ? [current.heaveFbo] : []),
           ...(current.msaaFbo ? [current.msaaFbo] : []),
         ],
         current.renderbuffers
@@ -650,27 +601,12 @@ export class GlSceneRenderer {
     const surgeFbo = this.owner.framebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, surgeFbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, surge, 0);
-    const heaveWidth = Math.max(1, Math.ceil(config.width / FLOOR_HEAVE.divisor));
-    const heaveHeight = Math.max(1, Math.ceil(config.height / FLOOR_HEAVE.divisor));
-    let heave: WebGLTexture | null = null;
-    let heaveFbo: WebGLFramebuffer | null = null;
-    // A push has a sign, which an eight-bit target cannot hold: there the ground lies still.
-    if (this.floatTargets) {
-      heave = this.owner.texture(heaveWidth, heaveHeight, format);
-      this.linear();
-      heaveFbo = this.owner.framebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, heaveFbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, heave, 0);
-    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const colorBytes = config.width * config.height * texelBytes;
     const bytes =
       colorBytes * (samples >= 2 ? 1 + samples : 1) +
       config.width * config.height * 4 * Math.max(1, samples) +
-      (bloomWidth * bloomHeight * 2 +
-        surgeWidth * surgeHeight +
-        (heave ? heaveWidth * heaveHeight : 0)) *
-        texelBytes;
+      (bloomWidth * bloomHeight * 2 + surgeWidth * surgeHeight) * texelBytes;
     this.targets = {
       width: config.width,
       height: config.height,
@@ -689,10 +625,6 @@ export class GlSceneRenderer {
       surgeFbo,
       surgeWidth,
       surgeHeight,
-      heave,
-      heaveFbo,
-      heaveWidth,
-      heaveHeight,
       renderbuffers,
     };
     this.frameStats.samples = samples;
@@ -709,29 +641,11 @@ export class GlSceneRenderer {
     this.warming = true;
     try {
       this.render(frame, pixelRatio);
+      // Nothing shows this canvas behind the title, so nothing else sends its commands on: left in
+      // the queue, all of this work would reach the GPU as the launch first shows play.
+      this.gl.flush();
     } finally {
       this.warming = false;
-    }
-  }
-
-  /** Send the atlas any refitted hull composed since the last frame. */
-  private syncFits(): void {
-    const gl = this.gl;
-    let slot = 0;
-    for (const entry of fittedShips()) {
-      if (this.fitsUploaded[slot] !== entry) {
-        this.fitsUploaded[slot] = entry;
-        const rows = Math.ceil(entry.count / ATLAS_PAGE_VERTICES);
-        const from = entry.base * MESH_FLOATS_PER_VERTEX;
-        const floats = rows * ATLAS_PAGE_VERTICES * MESH_FLOATS_PER_VERTEX;
-        const texels = meshAtlas().vertices.subarray(from, from + floats);
-        const row = entry.base / ATLAS_PAGE_VERTICES;
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.atlas);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, ATLAS_WIDTH, rows, gl.RGBA, gl.FLOAT, texels);
-        this.frameStats.uploadedBytes += texels.byteLength;
-      }
-      slot += 1;
     }
   }
 
@@ -752,10 +666,8 @@ export class GlSceneRenderer {
     this.syncContours(frame.contours);
     this.syncFloor(frame.floor);
     this.syncForms();
-    this.syncFits();
-    this.heroes.assign(frame, targets);
+    this.heroes.prepare(frame, targets);
     stats.heroTiles = this.heroes.drawn();
-    this.heroes.prepare(frame);
     stats.targetBytes = this.targetBytes + this.heroes.bytes();
     this.upload(frame);
     const least = this.warming ? 1 : 0;
@@ -776,7 +688,6 @@ export class GlSceneRenderer {
     const sceneHeight = Math.max(1, Math.round(targets.height * this.sceneScale));
 
     this.gatherSurge(frame, targets, viewX, viewY);
-    this.gatherHeave(frame, targets, viewX, viewY);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaaFbo ?? targets.sceneFbo);
     gl.viewport(0, 0, sceneWidth, sceneHeight);
@@ -799,7 +710,6 @@ export class GlSceneRenderer {
     const lockLight =
       focus.strength > 0 || focus.pulseStrength > 0
         ? focus.strength * (1 + CONTOUR_LOCK_LOOK.leadGain) +
-          focus.contact +
           focus.pulseStrength +
           focus.flowStrength
         : 0;
@@ -811,8 +721,6 @@ export class GlSceneRenderer {
       focus.way,
       focus.strength
     );
-    gl.uniform1f(lu.u_hush as WebGLUniformLocation, focus.hush);
-    gl.uniform1f(lu.u_idleRun as WebGLUniformLocation, frame.idleRun);
     gl.uniform4f(
       lu.u_reach as WebGLUniformLocation,
       focus.ahead,
@@ -833,13 +741,7 @@ export class GlSceneRenderer {
       focus.color[1],
       focus.color[2]
     );
-    gl.uniform4f(
-      lu.u_ends as WebGLUniformLocation,
-      focus.blocked,
-      focus.length,
-      focus.contact,
-      focus.pulseBack
-    );
+    gl.uniform1f(lu.u_blocked as WebGLUniformLocation, focus.blocked);
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
@@ -855,12 +757,6 @@ export class GlSceneRenderer {
       view,
       lu.u_surge as WebGLUniformLocation,
       lu.u_surgeStep as WebGLUniformLocation
-    );
-    this.bindHeave(
-      frame,
-      targets,
-      lu.u_heave as WebGLUniformLocation,
-      lu.u_heaving as WebGLUniformLocation
     );
     gl.uniform4f(
       lu.u_surgeView as WebGLUniformLocation,
@@ -898,6 +794,8 @@ export class GlSceneRenderer {
       stats.drawCalls += 1;
     }
 
+    stats.drawCalls += this.heroes.drawPools(frame, viewX, viewY);
+
     // Drop shadows, then lit bodies with depth so banked hulls and stacked parts sort.
     const shadowX = SHADOW_DIRECTION[0];
     const shadowY = SHADOW_DIRECTION[1];
@@ -905,7 +803,6 @@ export class GlSceneRenderer {
     const mu = this.mesh.uniforms;
     gl.uniform4f(mu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
     gl.uniform2f(mu.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
-    gl.uniform1f(mu.u_time as WebGLUniformLocation, frame.time);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.uniform1i(mu.u_atlas as WebGLUniformLocation, 0);
@@ -915,7 +812,7 @@ export class GlSceneRenderer {
       mu.u_burstCount as WebGLUniformLocation,
       frame
     );
-    const longest = Math.max(least * 3, longestSceneMesh(frame));
+    const longest = Math.max(least * 3, longestMesh(frame));
     if (rockCount > 0) {
       gl.useProgram(this.rockShadow.program);
       const su = this.rockShadow.uniforms;
@@ -929,7 +826,6 @@ export class GlSceneRenderer {
     if (meshCount > 0) {
       gl.useProgram(this.mesh.program);
       gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 1);
-      gl.uniform1f(mu.u_heroes as WebGLUniformLocation, 0);
       gl.bindVertexArray(this.meshArray);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, longest, meshCount);
       stats.drawCalls += 1;
@@ -958,12 +854,12 @@ export class GlSceneRenderer {
       gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 0);
       gl.bindVertexArray(this.meshArray);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, longest, meshCount);
-      gl.uniform1f(mu.u_heroes as WebGLUniformLocation, 1);
-      stats.drawCalls += 1 + this.heroes.drawGlow(frame);
+      stats.drawCalls += 1;
     }
 
     // Air: shots and cables, then particles, at effect height so the local ship stays on top.
     gl.depthMask(false);
+    stats.drawCalls += this.heroes.drawGlow(frame, viewX, viewY);
     if (lineCount > 0) {
       gl.useProgram(this.line.program);
       gl.uniform1f(lu.u_height as WebGLUniformLocation, EFFECT_HEIGHT);
@@ -1078,9 +974,7 @@ export class GlSceneRenderer {
       view.width / (view.zoom * targets.width),
       1 / view.zoom
     );
-    gl.uniform1f(cu.u_hush as WebGLUniformLocation, frame.contourFocus.hush);
-    const { cast } = frame;
-    gl.uniform4f(cu.u_cast as WebGLUniformLocation, cast.x, cast.y, cast.radius, cast.ground);
+    gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
     // It smooths what multisampling cannot, and a machine that cannot keep up sheds the two together.
     const smooth = targets.samples >= 2 && this.sceneScale >= 1;
     gl.uniform1i(cu.u_smooth as WebGLUniformLocation, smooth ? 1 : 0);
@@ -1098,12 +992,6 @@ export class GlSceneRenderer {
       cu.u_surge as WebGLUniformLocation,
       cu.u_surgeStep as WebGLUniformLocation
     );
-    this.bindHeave(
-      frame,
-      targets,
-      cu.u_heave as WebGLUniformLocation,
-      cu.u_heaving as WebGLUniformLocation
-    );
     this.setLights(
       cu.u_lights as WebGLUniformLocation,
       cu.u_lightCount as WebGLUniformLocation,
@@ -1112,7 +1000,7 @@ export class GlSceneRenderer {
     const tiles = COMPOSITE_TILES.across * COMPOSITE_TILES.down;
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tiles);
     stats.drawCalls += 1;
-    stats.drawCalls += this.heroes.drawQuads(frame, targets.bloomA, BLOOM_GAIN);
+    stats.drawCalls += this.heroes.drawQuads(frame, viewX, viewY, targets.bloomA, BLOOM_GAIN);
     gl.bindVertexArray(null);
   }
 
@@ -1127,47 +1015,23 @@ export class GlSceneRenderer {
     gl.viewport(0, 0, targets.surgeWidth, targets.surgeHeight);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    if (count > 0) {
-      this.addSwells(frame.view, this.surgeArray, count, viewX, viewY);
-    }
-  }
-
-  /** Gather the frame's pushes into the heave field; a frame with none leaves it be and unread. */
-  private gatherHeave(frame: SceneFrame, targets: Targets, viewX: number, viewY: number): void {
-    const gl = this.gl;
-    const count = Math.max(this.warming ? 1 : 0, frame.heaveCount);
-    if (count === 0 || !targets.heaveFbo) {
+    if (count === 0) {
       return;
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.heaveFbo);
-    gl.viewport(0, 0, targets.heaveWidth, targets.heaveHeight);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    this.addSwells(frame.view, this.heaveArray, count, viewX, viewY);
-  }
-
-  /** Add `count` rows of `rows` up into the bound field. */
-  private addSwells(
-    view: Readonly<SceneView>,
-    rows: WebGLVertexArrayObject,
-    count: number,
-    viewX: number,
-    viewY: number
-  ): void {
-    const gl = this.gl;
     gl.useProgram(this.surge.program);
     gl.uniform4f(
       this.surge.uniforms.u_view as WebGLUniformLocation,
-      view.centerX,
-      view.centerY,
+      frame.view.centerX,
+      frame.view.centerY,
       viewX,
       viewY
     );
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
-    gl.bindVertexArray(rows);
+    gl.blendEquation(gl.MAX);
+    gl.bindVertexArray(this.surgeArray);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    gl.blendEquation(gl.FUNC_ADD);
     this.frameStats.drawCalls += 1;
   }
 
@@ -1189,22 +1053,6 @@ export class GlSceneRenderer {
       (2 * view.width) / (view.zoom * targets.surgeWidth),
       (2 * view.height) / (view.zoom * targets.surgeHeight)
     );
-    gl.activeTexture(gl.TEXTURE0);
-  }
-
-  /** Bind the heave field to texture unit 6 for the bound program, or mark the ground at rest. */
-  private bindHeave(
-    frame: SceneFrame,
-    targets: Targets,
-    sampler: WebGLUniformLocation,
-    heaving: WebGLUniformLocation
-  ): void {
-    const gl = this.gl;
-    const pushed = targets.heave !== null && frame.heaveCount > 0;
-    gl.activeTexture(gl.TEXTURE6);
-    gl.bindTexture(gl.TEXTURE_2D, targets.heave);
-    gl.uniform1i(sampler, 6);
-    gl.uniform1i(heaving, pushed ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
   }
 
@@ -1316,11 +1164,6 @@ export class GlSceneRenderer {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.surgeBuffer);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.surges, 0, frame.surgeCount * SURGE_ROW);
       stats.uploadedBytes += frame.surgeCount * SURGE_ROW * 4;
-    }
-    if (frame.heaveCount > 0) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.heaveBuffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.heaves, 0, frame.heaveCount * SURGE_ROW);
-      stats.uploadedBytes += frame.heaveCount * SURGE_ROW * 4;
     }
     if (frame.headlightCount > 0) {
       const floats = frame.headlightCount * HEADLIGHT_ROW;

@@ -105,6 +105,9 @@ const PLAY_COAT: Readonly<Record<HeroMaterial, CoatName>> = {
   [HERO.light]: 'light',
   [HERO.lamp]: 'lamp',
   [HERO.hot]: 'lamp',
+  [HERO.cloth]: 'slate',
+  [HERO.visor]: 'glass',
+  [HERO.screen]: 'light',
 };
 
 /**
@@ -767,7 +770,7 @@ function lampAt(lamps: readonly HullMount[], reach: number, x: number, y: number
 /** The hull as it flies: the landing gear is folded away, a ship in play never stands. */
 function playParts({ kitId, utility, loadout }: ShipFit): PlayPart[] {
   return buildHangarModel(kitId, loadout, utility)
-    .parts.filter((part) => part.slot !== 'gear')
+    .parts.filter((part) => part.slot !== 'gear' && part.slot !== 'crew')
     .map((part) => playPart(part, kitId));
 }
 

@@ -595,7 +595,7 @@
                     {:else if view.canRefit}
                       Open refit
                     {:else}
-                      Dock at Town Square to refit
+                      Dock<span class="in-full"> at Town Square</span> to refit
                     {/if}
                   </button>
                 </div>
@@ -1706,6 +1706,9 @@
       letter-spacing: 0;
       line-height: 1.15;
       white-space: normal;
+    }
+    .refit-head .action .in-full {
+      display: none;
     }
     .slots {
       gap: 0.2rem;

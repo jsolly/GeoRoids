@@ -207,6 +207,7 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `smash` | Hauler | 1 | ice r56 behind; metal r50 700 ahead, just off the line | `attach`, `swing`, `impact`, `debris` |
 | `take-damage` | Scout | 1 | rubble r40 420 ahead | `impact`, `after` |
 | `hud-crew` | Scout | 3 | ring at 640 | `together`, `split-a`, `split-b` |
+| `hud-distress` | Scout | 3 | ring at 640, one wingman at 4% hull, healing | `beside`, `away`, `back` |
 | `town-square` | Scout | 3 | crew 900 short of the hearth | `arrive`, `lap-a`, `lap-b`, `menu` |
 
 A rock a wingman mines has to outlast the clip, or the crew sits idle in the

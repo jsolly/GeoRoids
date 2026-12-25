@@ -1229,3 +1229,47 @@ Two things are missing: the ground never *moves*, and it is too bright for what 
    go. The striped green critter waits for the creatures wave.
 
 Out of scope: the HUD covering the top and bottom of the phone (told to the HUD).
+
+## The title after its round 10 (2026-12-25)
+
+7 won and 1 tied of 12, 7.6: a step back from 8.3. The page, picker, phone layout, cloud break
+and landing won again: leave them. Every loss is a close-up. The push-in the lead asked for
+puts a toy face at the center of the screen, and ignition covers the frame with a texture.
+Look at `9259c651e77e`, `88fecdc2cc43` and `84578804280e` in the round's blind folder.
+
+1. **The cockpit shot, rebuilt for the distance it is seen from.**
+   - *No face.* The visor is down: dark, mirrored and curved, with the instruments moving across
+     it. Delete the painted face, both ships.
+   - *Dark inside, lit by its screens.* A dense tub of layered panels, levers, hoses and cables
+     round the suit, mostly in shadow, with screens that glow on the visor, chest and gloves.
+   - *Suit:* folds, harness with buckles, hose, fingered gloves. One clear act: the hand shoves
+     the throttle, and the engines answer on that frame.
+   - *Glass:* bright at grazing angles, a sliding highlight, light smudges. Real frame thickness.
+   - *Camera:* from above and ahead, as in the reference, never square to the visor; hold 0.4 s
+     and never come nearer than the detail holds. If it still loses to the reference beside it,
+     cut wider. A good shot from further off beats a poor one close.
+2. **Ignition is light, not a picture of fire.** A small white-hot core at each bell, falling
+   through orange to deep red within about one hull length; thin, clear plumes with shape behind it.
+   The burst sweeps strong orange light over pad, hull, partner ship and smoke in the same frame,
+   then eases. Smoke rolls off the pad's edge, heat bends what is behind it, a few soft lens discs
+   drift. Fire covers at most a quarter of the frame after the first 0.15 s, and the hull is never
+   hidden or bleached.
+3. **Teal stays teal.** Warm light turns the hull lime green in both lost stills. Light the paint
+   so that it warms toward cream and gold at the rim and keeps its hue in the body.
+4. **Launch rocks are the game's rocks.** The near ones are bare blocks. Use the minerals'
+   shading from `rockLight.ts` (veins, cracks, inner glow) with dust and chips, or fewer of them.
+5. **No hole in the sound.** From ignition (-10 dB) the level falls to -25 to -29 for 1.5 s, just as
+   the world appears. Wind, engine and a rising line carry through the cloud into the landing.
+   Tell the sound's builder which cue you need, and do not edit its files.
+6. **Hull near the camera** comes from the hangar, which is adding plates, small detail and wear in
+   its round 9. Merge `gauntlet/aaa-2-5d-p16-hangar` when that lands; do not model hulls here.
+7. **The furnace corner** is the brightest thing behind the ship and the least finished: give it
+   the floor's armoured forge look, or dim it.
+8. **Small faults:** at 768x1024 the Sound button covers the logo's last letter and the suggested
+   name is cut off; at 360x640 the partner ship meets the tagline; on phones the tagline needs a
+   quiet backing. A still of the hero fills the stage until the scene is ready, in place of a black
+   half. Each ship card says what it does in one short line ("Finds minerals", "Tows asteroids"),
+   phones included.
+
+Before you report, put your cockpit and ignition frames beside the references yourself. If you
+would not pick ours, the round is not finished.

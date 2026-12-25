@@ -4,11 +4,9 @@
  */
 
 import { BURST_LIGHT_GLSL } from '../scene/burstLights';
-import { HULL_SLOTS } from '../scene/sceneFrame';
-import { glslFloat, glslVec3, SHADING_GLSL } from '../scene/shading';
-import { HULL_LIGHT_GLSL, SHIP_LIGHT } from '../scene/shipLight';
+import { glslFloat, SHADING_GLSL } from '../scene/shading';
+import { HULL_LIGHT_GLSL } from '../scene/shipLight';
 import { HULL_REACH } from '../scene/shipPictures';
-import { SHIP_POOL, SHIP_POOL_GLSL } from '../scene/shipPool';
 import { HEADER, POST_GLSL } from './glCommon';
 
 /** A deploying hull is cut into this many pieces a side; a whole one is a single piece. */
@@ -47,22 +45,22 @@ void main() {
   outColor = vec4(vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b)) * lit.a, lit.a);
 }`;
 
-/** Height the canopy is taken to sit at, in model units: it only has to keep its glow under it. */
-const CANOPY_HEIGHT = 0.28;
+/** Height the hull's lamps are taken to sit at, in model units: it only has to keep their glow under them. */
+const LAMP_HEIGHT = 0.07;
 
-/** The canopy's light, added to the scene for the bloom to spread. */
+/** The hull's own lamps, added to the scene for the bloom to spread. */
 export const HULL_GLOW_FRAGMENT = `${HEADER}
 in vec2 v_hull;
 uniform sampler2D u_paint;
-uniform sampler2D u_finish;
+uniform sampler2D u_light;
 uniform float u_glow;
 uniform vec2 u_roll; // cos, sin counted for the hull's depth
 out vec4 outColor;
 void main() {
-  vec2 p = vec2(v_hull.x, (v_hull.y + u_roll.y * ${glslFloat(CANOPY_HEIGHT)}) / u_roll.x);
+  vec2 p = vec2(v_hull.x, (v_hull.y + u_roll.y * ${glslFloat(LAMP_HEIGHT)}) / u_roll.x);
   vec2 uv = p * ${glslFloat(0.5 / HULL_REACH)} + 0.5;
   vec4 paint = textureLod(u_paint, uv, 2.0);
-  outColor = vec4(${glslVec3(SHIP_LIGHT.cabin)} * paint.a * textureLod(u_finish, uv, 2.0).a * u_glow, 0.0);
+  outColor = vec4(paint.rgb * paint.a * textureLod(u_light, uv, 2.0).b * u_glow, 0.0);
 }`;
 
 /**
@@ -103,38 +101,6 @@ void main() {
   outColor = vec4(0.0, 0.0, 0.0, max(drop * 0.155, contact * 0.2) * u_cast.w);
 }`;
 
-/** The shade round every ship (`shipPool.ts`): one square a hull, each drawn where its own is the deepest. */
-export const SHIP_POOL_VERTEX = `${HEADER}
-uniform vec4 u_view;
-uniform vec4 u_pools[${HULL_SLOTS}]; // world x, y, hull radius, strength
-out vec2 v_world;
-flat out int v_pool;
-void main() {
-  vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
-  vec4 pool = u_pools[gl_InstanceID];
-  v_world = pool.xy + corner * pool.z * ${glslFloat(SHIP_POOL.reach)};
-  v_pool = gl_InstanceID;
-  gl_Position = vec4((v_world - u_view.xy) * u_view.zw, 0.0, 1.0);
-}`;
-
-export const SHIP_POOL_FRAGMENT = `${HEADER}
-in vec2 v_world;
-flat in int v_pool;
-uniform vec4 u_pools[${HULL_SLOTS}];
-uniform int u_poolCount;
-out vec4 outColor;
-${SHIP_POOL_GLSL}
-float depthOf(vec4 pool) { return poolDepth(distance(v_world, pool.xy), pool.z, pool.w); }
-void main() {
-  float own = depthOf(u_pools[v_pool]);
-  for (int i = 0; i < ${HULL_SLOTS}; i++) {
-    if (i >= u_poolCount) { break; }
-    float other = i == v_pool ? 0.0 : depthOf(u_pools[i]);
-    if (other > own || (other == own && i < v_pool)) { discard; }
-  }
-  outColor = vec4(0.0, 0.0, 0.0, own);
-}`;
-
 /** Lay the finished tiles over the composited world, supersampled down, the local hull last. */
 export const HULL_QUAD_VERTEX = `${HEADER}
 uniform vec4 u_rect;  // clip x, y of the lower-left corner, clip width, height
@@ -153,7 +119,6 @@ export const HULL_QUAD_FRAGMENT = `${HEADER}
 in vec2 v_uv;
 in vec2 v_screen;
 uniform float u_span;
-uniform vec4 u_rim; // over another hull: a line round it in its pilot's colour, and its width in canvas pixels
 uniform sampler2D u_hull;
 uniform sampler2D u_bloom;
 uniform float u_bloomGain;
@@ -173,18 +138,10 @@ void main() {
   }
   if (h.a <= 0.0) { discard; }
   vec3 c = h.rgb;
-  if (u_rim.w > 0.0) {
-    float inside = 1.0;
-    for (int i = 0; i < 8; i++) {
-      float turn = float(i) * 0.7853982;
-      inside = min(inside, tile(v_uv + (dx * cos(turn) + dy * sin(turn)) * u_rim.w).a);
-    }
-    c = mix(c, u_rim.rgb * h.a, (1.0 - inside) * 0.9);
-  }
   // Glare over the hull brightens it mostly in its own hue: a furnace's amber turns no teal lime.
   vec3 glare = texture(u_bloom, v_screen).rgb;
   float strongest = max(glare.r, max(glare.g, glare.b));
   c += mix(glare, strongest * h.rgb / max(max(h.r, max(h.g, h.b)), 0.02), 0.7) * u_bloomGain * 0.35 * h.a;
-  c = screenFinish(c, v_screen, u_aspect);
+  c = screenFinish(c, v_screen, u_aspect, 1.0);
   outColor = vec4(c, h.a);
 }`;

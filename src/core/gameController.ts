@@ -340,7 +340,6 @@ export class GameController {
           at: roid.position,
           ...(roid.material ? { material: roid.material } : {}),
           size: roid.r,
-          own: event.breakerId === this.networkManager.getLocalPlayerId(),
           ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
           ...(event.cause === 'smash' ? { smash: true } : {}),
           ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),

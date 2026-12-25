@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-p",
-      "case": "p",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "\nexport TEST_SUITE=e2e; echo cz1vcGVuKCd0ZXN0cy9nYW1lL2pvaW5pbmcudGVzdC50cycpLnJlYWQoKQpoZWFkPXNbOnMuaW5kZXgoInRlc3QoIildCmJvZHk9IiIidGVzdCgnc2hvdHMnLCBhc3luYyAoeyBnYW1lLCBicm93c2VyIH0pID0+IHsKICBjb25zdCBwaWxvdCA9IGF3YWl0IG9wZW5HYW1lKGJyb3dzZXIsIGdhbWUsICdwaG9uZScsIDMpOwogIGNvbnN0IGZyYW1lcyA9IG5ldyBGcmFtZXMoW3BpbG90LnBhZ2VdLCBnYW1lKTsKICBjb25zdCBzaG90ID0gKG46IHN0cmluZykgPT4gcGlsb3QucGFnZS5zY3JlZW5zaG90KHsgcGF0aDogYCR7cHJvY2Vzcy5lbnYuU0hPVFN9LyR7bn0ucG5nYCB9KTsKICB0cnkgewogICAgY29uc3Qgc3RhcnQgPSBzdGFydFNjcmVlbihwaWxvdC5wYWdlKTsKICAgIGF3YWl0IHN0YXJ0LnBpbG90TmFtZS5maWxsKCdKdW5vJyk7CiAgICBhd2FpdCBmcmFtZXMucGxheSgyMCk7IGF3YWl0IHNob3QoJzAwMCcpOwogICAgYXdhaXQgZnJhbWVzLmFjdCgoKSA9PiBzdGFydC5qb2luLmNsaWNrKCkpOwogICAgYXdhaXQgcGxheWZpZWxkKHBpbG90LnBhZ2UpLndhaXRGb3IoeyBzdGF0ZTogJ3Zpc2libGUnIH0pOwogICAgZm9yIChsZXQgaSA9IDE7IGkgPD0gOTsgaSsrKSB7IGF3YWl0IGZyYW1lcy5wbGF5KDMwKTsgYXdhaXQgc2hvdChTdHJpbmcoaSAqIDMwKS5wYWRTdGFydCgzLCAnMCcpKTsgfQogIH0gZmluYWxseSB7IGF3YWl0IHBpbG90LmNvbnRleHQuY2xvc2UoKTsgfQp9LCAxMTBfMDAwKTsKIiIiCm9wZW4oJ3Rlc3RzL2dhbWUvenpzaG90LnRlc3QudHMnLCd3Jykud3JpdGUoaGVhZCtib2R5KQo= | base64 -d > /tmp/mk.py; python3 /tmp/mk.py\nfor v in long new old; do [ $v = old ] && sed -i \"s/launchScale: LAUNCH_SCALE_STEP,/launchScale: 1,/\" src/rendering/stage/titleStage.ts; [ $v = new ] && sed -i \"s/  every: 0.07,/  every: 0.025,/\" src/rendering/stage/canvasStageRenderer.ts; [ $v = long ] && sed -i \"s/  every: 0.025,/  every: 0.07,/\" src/rendering/stage/canvasStageRenderer.ts; npm run build >/dev/null || exit 1; mkdir -p results/$v; SHOTS=$PWD/results/$v npx vitest run --config config/testing/vitest.ts tests/game/zzshot.test.ts 2>&1 | tail -20; done; exit 0",
-  "askedAt": 1798174502552,
-  "target": "dd19aa43803120b0f45d24d1868e41fa2084f201 with uncommitted edits"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"i01\",\"launch\":1.22},{\"name\":\"i15\",\"launch\":1.35},{\"name\":\"i4\",\"launch\":1.6},{\"name\":\"i7\",\"launch\":1.85},{\"name\":\"i8\",\"launch\":2.0},{\"name\":\"i9\",\"launch\":2.2}]'",
+  "askedAt": 1798174509384,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "17d7e36a4a6542d00acfd197ccf971f9068c1be8 with uncommitted edits"
 }

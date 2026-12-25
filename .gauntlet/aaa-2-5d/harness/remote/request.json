@@ -1,15 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-p",
-      "case": "p",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 20
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 40
     }
   ],
-  "collect": "results",
-  "command": "\nmkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null || exit 1; echo cz1vcGVuKCd0ZXN0cy9nYW1lL2pvaW5pbmcudGVzdC50cycpLnJlYWQoKQpoZWFkPXNbOnMuaW5kZXgoInRlc3QoIildCmo9cy5pbmRleCgidGVzdCgnQSBwaG9uZSBwaWxvdCB3aG8gd2F0Y2hlcyB0aGUgd2hvbGUgbGF1bmNoIik7IGs9cy5pbmRleCgiLyoqIEZyYW1lcyB0aGUgbWFwIG1heSB0YWtlIixqKQpib2R5PXNbajprXQpib2R5PWJvZHkucmVwbGFjZSgiICBjb25zdCBmcmFtZXMgPSBuZXcgRnJhbWVzKFtwaWxvdC5wYWdlXSwgZ2FtZSk7IiwiIiIgIGNvbnN0IGZyYW1lcyA9IG5ldyBGcmFtZXMoW3BpbG90LnBhZ2VdLCBnYW1lKTsKICBjb25zdCBjZHAgPSBhd2FpdCBwaWxvdC5wYWdlLmNvbnRleHQoKS5uZXdDRFBTZXNzaW9uKHBpbG90LnBhZ2UpOwogIGF3YWl0IGNkcC5zZW5kKCdQcm9maWxlci5lbmFibGUnKTsgYXdhaXQgY2RwLnNlbmQoJ1Byb2ZpbGVyLnNldFNhbXBsaW5nSW50ZXJ2YWwnLCB7IGludGVydmFsOiA1MDAgfSk7IGF3YWl0IGNkcC5zZW5kKCdQcm9maWxlci5zdGFydCcpOwogIGNvbnN0IHQwID0gRGF0ZS5ub3coKTsgY29uc3QgbGFwID0gKHc6IHN0cmluZykgPT4gY29uc29sZS5kZWJ1ZygnTEFQJywgdywgRGF0ZS5ub3coKSAtIHQwKTsiIiIpCmJvZHk9Ym9keS5yZXBsYWNlKCIgICAgYXdhaXQgcGxheWZpZWxkKHBpbG90LnBhZ2UpLndhaXRGb3IoeyBzdGF0ZTogJ3Zpc2libGUnIH0pOyIsIiAgICBhd2FpdCBwbGF5ZmllbGQocGlsb3QucGFnZSkud2FpdEZvcih7IHN0YXRlOiAndmlzaWJsZScgfSk7IGxhcCgnam9pbmVkJyk7IikKYm9keT1ib2R5LnJlcGxhY2UoIiAgICBhd2FpdCBmcmFtZXMucGxheShIQUxGX1NFQ09ORCk7XG4gICAgY29uc3QgcGFya2VkIiwiICAgIGxhcCgnbGFuZGVkJyk7IGF3YWl0IGZyYW1lcy5wbGF5KEhBTEZfU0VDT05EKTtcbiAgICBjb25zdCBwYXJrZWQiKQpib2R5PWJvZHkucmVwbGFjZSgiICB9IGZpbmFsbHkgeyIsIiAgICBsYXAoJ2VuZCcpO1xuICB9IGZpbmFsbHkge1xuICAgIGNvbnN0IHsgcHJvZmlsZSB9ID0gYXdhaXQgY2RwLnNlbmQoJ1Byb2ZpbGVyLnN0b3AnKTsgKGF3YWl0IGltcG9ydCgnbm9kZTpmcycpKS53cml0ZUZpbGVTeW5jKHByb2Nlc3MuZW52LlBST0ZfT1VUIGFzIHN0cmluZywgSlNPTi5zdHJpbmdpZnkocHJvZmlsZSkpOyIsMSkKb3BlbigndGVzdHMvZ2FtZS96enByb2ZpbGUudGVzdC50cycsJ3cnKS53cml0ZShoZWFkKyJjb25zdCBIQUxGX1NFQ09ORCA9IDMwO1xuY29uc3QgTEFVTkNIX0ZSQU1FUyA9IDMyMDtcbiIrYm9keSkK | base64 -d > /tmp/mk.py; python3 /tmp/mk.py\nPROF_OUT=$PWD/results/l.cpuprofile npx vitest run --config config/testing/vitest.ts --testTimeout=200000 tests/game/zzprofile.test.ts > results/log.txt 2>&1; cp dist/_astro/*.js results/ ; exit 0",
-  "askedAt": 1798171680950,
-  "target": "6e8b219238b03c8c5dc2bf39f1b0071c708e7e1a with uncommitted edits"
+  "port": 4480,
+  "stackArgs": [],
+  "command": "'bash' 'go.sh' 'phone' 'old1' 'new1' 'new2' 'old2'",
+  "askedAt": 1798171741607,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/full",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/full"
+    ],
+    "links": [
+      [
+        "/tmp/claude-0/s/855914813762/scratchpad/freezes/fit-tree",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "fd609d247c784651281f4494b62edfb6fc743df1 with uncommitted edits"
 }

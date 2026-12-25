@@ -2,99 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-after-30-link",
-      "case": "after-30-link",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-after-30-stall",
-      "case": "after-30-stall",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-after-30-slow",
-      "case": "after-30-slow",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-before-58-link",
-      "case": "before-58-link",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-after-58-link",
-      "case": "after-58-link",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-before-58-stall",
-      "case": "before-58-stall",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-after-58-stall",
-      "case": "after-58-stall",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-before-58-slow",
-      "case": "before-58-slow",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-after-58-slow",
-      "case": "after-58-slow",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-noage-30-link",
-      "case": "noage-30-link",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-noage-30-slow",
-      "case": "noage-30-slow",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-noage-30-stall",
-      "case": "noage-30-stall",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-notau-30-link",
-      "case": "notau-30-link",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-notau-30-stall",
-      "case": "notau-30-stall",
-      "runner": "ubuntu-24.04",
-      "minutes": 30
-    },
-    {
-      "id": "command-notau-30-slow",
-      "case": "notau-30-slow",
+      "id": "command",
       "runner": "ubuntu-24.04",
       "minutes": 30
     }
   ],
-  "collect": "gout",
-  "command": "mkdir -p gout; export SERVER_LOG_LEVEL=error TEST_SUITE=server\nIFS=- read -r a b c <<< \"$REMOTE_CASE\"; t=$PWD\nv=\"npx vitest run --config config/testing/vitest.ts\"\nif [ \"$a\" = honest ]; then RV_OUT=$t/gout/h.jsonl RV_FROM=$((b*100)) RV_TO=$((b*100+100)) $v tests/server/zz-rv-honest.test.ts; exit; fi\nif [ \"$a\" = before ]; then cp tests/server/server.helpers.ts tests/server/zz-ram-sync.test.ts \"$BESIDE_DIR/tests/server/\"; cd \"$BESIDE_DIR\"; fi\nRM=src/network/prediction/rockMotion.ts; GB=server/services/GameStateBroadcaster.ts\ncase $a in\n  notau) sed -i \"s#^const ERROR_RETENTION = Math.exp(-1 / 6)#const ERROR_RETENTION = Math.exp(-1 / 9)#\" $RM; grep -q \"ERROR_RETENTION = Math.exp(-1 / 9)\" $RM ;;\n  noage) sed -i \"s#OFFER_MAX_AGE_MS = 1200#OFFER_MAX_AGE_MS = 750#\" $GB; grep -q \"AGE_MS = 750\" $GB ;;\n  noease) sed -i \"s#^    this.easeLeap(.*##\" $RM; ! grep -q \"this.easeLeap(\" $RM ;;\n  nowin) sed -i \"s#(recipient.outstandingBytes >= SNAPSHOT_APPLIED_WINDOW_BYTES ||#(recipient.flights.length >= 8 || recipient.outstandingBytes >= SNAPSHOT_APPLIED_WINDOW_BYTES ||#\" $GB; grep -q \"flights.length >= 8\" $GB ;;\nesac || exit 9\nZZ_PRESS=0 ZZ_SIZE=$b ZZ_MODE=$c ZZ_FROM=1 ZZ_TO=600 ZZ_OUT=$t/gout/r.jsonl ZZ_STEPLOG=$t/gout/steps.txt $v tests/server/zz-ram-sync.test.ts",
-  "askedAt": 1798190899138,
-  "target": "39df061d1948d3880e9b60f51f27333da785116e with uncommitted edits",
-  "beside": "39df061d1948d3880e9b60f51f27333da785116e"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/title-trace.mjs\" --builds \"old=$BESIDE_DIR,new=.\" --seconds 25 --out times; node \"$HARNESS_DIR/title-times.mjs\" --builds \"old=$BESIDE_DIR,new=.\" --takes 2 --limit 40 --loads idle --headed 0 --shots 1 --out times",
+  "askedAt": 1798190988617,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26 with uncommitted edits",
+  "beside": "76bba24130737cf8423e5c3a473e1d569290856e"
 }

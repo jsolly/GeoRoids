@@ -33,7 +33,7 @@ export const SHIP = {
   MAX_VELOCITY: 2 * GAME.MOTION_SCALE * GAME.PLAYER_SPEED_SCALE,
   /**
    * Scout hull length in world units (hit radius 38). Ships are the hero objects: at flight zoom a
-   * Scout spans about 76 px of a 1440x900 screen (8% of its short side). The Hauler uses its kit size.
+   * Scout spans about 107 px of a 1440x900 screen (12% of its short side). The Hauler uses its kit size.
    */
   SIZE: 76,
 

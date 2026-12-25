@@ -4,17 +4,20 @@
  * hangar does, where a bolt or a fillet is thinner than a pixel. Corners that
  * share a cell of `cell` model units become one point, so no seam can open,
  * and a triangle with nothing left between its corners is gone. A point keeps
- * one corner for each material and each way the surface faced there, so hard
- * edges stay hard and the baked shadow and lamp light carry over. Lettering
+ * one corner for each plate, each material and each way the surface faced there,
+ * so hard edges stay hard, panels stay cut where they were and the baked shadow
+ * and lamp light carry over. Lettering
  * stays as it was laid, or it would sink into the skin under it.
  */
 
-import { HERO_FLOATS, type HeroShape } from './heroShape';
+import { HERO_FLOATS, type HeroShape, PLATE_FLOATS } from './heroShape';
 
 /** Cells a shape may span along one axis; three of these numbers still fit one key. */
 const SPAN = 4096;
 /** Ways a surface may face within one point: up, down or neither along each axis. */
 const WAYS = 27;
+/** Room for this many plates of different sizes in one key. */
+const PLATES = 1024;
 
 /** -1, 0 or 1: how the surface faces along one axis. */
 function way(n: number): -1 | 0 | 1 {
@@ -46,6 +49,7 @@ function folded({ vertices, index, marks = 0 }: HeroShape, cell: number): HeroSh
   const pointSum: number[] = [];
   const sums: number[] = [];
   const owner: number[] = [];
+  const plates = new Map<number, number>();
   for (let i = 0; i < corners; i++) {
     const o = i * HERO_FLOATS;
     const x = vertices[o] as number;
@@ -75,7 +79,15 @@ function folded({ vertices, index, marks = 0 }: HeroShape, cell: number): HeroSh
       way(vertices[o + 5] as number) +
       (WAYS - 1) / 2;
     const material = Math.floor((vertices[o + 6] as number) + 0.001);
-    const key = (point * 32 + material) * WAYS + facing;
+    const size =
+      Math.round((vertices[o + PLATE_FLOATS + 2] as number) * 2000) * SPAN +
+      Math.round((vertices[o + PLATE_FLOATS + 3] as number) * 2000);
+    let plate = plates.get(size);
+    if (plate === undefined) {
+      plate = plates.size;
+      plates.set(size, plate);
+    }
+    const key = ((point * 32 + material) * WAYS + facing) * PLATES + (plate % PLATES);
     let group = groups.get(key);
     if (group === undefined) {
       group = groups.size;
@@ -144,4 +156,29 @@ export function coarser(shape: HeroShape, from: Coarser): HeroShape {
     known[from].set(shape.index, made);
   }
   return made;
+}
+
+/** What `coarser` has worked out for one shape. */
+export type Folds = Readonly<Partial<Record<Coarser, HeroShape>>>;
+
+/** What `shape` has been folded to so far, for a worker to hand to the page. */
+export function foldsOf(shape: HeroShape): Folds {
+  const folds: Partial<Record<Coarser, HeroShape>> = {};
+  for (const from of ['near', 'far'] as const) {
+    const made = known[from].get(shape.index);
+    if (made) {
+      folds[from] = made;
+    }
+  }
+  return folds;
+}
+
+/** Take a worker's folds of `shape` as this thread's own. */
+export function keepFolds(shape: HeroShape, folds: Folds): void {
+  for (const from of ['near', 'far'] as const) {
+    const made = folds[from];
+    if (made) {
+      known[from].set(shape.index, made);
+    }
+  }
 }

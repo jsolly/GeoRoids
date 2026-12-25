@@ -9,7 +9,7 @@ import { Pilot } from './pilot.mjs';
 import { layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
 import { Session } from './session.mjs';
 import { restartServer, startStack, stopStack } from './stack.mjs';
-import { ensureDir, log, parseArgs, sleep } from './util.mjs';
+import { ensureDir, log, parseArgs, requireCheckout, sleep } from './util.mjs';
 const args = parseArgs(process.argv.slice(2));
 const PORTS = { old: 4310, new: 4320 };
 const out = ensureDir(args.out);
@@ -82,7 +82,7 @@ async function take(build, profile, number) {
   return row;
 }
 const takes = [];
-await startStack({ checkout: args.old, clientPort: PORTS.old }); await startStack({ checkout: args.new, clientPort: PORTS.new });
+await startStack({ checkout: requireCheckout(args.old), 'client-port': PORTS.old }); await startStack({ checkout: requireCheckout(args.new), 'client-port': PORTS.new });
 try {
   const { browser } = await launchBrowser({ headed: true }); const p = await browser.newPage();
   log('renderer', await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL); })); await browser.close();
@@ -90,4 +90,4 @@ try {
     try { takes.push(await take(build, profile, n)); } catch (e) { log('TAKE BROKE', build, profile, e.stack); }
     writeFileSync(`${out}/ab.json`, JSON.stringify(takes));
   }
-} finally { await stopStack({ clientPort: PORTS.old }).catch((e) => log(e.message)); await stopStack({ clientPort: PORTS.new }).catch((e) => log(e.message)); }
+} finally { await stopStack(PORTS.old).catch((e) => log(e.message)); await stopStack(PORTS.new).catch((e) => log(e.message)); }

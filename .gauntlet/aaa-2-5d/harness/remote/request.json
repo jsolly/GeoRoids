@@ -3,32 +3,26 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 14
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "port": 4480,
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "75",
-    "--loss",
-    "0.02"
-  ],
-  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/n4' '--world-renderer' 'webgl2'",
-  "askedAt": 1798157569754,
+  "port": 4500,
+  "stackArgs": [],
+  "command": "'node' 'fit.mjs'",
+  "askedAt": 1798157683672,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/s",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r8-cap/fit",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks/s"
+      "/tmp/claude-0/s/855914813762/scratchpad/p16r8-cap/fit"
     ],
     "links": [
       [
-        "/home/user/wt-speed-terrain",
+        "/home/user/wt-p16-hangar",
         "."
       ],
       [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -37,5 +31,5 @@
       ]
     ]
   },
-  "target": "e1a29224cf890f81803678f2ac0bd63aef7821d6"
+  "target": "1ef917fe1f3996ea3606c4c328093103cd26f49c"
 }

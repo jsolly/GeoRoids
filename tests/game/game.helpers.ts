@@ -182,36 +182,12 @@ export async function closeMap(page: Page, frames: Frames, touch: boolean): Prom
 /** Frames the hangar needs to show or hide: its dialog mounts and unmounts on its next frames. */
 export const HANGAR_FRAMES = 10;
 
-/** Opens the hangar from the title. */
-export async function openHangar(page: Page, frames: Frames): Promise<void> {
+/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
+export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
   await frames.act(() => page.locator('#open-hangar').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
-}
-
-/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
-export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
-  await openHangar(page, frames);
-  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`).click());
-}
-
-/** Turns the open hangar to one of its inventory tabs. */
-export async function showTab(
-  page: Page,
-  frames: Frames,
-  tab: 'equipment' | 'satellites' | 'cargo'
-): Promise<void> {
-  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-tab="${tab}"]`).click());
-}
-
-/** The inventory's list of what the open tab holds: on a phone, a strip that scrolls sideways. */
-export function inventoryStrip(page: Page): Locator {
-  return page.locator('#hangar-dialog .item-list');
-}
-
-/** One thing in that list, by the inventory's name for it. */
-export function inventoryItem(page: Page, item: string): Locator {
-  return page.locator(`#hangar-dialog [data-hangar-item="${item}"]`);
+  await frames.act(() => hangar.locator(`[data-hangar-slot="${slot}"]`).click());
 }
 
 /** Closes the refit: the modules fly home and the ship's own systems stand again. */
@@ -232,13 +208,6 @@ export function moduleCard(page: Page, module: ShipModuleId): Locator {
 /** The key across a module's card that fits it; it is pressed once that module is fitted. */
 export function fitKey(page: Page, module: ShipModuleId): Locator {
   return page.locator(`#hangar-dialog [data-hangar-module="${module}"]`);
-}
-
-/** A finger on the middle of `target` where it stands on the glass: no scrolling brings it there. */
-export async function tapInPlace(page: Page, frames: Frames, target: Locator): Promise<void> {
-  const box = await target.boundingBox();
-  assert(box, 'The phone does not show what the finger reaches for');
-  await frames.act(() => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2));
 }
 
 /** One figure on a module's card: what the ship would do with it fitted. */

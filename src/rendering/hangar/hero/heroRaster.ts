@@ -16,7 +16,7 @@ import {
   LAMP_OUT,
   shadeHero,
 } from './heroLight';
-import { HERO_FLOATS, type HeroShape, PLATE_FLOATS } from './heroShape';
+import { HERO_FLOATS, type HeroShape } from './heroShape';
 import { groundAt, type OcclusionGrid, occlusionAt } from './occlusion';
 import type { HeroMaterial, Vec3 } from './solid';
 
@@ -207,24 +207,13 @@ function scan(
   }
 }
 
-/** Where a corner keeps the distance to its face's nearest hard edge (`HERO_FLOATS`). */
-const EDGE_FLOAT = 7;
-
 /** Where a triangle's three corners start in its shape's vertices. */
 type Triangle = readonly [number, number, number];
 
-/**
- * The unit way over a facet triangle in which float `which` of its corners grows, zero where it does
- * not: in from the hard edge for the distance to it, along and across the plate for a place on it.
- */
-function climbOf(
-  v: Float32Array,
-  of: Triangle,
-  which: number,
-  out: [number, number, number]
-): void {
+/** The unit way in from a facet triangle's hard edge: how the distance to it grows; zero for a smooth one. */
+function inwardOf(v: Float32Array, of: Triangle, out: [number, number, number]): void {
   const [oa, ob, oc] = of;
-  const [ea, eb, ec] = [at(v, oa + which), at(v, ob + which), at(v, oc + which)];
+  const [ea, eb, ec] = [at(v, oa + 7), at(v, ob + 7), at(v, oc + 7)];
   out.fill(0);
   if (Math.abs(eb - ea) + Math.abs(ec - ea) < 1e-6) {
     return;
@@ -486,13 +475,6 @@ export class HeroRaster {
       open: 1,
       baked: 1,
       spill: 0,
-      along: 0,
-      across: 0,
-      length: 0,
-      width: 0,
-      worn: 0,
-      runAlong: [0, 0, 0],
-      runAcross: [0, 0, 0],
       identity: scene.identity,
       glow: 0,
       highlight: 0,
@@ -526,13 +508,8 @@ export class HeroRaster {
         oa = (corner[first] as number) * HERO_FLOATS;
         ob = (corner[first + 1] as number) * HERO_FLOATS;
         oc = (corner[first + 2] as number) * HERO_FLOATS;
-        climbOf(vertices, [oa, ob, oc], EDGE_FLOAT, surface.inward);
-        climbOf(vertices, [oa, ob, oc], PLATE_FLOATS, surface.runAlong);
-        climbOf(vertices, [oa, ob, oc], PLATE_FLOATS + 1, surface.runAcross);
+        inwardOf(vertices, [oa, ob, oc], surface.inward);
         curve = curveOf(vertices, [oa, ob, oc]);
-        surface.length = at(v, oa + PLATE_FLOATS + 2);
-        surface.width = at(v, oa + PLATE_FLOATS + 3);
-        surface.worn = at(v, oa + PLATE_FLOATS + 4);
         if (index !== before) {
           // Models are only ever turned, moved and scaled evenly.
           const { model } = scene.poses[index] as RasterPose;
@@ -551,11 +528,9 @@ export class HeroRaster {
       p[0] = mix(0);
       p[1] = mix(1);
       p[2] = mix(2);
-      surface.edge = mix(EDGE_FLOAT);
+      surface.edge = mix(7);
       surface.baked = mix(8);
       surface.spill = mix(9);
-      surface.along = mix(PLATE_FLOATS);
-      surface.across = mix(PLATE_FLOATS + 1);
       const code = mix(6);
       surface.material = Math.floor(code + 0.001) as HeroMaterial;
       surface.tone = code - surface.material;

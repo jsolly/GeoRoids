@@ -156,23 +156,6 @@ function extremes(vertices: Float32Array): Vec3[] {
 
 const finished = new Map<string, StagePart>();
 
-/** The finished parts of a model by key, for a worker to hand to the page. */
-export function finishedParts(model: HangarModel): ReadonlyMap<string, StagePart> {
-  const used = new Set(model.parts);
-  return new Map([...finished].filter(([, made]) => used.has(made)));
-}
-
-/** Take a worker's models as this thread's own; of a part this thread has already, its own stays. */
-export function keepModel(model: HangarModel, parts: ReadonlyMap<string, StagePart>): HangarModel {
-  const own = new Map<StagePart, StagePart>();
-  for (const [key, made] of parts) {
-    const kept = finished.get(key) ?? made;
-    finished.set(key, kept);
-    own.set(made, kept);
-  }
-  return { ...model, parts: model.parts.map((made) => own.get(made) ?? made) };
-}
-
 /** Build a part once and keep it: a module looks the same every time it is fitted. */
 function part(
   key: string,
@@ -341,7 +324,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         'laser',
         side,
         loadout.laser,
-        { at: seat(gun), axis: [0.25, 0, 1], travel: 0.34 },
+        { at: seat(gun), axis: [0.3, 0.1, 1], travel: 0.5 },
         23,
         (s) => s.within({ at: seat(gun), scale: scale * 1.45 }, () => s.cast(loadout.laser))
       )

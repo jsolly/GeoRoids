@@ -3,8 +3,7 @@
  * key, fill and highlight shoulder, on surfaces that have a finish. The model
  * itself carries the form: its rounded edges, its panel breaks and the soft
  * shadow its pieces lay on each other. This adds what light does to it: broad,
- * quiet paint that shows its panels, seams and doors only close up and is worn
- * where something rubs it, bare steel, copper and
+ * quiet paint that is worn only where something rubs it, bare steel, copper and
  * heat-stained bells that mirror the bay's lamps in their own color, lamps with
  * a hot core that spill on the metal round them, and dirt where no hand
  * reaches. The stage adds the key's cast shadow, contact shadow between parts,
@@ -28,7 +27,7 @@ import {
 import { STAGE_FLOOR_Z } from '../hangarModel';
 import { CABIN_GLSL, CREW_AT_THE_CONTROLS, type CrewRig, cabin } from './heroCabin';
 import { C, hash3, normalize, smooth } from './heroMath';
-import { HERO, type HeroMaterial, UNBAKED, type Vec2, type Vec3 } from './solid';
+import { HERO, type HeroMaterial, UNBAKED, type Vec3 } from './solid';
 
 interface Finish {
   readonly base: Readonly<Rgb>;
@@ -122,7 +121,7 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     metal: 0,
     rough: 0.46,
     coat: 0.5,
-    chip: 0.25,
+    chip: 0.7,
     glow: 0,
   },
   [HERO.slate]: {
@@ -253,46 +252,20 @@ export const HERO_LIGHT = {
   /** Crew paint deepens the identity color by this power. */
   paintPower: 1.5,
   chipColor: [0.36, 0.37, 0.39] as Rgb,
-  /** The coat under the paint, bared in a ring round a chip, and the share of the chip that goes through to metal. */
-  primer: [0.13, 0.125, 0.12] as Rgb,
-  chipThrough: 0.55,
   /**
-   * Paint wears through only where something rubs it: this far in from an edge at most, in runs
-   * with sound stretches between them. A piece says how worn it is: a hatch, a wing root and a
-   * leading edge far more than a plate no one touches. Edges that meet the oncoming dust go further.
+   * Paint wears through only where something rubs it: this far in from an outer edge at most, in
+   * runs with long sound stretches between them, and further where the edge meets the oncoming dust.
    */
-  chipReach: [0.0016, 0.0092] as const,
-  chipRuns: [0.54, 0.24] as const,
+  chipReach: 0.0016,
   leadingWear: 1.7,
-  /**
-   * A big plate is several smaller ones close up: seams cut it across its longer side until what is
-   * left is shorter than twice `panelLeast`, and every panel has a tone and a gloss of its own.
-   * All of it stays within an eighth of the plate's own value and melts into it between these two
-   * pixel sizes, so from afar the plate is one calm plane.
-   */
-  panelLeast: 0.062,
-  panelTone: 0.12,
-  panelGloss: 0.26,
-  panelNear: 0.0042,
-  panelFar: 0.011,
-  /** Half the width of a seam, how dark it is, and the lit lip along one side of it. */
-  seamHalf: 0.00075,
-  seamDark: 0.62,
-  seamLip: 0.3,
-  /** Dirt gathers this far either side of a seam. */
-  seamReach: 0.009,
-  seamGrime: 0.3,
-  /** The share of panels with a door in them, and past it the share with a row of slots. */
-  doorShare: 0.36,
-  slotShare: 0.5,
   /** Broad, soft change across a painted surface: how much darker its dull patches are. */
   mottle: 0.13,
   /** The slipstream's faint streaks aft. */
   streak: 0.1,
-  /** Soot, licked forward from the bells in long tongues: where it starts, where it is thickest, and how dark. */
-  sootFrom: -0.2,
-  sootFull: -0.6,
-  soot: 0.6,
+  /** Soot: where it starts, forward of the bells, where it is thickest, and how dark. */
+  sootFrom: -0.22,
+  sootFull: -0.72,
+  soot: 0.55,
   /** Patches of dulled and rubbed finish break every reflection up. */
   roughen: 0.08,
   /** A shape without modelled bevels has its hard edges rounded over this width, its normal leaning this far out at the corner. */
@@ -304,15 +277,13 @@ export const HERO_LIGHT = {
   /** Sheet metal is never quite flat: how far, and how often, a surface wanders. */
   warp: 0.016,
   warpScale: 9,
-  /**
-   * Foil is a thin sheet crushed and pulled flat again: it billows between sharp creases. Each
-   * scale of them: how many to a unit, and how far the sheet leans off them.
-   */
-  creases: [
-    [9, 0.34],
-    [21, 0.42],
-    [52, 0.2],
-  ] as const,
+  /** Foil is creased into small flats: how far each leans, how it bows, and how many to a unit. */
+  crumple: 0.6,
+  crumpleBow: 0.42,
+  crumpleScale: 17,
+  /** Finer creases break the big ones up: how far those lean, and how many to one big flat. */
+  crinkle: 0.4,
+  crinkleScale: 2.7,
   /** Creases go flat once they are this many to a pixel, from the first to the last, or far foil sparkles. */
   creaseFine: [0.25, 0.8] as const,
   /** Width of one tow of carbon twill. */
@@ -448,34 +419,30 @@ export function valueNoise(x: number, y: number, z: number): number {
   return (a * (1 - uy) + b * uy) * (1 - uz) + (c * (1 - uy) + d * uy) * uz;
 }
 
-const slope: Rgb = [0, 0, 0];
-
-/** How `valueNoise` climbs at a point, falling instead where it stands under its middle: a crease runs between. */
-function creased(x: number, y: number, z: number): Rgb {
-  const [ix, iy, iz] = [Math.floor(x), Math.floor(y), Math.floor(z)];
-  const [fx, fy, fz] = [x - ix, y - iy, z - iz];
-  const [ux, uy, uz] = [fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy), fz * fz * (3 - 2 * fz)];
-  const a = hash3(ix, iy, iz);
-  const ab = hash3(ix + 1, iy, iz) - a;
-  const c = hash3(ix, iy + 1, iz);
-  const cd = hash3(ix + 1, iy + 1, iz) - c;
-  const e = hash3(ix, iy, iz + 1);
-  const ef = hash3(ix + 1, iy, iz + 1) - e;
-  const g = hash3(ix, iy + 1, iz + 1);
-  const gh = hash3(ix + 1, iy + 1, iz + 1) - g;
-  const [near, nearFar] = [a + ab * ux, c + cd * ux];
-  const [over, overFar] = [e + ef * ux, g + gh * ux];
-  const [low, high] = [near + (nearFar - near) * uy, over + (overFar - over) * uy];
-  const side = low + (high - low) * uz < 0.5 ? -6 : 6;
-  slope[0] = side * fx * (1 - fx) * ((ab + (cd - ab) * uy) * (1 - uz) + (ef + (gh - ef) * uy) * uz);
-  slope[1] = side * fy * (1 - fy) * ((nearFar - near) * (1 - uz) + (overFar - over) * uz);
-  slope[2] = side * fz * (1 - fz) * (high - low);
-  // The sheet lies nearly flat from one crease to the next, whichever way it leans.
-  const flat = 0.25 + Math.hypot(slope[0], slope[1], slope[2]);
-  for (const axis of C) {
-    slope[axis] /= flat;
+/** Which jittered cell of creased foil a point is in, and how far it sits from that cell's middle. */
+function foilFlat(q: Vec3): { cell: Rgb; off: Rgb } {
+  const cell: Rgb = [0, 0, 0];
+  const off: Rgb = [0, 0, 0];
+  let nearest = Infinity;
+  for (let corner = 0; corner < 8; corner++) {
+    const x = Math.floor(q[0] - 0.5) + (corner & 1);
+    const y = Math.floor(q[1] - 0.5) + ((corner >> 1) & 1);
+    const z = Math.floor(q[2] - 0.5) + (corner >> 2);
+    const dx = q[0] - x - 0.15 - 0.7 * hash3(x, y, z);
+    const dy = q[1] - y - 0.15 - 0.7 * hash3(x + 5, y, z);
+    const dz = q[2] - z - 0.15 - 0.7 * hash3(x, y + 5, z);
+    const reach = dx * dx + dy * dy + dz * dz;
+    if (reach < nearest) {
+      nearest = reach;
+      cell[0] = x;
+      cell[1] = y;
+      cell[2] = z;
+      off[0] = dx;
+      off[1] = dy;
+      off[2] = dz;
+    }
   }
-  return slope;
+  return { cell, off };
 }
 
 /** Ragged at two scales: what a flake, a scrape and a dirt line all follow. */
@@ -484,118 +451,6 @@ function wearNoise(p: Vec3): number {
     valueNoise(p[0] * 74 + 3, p[1] * 74, p[2] * 74) * 0.58 +
     valueNoise(p[0] * 197, p[1] * 197 + 7, p[2] * 197) * 0.42
   );
-}
-
-/** What a point's place on its plate comes to: `HERO_LIGHT.panelLeast` says how a plate is cut. */
-interface Panelled {
-  /** -0.5..0.5 of the panel's own tone and gloss. */
-  tone: number;
-  gloss: number;
-  /** 0..1 how dark the seams, slots and bolts are here, and how bright the lip beside one. */
-  dark: number;
-  lip: number;
-  /** Distance to the nearest seam, and to the rim of a door. */
-  seam: number;
-  door: number;
-  /** 1 close up, 0 where the panels have melted into their plate. */
-  near: number;
-}
-
-const panelled: Panelled = { tone: 0, gloss: 0, dark: 0, lip: 0, seam: 1, door: 1, near: 0 };
-
-/** How much of a pixel a line `half` wide on either side covers, `off` from its middle. */
-function inked(off: number, half: number, pixel: number): number {
-  return (
-    (1 - smooth(half - pixel * 0.5, half + pixel * 0.7, Math.abs(off))) *
-    Math.min(1, (half * 2.4) / (half + pixel * 0.7))
-  );
-}
-
-/** How far (x, y) lies outside a box of these half sizes with corners of `round`; inside is below 0. */
-function outside(x: number, y: number, halfX: number, halfY: number, round: number): number {
-  const dx = Math.abs(x) - halfX + round;
-  const dy = Math.abs(y) - halfY + round;
-  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - round;
-}
-
-/** Cut the plate a point lies on into panels, with doors, slots and bolts let into some. */
-function panels(s: HeroSurface): Panelled {
-  const L = HERO_LIGHT;
-  const out = panelled;
-  out.tone = 0;
-  out.gloss = 0;
-  out.dark = 0;
-  out.lip = 0;
-  out.seam = 1;
-  out.door = 1;
-  out.near = 0;
-  if (s.length <= 0 || s.pixel >= L.panelFar) {
-    return out;
-  }
-  out.near = 1 - smooth(L.panelNear, L.panelFar, s.pixel);
-  const plateX = Math.floor(s.length * 400 + 0.5);
-  const plateY = Math.floor(s.width * 400 + 0.5);
-  const at: Vec2 = [s.along, s.across];
-  const low: [number, number] = [0, 0];
-  const high: [number, number] = [s.length, s.width];
-  let id = 1;
-  let beside = 1;
-  for (let level = 0; level < 4; level++) {
-    const [w, h] = [high[0] - low[0], high[1] - low[1]];
-    const axis = w > h * 1.25 ? 0 : 1;
-    const size = axis === 0 ? w : h;
-    if (
-      size < L.panelLeast * 2 ||
-      (level > 1 && hash3(plateX + id * 7, plateY, level) < level * 0.16)
-    ) {
-      break;
-    }
-    const cut = low[axis] + size * (0.32 + 0.36 * hash3(plateX, plateY + id * 13, level + 40));
-    const off = at[axis] - cut;
-    if (Math.abs(off) < Math.abs(beside)) {
-      beside = off;
-    }
-    if (off > 0) {
-      low[axis] = cut;
-      id = id * 2 + 1;
-    } else {
-      high[axis] = cut;
-      id *= 2;
-    }
-  }
-  out.seam = Math.abs(beside);
-  out.tone = hash3(plateX + id, plateY, 77) - 0.5;
-  out.gloss = hash3(plateX, plateY + id, 78) - 0.5;
-  out.dark = inked(beside, L.seamHalf, s.pixel);
-  out.lip = inked(beside - L.seamHalf * 2.4, L.seamHalf, s.pixel);
-  const halfX = (high[0] - low[0]) / 2;
-  const halfY = (high[1] - low[1]) / 2;
-  const x = at[0] - low[0] - halfX;
-  const y = at[1] - low[1] - halfY;
-  const fitted = hash3(plateX + id * 3, plateY + id, 79);
-  if (Math.min(halfX, halfY) > 0.026 && fitted < L.doorShare) {
-    const doorX = Math.min(halfX * 0.62, 0.052);
-    const doorY = Math.min(halfY * 0.6, 0.034);
-    const u = x - (halfX - doorX) * (hash3(plateX, id, 80) - 0.5) * 1.1;
-    const v = y - (halfY - doorY) * (hash3(plateY, id, 81) - 0.5) * 1.1;
-    const rim = outside(u, v, doorX, doorY, 0.007);
-    out.door = Math.abs(rim);
-    out.dark = Math.max(out.dark, inked(rim, L.seamHalf, s.pixel));
-    out.lip = Math.max(out.lip, inked(rim + L.seamHalf * 2.4, L.seamHalf, s.pixel));
-    if (rim < 0) {
-      out.tone = hash3(plateX + id, plateY, 82) - 0.5;
-    }
-    const bolt = Math.hypot(Math.abs(u) - doorX + 0.0062, Math.abs(v) - doorY + 0.0062);
-    out.dark = Math.max(out.dark, inked(bolt, 0.0014, s.pixel) * 0.8);
-  } else if (Math.min(halfX, halfY) > 0.02 && fitted < L.slotShare) {
-    // Four slots across the panel's end.
-    const pitch = 0.0088;
-    const u = x + halfX * 0.3;
-    const row = Math.min(1.5, Math.max(-1.5, Math.floor(u / pitch) + 0.5));
-    const slot = outside(u - row * pitch, y, 0.0019, Math.min(0.013, halfY * 0.55), 0.0019);
-    out.dark = Math.max(out.dark, 1 - smooth(-s.pixel * 0.5, s.pixel * 0.7, slot));
-  }
-  return out;
 }
 
 /** A roughness once the normal turns by `curve` within one pixel: the highlight spreads, so it never breaks into dashes. */
@@ -637,13 +492,6 @@ export interface HeroSurface {
   baked: number;
   /** Light from the lamps set into the model: above 0 the crew's color, below it the warm lamps'. */
   spill: number;
-  /** Where the point lies on its plate, along and across it, and the plate's size; no size for a piece left whole. */
-  along: number;
-  across: number;
-  length: number;
-  width: number;
-  /** 0..1: how hard the piece is worn. */
-  worn: number;
   identity: Readonly<Rgb>;
   glow: number;
   /** Hover light to 1; past 1 the part is a module held up for comparison. */
@@ -929,10 +777,7 @@ export function shadeHero(
   const painted = finish.chip > 0;
   const ragged = painted ? wearNoise(p) : 0;
   // Paint fails in runs, with long sound stretches between them.
-  const sound = L.chipRuns[0] - L.chipRuns[1] * s.worn;
-  const run = painted
-    ? smooth(sound, sound + 0.2, valueNoise(p[0] * 9 + 5, p[1] * 9, p[2] * 9 + 2))
-    : 0;
+  const run = painted ? smooth(0.52, 0.72, valueNoise(p[0] * 9 + 5, p[1] * 9, p[2] * 9 + 2)) : 0;
   const dirt =
     valueNoise(p[0] * 5 + 9, p[1] * 17, p[2] * 17) * 0.65 +
     valueNoise(p[0] * 31, p[1] * 31, p[2] * 31 + 5) * 0.35;
@@ -940,20 +785,6 @@ export function shadeHero(
     const dull = valueNoise(p[0] * 3.1 + 17, p[1] * 5.3, p[2] * 5.3);
     const dragged = valueNoise(p[0] * 3.5, p[1] * 58 + 11, p[2] * 58);
     shadeDown *= 1 - L.mottle * smooth(0.3, 0.75, dull) - L.streak * smooth(0.55, 0.85, dragged);
-  }
-  const panel = panels(s);
-  const cutIn = painted ? panel.near : 0;
-  if (cutIn > 0) {
-    const gathered = Math.exp(-Math.min(panel.seam, panel.door) / L.seamReach);
-    shadeDown *=
-      1 +
-      cutIn *
-        (panel.tone * L.panelTone +
-          panel.lip * L.seamLip -
-          gathered * L.seamGrime * smooth(0.25, 0.7, dirt));
-    shadeDown *= 1 - L.seamDark * panel.dark * cutIn;
-    rough = Math.min(1, rough + panel.gloss * L.panelGloss * cutIn);
-    coat *= 1 + panel.gloss * 1.2 * cutIn;
   }
   // Dirt settles in the corners; the open faces stay clean.
   const shut = 1 - (sculpted ? s.baked : s.open);
@@ -983,24 +814,25 @@ export function shadeHero(
         2
     );
   }
-  if (s.material === HERO.foil) {
+  const bigSeen = 1 - smooth(...L.creaseFine, s.pixel * L.crumpleScale);
+  if (s.material === HERO.foil && bigSeen > 0) {
+    const fineSeen = 1 - smooth(...L.creaseFine, s.pixel * L.crumpleScale * L.crinkleScale);
     // The creases run aslant and stretch along their run, so no face of a box shows a tiling.
-    const x = p[0] * 0.62 + p[1] * 0.41 - p[2] * 0.3;
-    const y = p[1] * 1.12 - p[0] * 0.55 + p[2] * 0.37;
-    const z = p[2] * 1.05 + p[0] * 0.33 - p[1] * 0.48;
-    const sheet: Rgb = [0, 0, 0];
-    for (const [per, depth] of L.creases) {
-      const seen = 1 - smooth(...L.creaseFine, s.pixel * per);
-      if (seen <= 0) {
-        break;
-      }
-      const climb = creased(x * per + depth * 50, y * per, z * per);
-      for (const c of C) {
-        sheet[c] += climb[c] * depth * seen;
-      }
-    }
-    for (const c of C) {
-      lean(c, sheet[c]);
+    const q: Rgb = [
+      (p[0] * 0.62 + p[1] * 0.41 - p[2] * 0.3) * L.crumpleScale,
+      (p[1] * 1.12 - p[0] * 0.55 + p[2] * 0.37) * L.crumpleScale,
+      (p[2] * 1.05 + p[0] * 0.33 - p[1] * 0.48) * L.crumpleScale,
+    ];
+    const flat = foilFlat(q);
+    const fine = foilFlat([q[0] * L.crinkleScale, q[1] * L.crinkleScale, q[2] * L.crinkleScale]);
+    for (const axis of C) {
+      const turned = hash3(flat.cell[0] + axis * 31, flat.cell[1] + 7, flat.cell[2] + axis * 17);
+      const creased = hash3(fine.cell[0] + axis * 31, fine.cell[1] + 7, fine.cell[2] + axis * 17);
+      lean(
+        axis,
+        ((turned - 0.5) * L.crumple + flat.off[axis] * L.crumpleBow) * bigSeen +
+          (creased - 0.5) * L.crinkle * fineSeen
+      );
     }
   }
   // Hard edges are rounded: the normal swings out over them, unless the model's own bevel does it.
@@ -1016,31 +848,16 @@ export function shadeHero(
   );
   // Only a ship's own parts are sooted, not the bay that stands past its tail.
   const soot = sculpted
-    ? smooth(
-        0.42,
-        1.05,
-        smooth(L.sootFrom, L.sootFull, p[0]) * 0.75 +
-          valueNoise(p[0] * 4, p[1] * 27 + 3, p[2] * 27) * 0.5
-      ) * (painted ? 1 : 0.5)
+    ? smooth(L.sootFrom, L.sootFull, p[0]) * smooth(0.2, 0.62, dirt + 0.12) * (painted ? 1 : 0.5)
     : 0;
   shadeDown *= 1 - L.soot * soot;
   coat *= 1 - 0.85 * soot;
   rough += (0.8 - rough) * soot * 0.5;
+  const reachMost = L.chipReach * (1 + (L.leadingWear - 1) * smooth(0.15, 0.6, n[0]));
   if (painted) {
-    const reach =
-      (L.chipReach[0] + (L.chipReach[1] - L.chipReach[0]) * s.worn) *
-      (1 + (L.leadingWear - 1) * smooth(0.15, 0.6, n[0])) *
-      Math.sqrt(finish.chip) *
-      run *
-      Math.max(0, ragged * 2.6 - 0.7);
-    // Seams are handled less than edges, a door's rim nearly as much.
-    const rubbed = cutIn > 0 ? Math.min(s.edge, panel.seam * 2.2, panel.door * 1.3) : s.edge;
-    const flaked = (flake: number) =>
-      smooth(-s.pixel * 0.6, s.pixel * 0.6, flake) * smooth(0, 0.3, run);
-    const bared = flaked(reach - rubbed);
-    const chip = flaked(reach * L.chipThrough - rubbed);
+    const flake = reachMost * finish.chip * run * Math.max(0, ragged * 2.6 - 0.7) - s.edge;
+    const chip = smooth(-s.pixel * 0.6, s.pixel * 0.6, flake) * smooth(0, 0.3, run);
     for (const c of C) {
-      base[c] += (L.primer[c] - base[c]) * bared;
       base[c] += (L.chipColor[c] - base[c]) * chip;
     }
     metal += (0.7 - metal) * chip;
@@ -1228,20 +1045,29 @@ float valueNoise(vec3 p) {
     mix(mix(hash3(i + ivec3(0, 0, 1)), hash3(i + ivec3(1, 0, 1)), u.x),
         mix(hash3(i + ivec3(0, 1, 1)), hash3(i + ivec3(1, 1, 1)), u.x), u.y), u.z);
 }
-vec3 creased(vec3 p) {
-  ivec3 i = ivec3(floor(p));
-  vec3 f = p - floor(p);
-  vec3 u = f * f * (3.0 - 2.0 * f);
-  vec4 left = vec4(hash3(i), hash3(i + ivec3(0, 1, 0)), hash3(i + ivec3(0, 0, 1)), hash3(i + ivec3(0, 1, 1)));
-  vec4 across = vec4(hash3(i + ivec3(1, 0, 0)), hash3(i + ivec3(1, 1, 0)),
-    hash3(i + ivec3(1, 0, 1)), hash3(i + ivec3(1, 1, 1))) - left;
-  vec4 mid = left + across * u.x;
-  vec2 row = mix(mid.xz, mid.yw, u.y);
-  vec2 run = mix(across.xz, across.yw, u.y);
-  float side = mix(row.x, row.y, u.z) < 0.5 ? -6.0 : 6.0;
-  vec3 climb = side * f * (1.0 - f)
-    * vec3(mix(run.x, run.y, u.z), mix(mid.y - mid.x, mid.w - mid.z, u.z), row.y - row.x);
-  return climb / (0.25 + length(climb));
+ivec3 foilFlat(vec3 q, out vec3 off) {
+  ivec3 first = ivec3(floor(q - 0.5));
+  ivec3 cell = first;
+  float nearest = 1e9;
+  off = vec3(0.0);
+  for (int corner = 0; corner < 8; corner++) {
+    ivec3 at = first + ivec3(corner & 1, (corner >> 1) & 1, corner >> 2);
+    vec3 d = q - vec3(at) - 0.15
+      - 0.7 * vec3(hash3(at), hash3(at + ivec3(5, 0, 0)), hash3(at + ivec3(0, 5, 0)));
+    float reach = dot(d, d);
+    if (reach < nearest) {
+      nearest = reach;
+      cell = at;
+      off = d;
+    }
+  }
+  return cell;
+}
+vec3 foilTurn(ivec3 cell) {
+  return vec3(
+    hash3(cell + ivec3(0, 7, 0)),
+    hash3(cell + ivec3(31, 7, 17)),
+    hash3(cell + ivec3(62, 7, 34))) - 0.5;
 }
 vec3 bay(vec3 r, float rough) {
   float h = r.z * (4.2 - 2.6 * rough);
@@ -1290,70 +1116,6 @@ float wearNoise(vec3 p) {
 float spreadBy(float rough, float curve) {
   float r2 = rough * rough;
   return sqrt(sqrt(r2 * r2 + min(0.2, curve * curve * 0.5)));
-}
-struct Panelled { float tone; float gloss; float dark; float lip; float seam; float door; float near; };
-float inked(float off, float half_, float pixel) {
-  return (1.0 - smoothstep(half_ - pixel * 0.5, half_ + pixel * 0.7, abs(off))) * min(1.0, half_ * 2.4 / (half_ + pixel * 0.7));
-}
-float outside(vec2 at, vec2 half_, float round_) {
-  vec2 d = abs(at) - half_ + round_;
-  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - round_;
-}
-Panelled panels(vec2 at, vec2 size, float pixel) {
-  Panelled made = Panelled(0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0);
-  if (size.x <= 0.0 || pixel >= ${g(L.panelFar)}) {
-    return made;
-  }
-  made.near = 1.0 - smoothstep(${g(L.panelNear)}, ${g(L.panelFar)}, pixel);
-  ivec2 plate = ivec2(floor(size * 400.0 + 0.5));
-  vec2 low = vec2(0.0);
-  vec2 high = size;
-  int id = 1;
-  float beside = 1.0;
-  for (int level = 0; level < 4; level++) {
-    vec2 span = high - low;
-    int axis = span.x > span.y * 1.25 ? 0 : 1;
-    if (span[axis] < ${g(L.panelLeast * 2)}
-        || (level > 1 && hash3(ivec3(plate.x + id * 7, plate.y, level)) < float(level) * 0.16)) {
-      break;
-    }
-    float cut = low[axis] + span[axis] * (0.32 + 0.36 * hash3(ivec3(plate.x, plate.y + id * 13, level + 40)));
-    float off = at[axis] - cut;
-    beside = abs(off) < abs(beside) ? off : beside;
-    if (off > 0.0) {
-      low[axis] = cut;
-      id = id * 2 + 1;
-    } else {
-      high[axis] = cut;
-      id *= 2;
-    }
-  }
-  made.seam = abs(beside);
-  made.tone = hash3(ivec3(plate.x + id, plate.y, 77)) - 0.5;
-  made.gloss = hash3(ivec3(plate.x, plate.y + id, 78)) - 0.5;
-  made.dark = inked(beside, ${g(L.seamHalf)}, pixel);
-  made.lip = inked(beside - ${g(L.seamHalf * 2.4)}, ${g(L.seamHalf)}, pixel);
-  vec2 half_ = (high - low) * 0.5;
-  vec2 from = at - low - half_;
-  float fitted = hash3(ivec3(plate.x + id * 3, plate.y + id, 79));
-  if (min(half_.x, half_.y) > 0.026 && fitted < ${g(L.doorShare)}) {
-    vec2 door = min(half_ * vec2(0.62, 0.6), vec2(0.052, 0.034));
-    from -= (half_ - door) * (vec2(hash3(ivec3(plate.x, id, 80)), hash3(ivec3(plate.y, id, 81))) - 0.5) * 1.1;
-    float rim = outside(from, door, 0.007);
-    made.door = abs(rim);
-    made.dark = max(made.dark, inked(rim, ${g(L.seamHalf)}, pixel));
-    made.lip = max(made.lip, inked(rim + ${g(L.seamHalf * 2.4)}, ${g(L.seamHalf)}, pixel));
-    if (rim < 0.0) {
-      made.tone = hash3(ivec3(plate.x + id, plate.y, 82)) - 0.5;
-    }
-    made.dark = max(made.dark, inked(length(abs(from) - door + 0.0062), 0.0014, pixel) * 0.8);
-  } else if (min(half_.x, half_.y) > 0.02 && fitted < ${g(L.slotShare)}) {
-    float u = from.x + half_.x * 0.3;
-    float row = clamp(floor(u / 0.0088) + 0.5, -1.5, 1.5);
-    float slot = outside(vec2(u - row * 0.0088, from.y), vec2(0.0019, min(0.013, half_.y * 0.55)), 0.0019);
-    made.dark = max(made.dark, 1.0 - smoothstep(-pixel * 0.5, pixel * 0.7, slot));
-  }
-  return made;
 }
 /** A unit tilt toward an axis, kept along the surface. */
 vec3 along_(vec3 axis, vec3 n) {
@@ -1409,14 +1171,13 @@ vec3 deckLines(vec2 at, float pixel, vec4 deck) {
  * turn: model axes into hero space; toShade: hero space into shading axes.
  * mood: key, fill, rim, mirror; under: its color, then the warm lamps' gain; warm: the way to
  * them and how hard they catch edges; rimFrom: the way to the rim light. lampAt: where the lamp stands, then its reach; lampLight:
- * its color, then the share that reaches here; highlight: see HELD. spot: along and across the
- * plate the point lies on; plate: its length and width, and how worn the piece is. The
+ * its color, then the share that reaches here; highlight: see HELD. The
  * caller applies the mood's haze.
  */
 vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inward, mat3 turn, mat3 toShade, vec3 at, vec3 sight,
                vec3 view, float pixel, float curveIn, float key, float open, vec3 identity, float glow,
                float highlight, float flash, vec4 deck, vec4 mood, vec4 under, vec4 warm, vec3 keyColor, vec3 rimFrom, float contact,
-               vec4 lampAt, vec4 lampLight, vec2 bake, vec2 spot, vec3 plate) {
+               vec4 lampAt, vec4 lampLight, vec2 bake) {
   bool sculpted = bake.x < ${g((1 + UNBAKED) / 2)};
   bool held = highlight > ${g(HELD / 2)};
   if (FINISH_GLOW[material] > 0.0) {
@@ -1461,24 +1222,13 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   }
   bool painted = FINISH_CHIP[material] > 0.0;
   float ragged = painted ? wearNoise(p) : 0.0;
-  float sound = ${g(L.chipRuns[0])} - ${g(L.chipRuns[1])} * plate.z;
-  float run = painted ? smoothstep(sound, sound + 0.2, valueNoise(p * 9.0 + vec3(5.0, 0.0, 2.0))) : 0.0;
+  float run = painted ? smoothstep(0.52, 0.72, valueNoise(p * 9.0 + vec3(5.0, 0.0, 2.0))) : 0.0;
   float dirt = valueNoise(p * vec3(5.0, 17.0, 17.0) + vec3(9.0, 0.0, 0.0)) * 0.65
     + valueNoise(p * 31.0 + vec3(0.0, 0.0, 5.0)) * 0.35;
   if (painted) {
     float dull = valueNoise(p * vec3(3.1, 5.3, 5.3) + vec3(17.0, 0.0, 0.0));
     float dragged = valueNoise(p * vec3(3.5, 58.0, 58.0) + vec3(0.0, 11.0, 0.0));
     down *= 1.0 - ${g(L.mottle)} * smoothstep(0.3, 0.75, dull) - ${g(L.streak)} * smoothstep(0.55, 0.85, dragged);
-  }
-  Panelled panel = panels(spot, plate.xy, pixel);
-  float cutIn = painted ? panel.near : 0.0;
-  if (cutIn > 0.0) {
-    float gathered = exp(-min(panel.seam, panel.door) / ${g(L.seamReach)});
-    down *= 1.0 + cutIn * (panel.tone * ${g(L.panelTone)} + panel.lip * ${g(L.seamLip)}
-      - gathered * ${g(L.seamGrime)} * smoothstep(0.25, 0.7, dirt));
-    down *= 1.0 - ${g(L.seamDark)} * panel.dark * cutIn;
-    rough = min(1.0, rough + panel.gloss * ${g(L.panelGloss)} * cutIn);
-    coat *= 1.0 + panel.gloss * 1.2 * cutIn;
   }
   float shut = 1.0 - (sculpted ? bake.x : open);
   down *= 1.0 - ${g(L.grime)} * smoothstep(0.12, 0.75, shut) * (0.45 + 0.55 * smoothstep(0.3, 0.7, dirt));
@@ -1495,44 +1245,32 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     relief += (valueNoise(p * ${g(L.warpScale)} + vec3(0.0, 50.0, 0.0)) - 0.5) * wander * along_(vec3(0.0, 1.0, 0.0), n)
       + (valueNoise(p * ${g(L.warpScale)} + vec3(90.0, 0.0, 0.0)) - 0.5) * wander * along_(vec3(0.0, 0.0, 1.0), n);
   }
-  if (material == ${HERO.foil}) {
+  float bigSeen = 1.0 - smoothstep(${g(L.creaseFine[0])}, ${g(L.creaseFine[1])}, pixel * ${g(L.crumpleScale)});
+  if (material == ${HERO.foil} && bigSeen > 0.0) {
     vec3 q = vec3(
       dot(p, vec3(0.62, 0.41, -0.3)),
       dot(p, vec3(-0.55, 1.12, 0.37)),
-      dot(p, vec3(0.33, -0.48, 1.05)));
-    vec3 crease = vec3(0.0);
-    float seen;
-${L.creases
-  .map(
-    ([
-      per,
-      depth,
-    ]) => `    seen = 1.0 - smoothstep(${g(L.creaseFine[0])}, ${g(L.creaseFine[1])}, pixel * ${g(per)});
-    if (seen > 0.0) {
-      crease += creased(q * ${g(per)} + vec3(${g(depth * 50)}, 0.0, 0.0)) * ${g(depth)} * seen;
-    }`
-  )
-  .join('\n')}
+      dot(p, vec3(0.33, -0.48, 1.05))) * ${g(L.crumpleScale)};
+    vec3 off;
+    vec3 fineOff;
+    vec3 turned = foilTurn(foilFlat(q, off));
+    float fineSeen = 1.0 - smoothstep(${g(L.creaseFine[0])}, ${g(L.creaseFine[1])}, pixel * ${g(L.crumpleScale * L.crinkleScale)});
+    vec3 creased = fineSeen > 0.0 ? foilTurn(foilFlat(q * ${g(L.crinkleScale)}, fineOff)) : vec3(0.0);
+    vec3 crease = (turned * ${g(L.crumple)} + off * ${g(L.crumpleBow)}) * bigSeen + creased * ${g(L.crinkle)} * fineSeen;
     relief += crease - n * dot(crease, n);
   }
   float roundOver = ${g(L.bevel)} + pixel * 0.7;
   float swing = !sculpted && edge < roundOver ? pow(1.0 - edge / roundOver, 1.5) * ${g(L.bevelLean)} : 0.0;
   relief = normalize(relief - inward * swing);
-  float soot = !sculpted ? 0.0 : smoothstep(0.42, 1.05,
-    (1.0 - smoothstep(${g(L.sootFull)}, ${g(L.sootFrom)}, p.x)) * 0.75
-      + valueNoise(vec3(p.x * 4.0, p.y * 27.0 + 3.0, p.z * 27.0)) * 0.5)
+  float soot = !sculpted ? 0.0 : (1.0 - smoothstep(${g(L.sootFull)}, ${g(L.sootFrom)}, p.x)) * smoothstep(0.2, 0.62, dirt + 0.12)
     * (painted ? 1.0 : 0.5);
   down *= 1.0 - ${g(L.soot)} * soot;
   coat *= 1.0 - 0.85 * soot;
   rough = mix(rough, 0.8, soot * 0.5);
+  float reachMost = ${g(L.chipReach)} * mix(1.0, ${g(L.leadingWear)}, smoothstep(0.15, 0.6, n.x));
   if (painted) {
-    float reach = mix(${g(L.chipReach[0])}, ${g(L.chipReach[1])}, plate.z) * mix(1.0, ${g(L.leadingWear)}, smoothstep(0.15, 0.6, n.x))
-      * sqrt(FINISH_CHIP[material]) * run * max(0.0, ragged * 2.6 - 0.7);
-    float rubbed = cutIn > 0.0 ? min(edge, min(panel.seam * 2.2, panel.door * 1.3)) : edge;
-    float there = smoothstep(0.0, 0.3, run);
-    float bared = smoothstep(-pixel * 0.6, pixel * 0.6, reach - rubbed) * there;
-    float chip = smoothstep(-pixel * 0.6, pixel * 0.6, reach * ${g(L.chipThrough)} - rubbed) * there;
-    base = mix(base, ${glslVec3(L.primer)}, bared);
+    float flake = reachMost * FINISH_CHIP[material] * run * max(0.0, ragged * 2.6 - 0.7) - edge;
+    float chip = smoothstep(-pixel * 0.6, pixel * 0.6, flake) * smoothstep(0.0, 0.3, run);
     base = mix(base, ${glslVec3(L.chipColor)}, chip);
     metal = mix(metal, 0.7, chip);
     rough = mix(rough, 0.4, chip);

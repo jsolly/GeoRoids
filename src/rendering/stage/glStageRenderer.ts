@@ -476,7 +476,6 @@ const SHADOW_REACH = 1.3;
 
 export class GlStageRenderer {
   readonly corner = 'bottom left';
-  readonly launchScale = 1;
   private readonly pass: HeroPass;
   private readonly rock;
   private readonly line;

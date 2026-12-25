@@ -33,7 +33,6 @@ import { HEADLIGHT, HEADLIGHT_ROW } from '../scene/headlights';
 import { meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
-import { PUFF_ACROSS, PUFF_DOWN, PUFF_SIZE, puffTile } from '../scene/puffs';
 import { ROCK_FORM_TEXELS } from '../scene/rockCells';
 import { rockForms } from '../scene/rockForms';
 import {
@@ -81,8 +80,6 @@ import { HeroHulls } from './heroHulls';
 const VOID = hexToRgb('#000011');
 /** Mip levels of the grain tile, down to one texel. */
 const GRAIN_LEVELS = Math.log2(GRAIN_SIZE) + 1;
-/** And of the puff tile, down to where one puff would run into the next. */
-const PUFF_LEVELS = 5;
 const BLOOM_THRESHOLD = 0.92;
 const BLOOM_GAIN = 0.85;
 interface GlTargetConfig {
@@ -179,11 +176,10 @@ export class GlSceneRenderer {
     | 'u_glowAlpha'
     | 'u_focusLine'
     | 'u_focus'
-    | 'u_hush'
     | 'u_reach'
     | 'u_pulse'
     | 'u_focusColor'
-    | 'u_ends'
+    | 'u_blocked'
     | 'u_floorLit'
     | 'u_floor'
     | 'u_floorMap'
@@ -200,7 +196,7 @@ export class GlSceneRenderer {
   >;
   private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
-  private readonly particle: Program<'u_view' | 'u_time' | 'u_low' | 'u_puffs'>;
+  private readonly particle: Program<'u_view' | 'u_time'>;
   private readonly ribbon: Program<'u_view'>;
   private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
   private readonly blur: Program<'u_source' | 'u_direction'>;
@@ -220,7 +216,6 @@ export class GlSceneRenderer {
     | 'u_dustStreak'
     | 'u_smooth'
     | 'u_sheenDrift'
-    | 'u_hush'
     | 'u_lights'
     | 'u_lightCount'
     | 'u_surge'
@@ -228,7 +223,6 @@ export class GlSceneRenderer {
   >;
   private readonly atlas: WebGLTexture;
   private readonly grain: WebGLTexture;
-  private readonly puffs: WebGLTexture;
   private readonly heroes: HeroHulls;
   private readonly contourArray: WebGLVertexArrayObject;
   private readonly contourBuffer: WebGLBuffer;
@@ -311,11 +305,10 @@ export class GlSceneRenderer {
       'u_glowAlpha',
       'u_focusLine',
       'u_focus',
-      'u_hush',
       'u_reach',
       'u_pulse',
       'u_focusColor',
-      'u_ends',
+      'u_blocked',
       'u_floorLit',
       'u_floor',
       'u_floorMap',
@@ -347,12 +340,7 @@ export class GlSceneRenderer {
       'u_forms',
       'u_shadowDir',
     ]);
-    this.particle = this.link(PARTICLE_VERTEX, PARTICLE_FRAGMENT, [
-      'u_view',
-      'u_time',
-      'u_low',
-      'u_puffs',
-    ]);
+    this.particle = this.link(PARTICLE_VERTEX, PARTICLE_FRAGMENT, ['u_view', 'u_time']);
     this.ribbon = this.link(RIBBON_VERTEX_SHADER, RIBBON_FRAGMENT, ['u_view']);
     this.bright = this.link(FULLSCREEN_VERTEX, BRIGHT_FRAGMENT, [
       'u_source',
@@ -377,7 +365,6 @@ export class GlSceneRenderer {
       'u_dustStreak',
       'u_smooth',
       'u_sheenDrift',
-      'u_hush',
       'u_lights',
       'u_lightCount',
       'u_surge',
@@ -413,24 +400,6 @@ export class GlSceneRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-
-    const puffsWidth = PUFF_SIZE * PUFF_ACROSS;
-    const puffsHeight = PUFF_SIZE * PUFF_DOWN;
-    this.puffs = owner.texture(puffsWidth, puffsHeight, gl.RGBA8, PUFF_LEVELS);
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      0,
-      0,
-      puffsWidth,
-      puffsHeight,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      puffTile()
-    );
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
     const corners = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
@@ -741,7 +710,6 @@ export class GlSceneRenderer {
     const lockLight =
       focus.strength > 0 || focus.pulseStrength > 0
         ? focus.strength * (1 + CONTOUR_LOCK_LOOK.leadGain) +
-          focus.contact +
           focus.pulseStrength +
           focus.flowStrength
         : 0;
@@ -753,7 +721,6 @@ export class GlSceneRenderer {
       focus.way,
       focus.strength
     );
-    gl.uniform1f(lu.u_hush as WebGLUniformLocation, focus.hush);
     gl.uniform4f(
       lu.u_reach as WebGLUniformLocation,
       focus.ahead,
@@ -774,13 +741,7 @@ export class GlSceneRenderer {
       focus.color[1],
       focus.color[2]
     );
-    gl.uniform4f(
-      lu.u_ends as WebGLUniformLocation,
-      focus.blocked,
-      focus.length,
-      focus.contact,
-      focus.pulseBack
-    );
+    gl.uniform1f(lu.u_blocked as WebGLUniformLocation, focus.blocked);
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
@@ -868,14 +829,6 @@ export class GlSceneRenderer {
       stats.drawCalls += 1;
     }
     stats.drawCalls += this.heroes.drawShadows(frame, viewX, viewY);
-
-    // Puffs of dust and fire lie on the floor: every body goes over them whole, so
-    // no soft edge of a chunk shows the dark floor against a bright cloud.
-    if (particles > 0) {
-      this.drawParticles(frame, viewX, viewY, true);
-      stats.drawCalls += 1;
-    }
-
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     if (rockCount > 0) {
@@ -927,7 +880,12 @@ export class GlSceneRenderer {
       stats.drawCalls += 1;
     }
     if (particles > 0) {
-      this.drawParticles(frame, viewX, viewY, false);
+      gl.useProgram(this.particle.program);
+      const pu = this.particle.uniforms;
+      gl.uniform4f(pu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+      gl.uniform1f(pu.u_time as WebGLUniformLocation, frame.time);
+      gl.bindVertexArray(this.particleArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.particleCapacity);
       stats.drawCalls += 1;
     }
     gl.depthMask(true);
@@ -1015,7 +973,6 @@ export class GlSceneRenderer {
       1 / view.zoom
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
-    gl.uniform1f(cu.u_hush as WebGLUniformLocation, frame.contourFocus.hush);
     // It smooths what multisampling cannot, and a machine that cannot keep up sheds the two together.
     const smooth = targets.samples >= 2 && this.sceneScale >= 1;
     gl.uniform1i(cu.u_smooth as WebGLUniformLocation, smooth ? 1 : 0);
@@ -1069,9 +1026,10 @@ export class GlSceneRenderer {
     );
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendEquation(gl.MAX);
     gl.bindVertexArray(this.surgeArray);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    gl.blendEquation(gl.FUNC_ADD);
     this.frameStats.drawCalls += 1;
   }
 
@@ -1124,24 +1082,6 @@ export class GlSceneRenderer {
     }
   }
 
-  /** Every live particle that lies low, or every other one. */
-  private drawParticles(frame: SceneFrame, viewX: number, viewY: number, low: boolean): void {
-    const gl = this.gl;
-    const { centerX, centerY } = frame.view;
-    gl.useProgram(this.particle.program);
-    const pu = this.particle.uniforms;
-    gl.uniform4f(pu.u_view as WebGLUniformLocation, centerX, centerY, viewX, viewY);
-    gl.uniform1f(pu.u_time as WebGLUniformLocation, frame.time);
-    gl.uniform1i(pu.u_low as WebGLUniformLocation, low ? 1 : 0);
-    // Unit 1, as `bindForms` does: the mesh passes on either side keep the atlas on unit 0.
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.puffs);
-    gl.uniform1i(pu.u_puffs as WebGLUniformLocation, 1);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindVertexArray(this.particleArray);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.particleCapacity);
-  }
-
   /** Put the cut rock forms on unit 1, which the hero hulls' shadows also use, for the bound program. */
   private bindForms(sampler: WebGLUniformLocation): void {
     const gl = this.gl;
@@ -1157,12 +1097,22 @@ export class GlSceneRenderer {
       return;
     }
     const gl = this.gl;
+    const floats = ROCK_FORM_TEXELS * 4;
     gl.bindTexture(gl.TEXTURE_2D, this.formTexture);
     for (let slot = 0; slot < rockForms.slots; slot++) {
       if (rockForms.changedSince(slot, this.formVersion)) {
-        const row = rockForms.row(slot);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, slot, row.length / 4, 1, gl.RGBA, gl.FLOAT, row);
-        this.frameStats.uploadedBytes += row.byteLength;
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          0,
+          slot,
+          ROCK_FORM_TEXELS,
+          1,
+          gl.RGBA,
+          gl.FLOAT,
+          rockForms.row(slot)
+        );
+        this.frameStats.uploadedBytes += floats * 4;
       }
     }
     this.formVersion = rockForms.version;

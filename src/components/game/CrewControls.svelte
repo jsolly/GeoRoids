@@ -96,7 +96,10 @@
     class={['rescue-panel hud-slab', { 'is-reviving': view.rescuer?.state === 'reviving' }]}
     aria-label="Hull down"
   >
-    <div class="rescue-ring" style={`--left: ${view.downedLeft}`} aria-hidden="true"></div>
+    <svg class="rescue-ring" viewBox="0 0 76 76" aria-hidden="true">
+      <circle cx="38" cy="38" r="34.75" />
+      <circle cx="38" cy="38" r="34.75" pathLength="1" stroke-dasharray="{view.downedLeft} 1" />
+    </svg>
     <span class="rescue-clock" role="timer" aria-label="Seconds left for a rescue">
       {view.downedSeconds}
     </span>
@@ -151,16 +154,16 @@
 
 <style>
   /*
-   * Your own hull is down: the rescue panel stands centred over the bottom controls, low enough
+   * Your own hull is down: the rescue panel stands centred at the foot of the screen, low enough
    * that the crew closing in on the wreck stay in sight. `rescueRect` in
-   * `src/rendering/hud/hudLayout.ts` keeps the HUD's words and marks off it. The ring drains with the rescue window round the seconds left,
-   * and the line beside it says which crewmate is coming; it turns green while they revive you.
+   * `src/rendering/hud/hudLayout.ts` keeps the HUD's words and marks off it. The ring drains with the
+   * rescue window round the seconds left, and the line beside it says which crewmate is coming; it turns green while they revive you.
    */
   .rescue-panel {
     --hud-rim: rgb(251 191 36 / 90%);
     --rescue-ink: #fbbf24;
     position: absolute;
-    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 86px);
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
     left: 50%;
     z-index: 25;
     display: grid;
@@ -181,15 +184,17 @@
     grid-column: 1;
     grid-row: 1 / span 3;
   }
+  /* Strokes, not a conic gradient: that is a shader of its own, and it held play for 0.4 s. */
   .rescue-ring {
     width: 76px;
     height: 76px;
-    border-radius: 50%;
-    background: conic-gradient(
-      var(--rescue-ink) calc(var(--left) * 360deg),
-      rgb(148 163 184 / 22%) 0
-    );
-    mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: rgb(148 163 184 / 22%);
+    stroke-width: 6.5px;
+  }
+  .rescue-ring circle + circle {
+    stroke: var(--rescue-ink);
   }
   .rescue-clock {
     justify-self: center;
@@ -243,13 +248,13 @@
   }
   @media (max-width: 600px) {
     .rescue-panel {
-      /* Over the Hangar pad's row. */
-      bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 126px);
+      /* Over the pads. */
+      bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 142px);
     }
   }
   @media (max-height: 500px) {
     .rescue-panel {
-      /* A phone on its side: midway between the pads (264px) and the radar (124px). */
+      /* A phone on its side: midway between the pads (176px) and the radar (124px). */
       top: calc(50% + 40px);
       bottom: auto;
       left: calc(50% + 70px);
@@ -261,27 +266,26 @@
     }
   }
   /*
-   * A crewmate's rescue and the supply tow are one lit key each: over the desktop action dock,
-   * and on a phone beside the Hangar pad, in the thumb's reach and off the sky. The rescue key is
+   * A crewmate's rescue and the supply tow are one lit key each, over the ship's own keys or pads
+   * in the left corner: in the thumb's reach and out of the lane under the ship. The rescue key is
    * the medallion's amber, and fills green from the left while the hold runs.
    */
   .crew-controls {
     position: absolute;
-    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 70px);
-    left: 50%;
-    transform: translateX(-50%);
+    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 148px);
+    left: 16px;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column-reverse;
+    align-items: stretch;
     gap: 8px;
     z-index: 25;
-    max-width: min(520px, calc(100% - 24px));
+    /* As wide as the keys under it (`ActionControls.svelte`). */
+    width: 276px;
     touch-action: none;
   }
   @media (max-height: 500px) {
     .crew-controls {
-      bottom: max(16px, env(safe-area-inset-bottom, 0px));
+      bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 120px);
     }
   }
   .crew-controls :global(.crew-action) {
@@ -347,15 +351,8 @@
   }
   @media (max-width: 600px) {
     .crew-controls {
-      /* The Hangar pad's row (`ActionControls.svelte`): from its right edge to the radar. */
-      bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 68px);
-      left: calc(24px + clamp(48px, (100vw - 170px) / 3, 76px));
-      right: calc(var(--radar-size, 112px) + 34px);
-      flex-direction: column-reverse;
-      flex-wrap: nowrap;
-      align-items: stretch;
-      transform: none;
-      max-width: none;
+      bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 136px);
+      width: calc(8px + 2 * clamp(48px, (50vw - 59px) / 2, 76px));
     }
     .crew-controls :global(.crew-action) {
       padding: 0 10px;

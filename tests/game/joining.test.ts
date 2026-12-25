@@ -229,8 +229,6 @@ test('A pilot who opens the title on a phone while a partner is flying reads the
   }
 });
 
-/** The page paints twenty times a second: the Canvas twin's lit ship is dear to draw. */
-const TURNING_TICKS_PER_PAINT = 3;
 /** A second on a title whose ships are still loading. */
 const LOADING_FRAMES = 60;
 /** Two seconds at rest: the title's lens has swung well off its best side. */
@@ -244,7 +242,7 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
 }) => {
   const context = await newVisitor(browser, 'desktop');
   const { promise: arrives, resolve: arrive } = Promise.withResolvers<void>();
-  await context.route('**/scout-core*', async (route) => {
+  await context.route('**/*.bin', async (route) => {
     await arrives;
     await route.continue();
   });
@@ -253,7 +251,7 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
     const errors = collectErrors(page);
     await page.goto(`${game.origin}/${GAME_QUERY}`);
     await waitForIslands(page);
-    const frames = new Frames([page], game, TURNING_TICKS_PER_PAINT);
+    const frames = new Frames([page], game);
     const cue = page.getByText('Drag to turn');
     const tag = page.locator('#title-partner-tag');
     const logo = page.locator('#title-brand');
@@ -369,27 +367,21 @@ const HALF_SECOND = 30;
 /**
  * The most frames a launch watched to the end can take: its 4.2 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 279, with room to spare.
+ * hull is about 279, with room to spare. The scenario is a long one because the Canvas twin lights
+ * the ship pixel by pixel all through the flight, and cutting any of it would skip the landing.
  */
 const LAUNCH_FRAMES = 320;
-/**
- * The phone paints thirty times a second, as many do: the launch cannot be cut without skipping the
- * landing, and the Canvas twin lights the ship pixel by pixel all through it.
- */
-const LAUNCH_TICKS_PER_PAINT = 2;
 
 test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,
   browser,
 }) => {
   const pilot = await openGame(browser, game, 'phone', 3);
-  const frames = new Frames([pilot.page], game, LAUNCH_TICKS_PER_PAINT);
+  const frames = new Frames([pilot.page], game);
   const stage = pilot.page.locator('#title-stage');
   try {
     const start = startScreen(pilot.page);
     await start.pilotName.fill('Juno');
-    // A pilot who presses before the ships have loaded goes straight to play, with no launch to watch.
-    await runUntilVisible(pilot.page, pilot.page.locator('#title-stage-window .turn-cue'));
     await frames.act(() => start.join.click());
     await playfield(pilot.page).waitFor({ state: 'visible' });
 

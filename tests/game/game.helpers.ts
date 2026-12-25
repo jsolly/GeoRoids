@@ -31,7 +31,7 @@ import { WireClient } from '../helpers/wire-client';
  * The game page's query: its Canvas 2D world renderer, the supported fallback that paints the same
  * scene on every machine, so no scenario depends on the GPU, its driver or WebGL2 support.
  */
-export const GAME_QUERY = '?worldRenderer=canvas2d';
+const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
@@ -580,11 +580,6 @@ export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
 }
 
-/** What the radar has marked, such as `Radar 1.0 km: 5 rocks, 3 on screen`. */
-export async function radarReadout(page: Page): Promise<string> {
-  return (await page.locator('#radar-readout').textContent()) ?? '';
-}
-
 /** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */
 export async function hudCalls(page: Page): Promise<{ incoming: string; loss: string }> {
   const [incoming, loss] = await Promise.all(
@@ -642,40 +637,4 @@ export function toolButton(page: Page): Promise<{ tool: string; charge: number }
     tool: button.querySelector('.tool-name')?.textContent?.trim() ?? '',
     charge: Number((button as HTMLElement).style.getPropertyValue('--action-energy')),
   }));
-}
-
-type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
-
-/** Where `part` is drawn on the page. */
-export async function boxOf(part: Locator): Promise<Box> {
-  const box = await part.boundingBox();
-  assert.ok(box, `${part} is not drawn`);
-  return box;
-}
-
-/** Whether no part of one box lies over the other. */
-export function apart(a: Box, b: Box): boolean {
-  return (
-    a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height
-  );
-}
-
-/** Whether `inner` lies inside `outer`, to half a pixel. */
-export function within(inner: Box, outer: Box): boolean {
-  return (
-    inner.x >= outer.x - 0.5 &&
-    inner.y >= outer.y - 0.5 &&
-    inner.x + inner.width <= outer.x + outer.width + 0.5 &&
-    inner.y + inner.height <= outer.y + outer.height + 0.5
-  );
-}
-
-/**
- * Lets a held page's timers run, a millisecond at a time, until `part` shows: for what follows a
- * download, which the page's own clock does not hold. The suite's hang guard is the only ceiling.
- */
-export async function runUntilVisible(page: Page, part: Locator): Promise<void> {
-  while (!(await part.isVisible())) {
-    await page.clock.runFor(1);
-  }
 }

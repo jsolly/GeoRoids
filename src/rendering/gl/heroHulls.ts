@@ -4,10 +4,11 @@
  * the finished world as one filtered quad, so its edges and markings stay smooth at any pixel
  * ratio.
  *
- * A hull is four baked pictures (`shipBake.ts`), so it costs four quads a frame whatever its model
- * and fit: its shadow, its light in the scene, its tile and that tile on the canvas. The pictures
- * are uploaded the first time it is flown, one a frame while another hull of its kit can stand in,
- * because all four at once can cost a frame. Only the most recently flown hulls keep theirs.
+ * A hull is four baked pictures (`shipBake.ts`), so it costs five quads a frame whatever its model
+ * and fit: the shade it flies in, its shadow, its light in the scene, its tile and that tile on the
+ * canvas. The pictures are uploaded the first time it is flown, one a frame while another hull of
+ * its kit can stand in, because all four at once can cost a frame. Only the most recently flown
+ * hulls keep theirs.
  */
 
 import type { GpuResources } from '../gpuResources';
@@ -15,15 +16,17 @@ import { HULL_SLOTS, type HullRow, overlaps, type SceneFrame } from '../scene/sc
 import { KEY_LIGHT, SHADOW_DIRECTION } from '../scene/shading';
 import type { ShipHull } from '../scene/shipHulls';
 import {
+  BEACONS,
   crewPaint,
   FILL_LIGHT,
   hullAxes,
-  PILOT_MARKS,
+  markBox,
   SHIP_LIGHT,
   towardKey,
   woundOn,
 } from '../scene/shipLight';
 import { HULL_DEPTH, HULL_MAP, HULL_REACH } from '../scene/shipPictures';
+import { poolStrength } from '../scene/shipPool';
 import { setBurstLights } from './glCommon';
 import {
   HULL_FRAGMENT,
@@ -34,6 +37,8 @@ import {
   HULL_SHADOW_FRAGMENT,
   HULL_SHADOW_VERTEX,
   HULL_VERTEX,
+  SHIP_POOL_FRAGMENT,
+  SHIP_POOL_VERTEX,
 } from './heroShaders';
 
 /** Side of a hull's tile, in texels, and the most a hull is supersampled into it. */
@@ -42,9 +47,13 @@ const MAX_SUPERSAMPLE = 3;
 /** Canvas pixels kept clear round a hull's reach, for its filtered edge. */
 const PAD = 3;
 /** How far a level hull's shadow falls from it, in model units, and how far a full bank slides it. */
-const SHADOW = { offset: 0.22, bankSlide: 0.42 } as const;
-/** The closer, darker shadow a hull lays on another it flies over: its fall, and its strength. */
-const CONTACT = { offset: 0.1, alpha: 1.15 } as const;
+const SHADOW = { offset: 0.22, alpha: 1, bankSlide: 0.62 } as const;
+/**
+ * The closer, darker shadow a hull lays on another it flies over. A thin line round it in its pilot's
+ * colour, so many CSS pixels wide, keeps the two apart: hulls of any colours stay two.
+ */
+const CONTACT = { offset: 0.13, alpha: 1.25 } as const;
+const CROSSING_RIM = 1.3;
 /** Hulls whose textures are kept, the longest unflown dropped first: a full frame, and a few to spare. */
 const HULLS_KEPT = HULL_SLOTS + 4;
 
@@ -105,19 +114,24 @@ export class HeroHulls {
     | 'u_livery'
     | 'u_markBox'
     | 'u_hauler'
+    | 'u_beacon'
     | 'u_bursts'
     | 'u_burstCount'
   >;
   private readonly glow: Program<
-    'u_view' | 'u_stand' | 'u_pieces' | 'u_paint' | 'u_light' | 'u_glow' | 'u_roll'
+    'u_view' | 'u_stand' | 'u_pieces' | 'u_paint' | 'u_finish' | 'u_glow' | 'u_roll'
   >;
   private readonly shadow: Program<'u_view' | 'u_stand' | 'u_paint' | 'u_cast'>;
   private readonly quad: Program<
-    'u_rect' | 'u_span' | 'u_hull' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
+    'u_rect' | 'u_span' | 'u_rim' | 'u_hull' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
   >;
+  private readonly pool: Program<'u_view' | 'u_pools' | 'u_poolCount'>;
+  private readonly poolRows = new Float32Array(HULL_SLOTS * 4);
   private readonly empty: WebGLVertexArrayObject;
   private readonly tiles: HeroTile[] = [];
   private count = 0;
+  /** Canvas pixels to a CSS pixel. */
+  private density = 1;
   /** Uploaded hulls and those on their way up, the most recently flown last. */
   private readonly uploaded = new Map<ShipHull, Partial<HullTextures>>();
   /** A picture has gone up this frame. */
@@ -151,6 +165,7 @@ export class HeroHulls {
       'u_livery',
       'u_markBox',
       'u_hauler',
+      'u_beacon',
       'u_bursts',
       'u_burstCount',
     ]);
@@ -159,7 +174,7 @@ export class HeroHulls {
       'u_stand',
       'u_pieces',
       'u_paint',
-      'u_light',
+      'u_finish',
       'u_glow',
       'u_roll',
     ]);
@@ -172,10 +187,16 @@ export class HeroHulls {
     this.quad = this.link(HULL_QUAD_VERTEX, HULL_QUAD_FRAGMENT, [
       'u_rect',
       'u_span',
+      'u_rim',
       'u_hull',
       'u_bloom',
       'u_bloomGain',
       'u_aspect',
+    ]);
+    this.pool = this.link(SHIP_POOL_VERTEX, SHIP_POOL_FRAGMENT, [
+      'u_view',
+      'u_pools',
+      'u_poolCount',
     ]);
     this.empty = owner.vertexArray();
   }
@@ -213,6 +234,7 @@ export class HeroHulls {
     const kx = (view.zoom * canvas.width) / view.width;
     const ky = (view.zoom * canvas.height) / view.height;
     this.count = 0;
+    this.density = canvas.width / view.width;
     for (const row of frame.hulls) {
       const half = Math.ceil(row.reach * Math.max(kx, ky)) + PAD;
       const px = canvas.width / 2 + (row.x - view.centerX) * kx;
@@ -238,6 +260,25 @@ export class HeroHulls {
       tile.rect[3] = (2 * tile.side) / canvas.height;
       this.count += 1;
     }
+  }
+
+  /** Take the floor in the bound scene target down round every ship (premultiplied blending on). */
+  drawPools({ hulls, view }: SceneFrame, viewX: number, viewY: number): number {
+    if (hulls.length === 0) {
+      return 0;
+    }
+    const gl = this.gl;
+    const u = this.pool.uniforms;
+    hulls.forEach((row, i) => {
+      this.poolRows.set([row.x, row.y, row.radius, poolStrength(row)], i * 4);
+    });
+    gl.useProgram(this.pool.program);
+    gl.bindVertexArray(this.empty);
+    gl.uniform4f(u.u_view, view.centerX, view.centerY, viewX, viewY);
+    gl.uniform4fv(u.u_pools, this.poolRows);
+    gl.uniform1i(u.u_poolCount, hulls.length);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, hulls.length);
+    return 1;
   }
 
   /** Draw one hull's soft shadow, falling `offset` model units from it, into the bound target. */
@@ -278,7 +319,7 @@ export class HeroHulls {
     }
     this.gl.bindVertexArray(this.empty);
     for (const tile of this.tiles.slice(0, this.count)) {
-      this.castShadow(tile, frame, viewX, viewY, { offset: SHADOW.offset, alpha: 1 });
+      this.castShadow(tile, frame, viewX, viewY, SHADOW);
     }
     return this.count;
   }
@@ -294,13 +335,13 @@ export class HeroHulls {
     gl.bindVertexArray(this.empty);
     gl.uniform4f(u.u_view, frame.view.centerX, frame.view.centerY, viewX, viewY);
     gl.uniform1i(u.u_paint, 0);
-    gl.uniform1i(u.u_light, 1);
+    gl.uniform1i(u.u_finish, 1);
     // A hull is laid over everything the scene holds, so nothing in it hides the hull's light.
     gl.disable(gl.DEPTH_TEST);
     for (let i = 0; i < this.count; i++) {
       const { row, textures } = this.tiles[i] as HeroTile;
       gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, textures.light);
+      gl.bindTexture(gl.TEXTURE_2D, textures.finish);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, textures.paint);
       gl.uniform1f(u.u_glow, SHIP_LIGHT.lamp * row.glow);
@@ -357,8 +398,9 @@ export class HeroHulls {
       gl.uniform4f(u.u_events, row.engine, row.muzzle, row.flash, row.damage);
       gl.uniform4f(u.u_livery, row.cargo, row.cargoLamp, row.glow, row.mark);
       const { kitId } = row.hull.fit;
-      gl.uniform4fv(u.u_markBox, PILOT_MARKS.box[kitId]);
+      gl.uniform4fv(u.u_markBox, markBox(kitId, row.mark));
       gl.uniform1f(u.u_hauler, kitId === 'hauler' ? 1 : 0);
+      gl.uniform3f(u.u_beacon, ...BEACONS.at[kitId], row.beacon);
       this.drawPieces(u.u_stand, u.u_pieces, row);
     }
     gl.disable(gl.BLEND);
@@ -397,7 +439,8 @@ export class HeroHulls {
     for (let i = this.count - 1; i >= 0; i--) {
       const tile = this.tiles[i] as HeroTile;
       const below = this.tiles.slice(i + 1, this.count);
-      if (below.some(({ row }) => overlaps(row, tile.row))) {
+      const crossing = below.some(({ row }) => overlaps(row, tile.row));
+      if (crossing) {
         this.castShadow(tile, frame, viewX, viewY, CONTACT);
         gl.useProgram(this.quad.program);
         draws += 1;
@@ -405,6 +448,8 @@ export class HeroHulls {
       gl.bindTexture(gl.TEXTURE_2D, tile.texture);
       gl.uniform4fv(u.u_rect, tile.rect);
       gl.uniform1f(u.u_span, tile.size / TILE);
+      const rim = crossing && tile.row.spread === 0 ? CROSSING_RIM * this.density : 0;
+      gl.uniform4f(u.u_rim, ...tile.row.identity, rim);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       draws += 1;
     }

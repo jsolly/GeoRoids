@@ -174,19 +174,11 @@ export interface HangarStatRow {
   readonly stockFill: number | null;
 }
 
-/** A number's writer for each count of decimals: making one takes far longer than using it. */
-const WRITERS = new Map<number, Intl.NumberFormat>();
-
 function format(value: number, digits: number): string {
-  let writer = WRITERS.get(digits);
-  if (!writer) {
-    writer = new Intl.NumberFormat('en-US', {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    });
-    WRITERS.set(digits, writer);
-  }
-  return writer.format(value);
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
 }
 
 function compareRow(
@@ -308,16 +300,19 @@ export function toolStatRows(
   return rows;
 }
 
-/** What each satellite really is up there: the widest strip it sees in one pass in km, its sharpest pixel in metres, mass in t. */
+/** What each satellite really is up there: its sharpest pixel in metres, orbit height in km and mass in t. */
 const SATELLITE_MISSION: Readonly<
-  Record<SatelliteTypeId, { readonly view: number; readonly pixel: number; readonly mass: number }>
+  Record<
+    SatelliteTypeId,
+    { readonly pixel: number; readonly height: number; readonly mass: number }
+  >
 > = {
-  'landsat-7': { view: 185, pixel: 15, mass: 2.2 },
-  terra: { view: 2330, pixel: 15, mass: 5.2 },
-  aqua: { view: 2330, pixel: 250, mass: 3.1 },
-  'goes-16': { view: 12_742, pixel: 500, mass: 5.2 },
-  envisat: { view: 1150, pixel: 30, mass: 8.2 },
-  'worldview-3': { view: 13, pixel: 0.31, mass: 2.8 },
+  'landsat-7': { pixel: 15, height: 705, mass: 2.2 },
+  terra: { pixel: 15, height: 705, mass: 5.2 },
+  aqua: { pixel: 250, height: 705, mass: 3.1 },
+  'goes-16': { pixel: 500, height: 35_786, mass: 5.2 },
+  envisat: { pixel: 30, height: 790, mass: 8.2 },
+  'worldview-3': { pixel: 0.31, height: 617, mass: 2.8 },
 };
 
 /** One satellite to weigh up: its type, and its health as a share of a new one's. */
@@ -367,19 +362,6 @@ export function satelliteStatRows(from: SatelliteShape, to: SatelliteShape): Han
       : []),
     compareRow(
       {
-        id: 'orbitView',
-        label: 'Widest view',
-        unit: 'km',
-        sense: 'higher',
-        scale: 13_000,
-        least: 5,
-        digits: 0,
-      },
-      was.view,
-      next.view
-    ),
-    compareRow(
-      {
         id: 'orbitPixel',
         label: 'Sharpest pixel',
         unit: 'm',
@@ -390,6 +372,19 @@ export function satelliteStatRows(from: SatelliteShape, to: SatelliteShape): Han
       },
       was.pixel,
       next.pixel
+    ),
+    compareRow(
+      {
+        id: 'orbitHeight',
+        label: 'Orbit height',
+        unit: 'km',
+        sense: 'neutral',
+        scale: 40_000,
+        least: 200,
+        digits: 0,
+      },
+      was.height,
+      next.height
     ),
     compareRow(
       { id: 'orbitMass', label: 'Mass', unit: 't', sense: 'neutral', scale: 9, digits: 1 },

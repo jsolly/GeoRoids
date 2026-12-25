@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4486,
   "stackArgs": [],
-  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"z\",\"kit\":\"hauler\",\"launch\":0.9,\"dpr\":3,\"crop\":[480,280,220,190],\"scale\":5}]'",
-  "askedAt": 1798178819467,
+  "command": "'node' 'shots.mjs'",
+  "askedAt": 1798178846293,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/play",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+      "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/play"
     ],
     "links": [
       [
-        "/home/user/wt-p15-title",
+        "/home/user/wt-p14-hud",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "9ff6375bde34375344035fd178bcd5835c7f919f with uncommitted edits"
+  "target": "a390012cb95e49e3eb22678ba5a57f3e0fda92a5"
 }

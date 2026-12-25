@@ -501,8 +501,9 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 - **One strike a scare.** A hull that turns critical is called once, straight across the
   upper third, for under a second with the hull alarm, and then lives in its corner. It
   cannot come again until the hull has recovered. A partner destroyed is called once too,
-  on a smaller band with their name. Either band parts round a ship or a called danger that
-  flies into it. With motion off both only light and fade.
+  on a smaller band with their name. Its words slide clear of a ship that comes in on them, and
+  the band parts round one that flies into it, so neither a ship nor a name is ever cut.
+  With motion off both only light and fade.
 - **One line a hit.** What a blow took is one line at the ship, hull then ore, small enough
   to cover no ship; the critical plate and the names of places wait for it and for a payout.
 - **Rank by size.** Hull is the largest thing on the HUD by far, then the goal, then
@@ -538,7 +539,7 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   stays, in the place it first took, while they are down, respawning or cut off. A crew
   ship in sight wears its name, and a hull arc while it is hurt
   ([Crew hulls](#crew-hulls)); one past the edge or under a panel wears a disc there in
-  their color instead, never both, with their initial, an arrow and their distance. A
+  their color instead, never both, with two letters of their name, an arrow and their distance. A
   downed one's carries the medic's cross. A partner under a quarter of their hull has the
   whole row, the ring and the name beat red, with the hull they have left at each.
 - **A partner lost is the loudest crew news.** Their row is solid red and counts down to

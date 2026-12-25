@@ -18,8 +18,12 @@ const SLAM_MS = 120;
 const LEAVE_MS = 200;
 /** Where the band's middle may stand, in shares of the screen's height: the first clear of every ship. */
 const LEVELS = [0.27, 0.35, 0.2] as const;
+/** Where the words' middle may stand along the band: aside, when a ship is on the middle of it. */
+const PLACES = [0.5, 0.36, 0.64, 0.27, 0.73] as const;
 /** Half a ship on the screen and the way it drifts while a band is up, in HUD units. */
 const SHIP_HALF = 84;
+/** The words begin to give way to a ship this far from the band. */
+const COMING_IN = 124;
 const BAND_INK = '#B00C28';
 
 /** The band's height and its words' size. */
@@ -30,13 +34,33 @@ const LOOK = {
 
 interface Strike {
   kind: 'hull' | 'crew';
-  at: number;
+  since: number;
   /** The crewmate it is about, in their own color. */
   name: string;
   ink: string;
-  /** Where its band stands, chosen on its first frame and kept. */
-  y: number | null;
+  /** Where its words stand, and its band behind them: chosen on its first frame and kept. */
+  at: { x: number; y: number } | null;
+  /** The side its words give way to once a ship comes in on them, kept so they never cross it. */
+  side: -1 | 1 | null;
 }
+
+interface StrikeWord {
+  text: string;
+  ink: string;
+}
+
+/** The words as they stand: their middle, their width at `size`, and how far they shrink to fit. */
+interface StrikeLine {
+  words: readonly StrikeWord[];
+  x: number;
+  y: number;
+  wide: number;
+  fit: number;
+  size: number;
+}
+
+/** The space between two words, in shares of their size. */
+const WORD_GAP = 0.32;
 
 /**
  * The HUD's two loudest calls, each made once as it happens: your own hull turning critical, struck
@@ -58,9 +82,16 @@ export class HudStrike {
     } else if (hull < HULL_CRITICAL && this.armed) {
       // The blow's own frame sounds the hull alarm (`playHullDamage`), so the two land together.
       this.armed = false;
-      this.strike = { kind: 'hull', at: now, name: '', ink: HUD_INK.danger, y: null };
+      this.strike = {
+        kind: 'hull',
+        since: now,
+        name: '',
+        ink: HUD_INK.danger,
+        at: null,
+        side: null,
+      };
     }
-    if (this.strike !== null && now - this.strike.at >= LASTS_MS[this.strike.kind]) {
+    if (this.strike !== null && now - this.strike.since >= LASTS_MS[this.strike.kind]) {
       this.strike = null;
     }
     const lost = crewLosses.fresh(now);
@@ -70,10 +101,11 @@ export class HudStrike {
         const color = model.crew.find((member) => member.id === lost.id)?.color;
         this.strike = {
           kind: 'crew',
-          at: now,
+          since: now,
           name: lost.name,
           ink: vividCallsign(color ?? HUD_INK.teammate),
-          y: null,
+          at: null,
+          side: null,
         };
       }
     }
@@ -96,27 +128,41 @@ export class HudStrike {
     if (strike === null) {
       return;
     }
-    const age = now - strike.at;
+    const age = now - strike.since;
     const { band, px } = LOOK[strike.kind][layout.compact ? 'phone' : 'desktop'];
     const under = layout.compact ? layout.topClusterBottom + 8 + band / 2 : 0;
-    strike.y ??= clearLevel(
-      LEVELS.map((level) => Math.max(under, viewport.height * level)),
+    const words = strikeWords(strike);
+    ctx.font = valueFont(px, 900);
+    const wide = wordsWidth(ctx, words, px);
+    const fit = Math.min(1, (viewport.width - 28) / wide);
+    const half = (wide * fit) / 2;
+    strike.at ??= clearPlace(
+      PLACES.flatMap((place) =>
+        LEVELS.map((level) => ({
+          x: Math.max(half + 14, Math.min(viewport.width - half - 14, viewport.width * place)),
+          y: Math.max(under, viewport.height * level),
+        }))
+      ),
       bodies,
-      band / 2 + SHIP_HALF
+      half,
+      band / 2
     );
-    const { y } = strike;
+    const { y } = strike.at;
+    const gap = layout.compact ? 34 : 44;
+    const x = giveWay(strike, strike.at, bodies, half, band / 2, gap, viewport.width);
+    const line = { words, x, y, wide, fit, size: px };
     const leaving = Math.max(0, (age - (LASTS_MS[strike.kind] - LEAVE_MS)) / LEAVE_MS);
     labels.reserve(viewport.width / 2, y, viewport.width, band);
     ctx.save();
-    this.part(ctx, bodies, viewport, y, layout.compact ? 34 : 44, band);
+    this.part(ctx, bodies, viewport, y, gap, band);
     if (moves) {
       const wiped = Math.min(1, age / WIPE_MS);
       this.band(ctx, strike, viewport.width, y, band * (1 - leaving ** 2), wiped, 1 - leaving, age);
-      this.words(ctx, strike, viewport, y, px, corner, age, leaving);
+      this.words(ctx, strike.kind, line, corner, age, leaving);
     } else {
       ctx.globalAlpha = Math.min(1, age / WIPE_MS) * (1 - leaving);
       this.band(ctx, strike, viewport.width, y, band, 1, 1, 0);
-      this.words(ctx, strike, viewport, y, px, null, Number.POSITIVE_INFINITY, 0);
+      this.words(ctx, strike.kind, line, null, Number.POSITIVE_INFINITY, 0);
     }
     ctx.restore();
   }
@@ -208,10 +254,8 @@ export class HudStrike {
 
   private words(
     ctx: CanvasRenderingContext2D,
-    { kind, name, ink }: Strike,
-    viewport: { width: number; height: number },
-    y: number,
-    size: number,
+    kind: Strike['kind'],
+    { words, x, y, wide, fit, size }: StrikeLine,
     corner: { x: number; y: number } | null,
     age: number,
     leaving: number
@@ -220,23 +264,11 @@ export class HudStrike {
     if (landed <= 0) {
       return;
     }
-    const parts =
-      kind === 'hull'
-        ? [{ text: 'HULL CRITICAL', ink: '#FFFFFF' }]
-        : [
-            { text: name.toUpperCase(), ink },
-            { text: 'DESTROYED', ink: '#FFFFFF' },
-          ];
-    ctx.font = valueFont(size, 900);
-    const gap = size * 0.32;
-    const widths = parts.map(({ text }) => ctx.measureText(text).width);
-    const wide = widths.reduce((sum, width) => sum + width, gap * (parts.length - 1));
-    const fit = Math.min(1, (viewport.width - 28) / wide);
     // The hull's words end in the corner that keeps the warning; a crewmate's just go.
     const flown = kind === 'hull' && corner !== null ? leaving ** 2 : 0;
     const scale = fit * (1 + 0.7 * (1 - landed) ** 2) * (1 - 0.72 * flown);
-    const x = viewport.width / 2;
     ctx.save();
+    ctx.font = valueFont(size, 900);
     ctx.globalAlpha *= landed * (1 - (flown > 0 ? leaving ** 4 : leaving));
     ctx.translate(x + ((corner?.x ?? x) - x) * flown, y + ((corner?.y ?? y) - y) * flown);
     ctx.scale(scale, scale);
@@ -246,11 +278,11 @@ export class HudStrike {
     ctx.lineWidth = size * 0.16;
     ctx.strokeStyle = 'rgba(20, 0, 6, 0.85)';
     let left = -wide / 2;
-    for (const [index, part] of parts.entries()) {
-      ctx.strokeText(part.text, left, size * 0.04);
-      ctx.fillStyle = part.ink;
-      ctx.fillText(part.text, left, size * 0.04);
-      left += (widths[index] ?? 0) + gap;
+    for (const word of words) {
+      ctx.strokeText(word.text, left, size * 0.04);
+      ctx.fillStyle = word.ink;
+      ctx.fillText(word.text, left, size * 0.04);
+      left += ctx.measureText(word.text).width + size * WORD_GAP;
     }
     ctx.restore();
   }
@@ -261,12 +293,79 @@ export class HudStrike {
   }
 }
 
-/** The first of `levels` with `reach` between it and every body, else the one farthest from them. */
-function clearLevel(
-  levels: readonly number[],
-  bodies: readonly { y: number }[],
-  reach: number
+/**
+ * Where the words' middle stands with a ship coming in on them: they slide out of the `gap` the band
+ * leaves for it, as far as it has come, so they are clear by the time the gap opens.
+ */
+function giveWay(
+  strike: Strike,
+  from: { x: number; y: number },
+  bodies: readonly { x: number; y: number }[],
+  half: number,
+  tall: number,
+  gap: number,
+  width: number
 ): number {
-  const gap = (level: number) => Math.min(reach, ...bodies.map(({ y }) => Math.abs(y - level)));
-  return levels.reduce((best, level) => (gap(level) > gap(best) ? level : best));
+  let slid = from.x;
+  for (const body of bodies) {
+    const reach = half + gap + 8;
+    const off = from.x - body.x;
+    const near = Math.abs(body.y - from.y) - tall;
+    if (Math.abs(off) >= reach || near >= COMING_IN) {
+      continue;
+    }
+    const fits = (side: number) =>
+      side > 0 ? body.x + reach + half < width : body.x - reach - half > 0;
+    const closer = off < 0 ? -1 : 1;
+    strike.side ??= fits(closer) || !fits(-closer) ? closer : closer === 1 ? -1 : 1;
+    const come = Math.min(1, (COMING_IN - near) / (COMING_IN - gap));
+    const clear = body.x + strike.side * reach;
+    const x = from.x + (clear - from.x) * come * come * (3 - 2 * come);
+    slid = strike.side > 0 ? Math.max(slid, x) : Math.min(slid, x);
+  }
+  return Math.max(half + 14, Math.min(width - half - 14, slid));
+}
+
+function strikeWords({ kind, name, ink }: Strike): StrikeWord[] {
+  return kind === 'hull'
+    ? [{ text: 'HULL CRITICAL', ink: '#FFFFFF' }]
+    : [
+        { text: name.toUpperCase(), ink },
+        { text: 'DESTROYED', ink: '#FFFFFF' },
+      ];
+}
+
+/** How wide the words stand in the font already set on `ctx`. */
+function wordsWidth(
+  ctx: CanvasRenderingContext2D,
+  words: readonly StrikeWord[],
+  size: number
+): number {
+  return words.reduce(
+    (sum, { text }) => sum + ctx.measureText(text).width,
+    size * WORD_GAP * (words.length - 1)
+  );
+}
+
+/**
+ * The first of `places` whose words, `half` wide and `tall` high from their middle, leave every body
+ * its room, else the one that leaves the nearest body the most: a gap in the band never cuts a name.
+ */
+function clearPlace(
+  places: readonly { x: number; y: number }[],
+  bodies: readonly { x: number; y: number }[],
+  half: number,
+  tall: number
+): { x: number; y: number } {
+  const room = (place: { x: number; y: number }) =>
+    Math.min(
+      SHIP_HALF,
+      ...bodies.map(({ x, y }) =>
+        Math.hypot(
+          Math.max(0, Math.abs(x - place.x) - half),
+          Math.max(0, Math.abs(y - place.y) - tall)
+        )
+      )
+    );
+  return places.reduce((best, place) => (room(place) > room(best) ? place : best));
 }

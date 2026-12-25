@@ -682,12 +682,13 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
   }
-  /* Lit in crew teal while a pointer is on it, never by `:hover`, which a phone keeps after a touch. */
+  /* Lit in crew teal while a pointer is on it, never by `:hover`, which a phone keeps after a touch.
+     Two flat rings: a blurred one would hold play while the browser builds its shader. */
   .radar-map-toggle.is-lit {
     background: rgb(94 234 212 / 7%);
     box-shadow:
       0 0 0 2px rgb(94 234 212 / 80%),
-      0 0 16px 3px rgb(94 234 212 / 30%);
+      0 0 0 5px rgb(94 234 212 / 22%);
   }
   .radar-map-label {
     --hud-cut: 6px;

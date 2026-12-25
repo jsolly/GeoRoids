@@ -103,7 +103,7 @@ export interface HudMarker {
   kind: 'partner' | 'downed-partner' | 'fallen-partner' | 'ping' | 'discovery';
   color: string;
   position: Position;
-  /** Whose it is, so a mark at the screen's edge can carry their initial. */
+  /** Whose it is, so a mark at the screen's edge can carry its first letters. */
   name: string;
   /** 0..1 of a partner's hull left. */
   health: number;

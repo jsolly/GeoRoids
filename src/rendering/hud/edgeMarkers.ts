@@ -258,12 +258,12 @@ const FOOT = {
   desktop: { range: 14, hull: 15, gap: 3 },
   phone: { range: 14, hull: 14, gap: 2 },
 } as const;
-/** The disc a marker's initial fills. */
+/** The disc a marker's letters fill. */
 const DISC_R = { desktop: 14, phone: 12.5 } as const;
 
 /**
- * Off-screen markers: a disc at the screen's edge for each partner, in their own color, with their
- * initial in it, an arrow toward them and how far off they are, so the pair always knows which way
+ * Off-screen markers: a disc at the screen's edge for each partner, in their own color, with two
+ * letters of their name in it, an arrow toward them and how far off they are, so the pair always knows which way
  * the other one is without a look at the roster. A partner about to go down beats red in a distress
  * ring and carries what is left of their hull on a red plate; a downed one's is a medic's cross in
  * rescue amber. The place one was destroyed keeps a mark of its own, a red cross in a ring of their
@@ -378,7 +378,7 @@ function drawMarker(
     ctx.fillRect(x - arm, y - half, arm * 2, half * 2);
     ctx.fillRect(x - half, y - arm, half * 2, arm * 2);
   } else {
-    drawValue(ctx, initialOf(marker.name), x, y + 1, r * 1.3, ink, 'center', 800);
+    drawValue(ctx, shortName(marker.name), x, y + 1, r * 1.12, ink, 'center', 800);
   }
   labels.reserve(x, y, r * 2 + 6, r * 2 + 6);
   drawFoot(
@@ -423,9 +423,10 @@ function drawFallenPlace(
   });
 }
 
-/** The letter a partner is known by at the edge: the first of their name. */
-function initialOf(name: string): string {
-  return (Array.from(name.trim())[0] ?? '?').toUpperCase();
+/** What a partner is known by at the edge: two letters of their name, as one O reads as a zero. */
+function shortName(name: string): string {
+  const [first = '?', second = ''] = Array.from(name.trim());
+  return first.toUpperCase() + second.toLowerCase();
 }
 
 /** The range, and a failing hull over it, on a dark plate under the disc, or over it. */
@@ -440,7 +441,7 @@ function drawFoot(
     ink: string;
     /** The way its arrow points, which the plate keeps out of. */
     bearing: number;
-    /** A cross stands in for the initial. */
+    /** A cross stands in for the letters. */
     glyph: boolean;
     failing: boolean;
   },
@@ -449,8 +450,8 @@ function drawFoot(
   compact: boolean
 ): void {
   const foot = compact ? FOOT.phone : FOOT.desktop;
-  // A cross has taken the initial's place, so it leads the range instead.
-  const range = `${disc.glyph ? `${initialOf(marker.name)} ` : ''}${formatRange(marker.distance)}`;
+  // A cross has taken the letters' place, so it leads the range instead.
+  const range = `${disc.glyph ? `${shortName(marker.name)} ` : ''}${formatRange(marker.distance)}`;
   ctx.font = valueFont(foot.range, 700);
   const width = ctx.measureText(range).width + 10;
   const rangeH = foot.range + 5;

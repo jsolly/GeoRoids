@@ -9,6 +9,7 @@
  */
 
 import {
+  kitSlots,
   type LoadoutSlot,
   type ShipLoadout,
   type ShipModuleId,
@@ -39,8 +40,9 @@ import {
   type StageEvent,
   type StageView,
 } from './hangarStage';
-import type { OcclusionGrid } from './hero/occlusion';
-import { stageBay, stageTurntable } from './hero/stageSet';
+import { programsLinked } from './hero/glProgram';
+import { type OcclusionGrid, workOutGrid } from './hero/occlusion';
+import { raiseBay, stageBay, stageTurntable } from './hero/stageSet';
 
 export const SLOT_LABEL: Readonly<Record<LoadoutSlot, string>> = {
   hull: 'Hull plating',
@@ -69,7 +71,62 @@ interface Renderer {
   setStage(set: StageSet): void;
   setParts(parts: readonly StagePart[], whole: OcclusionGrid): void;
   draw(frame: HangarFrame, dpr: number, spacing: number): void;
-  dispose?(): void;
+}
+
+interface GlStage {
+  readonly gl: WebGL2RenderingContext;
+  /** Not everything is on the GPU yet. */
+  readonly fresh: boolean;
+  readonly renderer: GlHangarRenderer;
+}
+
+/**
+ * The WebGL2 stage of the last visit, its programs, parts and grids still on the GPU: building them
+ * again froze every visit. It holds no picture while the hangar is shut.
+ */
+let resting: GlStage | null = null;
+
+/** The stage of the last visit in place of `canvas`, or a new one there; null without WebGL2. */
+function glStage(canvas: HTMLCanvasElement): GlStage | null {
+  const known = resting;
+  resting = null;
+  if (known && !known.gl.isContextLost()) {
+    const { canvas: kept } = known.gl;
+    (kept as HTMLCanvasElement).className = canvas.className;
+    canvas.replaceWith(kept as HTMLCanvasElement);
+    return known;
+  }
+  const gl = canvas.getContext('webgl2', {
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance',
+    premultipliedAlpha: true,
+    depth: true,
+  });
+  return gl && { gl, fresh: true, renderer: new GlHangarRenderer(gl, HANGAR_LOOK) };
+}
+
+/**
+ * How long one frame may go on fitting out the stage behind its closed doors: this share of the frame
+ * before it, within these ends. Short slices of a page that is slow anyway would only be a long wait.
+ */
+const FIT_SLICE = { share: 0.4, leastMs: 8, mostMs: 40 } as const;
+/** Pieces a stage with nothing on the GPU yet puts there in one frame. */
+const FIRST_FIT_PIECES = 2;
+/** Side of the picture each piece is first drawn in: enough to put it on the GPU, and no more. */
+const REHEARSAL_PX = 64;
+
+function sameSubject(a: HangarSubject, b: HangarSubject): boolean {
+  if (a.kind === 'item' || b.kind === 'item') {
+    return (
+      a.kind === 'item' && b.kind === 'item' && a.model === b.model && a.identity === b.identity
+    );
+  }
+  return (
+    a.kitId === b.kitId &&
+    a.utility === b.utility &&
+    kitSlots(a.kitId).every((slot) => a.loadout[slot] === b.loadout[slot])
+  );
 }
 
 function reducedMotion(): boolean {
@@ -241,13 +298,40 @@ function onScreen(
   };
 }
 
+function gridOf(subject: HangarSubject) {
+  return subject.kind === 'ship' ? gridMetres(subject.kitId) : { metres: 1, spacing: 1 / 3 };
+}
+
+function turntableOf(subject: HangarSubject): ReturnType<typeof stageTurntable> {
+  return stageTurntable(
+    subject.kind === 'ship' ? subject.kitId : 'item',
+    STAGE_FLOOR_Z,
+    gridOf(subject)
+  );
+}
+
+function modelOf(subject: HangarSubject): HangarModel {
+  return subject.kind === 'ship'
+    ? buildHangarModel(subject.kitId, subject.loadout, subject.utility)
+    : buildItemModel(subject.model);
+}
+
 export class HangarStageController {
   private readonly stage = new HangarStage(reducedMotion);
   private readonly renderer: Renderer;
+  private readonly gl: GlStage | null;
   private readonly overlay: CanvasRenderingContext2D;
   private readonly scope = new AbortController();
   private frameHandle = 0;
   private subject: HangarSubject | null = null;
+  /** What is left to fit out before the doors part; each step says if this frame may go on to the next. */
+  private fitting: Iterator<boolean, void> | null = null;
+  /** What the page last asked for: a stage still being fitted out catches up with it. */
+  private readonly asked: {
+    exploded: boolean;
+    slot: LoadoutSlot | null;
+    compared: ShipModuleId | null;
+  } = { exploded: false, slot: null, compared: null };
   private dragging: { x: number; y: number; moved: number } | null = null;
   private pointer: { x: number; y: number } | null = null;
   private lastFrame: HangarFrame | null = null;
@@ -287,15 +371,9 @@ export class HangarStageController {
       throw new Error('Hangar labels need a 2D canvas');
     }
     this.overlay = overlay;
-    const gl = stageCanvas.getContext('webgl2', {
-      antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance',
-      premultipliedAlpha: true,
-      depth: true,
-    });
-    if (gl) {
-      this.renderer = new GlHangarRenderer(gl, HANGAR_LOOK);
+    this.gl = glStage(stageCanvas);
+    if (this.gl) {
+      this.renderer = this.gl.renderer;
       this.backend = 'webgl2';
     } else {
       const ctx = stageCanvas.getContext('2d');
@@ -325,35 +403,110 @@ export class HangarStageController {
   /** Show the ship (popping swapped modules in) or an inventory item. */
   show(subject: HangarSubject): void {
     const previous = this.subject;
+    if (previous && sameSubject(previous, subject)) {
+      return;
+    }
     this.subject = subject;
-    const now = this.stageTime;
-    let look = HANGAR_LOOK;
-    if (subject.kind === 'ship') {
-      this.model = buildHangarModel(subject.kitId, subject.loadout, subject.utility);
-      this.grid = gridMetres(subject.kitId);
-      if (
-        previous?.kind !== 'ship' ||
-        previous.kitId !== subject.kitId ||
-        previous.utility !== subject.utility
-      ) {
-        this.enter(previous === null);
-      }
+    if (this.shown) {
+      this.present(subject, previous);
     } else {
-      this.model = buildItemModel(subject.model);
-      look = { ...HANGAR_LOOK, identity: subject.identity };
-      this.grid = { metres: 1, spacing: 1 / 3 };
+      this.fitting = this.fitOut(subject);
+    }
+  }
+
+  private present(subject: HangarSubject, previous: HangarSubject | null): void {
+    const now = this.stageTime;
+    this.model = modelOf(subject);
+    if (
+      subject.kind === 'item' ||
+      previous?.kind !== 'ship' ||
+      previous.kitId !== subject.kitId ||
+      previous.utility !== subject.utility
+    ) {
       this.enter(previous === null);
     }
-    this.renderer.setStage({
-      ...stageTurntable(subject.kind === 'ship' ? subject.kitId : 'item', STAGE_FLOOR_Z, this.grid),
-      bay: stageBay(STAGE_FLOOR_Z),
-    });
-    this.renderer.setLook(look);
+    const look = this.dress(subject);
     this.stage.identity = look.identity;
     this.stage.glow = look.glow;
     if (this.stage.setModel(this.model, now)) {
       playCue('hangar-swap');
     }
+  }
+
+  /** Put up the turntable and bay a subject stands in, in its light. */
+  private dress(subject: HangarSubject): HangarLook {
+    this.grid = gridOf(subject);
+    this.renderer.setStage({ ...turntableOf(subject), bay: stageBay(STAGE_FLOOR_Z) });
+    const look =
+      subject.kind === 'ship' ? HANGAR_LOOK : { ...HANGAR_LOOK, identity: subject.identity };
+    this.renderer.setLook(look);
+    return look;
+  }
+
+  /**
+   * Fit out the stage a piece at a time. Each piece is drawn once behind the closed doors, which
+   * puts it on the GPU: all of them in the first picture froze the page for more than a second.
+   */
+  private *fitOut(subject: HangarSubject): Generator<boolean, void> {
+    // The first frame has the page's own layout to do.
+    yield false;
+    const model = modelOf(subject);
+    yield true;
+    const shading = workOutGrid(model.parts);
+    while (!shading.next().done) {
+      yield true;
+    }
+    // Both are kept once built, so `dress` finds them ready.
+    turntableOf(subject);
+    yield true;
+    const raising = raiseBay(STAGE_FLOOR_Z);
+    while (!raising.next().done) {
+      yield true;
+    }
+    while (this.gl && !programsLinked(this.gl.gl)) {
+      yield false;
+    }
+    this.dress(subject);
+    yield true;
+    const rehearsal = new HangarStage(() => true);
+    rehearsal.setModel(model, 0);
+    for (let count = 0; count <= rehearsal.parts.length; count++) {
+      this.renderer.setParts(rehearsal.parts.slice(0, count), model.whole);
+      // The Canvas 2D twin has nothing to put on the GPU.
+      if (this.gl) {
+        this.renderer.draw(rehearsal.frame(0, REHEARSAL_PX, REHEARSAL_PX), 1, this.grid.spacing);
+      }
+      yield this.gl?.fresh !== true || count % FIRST_FIT_PIECES !== 0;
+    }
+    if (this.gl) {
+      // The full-size pictures are made here too, and not as the doors part.
+      const width = Math.max(1, this.host.clientWidth);
+      const height = Math.max(1, this.host.clientHeight);
+      this.renderer.draw(
+        rehearsal.frame(0, width, height),
+        this.density(width, height, 0),
+        this.grid.spacing
+      );
+      yield !this.gl.fresh;
+    }
+  }
+
+  /** One frame's worth of fitting out; the last one brings the subject on. */
+  private fit(subject: HangarSubject, frameMs: number): void {
+    const { share, leastMs, mostMs } = FIT_SLICE;
+    const end = performance.now() + Math.min(mostMs, Math.max(leastMs, frameMs * share));
+    let step = this.fitting?.next();
+    while (step?.value === true && performance.now() < end) {
+      step = this.fitting?.next();
+    }
+    if (step?.done === false) {
+      return;
+    }
+    this.fitting = null;
+    this.present(subject, null);
+    this.setExploded(this.asked.exploded);
+    this.select(this.asked.slot);
+    this.compare(this.asked.compared);
   }
 
   /** Bring a different subject onto the stage; the hangar opening gets the full shot. */
@@ -363,16 +516,26 @@ export class HangarStageController {
   }
 
   setExploded(exploded: boolean): void {
-    this.stage.setExploded(exploded, this.stageTime);
+    this.asked.exploded = exploded;
+    if (!this.fitting) {
+      this.stage.setExploded(exploded, this.stageTime);
+    }
   }
 
   /** The selected module: lit, lifted, turned toward the camera and framed. */
   select(slot: LoadoutSlot | null): void {
-    this.stage.select(slot);
+    this.asked.slot = slot;
+    if (!this.fitting) {
+      this.stage.select(slot);
+    }
   }
 
   /** Hold a module up on its mount to compare it with what is fitted, or null to put that back. */
   compare(id: ShipModuleId | null): void {
+    this.asked.compared = id;
+    if (this.fitting) {
+      return;
+    }
     const { subject } = this;
     this.stage.compare(
       subject?.kind === 'ship' && id !== null
@@ -529,6 +692,11 @@ export class HangarStageController {
     this.keepHum(page);
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
+    if (this.fitting && this.subject) {
+      this.fit(this.subject, page - this.lastFrameAt);
+      this.lastFrameAt = page;
+      return;
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const took = Math.max(0, page - this.lastFrameAt);
     const step = Math.min(PACE.stepMs, took);
@@ -836,6 +1004,13 @@ export class HangarStageController {
     this.scope.abort();
     this.hum?.stop(0.6);
     this.hum = null;
-    this.renderer.dispose?.();
+    if (this.gl && !this.gl.gl.isContextLost()) {
+      // One pixel is all the picture it needs until the next visit: the full-size ones go. Shut
+      // before its programs were linked it has drawn none, and drawing would hold the page for them.
+      if (programsLinked(this.gl.gl)) {
+        this.gl.renderer.draw(this.stage.frame(this.stageTime, 1, 1), 1, this.grid.spacing);
+      }
+      resting = { ...this.gl, fresh: this.gl.fresh && this.fitting !== null };
+    }
   }
 }

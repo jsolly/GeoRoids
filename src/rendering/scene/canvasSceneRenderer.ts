@@ -7,6 +7,7 @@
  */
 
 import { burstLightOn } from './burstLights';
+import { CanvasHulls } from './canvasHulls';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
 import {
@@ -14,6 +15,7 @@ import {
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
   contourInk,
+  type DustLayer,
   type DustStar,
   dustShift,
   dustStarAt,
@@ -38,24 +40,23 @@ import { FLOOR_SURGE } from './floorSurge';
 import { HEADLIGHT, HEADLIGHT_HALF_WIDTH, HEADLIGHT_ROW, headlightAt } from './headlights';
 import { LightStrokes } from './lightStrokes';
 import { meshAtlas } from './meshes';
-import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
-import { assembleVertex, bankVertex, orientNormal, placeVertex } from './meshPlacement';
+import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
+import { placeVertex, turnVertex } from './meshPlacement';
 import {
-  DUST_LOOK,
+  glintWink,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
   particleCurlAt,
+  particleLiesLow,
   particlePositionAt,
   particleSizeAt,
+  particleSwingAt,
+  SPARK_STRETCH,
 } from './particles';
+import { PUFF_ACROSS, PUFF_DOWN, PUFF_PICTURE, PUFF_STAGES, paintPuffPicture } from './puffs';
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
-  MESH_CARGO,
-  MESH_DAMAGE,
-  MESH_ENGINE,
-  MESH_MUZZLE,
-  MESH_RIM,
   MESH_ROW,
   RIBBON_LOOK,
   RIBBON_SEGMENT_VERTICES,
@@ -64,32 +65,14 @@ import {
   SURGE_ROW,
 } from './sceneFrame';
 import {
-  beaconColor,
-  beaconPhase,
-  beaconStrobe,
-  fillCargoCell,
-  KEY_LIGHT,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
   SHADING,
   SHADOW_DIRECTION,
   shadeFacet,
+  VIGNETTE_BODY_SHARE,
 } from './shading';
-import { type ShipLamps, shipLamps } from './shipDetail';
-import { meshAt } from './shipFits';
-import {
-  hullPart,
-  hullScorch,
-  isCrewPaint,
-  lampLight,
-  rollExposure,
-  SCORCH_DEPTH,
-  SHIP_LIGHT,
-  shadeHullFacet,
-  swellNormal,
-  vividPaint,
-} from './shipLight';
 
 const VOID_STYLE = '#000011';
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
@@ -183,6 +166,7 @@ const segmentNormal: ReliefNormal = [0, 0, 1];
 export class CanvasSceneRenderer {
   /** The shaded relief of each patch as a picture, one pixel per sample. */
   private readonly floorPictures = new WeakMap<ShadedRelief, HTMLCanvasElement>();
+  private readonly puffPictures = new Map<string, HTMLCanvasElement>();
 
   /** The surge's light, gathered at low resolution so overlapping swells never stack. */
   private surgePicture: HTMLCanvasElement | null = null;
@@ -190,9 +174,12 @@ export class CanvasSceneRenderer {
 
   constructor(
     private readonly createCanvas: () => HTMLCanvasElement = () => document.createElement('canvas')
-  ) {}
+  ) {
+    this.hulls = new CanvasHulls(createCanvas);
+  }
 
   private readonly rocks = new CanvasRocks();
+  private readonly hulls: CanvasHulls;
 
   /**
    * Paint `frame` into `ctx`, whose backing store is `pixelRatio` device pixels per
@@ -229,6 +216,7 @@ export class CanvasSceneRenderer {
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
       this.paintParticles(ctx, frame, pixel, 'dust');
+      this.paintVignette(ctx, frame, VIGNETTE_BODY_SHARE);
       // Ribbons sit at effect height, where the GL depth test puts them: over what stands on the
       // floor (a hearth, Town Square's deck) and under every body that flies.
       this.paintMeshes(ctx, frame, pixel, true);
@@ -237,10 +225,9 @@ export class CanvasSceneRenderer {
       this.paintMeshes(ctx, frame, pixel, false);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
       this.paintParticles(ctx, frame, pixel, 'effects');
-      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
-      this.paintVignette(ctx, frame);
+      // The crew's ships are laid over the finished scene, as the GL tiles are.
+      this.hulls.paint(ctx, frame, pixel);
+      this.paintVignette(ctx, frame, 1 - VIGNETTE_BODY_SHARE);
     } finally {
       ctx.restore();
     }
@@ -285,31 +272,56 @@ export class CanvasSceneRenderer {
 
   /** The deep star dust the GL composite lays per pixel, painted per visible lattice cell. */
   private paintStarDust(ctx: SceneCanvasContext, frame: SceneFrame, scale: number): void {
+    for (const layer of STAR_DUST.layers) {
+      this.paintDustLayer(ctx, frame, scale, layer);
+    }
+  }
+
+  private paintDustLayer(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    scale: number,
+    layer: DustLayer
+  ): void {
     const view = frame.view;
-    const { cell } = STAR_DUST;
+    const { cell } = layer;
     const halfWidth = view.width / (2 * view.zoom);
     const halfHeight = view.height / (2 * view.zoom);
     const cssWorld = 1 / view.zoom;
     const devicePixel = 1 / scale;
-    const shiftX = dustShift(view.centerX);
-    const shiftY = dustShift(view.centerY);
+    const shiftX = dustShift(layer, view.centerX);
+    const shiftY = dustShift(layer, view.centerY);
+    const streakX = frame.dustStreak[0] * layer.streak;
+    const streakY = frame.dustStreak[1] * layer.streak;
+    const streak = Math.hypot(streakX, streakY);
     const x0 = Math.floor((view.centerX - shiftX - halfWidth) / cell);
     const x1 = Math.floor((view.centerX - shiftX + halfWidth) / cell);
     const y0 = Math.floor((view.centerY - shiftY - halfHeight) / cell);
     const y1 = Math.floor((view.centerY - shiftY + halfHeight) / cell);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
-        if (!dustStarAt(cx, cy, dust)) {
+        if (!dustStarAt(layer, cx, cy, dust)) {
           continue;
         }
         const [r, g, b] = dust.warm ? STAR_DUST.warm : STAR_DUST.cool;
         const size = Math.max(dust.radius * 2 * cssWorld, devicePixel);
-        // Sub-pixel stars keep their light as coverage, like the GL core.
+        // Sub-pixel stars keep their light as coverage, like the GL core; a streak spreads it.
         const coverage = Math.min(1, (dust.radius * 2 * cssWorld) / devicePixel);
+        const spread = size / (size + 2 * streak);
+        const style = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage * spread));
         const x = dust.x + shiftX;
         const y = dust.y + shiftY;
-        ctx.fillStyle = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage));
-        ctx.fillRect(x - size / 2, y - size / 2, size, size);
+        if (streak > 0) {
+          ctx.strokeStyle = style;
+          ctx.lineWidth = size;
+          ctx.beginPath();
+          ctx.moveTo(x - streakX, y - streakY);
+          ctx.lineTo(x + streakX, y + streakY);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = style;
+          ctx.fillRect(x - size / 2, y - size / 2, size, size);
+        }
       }
     }
   }
@@ -709,7 +721,7 @@ export class CanvasSceneRenderer {
         g * core + (g * hue + (white[1] - g * hue) * bleach) * hot,
         b * core + (b * hue + (white[2] - b * hue) * bleach) * hot
       );
-      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.3 + 0.2 * heat);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.22 + 0.24 * heat);
     }
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -745,19 +757,18 @@ export class CanvasSceneRenderer {
   private paintShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
     const [sx, sy] = SHADOW_DIRECTION;
     this.rocks.paintShadows(ctx, frame, sx, sy);
+    this.hulls.paintShadows(ctx, frame);
     for (let i = 0; i < frame.meshCount; i++) {
       const o = i * MESH_ROW;
       const d = frame.meshes;
-      const base = d[o + 4] as number;
-      const entry = meshAt(base);
       const scale = d[o + 2] as number;
       const angle = d[o + 3] as number;
-      const lift = d[o + 7] as number;
+      const lift = d[o + 6] as number;
       const x = (d[o] as number) + sx * lift * scale;
       const y = (d[o + 1] as number) + sy * lift * scale;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      const outline = entry.silhouette;
+      const outline = silhouetteAt(d[o + 4] as number);
       ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * (d[o + 15] as number));
       ctx.beginPath();
       for (let k = 0; k < outline.length; k += 2) {
@@ -811,7 +822,6 @@ export class CanvasSceneRenderer {
       const angle = d[o + 3] as number;
       const base = d[o + 4] as number;
       const count = d[o + 5] as number;
-      const bank = d[o + 6] as number;
       identity[0] = d[o + 8] as number;
       identity[1] = d[o + 9] as number;
       identity[2] = d[o + 10] as number;
@@ -820,132 +830,40 @@ export class CanvasSceneRenderer {
       const flash = d[o + 13] as number;
       const glow = d[o + 14] as number;
       const alpha = d[o + 15] as number;
-      const spread = d[o + 17] as number;
-      const rim = d[o + MESH_RIM] as number;
-      const cargo = d[o + MESH_CARGO] as number;
-      const cargoLamp = d[o + MESH_CARGO + 1] as number;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      const cb = Math.cos(bank);
-      const sb = Math.sin(bank);
-      const entry = meshAt(base);
-      // A crew hull takes the hero rig: its lights roll further than it does, and its own fire lights it.
-      const lamps = entry.ship ? shipLamps(entry) : null;
-      const litBank = lamps ? bank * SHIP_LIGHT.rollTurn : bank;
-      const litCb = Math.cos(litBank);
-      const litSb = Math.sin(litBank);
       for (let v = 0; v < count; v += 3) {
         const at = (base + v) * MESH_FLOATS_PER_VERTEX;
-        readFacet(vertices, at, spread);
-        bankVertex(corner0, cb, sb, cos, sin);
-        bankVertex(corner1, cb, sb, cos, sin);
-        bankVertex(corner2, cb, sb, cos, sin);
-        // A facet is filled with one normal: the mean of its corners' (they agree on a flat
-        // face; a smooth part's differ and the GL fragment interpolates them).
-        const step = MESH_FLOATS_PER_VERTEX;
-        normal[0] =
-          (vertices[at + 4] as number) +
-          (vertices[at + step + 4] as number) +
-          (vertices[at + 2 * step + 4] as number);
-        normal[1] =
-          (vertices[at + 5] as number) +
-          (vertices[at + step + 5] as number) +
-          (vertices[at + 2 * step + 5] as number);
-        normal[2] =
-          (vertices[at + 6] as number) +
-          (vertices[at + step + 6] as number) +
-          (vertices[at + 2 * step + 6] as number);
-        const length = Math.hypot(normal[0], normal[1], normal[2]) || 1;
-        normal[0] /= length;
-        normal[1] /= length;
-        normal[2] /= length;
-        if (lamps) {
-          swellNormal(normal, facetMiddle(vertices, at, 0), facetMiddle(vertices, at, 1));
+        for (const [k, corner] of [corner0, corner1, corner2].entries()) {
+          const from = at + k * MESH_FLOATS_PER_VERTEX;
+          for (let lane = 0; lane < 4; lane++) {
+            corner[lane as 0 | 1 | 2 | 3] = vertices[from + lane] as number;
+          }
+          turnVertex(corner, cos, sin);
         }
-        orientNormal(normal, litCb, litSb, cos, sin);
+        normal[0] = vertices[at + 4] as number;
+        normal[1] = vertices[at + 5] as number;
+        normal[2] = vertices[at + 6] as number;
+        turnVertex(normal, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
-        if (lamps) {
-          hullPart(material, tone - material, identity, surface);
-        }
-        if (material === MESH_MATERIAL.beacon) {
-          const side = vertices[at + 1] as number;
-          const strobe = beaconStrobe(frame.time, beaconPhase(side));
-          const color = beaconColor(side);
-          surface.emissive[0] *= strobe * color[0];
-          surface.emissive[1] *= strobe * color[1];
-          surface.emissive[2] *= strobe * color[2];
-        } else if (material === MESH_MATERIAL.cargo) {
-          fillCargoCell(tone - material, cargo, cargoLamp, surface);
-        }
-        if (lamps) {
-          this.lightHullFacet(lamps, material, vertices, at, d, o, sb, surface, flash, rim);
-        } else {
-          this.lightFacet(surface, flash, rim);
-        }
+        shadeFacet(
+          {
+            nx: normal[0],
+            ny: normal[1],
+            nz: normal[2],
+            base: surface.base,
+            gloss: surface.gloss,
+            edge: (corner0[3] + corner1[3] + corner2[3]) / 3,
+            flash,
+            emissive: surface.emissive,
+          },
+          shaded
+        );
         this.fillShaded(ctx, frame, x, y, scale, surface, alpha);
       }
     }
-  }
-
-  /** Light the facet in `corner0..2` as crew plating, into `shaded`. */
-  private lightHullFacet(
-    lamps: ShipLamps,
-    material: number,
-    vertices: Float32Array,
-    at: number,
-    row: Float32Array,
-    o: number,
-    sinBank: number,
-    look: ResolvedSurface,
-    flash: number,
-    rim: number
-  ): void {
-    vividPaint(look.base);
-    const mx = facetMiddle(vertices, at, 0);
-    const my = facetMiddle(vertices, at, 1);
-    const intact = 1 - SCORCH_DEPTH * hullScorch(mx, my, row[o + MESH_DAMAGE] as number);
-    for (const c of [0, 1, 2] as const) {
-      look.base[c] *= intact;
-    }
-    shadeHullFacet(
-      {
-        normal: [normal[0], normal[1], normal[2]],
-        base: look.base,
-        emissive: look.emissive,
-        gloss: look.gloss,
-        crewPaint: isCrewPaint(material),
-        edge: rim > 0 ? (corner0[3] + corner1[3] + corner2[3]) / 3 : 0,
-        exposure: rollExposure(my, sinBank),
-        bells: lampLight(lamps.bells, mx, my) * Math.sqrt(row[o + MESH_ENGINE] as number),
-        guns: lampLight(lamps.guns, mx, my) * (row[o + MESH_MUZZLE] as number),
-        flame: identity,
-        flash,
-      },
-      shaded
-    );
-  }
-
-  /** Light the facet in `corner0..2` facing `normal` as anything but crew plating, into `shaded`. */
-  private lightFacet(look: ResolvedSurface, flash: number, rim: number): void {
-    const edge = (corner0[3] + corner1[3] + corner2[3]) / 3;
-    shadeFacet(
-      {
-        nx: normal[0],
-        ny: normal[1],
-        nz: normal[2],
-        base: look.base,
-        gloss: look.gloss,
-        edge,
-        identity,
-        rimStrength: rim,
-        flash,
-        emissive: look.emissive,
-        metal: 0,
-      },
-      shaded
-    );
   }
 
   /** Fill the facet in `corner0..2` with the light in `shaded` and what the bursts round it throw. */
@@ -998,7 +916,7 @@ export class CanvasSceneRenderer {
       const t0 = d[o + 4] as number;
       const life = d[o + 5] as number;
       const age = time - t0;
-      if ((d[o + 12] === PARTICLE_KIND.dust) !== (layer === 'dust')) {
+      if (particleLiesLow(d[o + 12] as number) !== (layer === 'dust')) {
         continue;
       }
       if (age < 0 || age > life || life <= 0) {
@@ -1036,36 +954,51 @@ export class CanvasSceneRenderer {
         paintPuff(ctx, x, y, size, pixel, [r, g, b, a * fade * Math.min(1, progress / 0.12) * 0.8]);
         continue;
       }
-      if (kind === PARTICLE_KIND.dust) {
-        ctx.globalCompositeOperation = 'source-over';
-        const fray = Math.max(0, progress - DUST_LOOK.frayFrom) / (1 - DUST_LOOK.frayFrom);
-        const alpha = a * Math.min(1, progress / 0.04) * (1 - fray) * 0.8;
-        const cooling = Math.max(0, 1 - progress / DUST_LOOK.coolBy) ** 2 * DUST_LOOK.glow * 0.85;
-        const soot = 1 - (1 - DUST_LOOK.soot) * Math.min(1, progress / DUST_LOOK.sootBy);
-        const far = DUST_LOOK.far * soot + cooling * 0.5;
-        const near = DUST_LOOK.key * 0.8 * soot + cooling;
-        const span = size * (1 - 0.35 * fray);
-        paintPuff(ctx, x, y, span, pixel, [r * far, g * far, b * far, alpha]);
-        paintPuff(
-          ctx,
-          x + KEY_LIGHT[0] * span * 0.3,
-          y + KEY_LIGHT[1] * span * 0.3,
-          span * 0.7,
-          pixel,
-          [r * near, g * near, b * near, alpha * 0.8]
+      if (layer === 'dust') {
+        const picture = this.puffPicture(
+          Math.floor((((d[o + 15] as number) * 13) % 1) * PUFF_ACROSS * PUFF_DOWN),
+          Math.min(PUFF_STAGES - 1, Math.floor(progress * PUFF_STAGES)),
+          kind === PARTICLE_KIND.blaze ? 1 : 0,
+          [r, g, b]
         );
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = Math.min(1, a);
+        ctx.drawImage(picture, x - size, y - size, size * 2, size * 2);
+        ctx.globalAlpha = 1;
         continue;
       }
       ctx.globalCompositeOperation = 'lighter';
       if (kind === PARTICLE_KIND.spark) {
         const decay = Math.exp(-drag * age);
-        const sx = vx * decay * 0.035;
-        const sy = vy * decay * 0.035;
-        ctx.lineWidth = size;
-        ctx.strokeStyle = colorStyle(r, g, b, a * fade);
+        let dx = vx * decay;
+        let dy = vy * decay;
+        const launch = Math.hypot(vx, vy);
+        if (curl !== 0 && launch > 1e-3) {
+          const swing = particleSwingAt(curl, d[o + 15] as number, age, d[o + 5] as number);
+          dx += (-vy / launch) * swing;
+          dy += (vx / launch) * swing;
+        }
+        // A comet: broad at the head, a point at the end of its tail.
+        const sx = dx * SPARK_STRETCH;
+        const sy = dy * SPARK_STRETCH;
+        const reach = Math.hypot(sx, sy) || 1;
+        const px = (-sy / reach) * size * 0.5;
+        const py = (sx / reach) * size * 0.5;
+        ctx.fillStyle = colorStyle(r, g, b, a * fade);
         ctx.beginPath();
-        ctx.moveTo(x - sx, y - sy);
-        ctx.lineTo(x + sx, y + sy);
+        ctx.moveTo(x + sx + px, y + sy + py);
+        ctx.lineTo(x - sx, y - sy);
+        ctx.lineTo(x + sx - px, y + sy - py);
+        ctx.fill();
+      } else if (kind === PARTICLE_KIND.glint) {
+        const wink = glintWink(d[o + 15] as number, progress) * (1 - progress ** 2) * a;
+        ctx.lineWidth = Math.max(pixel, size * 0.12);
+        ctx.strokeStyle = colorStyle(r, g, b, wink);
+        ctx.beginPath();
+        ctx.moveTo(x - size * 0.7, y);
+        ctx.lineTo(x + size * 0.7, y);
+        ctx.moveTo(x, y - size * 0.7);
+        ctx.lineTo(x, y + size * 0.7);
         ctx.stroke();
       } else if (kind === PARTICLE_KIND.ring) {
         ctx.lineWidth = Math.max(pixel, size * 0.12);
@@ -1081,23 +1014,64 @@ export class CanvasSceneRenderer {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  private paintVignette(ctx: SceneCanvasContext, frame: SceneFrame): void {
-    const { width, height } = frame.view;
+  /** One puff at one stage of its life, painted once for each color it comes in. */
+  private puffPicture(
+    puff: number,
+    stage: number,
+    burn: 0 | 1,
+    color: readonly [number, number, number]
+  ): HTMLCanvasElement {
+    // Near colors share a picture: dust differs a little from puff to puff.
+    const hue = color.map((c) => Math.round(c * PUFF_HUES) / PUFF_HUES) as [number, number, number];
+    const key = `${puff} ${stage} ${burn} ${hue.join(' ')}`;
+    const drawn = this.puffPictures.get(key);
+    if (drawn) {
+      return drawn;
+    }
+    const picture = this.createCanvas();
+    picture.width = PUFF_PICTURE;
+    picture.height = PUFF_PICTURE;
+    const ctx = picture.getContext('2d');
+    if (ctx) {
+      const image = ctx.createImageData(PUFF_PICTURE, PUFF_PICTURE);
+      paintPuffPicture(image.data, puff, stage, burn, hue);
+      ctx.putImageData(image, 0, 0);
+    }
+    if (this.puffPictures.size >= PUFF_PICTURES_KEPT) {
+      this.puffPictures.clear();
+    }
+    this.puffPictures.set(key, picture);
+    return picture;
+  }
+
+  /**
+   * `share` of the edge darkening over everything painted so far. The bodies are painted between
+   * two of these, so they keep most of their light at the screen's edge.
+   */
+  private paintVignette(ctx: SceneCanvasContext, frame: SceneFrame, share: number): void {
+    const { centerX, centerY, zoom } = frame.view;
+    const width = frame.view.width / zoom;
+    const height = frame.view.height / zoom;
     const radius = Math.hypot(width, height) / 2;
     const gradient = ctx.createRadialGradient(
-      width / 2,
-      height / 2,
+      centerX,
+      centerY,
       radius * 0.45,
-      width / 2,
-      height / 2,
+      centerX,
+      centerY,
       radius
     );
-    gradient.addColorStop(0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0.45)');
+    gradient.addColorStop(0, colorStyle(0, 0, 0, 0));
+    gradient.addColorStop(1, colorStyle(0, 0, 0, 0.45 * share));
+    ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(centerX - width / 2, centerY - height / 2, width, height);
   }
 }
+
+/** Steps of each channel of a puff's color, and how many painted puffs are kept (16 KB each). */
+const PUFF_HUES = 12;
+const PUFF_PICTURES_KEPT = 512;
 
 /** Puffs under this radius in device pixels are plain dots: too small to show a soft edge. */
 const SOFT_PUFF_PIXELS = 4;
@@ -1125,46 +1099,16 @@ function paintPuff(
   ctx.fill();
 }
 
-/**
- * Read one atlas triangle into corner0..2 (x, y, z, edge). A deploying hull
- * pushes the whole facet out along its centroid direction by `spread`.
- */
-function readFacet(vertices: Float32Array, at: number, spread: number): void {
-  const corners = [corner0, corner1, corner2];
-  let towardX = 0;
-  let towardY = 0;
-  if (spread > 0) {
-    for (let k = 0; k < 3; k++) {
-      towardX += vertices[at + k * MESH_FLOATS_PER_VERTEX] as number;
-      towardY += vertices[at + k * MESH_FLOATS_PER_VERTEX + 1] as number;
-    }
-    const length = Math.hypot(towardX, towardY);
-    towardX = length > 1e-4 ? towardX / length : 0;
-    towardY = length > 1e-4 ? towardY / length : 0;
-  }
-  for (let k = 0; k < 3; k++) {
-    const corner = corners[k] as [number, number, number, number];
-    const o = at + k * MESH_FLOATS_PER_VERTEX;
-    assembleVertex(
-      vertices[o] as number,
-      vertices[o + 1] as number,
-      vertices[o + 2] as number,
-      towardX,
-      towardY,
-      spread,
-      corner
-    );
-    corner[3] = vertices[o + 3] as number;
-  }
-}
+let silhouettes: Map<number, Float32Array> | null = null;
 
-/** The middle of the atlas triangle starting at float `at`, along one model axis. */
-function facetMiddle(vertices: Float32Array, at: number, axis: 0 | 1): number {
-  const step = MESH_FLOATS_PER_VERTEX;
-  return (
-    ((vertices[at + axis] as number) +
-      (vertices[at + step + axis] as number) +
-      (vertices[at + 2 * step + axis] as number)) /
-    3
+/** The shadow outline of the mesh whose vertices start at `base`. */
+function silhouetteAt(base: number): Float32Array {
+  silhouettes ??= new Map(
+    Object.values(meshAtlas().entries).map((mesh) => [mesh.base, mesh.silhouette])
   );
+  const silhouette = silhouettes.get(base);
+  if (!silhouette) {
+    throw new Error(`No mesh starts at atlas vertex ${base}`);
+  }
+  return silhouette;
 }

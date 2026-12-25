@@ -3,7 +3,6 @@
   import ChevronIcon from '@lucide/svelte/icons/chevron-right';
   import TurnIcon from '@lucide/svelte/icons/rotate-3d';
   import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
-  import SpeakerIcon from '@lucide/svelte/icons/volume-2';
   import WrenchIcon from '@lucide/svelte/icons/wrench';
   import type { Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
@@ -80,22 +79,6 @@
 
   /** Phones keep the settings behind one key; wider screens always show them. */
   let settingsOpen = $state(false);
-  let settingsKey = $state<HTMLElement | null>(null);
-
-  /** The sheet covers the shot, so a press anywhere else puts it away. */
-  const watchSheet: Attachment<HTMLElement> = (tools) =>
-    on(window, 'pointerdown', ({ target }) => {
-      if (!(target instanceof Node && tools.contains(target))) {
-        settingsOpen = false;
-      }
-    });
-
-  function closeSheet(event: KeyboardEvent) {
-    if (event.key === 'Escape' && settingsOpen) {
-      settingsOpen = false;
-      settingsKey?.focus();
-    }
-  }
 
   /** The cue for turning the ship goes once the player has taken hold of it. */
   let turned = $state(false);
@@ -111,8 +94,6 @@
   );
   const partnerKit = $derived(getShipKit(view.selectedKit === 'scout' ? 'hauler' : 'scout').name);
 </script>
-
-<svelte:window onkeydown={closeSheet} />
 
 <section
   class="start-screen dark"
@@ -131,42 +112,28 @@
         turned = true;
       }}
     >
-      <div class="cues">
-        {#if view.soundWaits}
-          <!-- Any first touch, click or key lets the music in, so this only says so. -->
-          <span class="cue sound-cue">
-            <SpeakerIcon aria-hidden="true" /><span class="for-mouse">Click for sound</span><span
-              class="for-touch"
-            >
-              Tap for sound
-            </span>
-          </span>
-        {/if}
-        <span class="cue turn-cue" class:spent={turned}>
-          <TurnIcon aria-hidden="true" /><span>Drag to turn</span>
-        </span>
-      </div>
+      <span class="turn-cue" class:spent={turned}>
+        <TurnIcon aria-hidden="true" /><span>Drag to turn</span>
+      </span>
     </div>
-    <p id="title-partner-tag" class="partner-tag" class:live={crewFlying} aria-hidden="true">
+    <p class="partner-tag" class:live={crewFlying} aria-hidden="true">
       <span class="partner-ship">{partnerKit}</span>
       <span class="partner-note">{crewFlying ? flying : "Your partner's seat"}</span>
     </p>
 
-    <header class="brand" class:crewed={crewFlying}>
+    <header class="brand">
       <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
       <h1 id="game-title" class="sr-only">GeoRoids</h1>
       <TitleWordmark />
       <p class="tagline">Two pilots against the world</p>
       {#if crewFlying}
-        <!-- A phone has no room for the tag beside the partner's ship: the crew is named here, in the
-             tagline's place, clear of that ship. -->
+        <!-- A phone has no room for the tag beside the partner's ship: the crew is named here. -->
         <p class="brand-crew" aria-hidden="true"><span class="live-dot"></span>{flying}</p>
       {/if}
     </header>
 
-    <div class="tools" {@attach watchSheet}>
+    <div class="tools">
       <Button
-        bind:ref={settingsKey}
         id="open-settings"
         type="button"
         variant="outline"
@@ -183,7 +150,7 @@
       </Button>
       <div id="title-settings" class="settings" class:open={settingsOpen}>
         <p class="settings-title" aria-hidden="true">Settings</p>
-        <Preferences preferences={view.preferences} disabled={!ready || leaving} {onpreference} />
+        <Preferences preferences={view.preferences} disabled={leaving} {onpreference} />
         <a href="/wiki/" class="manual-link">
           <BookIcon aria-hidden="true" /><span>Field manual</span>
         </a>
@@ -194,7 +161,7 @@
       <ShipPicker
         selectedKit={view.selectedKit}
         portraits={view.portraits}
-        disabled={!ready || leaving}
+        disabled={leaving}
         {onselectship}
       />
       <ShipSpec kit={view.selectedKit} loadout={view.loadout} />
@@ -324,15 +291,10 @@
   .stage-window:active {
     cursor: grabbing;
   }
-  .cues {
+  .turn-cue {
     position: absolute;
     right: 24%;
     bottom: 26px;
-    display: flex;
-    gap: 8px;
-    pointer-events: none;
-  }
-  .cue {
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -344,9 +306,10 @@
     font-family: 'Chakra Petch', var(--font-sans);
     font-size: 0.85rem;
     font-weight: 600;
+    pointer-events: none;
     transition: opacity 260ms ease;
   }
-  .cue :global(svg) {
+  .turn-cue :global(svg) {
     width: 17px;
     height: 17px;
     color: var(--title-teal);
@@ -354,31 +317,15 @@
   .turn-cue.spent {
     opacity: 0;
   }
-  /* Late, so a browser that starts the music by itself never shows it. */
-  .sound-cue {
-    animation: fade-in 500ms ease 1.2s backwards;
-  }
-  .for-touch {
-    display: none;
-  }
-  @media (pointer: coarse) {
-    .for-mouse {
-      display: none;
-    }
-    .for-touch {
-      display: inline;
-    }
-  }
   .partner-tag {
     position: fixed;
     z-index: 1;
     top: 0;
     left: 0;
     margin: 0;
-    padding: 2px 10px 18px;
-    background:
-      linear-gradient(rgb(148 197 255 / 60%), rgb(148 197 255 / 0%)) 50% 100% / 1px 13px no-repeat,
-      linear-gradient(rgb(4 10 20 / 66%), rgb(4 10 20 / 66%)) 0 0 / 100% calc(100% - 15px) no-repeat;
+    padding-bottom: 16px;
+    background: linear-gradient(rgb(148 197 255 / 60%), rgb(148 197 255 / 0%)) 50% 100% / 1px 13px
+      no-repeat;
     color: #bcd4f5;
     font-size: 1rem;
     text-align: center;
@@ -477,14 +424,9 @@
     border-color: rgb(252 211 77 / 65%);
     color: var(--title-gold);
   }
-  /* The keyboard's place wears the gold of a chosen ship, on every control here. */
-  .manual-link:focus-visible,
-  .start-screen :global(:is(.settings-key, .hangar-key, .crew button):focus-visible) {
-    border-color: var(--title-gold);
-    outline: 2px solid var(--title-gold);
-    outline-offset: -2px;
-    box-shadow: 0 0 16px rgb(252 211 77 / 45%);
-    color: var(--title-gold-hi);
+  .manual-link:focus-visible {
+    outline: 2px solid var(--title-teal);
+    outline-offset: 2px;
   }
 
   .bay {
@@ -806,7 +748,7 @@
   .start-screen.launching .layout {
     background: transparent;
   }
-  .start-screen.launching :is(.partner-tag, .cues) {
+  .start-screen.launching :is(.partner-tag, .turn-cue) {
     visibility: hidden;
   }
   .start-screen[data-motion='on'].launching :is(.brand, .bay) {
@@ -893,82 +835,6 @@
       height: 46px;
     }
   }
-  /* Shorter still, everything keeps its place above the console, on smaller keys. */
-  @media (max-height: 700px) and (min-width: 761px) {
-    .layout {
-      padding-top: 12px;
-    }
-    .brand {
-      gap: 0;
-      width: clamp(240px, 22vw, 340px);
-    }
-    .tagline {
-      font-size: 1.05rem;
-    }
-    .bay {
-      gap: 7px;
-      padding: 4px 0;
-    }
-    .bay :global(.hangar-key) {
-      height: 42px;
-    }
-    .manual-link {
-      height: 44px;
-    }
-    .enter {
-      min-height: 58px;
-    }
-    .cues {
-      bottom: 14px;
-    }
-  }
-
-  /* A tablet upright: the shot takes the top of the screen from edge to edge, as on a phone, and
-     the ship cards stand beside the figures under it. */
-  @media (min-width: 761px) and (max-aspect-ratio: 1 / 1) {
-    .layout {
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-rows: auto minmax(200px, 1fr) auto auto;
-      grid-template-areas:
-        'brand tools'
-        'stage stage'
-        'bay bay'
-        'dock dock';
-      background: linear-gradient(
-        180deg,
-        rgb(3 7 18 / 62%) 0,
-        rgb(3 7 18 / 0%) 130px,
-        rgb(3 7 18 / 0%) 54%,
-        rgb(3 7 18 / 86%) 68%
-      );
-    }
-    .stage-window {
-      grid-area: stage;
-    }
-    .cues {
-      right: 0;
-      bottom: 14px;
-    }
-    .brand {
-      width: clamp(250px, 34vw, 480px);
-    }
-    .tools {
-      align-items: flex-start;
-      padding: 6px 0 0;
-    }
-    .bay {
-      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr) auto;
-      gap: 16px 28px;
-      padding: 0 0 18px;
-    }
-    .bay > :global(.ship-picker) {
-      grid-row: 1 / 3;
-    }
-    .bay > :global(.ship-spec) {
-      align-self: center;
-    }
-  }
 
   /* Phones upright: logo and settings key, the hero shot with whatever height is left, the ship
      cards and figures, then the console with the pilot's name, the launch and the invite. */
@@ -994,15 +860,10 @@
     .stage-window {
       grid-area: stage;
     }
-    /* Out of the ship's way, in the shot's corners: turning is the sign alone. */
-    .cues {
+    /* Out of the ship's way: the sign alone, in the shot's corner. */
+    .turn-cue {
       right: 0;
       bottom: 10px;
-      left: 0;
-      justify-content: space-between;
-    }
-    .turn-cue {
-      margin-left: auto;
       padding: 7px;
     }
     .turn-cue span {
@@ -1016,23 +877,13 @@
       align-items: center;
       gap: 7px;
       margin: 0;
-      padding: 3px 10px 3px 9px;
-      border: 1px solid rgb(110 231 183 / 38%);
-      border-radius: 3px;
-      background: rgb(3 12 20 / 88%);
       color: #6ee7b7;
       font-size: 0.92rem;
       font-weight: 600;
+      text-shadow: 0 1px 6px #030712;
     }
     .tagline {
       font-size: clamp(0.88rem, 4.1vw, 1rem);
-    }
-    .crewed .tagline {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
     }
     .brand {
       width: auto;
@@ -1165,9 +1016,7 @@
         'stage bay'
         'stage dock';
       column-gap: 16px;
-      --side: clamp(14px, 3.8vw, 32px);
-      padding: max(10px, env(safe-area-inset-top)) max(var(--side), env(safe-area-inset-right)) 0
-        max(var(--side), env(safe-area-inset-left));
+      padding-top: max(10px, env(safe-area-inset-top));
       background: linear-gradient(
         270deg,
         rgb(3 7 18 / 88%) 0,
@@ -1193,18 +1042,12 @@
     .turn-cue {
       display: none;
     }
-    /* Clear of the Hangar key in the other corner. */
-    .cues {
-      right: 8px;
-      bottom: 26px;
-      left: auto;
-    }
     .bay :global(.hangar-key) {
       position: fixed;
       top: auto;
       right: auto;
       bottom: max(10px, env(safe-area-inset-bottom));
-      left: max(var(--side), env(safe-area-inset-left));
+      left: max(32px, env(safe-area-inset-left));
       width: auto;
       height: 44px;
     }
@@ -1224,14 +1067,6 @@
     .crew {
       padding-top: 0;
     }
-    .pilot {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 4px;
-    }
-    .crew :global(button) {
-      width: auto;
-      height: 44px;
-    }
     .enter {
       grid-row: 2;
       grid-column: 1 / -1;
@@ -1240,20 +1075,8 @@
     }
   }
 
-  /* The smallest phones on their side: the Hangar key fills the shot's foot. */
-  @media (max-height: 520px) and (min-width: 561px) and (max-width: 760px) {
-    .cues {
-      display: none;
-    }
-  }
-  @media (max-height: 350px) and (min-width: 561px) {
-    .bay :global(.ship-spec) {
-      display: none;
-    }
-  }
-
   /* A small phone upright: the shot is short, so it goes to the ships alone. */
-  @media (max-width: 760px) and (max-height: 700px) and (max-aspect-ratio: 1 / 1) {
+  @media (max-width: 760px) and (max-height: 700px) {
     .turn-cue {
       display: none;
     }
@@ -1267,7 +1090,7 @@
     .tagline,
     .crew,
     .partner-tag,
-    .cues,
+    .turn-cue,
     .bay :global(.hangar-key),
     .bay :global(.ship-spec) {
       display: none;

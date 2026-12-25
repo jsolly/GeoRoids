@@ -1,33 +1,41 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-1",
-      "case": "1",
+      "id": "play",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-2",
-      "case": "2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-3",
-      "case": "3",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-4",
-      "case": "4",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "minutes": 14
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=$REMOTE_CASE/4",
-  "askedAt": 1798157439075,
-  "target": "0a79a3311491b1465e452ebb6ed44ebcea27bc3e"
+  "port": 4480,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "75",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'node' '/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness/sync.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks/n4' '--world-renderer' 'webgl2'",
+  "askedAt": 1798157569754,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks/s",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/checks/s"
+    ],
+    "links": [
+      [
+        "/home/user/wt-speed-terrain",
+        "."
+      ],
+      [
+        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "e1a29224cf890f81803678f2ac0bd63aef7821d6"
 }

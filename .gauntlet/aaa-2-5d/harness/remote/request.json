@@ -1,21 +1,43 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-before",
-      "case": "before",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-after",
-      "case": "after",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 20
     }
   ],
-  "collect": "results",
-  "command": "\n[ $REMOTE_CASE = before ] && git checkout f26c77ac -- src\ngit diff --stat; mkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null || exit 1\nfor i in 1 2 3; do npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"whole launch\" --reporter=json --outputFile.json=results/r$i.json; done; exit 0",
-  "askedAt": 1798158726152,
-  "target": "f26c77acc3eaae97ef0026e4a3075624d179a95a with uncommitted edits"
+  "port": 4320,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "150",
+    "--jitter",
+    "30",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798158778352,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/phys-r3/sync",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/phys-r3/sync"
+    ],
+    "links": [
+      [
+        "/home/user/wt-physics",
+        "."
+      ],
+      [
+        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "39df061d1948d3880e9b60f51f27333da785116e"
 }

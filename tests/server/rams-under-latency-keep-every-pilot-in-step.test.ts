@@ -2,7 +2,9 @@
 import { assert, expect, it as test } from 'vitest';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { driftRock } from '../../shared/physics/rockStep';
+import { PLAYER_MOTION } from '../../shared/playerMotion';
 import { hullRadiusForKit } from '../../shared/shipKits';
+import { TERRAIN } from '../../shared/terrainConfig';
 import type { Velocity } from '../../shared-types';
 import type { Ship } from '../../src/entities/ship/Ship';
 import {
@@ -25,6 +27,8 @@ import {
 
 /** Open field far from Town Square's furnace intake and the landmark belt. */
 const FIELD = { x: -9_000, y: 9_000 };
+/** The fastest a hull travels, riding a contour current at full speed. */
+const TRAVEL = SHIP.MAX_VELOCITY * (1 + TERRAIN.CONTOUR_SPEED_BONUS);
 /** One way, in frames: 150 ms each way, the worst latency the game is tuned for. */
 const ONE_WAY_FRAMES = 9;
 /**
@@ -238,6 +242,137 @@ test('A pilot riding between two drifting boulders cannot fly faster and faster 
   expect(accepted.length).toBeGreaterThan(0);
   // A boulder can throw a ship at twice its own drift at most, and there are two of them.
   expect(Math.max(...accepted)).toBeLessThan(4 * drift + 0.5);
+});
+
+/** A second, in frames. */
+const PER_SECOND = 60;
+/** How long a tampered page has to make the most of a throw, in frames: five seconds. */
+const FORGED_FRAMES = 300;
+
+/** The furthest a hull thrown at `speed` can honestly be `frames` later, in px. */
+const thrownReach = (speed: number, frames = FORGED_FRAMES): number =>
+  (frames + PLAYER_MOTION.poseLeadFrames) * TRAVEL + speed / (1 - PLAYER_MOTION.knockbackRetention);
+
+/** A parked Scout, and a boulder about to run into it. */
+async function besideFastBoulder() {
+  const world = await testWorld({
+    seed: 22,
+    scene: {
+      pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+      rocks: [
+        {
+          id: 'boulder',
+          material: 'metal',
+          size: 40,
+          at: { x: FIELD.x - 140, y: FIELD.y },
+          velocity: { x: 9, y: 0 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  return { world, pilot: world.pilot('Scout') };
+}
+
+/** The Scout, a step after the boulder threw it: `start` is its row then. */
+async function thrownByBoulder() {
+  const { world, pilot } = await besideFastBoulder();
+  const client = new PredictingClient(pilot, await pilot.frame(), 0);
+  while (client.diagnostics.report().localContacts === 0) {
+    await flyTogether(world, [client], 1, () => hold);
+  }
+  await flyTogether(world, [client], 1, () => hold);
+  const start = actor(await pilot.frame(), pilot.id);
+  expect(start.velocity.x).toBeGreaterThan(FORGED_SPEED);
+  return { world, pilot, start };
+}
+
+test('A pilot thrown by a boulder cannot make the throw last by sending three poses a second', async () => {
+  const { world, pilot, start } = await thrownByBoulder();
+  const { position, velocity } = start;
+  // Each pose says it is one step on from the last, but stands a third of a second's flight from it:
+  // the throw fading over those twenty steps, as if it had faded by only one since the pose before.
+  const EVERY = 20;
+  const POSES = FORGED_FRAMES / EVERY;
+  let { x } = position;
+  let speed = velocity.x;
+  await world.step(EVERY);
+  await forgePoses(
+    world,
+    pilot,
+    POSES - 1,
+    () => {
+      speed *= PLAYER_MOTION.knockbackRetention;
+      for (let step = 0; step < EVERY; step += 1) {
+        x += Math.max(TRAVEL, speed * PLAYER_MOTION.knockbackRetention ** step);
+      }
+      return {
+        position: { x, y: position.y },
+        velocity: { x: speed, y: 0 },
+        motionTick: serverTick(world.engine),
+        bounced: [],
+      };
+    },
+    EVERY
+  );
+  const flown = actor(await pilot.frame(), pilot.id).position.x - position.x;
+  expect(flown).toBeLessThan(thrownReach(velocity.x));
+});
+
+test('A pilot thrown by a boulder cannot leap a whole second on at the speed it first gave them', async () => {
+  const { world, pilot, start } = await thrownByBoulder();
+  const { position, velocity } = start;
+  await world.step(PER_SECOND);
+  await forgePoses(world, pilot, 1, () => ({
+    position: { x: position.x + PER_SECOND * velocity.x, y: position.y },
+    velocity: { x: 0, y: 0 },
+    motionTick: serverTick(world.engine),
+    bounced: [],
+  }));
+  const flown = actor(await pilot.frame(), pilot.id).position.x - position.x;
+  expect(flown).toBeLessThan(thrownReach(velocity.x, PER_SECOND));
+});
+
+test('A pilot cannot fly on for good at the speed of a blow their page never says it has felt', async () => {
+  const { world, pilot } = await besideFastBoulder();
+  // The page never names the boulder, so the blow reaches it as a kick. From then on every pose is
+  // a step at the kick's speed, and owns to none of it.
+  let { x } = FIELD;
+  let speed = 0;
+  await forgePoses(world, pilot, FORGED_FRAMES, () => {
+    const { kick } = actor(latestFrame(pilot), pilot.id).playerMotion ?? {};
+    speed = kick?.x ?? 0;
+    x += speed;
+    return {
+      position: { x, y: FIELD.y },
+      velocity: { x: 0, y: 0 },
+      motionTick: serverTick(world.engine) + 1,
+      bounced: [],
+    };
+  });
+  expect(speed).toBeGreaterThan(FORGED_SPEED);
+  const flown = actor(await pilot.frame(), pilot.id).position.x - FIELD.x;
+  expect(flown).toBeLessThan(thrownReach(speed));
+});
+
+test('A pilot thrown by a boulder cannot keep the throw alive by having every other pose refused', async () => {
+  const { world, pilot, start } = await thrownByBoulder();
+  // One honest step of the throw, then a claim to ride a rail that is nowhere near: the server puts
+  // the hull back where it was, at the speed it had, and its page flies the first step of the throw
+  // again.
+  for (let frame = 0; frame < FORGED_FRAMES; frame++) {
+    const { position, velocity } = actor(await pilot.frame(), pilot.id);
+    const on = { x: position.x + velocity.x, y: position.y + velocity.y };
+    const step = { velocity, motionTick: serverTick(world.engine) + 1, bounced: [] };
+    await forgePoses(world, pilot, 1, () => ({ ...step, position: on }));
+    await forgePoses(world, pilot, 1, () => ({
+      ...step,
+      position: on,
+      contourLock: { height: 0, direction: 1 },
+    }));
+  }
+  const flown = actor(await pilot.frame(), pilot.id).position.x - start.position.x;
+  expect(flown).toBeLessThan(thrownReach(start.velocity.x));
 });
 
 test('A pilot cannot be thrown by a boulder still on its way to them by naming the tick it will reach them', async () => {

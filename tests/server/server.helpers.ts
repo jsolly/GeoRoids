@@ -2039,7 +2039,7 @@ export class PredictingClient {
   fire(): Laser {
     const laser = createLaser(this.ship);
     this.ship.lasers.push(laser);
-    const requestId = this.bolts.fire(laser);
+    const requestId = this.bolts.fire(laser, this.ship);
     this.send('shoot', {
       laserStart: { ...laser.position },
       laserDirection: { ...laser.velocity },
@@ -2179,24 +2179,28 @@ interface ForgedPose {
   motionTick: number;
   /** The rocks it says the hull bounced off. */
   bounced: readonly string[];
+  /** The rail it says the hull rides. */
+  contourLock?: ContourLockState;
 }
 
 /**
- * `pilot`'s page is tampered with: it sends one pose a frame, each saying what `claim` makes of its
- * step, for `frames` frames or until the server refuses one. Returns the speed of each it accepted.
+ * `pilot`'s page is tampered with: it sends `poses` poses, `every` frames apart, each numbered as the
+ * next step and saying what `claim` makes of it, until the server refuses one. Returns the speed of
+ * each it accepted.
  */
 export async function forgePoses(
   world: TestWorld,
   pilot: Pilot,
-  frames: number,
-  claim: (step: number) => ForgedPose
+  poses: number,
+  claim: (step: number) => ForgedPose,
+  every = 1
 ): Promise<number[]> {
   const motion = actor(await pilot.frame(), pilot.id).playerMotion;
   if (!motion) {
     throw new Error(`${pilot.name} has no motion session`);
   }
   const accepted: number[] = [];
-  for (let step = 1; step <= frames; step += 1) {
+  for (let step = 1; step <= poses; step += 1) {
     const pose = claim(step);
     pilot.send('update', {
       id: pilot.id,
@@ -2209,7 +2213,7 @@ export async function forgePoses(
     if (actor(await pilot.frame(), pilot.id).playerMotion?.epoch !== motion.epoch) {
       break;
     }
-    await world.step(1);
+    await world.step(every);
     accepted.push(Math.hypot(pose.velocity.x, pose.velocity.y));
   }
   return accepted;

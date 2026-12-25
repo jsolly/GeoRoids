@@ -3,12 +3,12 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "macos-15",
-      "minutes": 25
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
   "collect": "results",
   "command": "set -u\nH=.gauntlet/aaa-2-5d/harness\nmkdir -p results\nnode $H/stack.mjs start --checkout . --client-port 4330 --server-port 4331 --netem --netem-port 4332 --delay 150 --jitter 30 --loss 0.02 > results/stack.log 2>&1 || { tail -40 results/stack.log; exit 90; }\nnode $H/sync.mjs --client-port 4330 --out results/sync > results/sync.log 2>&1; code=$?\ntail -60 results/sync.log\nnode $H/stack.mjs stop --client-port 4330 >> results/stack.log 2>&1\nexit $code",
-  "askedAt": 1798173468494,
-  "target": "3275ea8db8c7ebaa0089813a98d4ae417b677bca"
+  "askedAt": 1798173468488,
+  "target": "39df061d1948d3880e9b60f51f27333da785116e"
 }

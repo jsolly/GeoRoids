@@ -252,7 +252,15 @@ fades from there; a page that opens an epoch or comes back on a new socket flies
 on from the row's velocity the same way. Pose ticks would not do: a browser that
 has just measured its latency stamps its next step many ticks on. A lost segment
 holds every pose behind it, so that count may trail server time for as long as a
-link can hold them; displacement credit still runs on server time.
+link can hold them; displacement credit still runs on server time. The numbers are
+only the page's word, so the travel a pose shows counts too: a hull that moved as
+far as sixty steps of its fading throw could carry it has spent sixty steps of
+server time, and the throw fades by them however few numbers the poses used
+(`stepsToFly` in `server/core/PlayerMotionService.ts`). An honest pose never
+travels further than its own steps, bar the little a rock pushes a hull that leans
+on it, which the lead covers. Poses still waiting for their tick when a pilot's
+socket closes, or when they come back on a new one, are dropped: the hull coasts, and
+the new page flies on, from the row, not from them.
 Steps of server time that no pose has been flown for yet are how far the pilot's
 page and link are behind, at most the 6 s a live link can hold their poses
 (`CONNECTION_STALE_TIMEOUT_MS`). They stay spendable until poses fly them,
@@ -759,7 +767,12 @@ pilot. The browser stores its guest key locally; see
 Optional asteroid `phenomenon` metadata is preserved on first creation and
 complete/delta updates. `playerProjectiles` carries stable process-unique shot
 IDs, geometry, bounded fractional energy, bounce count, and age. The client
-flies each keyed row's bolt itself (`src/network/prediction/boltMotion.ts`). Reflection energy uses finite
+flies each keyed row's bolt itself (`src/network/prediction/boltMotion.ts`). A shot leaves the
+muzzle, a third of the hull's radius out from the hull, and a plain rock anywhere between the two, or
+around the muzzle, swallows it at once whichever way it points (`rockBeforeMuzzle` in
+`shared/boltFlight.ts`). Cargo in tow or burning under a boost lets every bolt by, there as in
+flight. Around a muzzle inside a mirror, only the nearest face can throw the shot
+back, and only when the shot heads in. Reflection energy uses finite
 numbers in [0,8]; sequences, epochs, and bounce counters remain integers. Core
 upgrades carry bounded charges and expiry.
 

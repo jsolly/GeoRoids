@@ -12,52 +12,6 @@ import {
 import { drawRadarGrid, drawRadarHousing, drawRadarSweep } from './radarBezel';
 
 /**
- * The marks play meets later: a pickup, a crewmate, a reward. A shader belongs to one mix of shape,
- * paint, alpha and blend, so each is painted here as it is there, on whole pixels and off them.
- * Left out, each held play for 200 to 700 ms the first time it was met.
- */
-function warmRareMarks(ctx: CanvasRenderingContext2D, metal: CanvasGradient): void {
-  ctx.save();
-  // A part-clear gradient: a rising icon's bar, a badge with a hollow side and one without.
-  ctx.fillStyle = metal;
-  ctx.globalAlpha = 0.5;
-  ctx.fillRect(170.3, 80.3, 20, 9);
-  ctx.beginPath();
-  ctx.moveTo(200, 80);
-  ctx.lineTo(214, 100);
-  ctx.lineTo(200, 92);
-  ctx.lineTo(186, 100);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(200, 80);
-  ctx.lineTo(214, 90);
-  ctx.lineTo(200, 100);
-  ctx.lineTo(186, 90);
-  ctx.closePath();
-  ctx.fill();
-  // A reward's light, which nothing clips.
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'lighter';
-  const glow = ctx.createRadialGradient(200, 90, 0, 200, 90, 14);
-  glow.addColorStop(0, HUD_INK.points);
-  glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
-  for (const fill of [glow, metal]) {
-    ctx.fillStyle = fill;
-    ctx.fillRect(186, 76, 28, 28);
-    ctx.fillRect(186.3, 76.3, 27, 27);
-  }
-  ctx.beginPath();
-  ctx.moveTo(186, 90);
-  ctx.lineTo(200, 86);
-  ctx.lineTo(214, 90);
-  ctx.lineTo(200, 94);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-/**
  * Paint one of every kind of mark the HUD is made of on its canvas while the title still hides it,
  * and wipe them. The browser builds a shader for each kind the first time it meets one, which holds
  * the whole page for up to a second: here, and not in the middle of the title's launch.
@@ -98,7 +52,6 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = bloom;
   ctx.fillRect(50, 170, 80, 80);
   ctx.restore();
-  warmRareMarks(ctx, metal);
   // Taking the picture sends the marks to the graphics card; wiped unseen, they would never go.
   createImageBitmap(canvas).then(
     (picture) => picture.close(),

@@ -1,35 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 40
+      "id": "command-a",
+      "case": "a",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'desktop:new-cold' 'desktop:old-cold' 'desktop:old-warm' 'desktop:new-warm' 'desktop:new-half' 'phone:old-cold' 'phone:new-cold' 'phone:new-warm' 'phone:old-warm' 'phone:new-half'",
-  "askedAt": 1798177599803,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes-review/probe",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes-review/probe"
-    ],
-    "links": [
-      [
-        "/home/user/wt-speed-draw",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "e56be839787fc084e9788109237cd31df86d7308"
+  "collect": "results",
+  "command": "\nmkdir -p results; export TEST_SUITE=e2e; G=src/entities/ship/Ship.ts; cp $G /tmp/o.ts\nfor v in right snap longway nojoin slow; do case $v in right) x=\"s/zzz/z/\";; snap) x=\"s/this.angle = wrapAngle(this.angle + left \\* RIDE_HEADING.turn);/this.angle = wrapAngle(this.angle - left * RIDE_HEADING.turn);/\";; longway) x=\"s/this.angle = wrapAngle(this.angle + left \\* RIDE_HEADING.turn);/this.angle += (left - Math.sign(left) * 2 * Math.PI) * RIDE_HEADING.turn;/\";; nojoin) x=\"s/ahead: 7, join: 30/ahead: 1, join: 1/\";; slow) x=\"s/turn: 0.24 }/turn: 0.03 }/\";; esac\nsed \"$x\" /tmp/o.ts > $G; echo \"$v $(diff /tmp/o.ts $G | grep -c \"^>\")\" >> results/variants.txt; npm run build > /dev/null || exit 1; npx vitest run --config config/testing/vitest.ts tests/game/flight.test.ts -t \"contour is coming into reach\" --reporter=json --outputFile.json=results/$v.json; done; exit 0",
+  "askedAt": 1798177614802,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26"
 }

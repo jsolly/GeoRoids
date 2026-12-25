@@ -14,14 +14,7 @@ import { ROCK_FACE_GLSL } from '../scene/rockLight';
 import { ROCK_LIGHT, ROCK_MINERAL_GLSL } from '../scene/rockMinerals';
 import { glslFloat, SHADING_GLSL } from '../scene/shading';
 import type { StageView } from './stageCamera';
-import {
-  BLAZE_BOX,
-  FIRE_GLSL,
-  FIRE_NOISE_SIZE,
-  fireNoise,
-  PLUME_BOX,
-  type StageFire,
-} from './stageFire';
+import { FIRE_GLSL, FIRE_NOISE_SIZE, fireNoise, PLUME_BOX, type StageFire } from './stageFire';
 import {
   FLOOR_INK,
   FLOOR_INK_FLOATS,
@@ -38,12 +31,14 @@ import {
   type StageGrids,
   type StageLines,
 } from './stageFloor';
-import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
+import { FOUNDRY_HEAT } from './stageFoundry';
+import { CORE_TONE, STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import { type StageModels, type StageShips, setBody, shipBody, shipParts } from './stageModels';
 import type { StageDecal, StageFrame, StageHero, StageRockKey, StageStreak } from './stageScene';
 import { SHIMMER_GLSL, type StageShimmer } from './stageShimmer';
 import { DOME, MOON, skyRays, stageSky } from './stageSky';
 import { heroCamera, heroKey, heroModel, lampKey, toModel } from './stageSpace';
+import { STONE_GLSL } from './stageStone';
 import { CLOUD_TILE, cloudTile, type StageVeil, VEIL_GLSL } from './stageVeil';
 
 const HEADER = `#version 300 es
@@ -67,6 +62,7 @@ uniform mat3 u_rotation;
 uniform mat3 u_lightFrame;
 uniform mat3 u_viewFrame;
 flat out vec3 v_normal;
+flat out vec3 v_body; // the same normal in the rock's own axes
 flat out vec3 v_facing; // the same normal seen from the camera
 flat out vec2 v_seam;
 flat out float v_tone;
@@ -75,6 +71,7 @@ out vec3 v_point;
 void main() {
   gl_Position = u_viewProjection * (u_model * vec4(a_position, 1.0));
   v_normal = normalize(u_lightFrame * (u_rotation * a_normal));
+  v_body = a_normal;
   v_facing = normalize(u_viewFrame * (u_rotation * a_normal));
   v_seam = a_info.zw;
   v_tone = a_info.x;
@@ -83,19 +80,22 @@ void main() {
 }`;
 
 /**
- * Stage rocks: play's facet light, rounded off toward the rock's own outline, and play's seams
- * burning along the borders, on solids that tumble in depth.
+ * Stage rocks: play's facet light over the mineral's own broken surface (`STONE_GLSL`), rounded off
+ * toward the rock's own outline, and play's seams burning along the borders, on solids that tumble in
+ * depth.
  */
 const ROCK_FRAGMENT = `${HEADER}
 ${SHADING_GLSL}
 ${ROCK_MINERAL_GLSL}
 ${ROCK_FACE_GLSL}
 ${STAGE_RIM_GLSL}
+${STONE_GLSL}
 uniform vec3 u_look; // core glow, mineral id, radius in device pixels
 uniform float u_light;
 uniform mat3 u_rotation;
 uniform mat3 u_lightFrame;
 flat in vec3 v_normal;
+flat in vec3 v_body;
 flat in vec3 v_facing;
 flat in vec2 v_seam;
 flat in float v_tone;
@@ -105,9 +105,9 @@ out vec4 outColor;
 void main() {
   int m = int(u_look.y + 0.5);
   float px = v_border.x * u_look.z;
-  vec3 out3 = normalize(u_lightFrame * (u_rotation * v_point));
-  vec3 n = normalize(v_normal + out3 * ${glslFloat(ROCK_ROUND)});
-  vec3 lit = rockSolid(n, v_tone, stageRimEdge(v_facing.z), u_look.x, m);
+  mat3 lie = u_lightFrame * u_rotation;
+  vec3 lit = stoneLight(v_point, v_body, lie, v_normal, normalize(lie * v_point), ${glslFloat(ROCK_ROUND)}, v_tone,
+    stageRimEdge(v_facing.z), u_look.x, u_look.z, v_tone == ${glslFloat(CORE_TONE)}, m);
   // Hollows near the middle of the lump sit in its own shade.
   lit *= mix(${glslFloat(ROCK_HOLLOW)}, 1.0, smoothstep(0.55, 0.95, v_border.y));
   // A thin catch of light where two cut faces meet, and the seams that burn there.
@@ -257,10 +257,11 @@ void main() {
   float radius = i_a.w * u_focal / max(1.0, (ca.w + cb.w) * 0.5);
   float len;
   float t;
-  if (segmentQuad(i_a.xyz, i_b.xyz, radius * 2.0, a_corner, v_local, len, t)) {
+  if (segmentQuad(i_a.xyz, i_b.xyz, max(radius, 0.75) * 2.0, a_corner, v_local, len, t)) {
     v_length = len;
-    v_radius = radius;
-    v_color = vec4(i_color.rgb * i_b.w, i_color.a);
+    // Never thinner than a pixel can carry, or a fast spark breaks into dots: it dims instead.
+    v_radius = max(radius, 0.75);
+    v_color = vec4(i_color.rgb * i_b.w * sqrt(radius / v_radius), i_color.a);
   }
 }`;
 
@@ -274,17 +275,18 @@ ${SEGMENT_DISTANCE}
 ${GRAIN}
 void main() {
   float q = segmentDistance(v_local, v_length) / max(v_radius, 1e-3);
-  float falloff = exp(-2.2 * q * q);
-  outColor = v_color * falloff + vec4(vec3(grain() * smoothstep(0.0, 0.02, falloff)), 0.0);
+  // A lens disc is flat, a little brighter at its soft edge; every other glow falls off softly.
+  float falloff = v_color.a < 0.0 ? (1.0 - smoothstep(0.78, 1.0, q)) * (0.7 + 0.3 * smoothstep(0.4, 0.85, q)) : exp(-2.2 * q * q);
+  outColor = vec4(v_color.rgb, max(v_color.a, 0.0)) * falloff + vec4(vec3(grain() * smoothstep(0.0, 0.02, falloff)), 0.0);
 }`;
 
 const FIRE_VERTEX = `${HEADER}
 ${SEGMENT_QUAD}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_a; // the bell or the puff's middle, world radius
-layout(location = 2) in vec4 i_b; // the plume's tip or the puff's middle, how raw it burns or a blaze's bell
+layout(location = 2) in vec4 i_b; // the plume's tip or where a puff's light is, how raw it burns
 layout(location = 3) in vec4 i_look; // heat, seed, seconds, ground height
-layout(location = 4) in vec4 i_lit; // light on the smoke, how much it hides; -1 for a plume, -2 for a blaze
+layout(location = 4) in vec4 i_lit; // light on the smoke, how much it hides; -1 for a plume
 uniform float u_focal;
 uniform float u_climb; // world height a unit up the screen climbs
 out vec2 v_local;
@@ -293,6 +295,7 @@ flat out float v_radius;
 flat out vec4 v_look;
 flat out vec4 v_lit;
 flat out vec2 v_rise;
+flat out vec2 v_toward;
 /** A plume in true perspective, so one that blows at the lens widens toward it: \`v_local\` in bell radii. */
 void jet() {
   vec4 ca = u_viewProjection * vec4(i_a.xyz, 1.0);
@@ -306,9 +309,8 @@ void jet() {
   float px = length(d);
   vec2 dir = px > 1e-4 ? d / px : vec2(1.0, 0.0);
   float along = distance(i_a.xyz, i_b.xyz) / i_a.w;
-  vec2 box = i_lit.a < -1.5 ? vec2(${glslFloat(BLAZE_BOX.before)}, ${glslFloat(BLAZE_BOX.across)}) : vec2(${glslFloat(PLUME_BOX.before)}, ${glslFloat(PLUME_BOX.across)});
-  float x = mix(-box.x, along, a_corner.x);
-  float y = a_corner.y * box.y;
+  float x = mix(${glslFloat(-PLUME_BOX.before)}, along, a_corner.x);
+  float y = a_corner.y * ${glslFloat(PLUME_BOX.across)};
   vec4 c = mix(ca, cb, x / along);
   c.xy += vec2(-dir.y, dir.x) * y * i_a.w * u_focal / half_;
   gl_Position = c;
@@ -327,6 +329,9 @@ void main() {
   float t;
   v_radius = i_a.w * u_focal / max(1.0, middle.w);
   v_rise = vec2((i_a.z - i_look.w) / i_a.w, u_climb);
+  vec4 light = u_viewProjection * vec4(i_b.xyz, 1.0);
+  vec2 way = (light.xy / max(1.0, light.w) - middle.xy / max(1.0, middle.w)) * u_viewport;
+  v_toward = way / max(length(way), i_a.w * u_focal / max(1.0, middle.w));
   segmentQuad(i_a.xyz, i_a.xyz, v_radius * 1.55, a_corner, v_local, v_length, t);
 }`;
 
@@ -337,13 +342,13 @@ flat in float v_radius;
 flat in vec4 v_look;
 flat in vec4 v_lit;
 flat in vec2 v_rise;
+flat in vec2 v_toward;
 out vec4 outColor;
 ${FIRE_GLSL}
 ${GRAIN}
 void main() {
-  outColor = v_lit.a < -1.5 ? blaze(v_local, v_length, v_look)
-    : v_lit.a < 0.0 ? plume(v_local, v_length, v_radius, v_look)
-    : puff(v_local, v_radius, v_look, v_lit, v_rise);
+  outColor = v_lit.a < 0.0 ? plume(v_local, v_length, v_radius, v_look)
+    : puff(v_local, v_radius, v_look, v_lit, v_toward, v_rise);
   outColor.rgb += grain() * smoothstep(0.0, 0.02, outColor.r + outColor.g);
 }`;
 
@@ -455,6 +460,21 @@ const WARM_FIRE: StageFire = {
   time: 0,
   raw: 1,
 };
+/**
+ * The same lens, but what it draws tests as `wakeAhead` nearer: the light in a bell is flat, and a
+ * lens that looks into the bell would see its walls cut that light off along a line.
+ */
+function broughtForward(lens: Float32Array, { wake, wakeAhead }: StageFrame): Float32Array {
+  const m = (k: number) => lens[k] as number;
+  const [x, y, z] = wake[0]?.a ?? [0, 0, 0];
+  const depth = m(3) * x + m(7) * y + m(11) * z + m(15);
+  // Depth on screen is `far + near / depth` for any perspective.
+  const far = (m(2) * m(3) + m(6) * m(7) + m(10) * m(11)) / (m(3) ** 2 + m(7) ** 2 + m(11) ** 2);
+  const out = Float32Array.from(lens);
+  out[14] = m(14) + ((m(14) - far * m(15)) * wakeAhead) / Math.max(wakeAhead, depth);
+  return out;
+}
+
 const WARM_SHIMMER: StageShimmer = { x: 0, y: 0, width: 1, height: 1, strength: 0, time: 0 };
 const WARM_VEIL: StageVeil = {
   closed: 1,
@@ -780,7 +800,7 @@ export class GlStageRenderer {
     target[o + 8] = glow.color[0];
     target[o + 9] = glow.color[1];
     target[o + 10] = glow.color[2];
-    target[o + 11] = glow.cover ?? 0;
+    target[o + 11] = glow.disc === true ? -1 : (glow.cover ?? 0);
   }
 
   draw(frame: StageFrame, dpr: number): void {
@@ -831,8 +851,10 @@ export class GlStageRenderer {
     }
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
-    this.drawFires(frame, frame.wakeFires);
-    this.drawGlowList(frame, frame.wake);
+    const { viewProjection } = view;
+    const lens = frame.wakeAhead > 0 ? broughtForward(viewProjection, frame) : viewProjection;
+    this.drawFires(frame, frame.wakeFires, lens);
+    this.drawGlowList(frame, frame.wake, lens);
     gl.depthMask(true);
     gl.bindVertexArray(null);
   }
@@ -1040,7 +1062,7 @@ export class GlStageRenderer {
     this.pass.draw(
       camera,
       {
-        identity: GRID_COLOR,
+        identity: FOUNDRY_HEAT,
         glow,
         mood,
         deck: { spacing: 1, ringRadius: 0, ringStrength: 0 },
@@ -1111,7 +1133,11 @@ export class GlStageRenderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  private drawFires(frame: StageFrame, fires: readonly StageFire[]): void {
+  private drawFires(
+    frame: StageFrame,
+    fires: readonly StageFire[],
+    lens: Float32Array = frame.view.viewProjection
+  ): void {
     if (fires.length === 0) {
       return;
     }
@@ -1121,19 +1147,19 @@ export class GlStageRenderer {
     for (const [i, fire] of fires.entries()) {
       const o = i * FIRE_FLOATS;
       const puff = fire.kind === 'puff';
-      this.fireData.set([...fire.a, fire.radius, ...(puff ? fire.a : fire.b)], o);
-      this.fireData[o + 7] = puff ? 0 : fire.kind === 'plume' ? fire.raw : fire.bell;
-      this.fireData.set([fire.heat, fire.seed, fire.time, puff ? fire.ground : 0], o + 8);
+      this.fireData.set([...fire.a, fire.radius, ...(puff ? fire.from : fire.b)], o);
+      this.fireData[o + 7] = puff ? 0 : fire.raw;
       this.fireData.set(
-        puff ? [...fire.lit, fire.cover] : [0, 0, 0, fire.kind === 'plume' ? -1 : -2],
-        o + 12
+        [puff ? 0 : fire.heat, fire.seed, fire.time, puff ? fire.ground : 0],
+        o + 8
       );
+      this.fireData.set(puff ? [...fire.lit, fire.cover] : [0, 0, 0, -1], o + 12);
     }
     const gl = this.gl;
     const { view } = frame;
     const { program, at } = this.fire;
     gl.useProgram(program);
-    gl.uniformMatrix4fv(at.u_viewProjection, false, view.viewProjection);
+    gl.uniformMatrix4fv(at.u_viewProjection, false, lens);
     gl.uniform2f(at.u_viewport, view.width, view.height);
     gl.uniform1f(at.u_focal, view.focalPx);
     // The light frame's screen down, read for its height.
@@ -1147,24 +1173,33 @@ export class GlStageRenderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, fires.length);
   }
 
-  private drawGlowList(frame: StageFrame, glows: readonly StageStreak[]): void {
+  private drawGlowList(
+    frame: StageFrame,
+    glows: readonly StageStreak[],
+    lens?: Float32Array
+  ): void {
     if (glows.length > MAX_GLOWS) {
       throw new Error(`The stage draws at most ${MAX_GLOWS} glows at once, not ${glows.length}`);
     }
     for (const [i, glow] of glows.entries()) {
       this.packGlow(this.glowData, i, glow);
     }
-    this.drawGlows(frame, this.glowData, glows.length);
+    this.drawGlows(frame, this.glowData, glows.length, lens);
   }
 
-  private drawGlows(frame: StageFrame, data: Float32Array, count: number): void {
+  private drawGlows(
+    frame: StageFrame,
+    data: Float32Array,
+    count: number,
+    lens: Float32Array = frame.view.viewProjection
+  ): void {
     if (count === 0) {
       return;
     }
     const gl = this.gl;
     const { program, at } = this.glow;
     gl.useProgram(program);
-    gl.uniformMatrix4fv(at.u_viewProjection, false, frame.view.viewProjection);
+    gl.uniformMatrix4fv(at.u_viewProjection, false, lens);
     gl.uniform2f(at.u_viewport, frame.view.width, frame.view.height);
     gl.uniform1f(at.u_focal, frame.view.focalPx);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuffer);

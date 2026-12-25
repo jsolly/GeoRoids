@@ -407,37 +407,24 @@ const CREW_SIZE = 1.25;
 
 let bay: HeroShape | null = null;
 
-/** Build the bay a piece at a step, for a page with a picture to keep moving meanwhile. */
-export function* raiseBay(deck: number): Generator<void, HeroShape> {
+/** The bay with its floor under a pedestal whose deck is at `deck`. */
+export function stageBay(deck: number): HeroShape {
   if (!bay) {
     const s = new Solid(43);
     const z = deck - PEDESTAL.height;
     floor(s, z);
-    yield;
     backWall(s, z);
-    yield;
     serviceArm(s, z);
-    yield;
     s.within({ scale: [-1, 1, 1] }, () => serviceArm(s, z));
-    yield;
     stores(s, z);
-    yield;
     for (const { part, at, turn } of CREW) {
-      // The key stands up and to the left, so what they shade lies toward the viewer's right.
-      s.shade([at[0] + 0.03, at[1] - 0.025, z + 0.003], [0.13, 0.1], HERO.floor);
+      // The key stands up and to the left: a figure's shadow leaves its boots and lies away from it,
+      // toward the viewer's right, softer and thinner as it goes.
+      s.shade([at[0] + 0.13, at[1] - 0.085, z + 0.002], [0.16, 0.042], HERO.floor, -33, 0.42);
+      s.shade([at[0] + 0.012, at[1] - 0.008, z + 0.003], [0.058, 0.04], HERO.floor, -33);
       s.within({ at: [at[0], at[1], z], turn: [turn, 0, 0], scale: CREW_SIZE }, () => s.cast(part));
     }
     bay = s.finish();
   }
   return bay;
-}
-
-/** The bay with its floor under a pedestal whose deck is at `deck`. */
-export function stageBay(deck: number): HeroShape {
-  const raising = raiseBay(deck);
-  let step = raising.next();
-  while (!step.done) {
-    step = raising.next();
-  }
-  return step.value;
 }

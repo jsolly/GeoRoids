@@ -1,35 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh'",
-  "askedAt": 1798191812998,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/keytest",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/keytest"
-    ],
-    "links": [
-      [
-        "/home/user/wt-speed-draw",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "a4013c08f2b9ca494754fd3acb0081143ce976ef"
+  "collect": "results",
+  "command": "mkdir -p results; npm run build > results/build.log 2>&1; T() { TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"watches the whole launch|offered the ship to turn\" 2>&1 | grep -v \"^{\\\"version\\\"\" > results/$1.log; }; T small1; T small2; sed -i \"/setViewportSize(TURNING_WINDOW)/d;/setViewportSize(LAUNCH_WINDOW)/d\" tests/game/joining.test.ts; T full1; T full2",
+  "askedAt": 1798191834202,
+  "target": "6e4c92b88c01558b6ac88af93fa16818ebcdc70d with uncommitted edits"
 }

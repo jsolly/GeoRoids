@@ -12,7 +12,7 @@
 import { type Rgb, SHADING_GLSL } from '../../scene/shading';
 import { STAGE_FLOOR_Z } from '../hangarModel';
 import { linkProgram, made } from './glProgram';
-import { CREW_AT_THE_CONTROLS } from './heroCabin';
+import { CABIN_IDLE } from './heroCrew';
 import {
   type DeckState,
   HERO_LIGHT,
@@ -134,6 +134,7 @@ uniform float u_reflect;
 uniform vec2 u_mirror; // how much of a mirrored model shows in the deck, and how fast it fades below it
 uniform float u_fog;
 uniform float u_shadowed;
+uniform float u_clear; // 1 for a pane drawn over what is behind it
 centroid in vec3 v_normal;
 centroid in float v_tone;
 centroid in float v_edge;
@@ -168,6 +169,10 @@ float keyLight(vec3 p, vec3 n) {
 ${SHADOW_TAPS.map(([x, y]) => `  lit += texture(u_shadow, uvz + vec3(${f(x / SHADOW_SIZE)}, ${f(y / SHADOW_SIZE)}, 0.0));`).join('\n')}
   return lit / ${f(SHADOW_TAPS.length)};
 }
+vec3 unitOr0(vec3 v) {
+  float long_ = length(v);
+  return long_ > 0.0 ? v / long_ : vec3(0.0);
+}
 void main() {
   // A mirrored model shows only through the deck: where the sight line meets its plane.
   float mirrored = 0.0;
@@ -194,6 +199,13 @@ void main() {
   vec3 inward = (cross(py, face) * dFdx(v_edge) + cross(face, px) * dFdy(v_edge)) / max(1e-20, dot(face, face));
   float grows = length(inward);
   inward = grows > 0.1 ? inward / grows : vec3(0.0);
+  // The ways along and across the plate, found alike.
+  vec3 runAlong = vec3(0.0);
+  vec3 runAcross = vec3(0.0);
+  if (v_plate.x > 0.0) {
+    runAlong = unitOr0(cross(py, face) * dFdx(v_spot.x) + cross(face, px) * dFdy(v_spot.x));
+    runAcross = unitOr0(cross(py, face) * dFdx(v_spot.y) + cross(face, px) * dFdy(v_spot.y));
+  }
   vec3 n = normalize(v_normal);
   vec3 nx = dFdx(n);
   vec3 ny = dFdy(n);
@@ -228,13 +240,20 @@ void main() {
       inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w, curve,
       mix(shaded, 1.0, u_lampShadow), open, u_identity,
       u_glow * (1.0 + 0.4 * min(u_highlight, 1.0)), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_keyColor, u_rimFrom, u_contact,
-      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake, v_spot, v_plate);
+      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake, v_spot, v_plate, runAlong, runAcross);
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
     color = bayFog(color, v_world.xy);
   }
+  vec3 lit_ = color;
   color = mix(color, u_haze.rgb, u_haze.a);
   float alpha = u_alpha * (u_reflect > 0.5 ? mirrored : 1.0);
+  if (u_clear > 0.5) {
+    // What the pane mirrors lies over the view through it.
+    float cover = glassCover(v_position, n, transpose(turn) * view);
+    outColor = vec4(mix(lit_, u_haze.rgb * cover, u_haze.a) * alpha, cover * alpha);
+    return;
+  }
   outColor = vec4(color * alpha, alpha);
 }`;
 
@@ -255,6 +274,10 @@ const NO_GRID = [0, 0, 0, 0] as const;
 export interface HeroPart extends HeroShape {
   readonly seam: Vec3;
   readonly alone: OcclusionGrid | null;
+  /** A pane: it casts no shadow, and is drawn last, over what is seen through it. */
+  readonly clear?: boolean;
+  /** A part of the crew or its tub: model space taken into the pilot's seat, unless its pose has it elsewhere. */
+  readonly seat?: Float32Array | null;
 }
 
 /** Pieces placed for one frame. */
@@ -331,7 +354,10 @@ export class HeroPass {
       'u_shake',
       'u_reflect',
       'u_mirror',
-      'u_crew',
+      'u_cabin',
+      'u_seat',
+      'u_seated',
+      'u_clear',
       'u_shadow',
       'u_whole',
       'u_alone',
@@ -455,11 +481,6 @@ export class HeroPass {
     return known;
   }
 
-  /** Whether the mesh of `part` is on the GPU. */
-  holds({ vertices }: HeroPart): boolean {
-    return this.meshes.has(vertices);
-  }
-
   /** Free every mesh and grid but these parts' and `wholes`. */
   keepOnly(parts: readonly HeroPart[], wholes: readonly (OcclusionGrid | null)[]): void {
     const gl = this.gl;
@@ -513,7 +534,7 @@ export class HeroPass {
     gl.uniformMatrix4fv(this.shadow.at.u_key, false, this.keyMatrix);
     for (const [index, part] of body.parts.entries()) {
       const pose = body.poses[index];
-      if (pose) {
+      if (pose && !part.clear) {
         gl.uniformMatrix4fv(this.shadow.at.u_model, false, pose.model);
         this.drawMesh(part);
       }
@@ -531,15 +552,39 @@ export class HeroPass {
     gl.uniform1f(at.u_reflect, mirror ? 1 : 0);
     for (const [index, part] of body.parts.entries()) {
       const pose = body.poses[index];
-      if (pose) {
+      if (pose && !part.clear) {
         gl.uniformMatrix4fv(at.u_model, false, pose.model);
-        this.drawMesh(part);
+        this.drawFronts(part, mirror);
       }
     }
     gl.colorMask(true, true, true, true);
   }
 
-  /** Light `body`, shadowed by whatever `castShadow` last drew. */
+  /**
+   * Draw a shape without the backs of its closed parts. They never show, but one ties for depth
+   * with its neighbour along an outline and would catch the light behind the ship there: a string
+   * of bright dots. A mirrored model turns the other way about.
+   */
+  private drawFronts(shape: HeroShape, mirror: boolean): void {
+    const gl = this.gl;
+    const { vao, count } = this.mesh(shape);
+    const closed = Math.min(count, shape.closedFrom ?? count);
+    gl.bindVertexArray(vao);
+    if (closed > 0) {
+      gl.drawElements(gl.TRIANGLES, closed, gl.UNSIGNED_INT, 0);
+    }
+    if (closed < count) {
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(mirror ? gl.FRONT : gl.BACK);
+      gl.drawElements(gl.TRIANGLES, count - closed, gl.UNSIGNED_INT, closed * 4);
+      gl.disable(gl.CULL_FACE);
+    }
+  }
+
+  /**
+   * Light `body`, shadowed by whatever `castShadow` last drew: its panes last, each over what is
+   * behind it. A body with a pane leaves blending on.
+   */
   draw(camera: HeroCamera, show: HeroShow, body: HeroBody): void {
     const gl = this.gl;
     const at = this.hero.at;
@@ -558,7 +603,8 @@ export class HeroPass {
     gl.uniform1f(at.u_perPixel, camera.perPixel);
     gl.uniform3f(at.u_identity, ...show.identity);
     gl.uniform4f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength, deck.wear ?? 0);
-    gl.uniform4fv(at.u_crew, mood.crew ?? CREW_AT_THE_CONTROLS);
+    const cabin = mood.cabin ?? CABIN_IDLE;
+    gl.uniform3f(at.u_cabin, cabin.level, cabin.seconds, cabin.slide);
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
@@ -586,18 +632,39 @@ export class HeroPass {
     if (standing) {
       gl.uniformMatrix4fv(at.u_ground, false, standing.toModel);
     }
-    for (const [index, part] of body.parts.entries()) {
-      const pose = body.poses[index];
-      if (!pose) {
-        continue;
-      }
+    const place = (part: HeroPart, pose: RasterPose) => {
       this.bindGrids(whole, this.grid(part.alone), above);
       gl.uniformMatrix4fv(at.u_model, false, pose.model);
       gl.uniform3f(at.u_seam, ...part.seam);
       gl.uniform1f(at.u_out, pose.out);
       gl.uniform1f(at.u_highlight, pose.highlight);
       gl.uniform1f(at.u_flash, pose.flash);
-      this.drawMesh(part);
+      const seat = pose.seat ?? part.seat;
+      gl.uniform1f(at.u_seated, seat ? 1 : 0);
+      if (seat) {
+        gl.uniformMatrix4fv(at.u_seat, false, seat);
+      }
+      this.drawFronts(part, show.mirror !== undefined);
+    };
+    const panes: [HeroPart, RasterPose][] = [];
+    gl.uniform1f(at.u_clear, 0);
+    for (const [index, part] of body.parts.entries()) {
+      const pose = body.poses[index];
+      if (pose && part.clear) {
+        panes.push([part, pose]);
+      } else if (pose) {
+        place(part, pose);
+      }
+    }
+    if (panes.length > 0) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.uniform1f(at.u_clear, 1);
+      for (const [part, pose] of panes) {
+        place(part, pose);
+      }
+      gl.depthMask(true);
     }
   }
 

@@ -1,7 +1,7 @@
 /**
  * A crew hull as four small pictures: what `shipBake.ts` writes and both world renderers light
- * (`shipLight.ts`). It stands apart from the baker, which loads the hangar's whole hero model,
- * so that only the bake worker and the hangar ever do.
+ * (`shipLight.ts`). It stands apart from the baker, which reads the play models,
+ * so that only the bake worker ever does.
  */
 
 import type { ShipLoadout } from '../../../shared/loadout';

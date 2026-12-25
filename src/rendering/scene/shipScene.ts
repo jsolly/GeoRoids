@@ -1,5 +1,5 @@
 /**
- * Crew hulls in the lit scene: each Scout and Hauler as its hero model, banked
+ * Crew hulls in the lit scene: each Scout and Hauler as its baked picture, banked
  * into the turn with its lighting following the roll, a crew-colored
  * underglow, engine bells that flare with thrust, a muzzle flare and recoil
  * kick when it fires, exhaust ribbons in the pilot's callsign colour, and the lit deploy
@@ -340,7 +340,7 @@ const KIT_WEIGHT: Readonly<Record<ShipKitId, KitWeight>> = {
 /**
  * Firing. Every barrel's fire runs in to one point just ahead of the nose, where the shot is
  * born: the flash blooms there and the bolt leaves from it, so barrels, flash and bolt are one
- * line. Hero hulls draw over every effect, so the fire shows in the open air ahead of the hull.
+ * line. Hulls draw over every effect, so the fire shows in the open air ahead of the hull.
  */
 const MUZZLE = {
   flareLife: 0.09,

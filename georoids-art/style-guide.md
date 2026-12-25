@@ -390,9 +390,9 @@ hulls it passes.
 A hull banks up to 25 degrees into a turn: about 15 in a wide cruising turn, right over in a
 snap, and back to level over about 300 ms. Seen straight down a hull hides its height,
 so while it rolls its height counts for nearly twice as much: the spine slides toward the
-inside of the turn, the side that dips loses up to a third of its width and darkens, and the side that
-rises stays open and lights, whichever way the ship heads. The soft shadow on the floor slides toward the
-wing that dips, and one bar of light sweeps across the canopy. The bells' linings soak up heat
+inside of the turn, the side that dips narrows and goes into shade, and the side that
+rises comes nearer (`HULL_LOOM`), so it widens, lights and shows the hull's flank, whichever way the ship heads. The soft shadow on the floor slides toward the
+wing that dips, and one bar of light sweeps across the plates and the canopy. The bells' linings soak up heat
 with thrust, amber to white, and cool over
 about half a second after it ends. The Hauler's claw hangs on a loose boom that trails through a turn
 and swings once past as the ship settles (`BOOM_SWING`); no hit is ever judged on it. An engine never goes out: at rest a short flame in the
@@ -408,11 +408,11 @@ flash dim, so your hull is the one that reads. Two amber strobes on the wings gl
 twice every second and a half, whoever flies the ship and never two ships in step (`STROBE`). With
 reduced motion they burn steadily. The cargo hold is
 part of the lit hull, never a flat panel over it: nine cells on the Hauler's deck that
-wear the pilot's paint while empty and light aft to fore as gold crates as the hold fills,
+lie dark while empty and light aft to fore as gold crates as the hold fills,
 pulsing while it is full. A shot is one line:
 fire runs from every barrel in to a point in the open ahead of the nose, the flash blooms there and never over the hull,
 amber round a small white heart, for about 90 ms with a blade of flame thrown on ahead, and
-the bolt leaves from it. It lights the nose plating and the floor, and kicks the drawn hull
+the bolt leaves from it. It tints the nose without bleaching it, lights the floor, and kicks the drawn hull
 back, and its light falls on every hull and rock near, as a passing bolt's does in its
 pilot's color. The burning grains it spits are in that color too. The Hauler rocks back slower and takes longer to settle. The bolt is a lance: a
 white-hot head, a long tapering tail in the shooter's color, and a soft streak of light on

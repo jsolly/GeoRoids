@@ -1,5 +1,5 @@
 /**
- * How a crew hull takes light in play. The hull is a baked picture of the hangar's hero
+ * How a crew hull takes light in play. The hull is a baked picture of its play
  * model (`shipBake.ts`); every frame each renderer lights it with the rules here, so the
  * key, the roll, the pilot's colour, the engines, the guns and a blow all still work on it.
  *
@@ -123,8 +123,8 @@ export const SHIP_LIGHT = {
   /** How much further than the hull the lights turn as it rolls. */
   rollTurn: 1.7,
   /** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
-  rollLift: 4,
-  rollFloor: 0.42,
+  rollLift: 5,
+  rollFloor: 0.3,
   rollCeiling: 1.6,
   /** The share of its paint the dropped side always keeps: a quarter of what full light makes of it. */
   dropFloor: 0.26,

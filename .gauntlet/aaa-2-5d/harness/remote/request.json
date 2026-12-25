@@ -2,56 +2,13 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-radar",
-      "case": "radar",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-universe-map",
-      "case": "universe-map",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-tools",
-      "case": "tools",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-flight",
-      "case": "flight",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-joining",
-      "case": "joining",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-hangar",
-      "case": "hangar",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-wiki",
-      "case": "wiki",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; set -o pipefail; case $REMOTE_CASE in server-*) TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --shard=${REMOTE_CASE#server-}/3 2>&1 | tee results/t.log;; wiki) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/wiki 2>&1 | tee results/t.log;; *) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/$REMOTE_CASE.test.ts 2>&1 | tee results/t.log;; esac",
-  "askedAt": 1798191005387,
-  "target": "f6ee2b80130477ee75ae54bfcaac32aee83c55b0 with uncommitted edits"
+  "command": "mkdir -p results; nproc > results/cpu; npm run build > results/build.log 2>&1; for i in 1 2 3 4; do TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --shard=$i/4 > results/raw 2>&1; echo \"exit $?\" >> results/raw; grep -v \"^{\\\"version\\\"\" results/raw > results/t$i.log; done; rm -f results/raw",
+  "askedAt": 1798191072577,
+  "target": "6e4c92b88c01558b6ac88af93fa16818ebcdc70d with uncommitted edits"
 }

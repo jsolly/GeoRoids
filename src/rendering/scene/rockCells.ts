@@ -571,22 +571,6 @@ export function writeCells(
   return { holds: any ? Number.POSITIVE_INFINITY : holds, texels: texel };
 }
 
-/** The body rows a form texture row lists near view point (x, y), in order: the TypeScript twin of `ROCK_CELLS_GLSL`. */
-export function listedRows(texels: Readonly<Float32Array>, x: number, y: number): number[] {
-  const along = (at: number): number =>
-    Math.max(0, Math.min(GRID - 1, Math.floor((at + GRID_REACH) * (GRID / (2 * GRID_REACH)))));
-  const list = texels[MAX_PLANES * 4 + along(y) * GRID + along(x)] as number;
-  const rows: number[] = [];
-  for (let k = 0; k < LIST_ENTRIES; k++) {
-    const row = ((texels[list * 4 + Math.floor(k / 3)] as number) >>> (8 * (k % 3))) & 255;
-    if (row === END_MARK) {
-      break;
-    }
-    rows.push(row);
-  }
-  return rows;
-}
-
 /** How the shaders walk a list: entry by entry to the end mark. Expects `rockRow`. */
 export const ROCK_CELLS_GLSL = `
 ivec2 rockCell(vec2 p) {

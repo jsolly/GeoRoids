@@ -41,7 +41,7 @@ With Sound Effects on, quick pickups climb a scale in the music's own chord, one
 
 ## Cargo and banks
 
-Every ship has an aft cargo bay that fills with gold crates as you collect points, and the ORE bar on your panel says how full it is. Full ships leave pickups for the crew, and a nearly full hold takes only the points that fit, leaving the same drop and expiry for the remainder. Switching to a smaller kit discards cargo above the new hold.
+Every ship has an aft cargo bay that fills with gold crates as you collect points; a full bay pulses with a Cargo Full badge. Full ships leave pickups for the crew, and a nearly full hold takes only the points that fit, leaving the same drop and expiry for the remainder. Switching to a smaller kit discards cargo above the new hold.
 
 ## Furnace offloading
 

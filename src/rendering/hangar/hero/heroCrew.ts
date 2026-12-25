@@ -214,7 +214,7 @@ const PICTURES = [0.2, 0, 0.4] as const;
 /** The visor and the panel's own light are brighter than the glass they are read on. */
 const VISOR_GAIN = 3.2;
 /** The glow over the consoles, as a visor mirrors it from its chin up. */
-const UNDERGLOW = 0.055;
+const UNDERGLOW = 0.02;
 
 /** How lit a screen is at (`u`, `v`), each 0 to 1: `kind` picks a scope, bars, a contour chart or lines of text. */
 function screenFigure(kind: number, u: number, v: number, seconds: number): number {

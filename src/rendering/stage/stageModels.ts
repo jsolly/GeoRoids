@@ -65,8 +65,8 @@ export function setBody(part: HeroPart, model: Float32Array): HeroBody {
   return { parts: [part], poses: [{ model, highlight: 0, flash: 0, out: 1 }], whole: null };
 }
 
-/** The parts the launch goes in close on: folded, a visor's shell would sink into the padding under it. */
-const CLOSE_UP: ReadonlySet<StagePart['slot']> = new Set(['crew', 'canopy']);
+/** The parts the launch goes in close on are drawn as modelled: folded, a visor's thin shell would cross itself. */
+const CLOSE_UP: ReadonlySet<StagePart['slot']> = new Set(['core', 'crew', 'canopy']);
 
 /**
  * A hull's parts as the title draws them. Seated, a part is shadowed by the

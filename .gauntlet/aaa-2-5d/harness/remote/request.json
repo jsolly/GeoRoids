@@ -18,11 +18,11 @@
     "0.02"
   ],
   "command": "'node' 'go.mjs'",
-  "askedAt": 1798157148195,
+  "askedAt": 1798157148189,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/rv-net1/play-wtB",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/rv-net1/play-wtA",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/rv-net1/play-wtB"
+      "/tmp/claude-0/s/855914813762/scratchpad/rv-net1/play-wtA"
     ],
     "links": [
       [

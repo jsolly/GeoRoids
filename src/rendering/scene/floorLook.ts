@@ -466,6 +466,13 @@ vec3 terraceHue(vec3 light, vec3 ground, float share) {
 }`;
 
 /**
+ * Floor light weaker than this (squared, summed) is none. On the very rim of a light's reach its
+ * square falls below the smallest number a graphics card keeps, and dividing by it left lone black
+ * pixels along the rims of the lights on Macs.
+ */
+const FAINTEST_LIGHT = '1e-12';
+
+/**
  * GLSL twin of `floorLightAt`, `inkKeyShade` and `litInk`, and the same lights on the ground
  * (`groundLight`); `u_lights` holds two vec4 per light. `litInk` keeps a flat face; the `On` forms
  * take the relief normal under the point and the lights to add up, one bit each, so a vertex
@@ -503,7 +510,7 @@ void inkLightOn(highp uint near, vec2 world, vec3 n, out float gain, out vec3 ti
       shade = max(shade, s * s);
     }
   }
-  if (weight > 0.0) { tint *= gain / weight; }
+  if (weight > ${FAINTEST_LIGHT}) { tint *= gain / weight; }
 }
 // The lights' glow on 'ground'; 'shade' is the bodies' contact shadow there.
 vec3 groundLight(highp uint near, vec2 world, vec3 n, Terrace at, vec3 ground, out float shade) {
@@ -529,7 +536,7 @@ vec3 groundLight(highp uint near, vec2 world, vec3 n, Terrace at, vec3 ground, o
       shade = max(shade, s * s);
     }
   }
-  if (weight <= 0.0) { return vec3(0.0); }
+  if (weight <= ${FAINTEST_LIGHT}) { return vec3(0.0); }
   float over = max(0.0, glow.x - ${glslFloat(FLOOR_LIGHT.glowKnee)});
   float kept = min(glow.x, ${glslFloat(FLOOR_LIGHT.glowKnee)}) + ${glslFloat(FLOOR_LIGHT.glowRoom)} * (1.0 - exp(-over / ${glslFloat(FLOOR_LIGHT.glowRoom)}));
   return terraceHue(tint / weight * kept, ground, glow.y / glow.x);

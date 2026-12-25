@@ -1,0 +1,94 @@
+# Maintaining the field manual
+
+Astro prerenders the manual at `/wiki/` alongside the game and debug pages. The
+static output is `dist/wiki/index.html`; `/wiki` and `/wiki/` preserve query
+parameters and article fragments such as `/wiki/#hauler`. Ordinary document
+navigation needs no routing middleware, client router or prefetch. The manual
+never starts gameplay or opens a game WebSocket.
+
+`src/content.config.ts` registers the custom loader in
+`src/wiki/contentLoader.ts`. It calls the same validated compiler,
+`scripts/wiki-content.ts`. Astro does not apply a
+second Markdown renderer, and the collection does not use MDX. This loader is the build-time content entrypoint. Development
+refreshes article additions, edits and deletions; changes to generated reference
+inputs rebuild Astro's content module graph.
+
+The static document contains the overview and every article with unique anchors.
+Without JavaScript, readers can follow links, read generated values and view
+illustration posters. `src/components/wiki/WikiShell.svelte` enhances that document
+with shadcn-svelte search controls and navigation, showing one overview, article,
+search or not-found panel. Search covers titles, summaries, headings and rules
+without changing the hash. Clearing search restores the route; following its
+current hash clears search and returns to the route's beginning. Unknown or
+malformed hashes show the manual's not-found panel. Charts and animated media
+mount only for active articles and are disposed on navigation or teardown.
+Svelte components in `src/components/wiki/` render the overview, topic cards,
+article chrome and ship profiles as text; only each article's build-compiled body
+is inserted as HTML.
+
+## Content and coverage
+
+Pages CMS reads the root `.pages.yml` on the selected branch. Open
+<https://app.pagescms.org/jsolly/GeoRoids/main> to find the Field manual collection.
+For edits, select a working branch containing that configuration, then save and
+ship through a PR. Saving uses GitHub's branch permissions; the CMS does not bypass
+the required PR and CI on `main`. Article filenames are stable URLs, so renaming
+and deletion are disabled in the editor. New articles still need developer review
+of coverage. Upload PNG, JPEG, or WebP images through the
+media library; the editor writes `/wiki/uploads/` URLs. Generated demonstrations
+and exact gameplay values remain maintained in their owning source files.
+
+Edit `content/wiki/*.md` directly and ship the change through a PR. Each Markdown file contains title, category, summary, navigation order, related article paths, demonstration placements, and a rich-text body. Each placement selects a demonstration and its matching Heading 2, so the illustration stays beside the relevant text. Update the placement heading when renaming a section. Body images go in `public/wiki/uploads/` as PNG, JPEG, or WebP and are referenced as `/wiki/uploads/<name>` with alternative text. Filenames are stable article IDs; title edits do not change URLs. Avoid renaming published articles because their filename is their URL. When a published topic is replaced, migrate every related link to the replacement article and remove the obsolete page; do not leave an alias that keeps the old ID alive. The build compiles the Wiki through `scripts/wiki-content.ts`, which validates frontmatter, related and body links, image alternative text and upload paths, each ship kit's article and ability demonstration, and each demonstration's placement, text, cited sources, GIF and poster; Markdown renders with HTML disabled, so executable HTML never reaches the page.
+
+`src/wiki/gameReference.ts` generates exact values from game definitions in a collapsed reference below the editable body. Keep each feature to two or three short sentences; explain its action, result, and essential limitation. Link to the owning topic instead of repeating its instructions. Use the existing demonstrations where motion explains the rule. Keep imported tuning values out of the narrative so balance changes do not leave stale copies. Some mechanics use private implementation literals, such as the touch flick threshold; those details remain in the editable prose, so review them when that code changes. Do not create duplicate wiki constants for them. New articles need no TypeScript edits; gameplay changes still require developers to keep coverage current. Explain player-visible behavior, including failure conditions and exceptions. Keep strategy separate from confirmed rules and avoid declaring a best tactic without gameplay evidence.
+
+Use `docs/wiki-coverage.md` as the inventory. A new ship or player-facing mechanic needs an entry or a documented section within an existing entry, plus cross-links. New important interactions need the same treatment. A passing build proves the Wiki compiles, not that its coverage is complete.
+
+Back and Forward return to the scroll position of that visit, including after a reload. A new visit opens at the top.
+
+## Ship profiles
+
+Each ship page pairs an Apache ECharts SVG radar with seven base-stat ratings and exact values. `shipRatings()` in `src/wiki/shipScorecard.ts` derives both displays from the current ship definitions, and `src/components/wiki/ShipScorecard.svelte` renders the values, bubbles and accessible labels. Each stat maps linearly from the fleet minimum to maximum onto 1–5 bubbles, rounded to a whole bubble. Size, shot interval, and ability cooldown reverse the scale so smaller or shorter scores higher. Equal fleet-wide values score 3. These compare base stats, not ability effectiveness or an overall ship ranking.
+
+The Wiki imports only the radar chart and SVG renderer; the build-generated gameplay module graph rejects ECharts in gameplay bundles. Static rendering does not initialize charts. `ShipScorecard.svelte` owns a gated Svelte attachment that mounts the radar only after the shell initializes and only for the active article outside search. The attachment disposes the chart and its resize observer when the article leaves the page; revisiting the same hash keeps the existing chart. Navigation disposes the chart and its resize observer. The HTML values and accessible bubble labels remain the readable counterpart to the visual radar.
+
+Ship hulls render as data-URI images from `serializeKitHullSvg`, as in the game's ship picker. The overview comparison uses the shadcn-svelte table primitive inside the focusable `.table-scroll` region, which stays its only scroll container. Markdown tables in article bodies use the same structure, data slots and utility classes as the committed shadcn-svelte table primitive. Their named, keyboard-focusable `.table-scroll` region is the only scroll container. Empty scorecard bubbles use a muted-foreground ring with at least 3:1 contrast against the page background; filled bubbles keep their brighter solid fill.
+
+## Demonstrations
+
+`src/wiki/media.ts` describes each GIF and its static poster. Each demonstration has a title, descriptive alternative text, a caption explaining the controlled setup, and source files. Assets live in `public/wiki/media/`. Use actual simulation helpers and game geometry in the generator, with scripted inputs and a fixed clock. `scripts/wiki-satellite-demo.ts` records all six Earth-observation pickup hulls from the real `SatellitePickupManager`; keep that simulation separate from panel layout. A section with a demonstration renders its copy and animation in one card, without a repeated caption. Keep the Hauler demonstration on the real tow cable and furnace delivery path, show Scout scan sharing with a teammate radar, and show one environmental asteroid impact reducing health while the ship survives and continues flying. The HUD documentation must describe the local minimap separately from the full-screen universe map opened by M or the Map button, including the shared exploration state and discovered important assets. Keep reflective asteroid behavior in the reflection demonstration. Never invent a visual rule that the game does not implement.
+
+Article demonstrations autoplay their GIF when an article opens; there are no playback controls to operate. When `prefers-reduced-motion: reduce` is active, articles use their static posters. Hiding the browser tab swaps active GIFs to posters, and returning to the tab resumes them when motion is allowed. Posters and descriptive text remain available without animation.
+
+## Generate GIFs
+
+The committed demonstration baseline belongs to linux-x64: Ubuntu 24.04 on x86-64, as on the GitHub `ubuntu-24.04` runner and the Claude Code cloud container, which reproduce it byte for byte. Other platforms rasterize differently; arm64 Linux changes a few pixels and macOS differs more. The generator uses the repository's Node `canvas` package (Cairo), not a Skia backend such as `@napi-rs/canvas`, because Skia rasterizes every demonstration differently; it also uses Python with Pillow pinned in `scripts/wiki-media-requirements.txt`, and the Liberation Sans faces in `scripts/wiki-media-fonts/`. Liberation Sans is metric-compatible with Arial and answers every `Arial` request, and on Linux an empty fontconfig file hides the host's fonts. `scripts/setup-agent-environment.sh` prepares that Pillow Python from the hash-pinned requirements and prints its `export WIKI_MEDIA_PYTHON=…` line beside the `export PATH` line; without it the generator runs `python3`. On linux-x64, run from the checkout root:
+
+```sh
+npm run wiki:media
+```
+
+Generation renders each controlled scene twice and compares frame and GIF hashes before writing GIFs, PNG posters, and `public/wiki/media/manifest.json`, so a scene that does not reproduce fails before anything is written. The manifest records the platform, fixed seed, dimensions, timing, encoder, and hashes. A generation failure exits unsuccessfully. Any other platform refuses to write `public/wiki/media`; `npm run wiki:media -- --output <dir>` still renders a local preview there.
+
+No CI lane compares the committed baseline with regenerated output. When a change moves generator output, regenerate the baseline on linux-x64 (a Claude Code cloud container works), inspect it, and commit it with the change.
+
+## Keeping the Wiki current
+
+When a change adds, changes or removes a player-facing feature, review the affected articles in the same work:
+
+1. Identify the affected rules and demonstrations.
+2. Update the articles; regenerate affected demonstrations on linux-x64 ([Generate GIFs](#generate-gifs)).
+3. Inspect the resulting images and check their behavior against the implementation. Regenerate on linux-x64 when the generator changes; generation checks reproducibility.
+4. Run `npm run build` and check the Wiki on desktop and mobile.
+
+No check enforces this; it is a review rule. CI and builds never write or accept the committed media baseline.
+
+## Live CMS acceptance
+
+Fixture checks prove collection validation and rendering, but do not verify an
+editor session. Select the feature branch in Pages CMS, save an editorial change and upload
+an image there. An agent may perform this check when John authorizes browser
+editing. Validate the resulting Git change,
+inspect the rendered article and image, then publish through `/ship` and verify
+the exact deployed release. Record that acceptance as unverified until the live
+editor save and published result have both been observed.

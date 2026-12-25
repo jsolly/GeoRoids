@@ -11,10 +11,12 @@ import { CanvasHulls } from './canvasHulls';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
 import {
+  blockedLight,
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
   contourInk,
+  type DustLayer,
   type DustStar,
   dustShift,
   dustStarAt,
@@ -25,9 +27,9 @@ import {
   inkKeyShade,
   litInk,
   lockedInk,
-  type RailLight,
   type ReliefNormal,
   type ReliefSample,
+  railDanger,
   railLight,
   reliefAt,
   reliefNormal,
@@ -87,12 +89,12 @@ const identity: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
-const railLit: RailLight = { light: 0, danger: 0 };
 const lit: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
 const dust: DustStar = { x: 0, y: 0, radius: 0, brightness: 0, warm: false };
 const floorSample: FloorLightSample = {
   gain: 0,
   tint: [0, 0, 0],
+  ground: [0, 0, 0],
   shade: 0,
 };
 const lightInk: ContourInkStyle = {
@@ -113,8 +115,8 @@ const LOCK_GLOW_RINGS = 6;
 const SURGE_CSS = 4;
 /** Only swells at least this wide (world units) light the ink: a wake's many narrow ones light the ground alone. */
 const SURGE_INK_RADIUS = 60;
-/** How much of the surge's light lands on ordinary lit ground, faces turned to it and away averaged. */
-const SURGE_GROUND = (FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1) * 0.5;
+/** How much of the surge's light lands on ordinary lit ground. */
+const SURGE_GROUND = FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1;
 /** The twin works out each headlight beam at this many points along it, and half as many across. */
 const HEADLIGHT_POINTS = 96;
 const beamSample = { light: 0, shade: 0 };
@@ -213,12 +215,10 @@ export class CanvasSceneRenderer {
       this.hulls.paintPools(ctx, frame);
       this.paintShadows(ctx, frame);
       this.paintParticles(ctx, frame, pixel, 'dust');
-      // Ribbons sit at effect height, where the GL depth test puts them: over what stands on the
-      // floor (a hearth, Town Square's deck) and under every body that flies.
-      this.paintMeshes(ctx, frame, pixel, true);
+      // Ribbons sit at effect height, under every body as the GL depth test puts them.
       this.paintRibbons(ctx, frame);
       this.rocks.paint(ctx, frame, pixel);
-      this.paintMeshes(ctx, frame, pixel, false);
+      this.paintMeshes(ctx, frame, pixel);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
       this.paintParticles(ctx, frame, pixel, 'effects');
       // The crew's ships are laid over the finished scene, as the GL tiles are.
@@ -271,31 +271,56 @@ export class CanvasSceneRenderer {
 
   /** The deep star dust the GL composite lays per pixel, painted per visible lattice cell. */
   private paintStarDust(ctx: SceneCanvasContext, frame: SceneFrame, scale: number): void {
+    for (const layer of STAR_DUST.layers) {
+      this.paintDustLayer(ctx, frame, scale, layer);
+    }
+  }
+
+  private paintDustLayer(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    scale: number,
+    layer: DustLayer
+  ): void {
     const view = frame.view;
-    const { cell } = STAR_DUST;
+    const { cell } = layer;
     const halfWidth = view.width / (2 * view.zoom);
     const halfHeight = view.height / (2 * view.zoom);
     const cssWorld = 1 / view.zoom;
     const devicePixel = 1 / scale;
-    const shiftX = dustShift(view.centerX);
-    const shiftY = dustShift(view.centerY);
+    const shiftX = dustShift(layer, view.centerX);
+    const shiftY = dustShift(layer, view.centerY);
+    const streakX = frame.dustStreak[0] * layer.streak;
+    const streakY = frame.dustStreak[1] * layer.streak;
+    const streak = Math.hypot(streakX, streakY);
     const x0 = Math.floor((view.centerX - shiftX - halfWidth) / cell);
     const x1 = Math.floor((view.centerX - shiftX + halfWidth) / cell);
     const y0 = Math.floor((view.centerY - shiftY - halfHeight) / cell);
     const y1 = Math.floor((view.centerY - shiftY + halfHeight) / cell);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
-        if (!dustStarAt(cx, cy, dust)) {
+        if (!dustStarAt(layer, cx, cy, dust)) {
           continue;
         }
         const [r, g, b] = dust.warm ? STAR_DUST.warm : STAR_DUST.cool;
         const size = Math.max(dust.radius * 2 * cssWorld, devicePixel);
-        // Sub-pixel stars keep their light as coverage, like the GL core.
+        // Sub-pixel stars keep their light as coverage, like the GL core; a streak spreads it.
         const coverage = Math.min(1, (dust.radius * 2 * cssWorld) / devicePixel);
+        const spread = size / (size + 2 * streak);
+        const style = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage * spread));
         const x = dust.x + shiftX;
         const y = dust.y + shiftY;
-        ctx.fillStyle = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage));
-        ctx.fillRect(x - size / 2, y - size / 2, size, size);
+        if (streak > 0) {
+          ctx.strokeStyle = style;
+          ctx.lineWidth = size;
+          ctx.beginPath();
+          ctx.moveTo(x - streakX, y - streakY);
+          ctx.lineTo(x + streakX, y + streakY);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = style;
+          ctx.fillRect(x - size / 2, y - size / 2, size, size);
+        }
       }
     }
   }
@@ -474,8 +499,6 @@ export class CanvasSceneRenderer {
     ctx.globalCompositeOperation = 'lighter';
     // Runs meet end to end along a curve: a round cap on both would light their joint twice.
     ctx.lineCap = 'butt';
-    // The rail itself is stroked over again in its own light (`paintContourLock`).
-    const kept = 1 - CONTOUR_LOCK_LOOK.hush.ink * frame.contourFocus.hush;
     for (const layer of frame.contours) {
       const segments = layer.segments;
       if (segments.length === 0) {
@@ -505,7 +528,6 @@ export class CanvasSceneRenderer {
           }
           lightInk.alpha = Math.min(1, lightInk.alpha * (1 + FLOOR_SURGE.inkGain * swell));
         }
-        lightInk.alpha *= kept;
         const [r, g, b] = lightInk.color;
         const { ax, ay, bx, by } = segment;
         lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
@@ -582,11 +604,11 @@ export class CanvasSceneRenderer {
       const middle =
         segment.along + Math.hypot(segment.bx - segment.ax, segment.by - segment.ay) / 2;
       const ridden = segment.rail === focus.rail;
-      if (ridden) {
-        railLight(focus, middle, railLit);
-      }
-      const danger = ridden ? Math.round(railLit.danger * LOCK_STEPS) : 0;
-      const light = ridden ? Math.round(railLit.light * LOCK_STEPS) : 0;
+      const warned = ridden ? railDanger(focus, middle) : 0;
+      const danger = Math.round(warned * LOCK_STEPS);
+      const light = ridden
+        ? Math.round(blockedLight(focus, middle, warned, railLight(focus, middle)) * LOCK_STEPS)
+        : 0;
       const last = run.at(-1);
       if (
         last !== undefined &&
@@ -773,13 +795,7 @@ export class CanvasSceneRenderer {
     ctx.closePath();
   }
 
-  /** The meshes that stand on the floor (`depthBias` below 0), or the ones that fly over it. */
-  private paintMeshes(
-    ctx: SceneCanvasContext,
-    frame: SceneFrame,
-    pixel: number,
-    grounded: boolean
-  ): void {
+  private paintMeshes(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     const atlas = meshAtlas();
     const vertices = atlas.vertices;
     const d = frame.meshes;
@@ -787,9 +803,6 @@ export class CanvasSceneRenderer {
     // Painter's order by draw height, like the GL depth test: lower bodies first.
     for (let i = 0; i < frame.meshCount; i++) {
       const o = i * MESH_ROW;
-      if ((d[o + 16] as number) < 0 !== grounded) {
-        continue;
-      }
       const x = d[o] as number;
       const y = d[o + 1] as number;
       const scale = d[o + 2] as number;

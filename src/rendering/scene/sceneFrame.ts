@@ -107,8 +107,6 @@ export interface SceneCapacity {
   ribbonSegments: number;
   /** Swells of the floor's surge (`floorSurge.ts`). */
   surges: number;
-  /** Pushes of the floor's heave (`floorHeave.ts`). */
-  heaves: number;
   particles: number;
 }
 
@@ -130,7 +128,6 @@ export interface SceneDroppedRows {
   lines: number;
   ribbons: number;
   surges: number;
-  heaves: number;
 }
 
 /**
@@ -147,7 +144,6 @@ export class SceneFrame {
   readonly lines: Float32Array;
   readonly ribbons: Float32Array;
   readonly surges: Float32Array;
-  readonly heaves: Float32Array;
   meshCount = 0;
   /** The crew's hulls, the first on top. */
   readonly hulls: HullRow[] = [];
@@ -156,7 +152,6 @@ export class SceneFrame {
   lineCount = 0;
   ribbonSegmentCount = 0;
   surgeCount = 0;
-  heaveCount = 0;
   readonly particles: ParticleRing;
   readonly view: SceneView = { centerX: 0, centerY: 0, zoom: 1, width: 1, height: 1 };
   /** Effects-clock seconds; particles are evaluated at this time. */
@@ -164,15 +159,10 @@ export class SceneFrame {
   contours: readonly ContourLayer[] = [];
   /** The relief under the visible contours (shaded by `shadeRelief`), or plain void when null. */
   floor: FloorRelief | null = null;
+  /** Half-length vector (world units) of the star dust's speed streak (`dustStreak`). */
+  readonly dustStreak: [number, number] = [0, 0];
   /** How far the light over the flats has drifted (`sheenDrift`), in turns of its two tiles. */
   readonly sheenDrift: [number, number] = [0, 0];
-  /** How far the slow light along the index lines has run (`idleRun`), in waves. */
-  idleRun = 0;
-  /**
-   * The one building whose shadow falls over whole terraces (Town Square's deck): its middle and
-   * radius, and the height of the ground it stands on. `radius` 0: none in view.
-   */
-  readonly cast = { x: 0, y: 0, radius: 0, ground: 0 };
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
@@ -190,7 +180,6 @@ export class SceneFrame {
     rail: 0,
     along: 0,
     loop: 0,
-    length: 0,
     way: 1,
     strength: 0,
     ahead: 1,
@@ -200,11 +189,8 @@ export class SceneFrame {
     color: [0, 0, 0],
     pulseReach: 0,
     pulseStrength: 0,
-    pulseBack: 1,
-    contact: 0,
     flowAt: 0,
     flowStrength: 0,
-    hush: 0,
     blocked: 0,
   };
   droppedMeshes = 0;
@@ -213,7 +199,6 @@ export class SceneFrame {
   droppedLines = 0;
   droppedRibbons = 0;
   droppedSurges = 0;
-  droppedHeaves = 0;
   /** Rows not yet open to what is being drawn. */
   held: Readonly<Record<keyof typeof CREW_ROOM, number>> = CREW_ROOM;
 
@@ -226,7 +211,6 @@ export class SceneFrame {
       capacity.ribbonSegments * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX
     );
     this.surges = new Float32Array(capacity.surges * SURGE_ROW);
-    this.heaves = new Float32Array(capacity.heaves * SURGE_ROW);
     this.particles = new ParticleRing(capacity.particles);
   }
 
@@ -244,13 +228,11 @@ export class SceneFrame {
     this.headlightCount = 0;
     this.ribbonSegmentCount = 0;
     this.surgeCount = 0;
-    this.heaveCount = 0;
     this.droppedMeshes = 0;
     this.droppedRocks = 0;
     this.droppedLines = 0;
     this.droppedRibbons = 0;
     this.droppedSurges = 0;
-    this.droppedHeaves = 0;
     this.view.centerX = view.centerX;
     this.view.centerY = view.centerY;
     this.view.zoom = view.zoom;
@@ -260,10 +242,7 @@ export class SceneFrame {
     this.contourFocus.strength = 0;
     this.contourFocus.pulseStrength = 0;
     this.contourFocus.flowStrength = 0;
-    this.contourFocus.hush = 0;
-    this.cast.radius = 0;
     this.contourFocus.blocked = 0;
-    this.contourFocus.contact = 0;
     this.particles.retire(time);
   }
 
@@ -562,11 +541,10 @@ export function pushFloorLight(
 export const SURGE_EDGE = 2.2;
 
 /**
- * Add one swell of the floor's surge, a ridge from (`fromX`, `fromY`) to (`toX`, `toY`), two
- * different points: ground `height` world units up along its middle, falling off as a
+ * Add one swell of the floor's surge, a ridge from (`fromX`, `fromY`) to (`toX`, `toY`), or a dome
+ * where the two are one point: ground `height` world units up along its middle, falling off as a
  * gaussian of `radius`, lit `light` strong in `color`. Height and light run evenly from their
- * values at the start to those at the end, so ridges laid end to end add up to one without a seam;
- * one shorter than its radius alone is lower than `height`.
+ * values at the start to those at the end, so ridges laid end to end show no step where they join.
  * Swells out of view are skipped.
  */
 export function pushSurge(
@@ -605,49 +583,6 @@ export function pushSurge(
   d[o + 10] = fromLight;
   d[o + 11] = light;
   frame.surgeCount += 1;
-}
-
-/**
- * Add one push of the floor's heave: the ground along the line from (`fromX`, `fromY`) to (`toX`,
- * `toY`), dying out over `radius` to either side, is shoved by the first push at its start and
- * the second at its end (world units). A row is a swell's, drawn by the same shader into a field of
- * its own: the push along x is its height, and along y the green of its light.
- */
-export function pushHeave(
-  frame: SceneFrame,
-  fromX: number,
-  fromY: number,
-  toX: number,
-  toY: number,
-  radius: number,
-  fromPushX: number,
-  fromPushY: number,
-  toPushX: number,
-  toPushY: number
-): void {
-  const reach = radius * SURGE_EDGE + Math.hypot(toX - fromX, toY - fromY) / 2;
-  if (!frame.isVisible((fromX + toX) / 2, (fromY + toY) / 2, reach)) {
-    return;
-  }
-  if (frame.heaveCount >= frame.capacity.heaves) {
-    frame.droppedHeaves += 1;
-    return;
-  }
-  const o = frame.heaveCount * SURGE_ROW;
-  const d = frame.heaves;
-  d[o] = fromX;
-  d[o + 1] = fromY;
-  d[o + 2] = toX;
-  d[o + 3] = toY;
-  d[o + 4] = 0;
-  d[o + 5] = 1;
-  d[o + 6] = 0;
-  d[o + 7] = radius;
-  d[o + 8] = fromPushX;
-  d[o + 9] = toPushX;
-  d[o + 10] = fromPushY;
-  d[o + 11] = toPushY;
-  frame.heaveCount += 1;
 }
 
 /** Glow strength relative to the core for every line but the contours. */

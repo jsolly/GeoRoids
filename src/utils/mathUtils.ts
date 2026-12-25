@@ -9,6 +9,10 @@ export function addPositionAndVelocity(pos: Position, vel: Velocity): Position {
   return { x: pos.x + vel.x, y: pos.y + vel.y };
 }
 
+export function getVelocityMagnitude(vel: Velocity): number {
+  return Math.hypot(vel.x, vel.y);
+}
+
 export function getDistance(pos1: Position, pos2: Position): number {
   return Math.hypot(pos1.x - pos2.x, pos1.y - pos2.y);
 }

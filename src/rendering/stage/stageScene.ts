@@ -798,9 +798,9 @@ const DARK: HeroMood = {
 };
 const FOUNDRY: HeroMood = {
   ...CHOSEN,
-  key: 0.85,
+  key: 1.2,
   keyColor: HERO_LIGHT.keyColor,
-  fill: 1.5,
+  fill: 2.2,
   rim: 1.4,
   rimFrom: HERO_LIGHT.rimDirection,
   warm: 2.6,
@@ -808,7 +808,7 @@ const FOUNDRY: HeroMood = {
   warmRim: 0,
   contact: 1,
   mirror: 0.5,
-  under: [1.5, 0.62, 0.2],
+  under: [2.2, 0.85, 0.25],
   haze: [0.1, 0.06, 0.09],
   hazeShare: 0.26,
 };

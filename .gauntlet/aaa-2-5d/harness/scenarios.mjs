@@ -1040,6 +1040,34 @@ export const scenarios = {
     ],
   },
 
+  'hud-lost': {
+    description:
+      'A partner is destroyed: Orion flies beside the observer, then its ship is lost on screen, ' +
+      'the call and the marker where it fell, and the pair flies on past the place; then Lyra far off.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    stage: (layout) => flightScene(layout, { ringRadius: 640 }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'cruise', ms: 3000, radius: 320 },
+      { action: 'wreck', pilot: 'Orion' },
+      {
+        action: 'cruise',
+        ms: 6000,
+        radius: 320,
+        captures: [
+          { atMs: 700, name: 'lost' },
+          { atMs: 2600, name: 'waiting' },
+          { atMs: 5500, name: 'after' },
+        ],
+      },
+      { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 9] },
+      { action: 'cruise', ms: 4000, radius: 320 },
+      { action: 'wreck', pilot: 'Lyra' },
+      { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 700, name: 'lost-far' }] },
+    ],
+  },
+
   'town-square': {
     description: 'Visit Town Square: arrival, a lap of the hearth and its menu.',
     observerKit: 'scout',

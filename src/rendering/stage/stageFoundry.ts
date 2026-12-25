@@ -13,7 +13,7 @@ import { HERO, Solid, type Vec3 } from '../hangar/hero/solid';
 import type { Rgb } from '../scene/shading';
 
 const UP: Vec3 = [0, 0, 1];
-const { steel, mech, copper, amber, slate, light, lamp, rubber, bore } = HERO;
+const { steel, mech, copper, amber, slate, light, lamp, rubber } = HERO;
 
 /** Where the fire burns over the floor, and how wide: the scene lights it there. */
 export const FOUNDRY_MELT = { height: 0.5, radius: 0.74 } as const;
@@ -23,6 +23,9 @@ export const FOUNDRY_HEAT: Readonly<Rgb> = [0.86, 0.24, 0.035];
 
 /** The plates the ring wall is built of, and how wide a gap shows the fire between two. */
 const WALL = { plates: 12, foot: 1.72, head: 1.42, inner: 1.02, high: 0.78, gap: 5 } as const;
+
+/** The tone of glowing metal: a deep, even red with no white core to it, as a lamp has. */
+const EMBERED = 0.22;
 
 /** A block between two angles, in degrees, whose section is `corners`: radius and height. */
 function wedge(
@@ -39,8 +42,22 @@ function wedge(
       return corners.map(([r, z]): Vec3 => [Math.cos(turn) * r, Math.sin(turn) * r, z]);
     }),
     material,
-    { caps: [material, material] }
+    { caps: [material, material], ...(material === light ? { tone: () => EMBERED } : {}) }
   );
+}
+
+/** A block of glowing metal. */
+function seam(s: Solid, [x, y, z]: Vec3, [dx, dy, dz]: Vec3): void {
+  const ring = (h: number): Vec3[] => [
+    [x - dx / 2, y - dy / 2, h],
+    [x + dx / 2, y - dy / 2, h],
+    [x + dx / 2, y + dy / 2, h],
+    [x - dx / 2, y + dy / 2, h],
+  ];
+  s.skin([ring(z - dz / 2), ring(z + dz / 2)], light, {
+    caps: [light, light],
+    tone: () => EMBERED,
+  });
 }
 
 function ringWall(s: Solid, z: number): void {
@@ -58,18 +75,20 @@ function ringWall(s: Solid, z: number): void {
     { sides: 48 }
   );
   // The core the plates are hung on, red hot where they part.
-  s.turned(
-    [0, 0, z],
-    UP,
-    [
-      [0.1, foot - 0.12],
-      [high - 0.08, head - 0.1],
-      [high - 0.08, inner],
-      [0.3, inner - 0.12],
-    ],
-    (band) => (band === 0 ? light : bore),
-    { sides: 48 }
-  );
+  for (let k = 0; k < plates; k++) {
+    wedge(
+      s,
+      (k * 360) / plates,
+      ((k + 1) * 360) / plates,
+      [
+        [inner, z + 0.1],
+        [foot - 0.12, z + 0.1],
+        [head - 0.1, z + high - 0.06],
+        [inner, z + high - 0.06],
+      ],
+      light
+    );
+  }
   const step = 360 / plates;
   for (let k = 0; k < plates; k++) {
     const [a, b] = [k * step + gap / 2, (k + 1) * step - gap / 2];
@@ -139,9 +158,9 @@ function ringWall(s: Solid, z: number): void {
         });
       }
       s.box([foot - 0.02, 0, z + 0.31], [0.06, 0.26, 0.1], rubber, { bevel: 0.012 });
-      s.box([foot + 0.005, 0, z + 0.31], [0.05, 0.2, 0.035], light, { bevel: 0.006 });
+      seam(s, [foot + 0.005, 0, z + 0.31], [0.05, 0.2, 0.035]);
       // The intake's lights, round the inside of the lip.
-      s.box([inner - 0.045, 0, z + top + 0.03], [0.05, 0.3, 0.045], light, { bevel: 0.01 });
+      seam(s, [inner - 0.045, 0, z + top + 0.03], [0.05, 0.3, 0.045]);
     });
   }
   s.turned(
@@ -161,7 +180,7 @@ function conduit(s: Solid, z: number, turn: number, long: number): void {
   s.within({ turn: [turn, 0, 0] }, () => {
     const from = WALL.foot + 0.1;
     s.box([from + long / 2, 0, z + 0.05], [long, 0.52, 0.1], mech, { bevel: 0.03 });
-    s.box([from + long / 2, 0, z + 0.16], [long, 0.12, 0.05], light, { bevel: 0.012 });
+    seam(s, [from + long / 2, 0, z + 0.16], [long, 0.12, 0.05]);
     const bays = Math.round(long / 0.62);
     for (let k = 0; k <= bays; k++) {
       const x = from + (long * k) / bays;
@@ -184,7 +203,7 @@ function conduit(s: Solid, z: number, turn: number, long: number): void {
       taper: [0.8, 0.8],
     });
     s.box([from + long + 0.24, 0, z + 0.54], [0.3, 0.42, 0.08], steel, { bevel: 0.02 });
-    s.box([from + long + 0.49, 0, z + 0.27], [0.04, 0.34, 0.07], light, { bevel: 0.01 });
+    seam(s, [from + long + 0.49, 0, z + 0.27], [0.04, 0.34, 0.07]);
   });
 }
 

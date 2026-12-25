@@ -390,6 +390,21 @@ export const actions = {
     return { revived: !(await shown(mate, UI.downed)) };
   },
 
+  /** Destroy wingman `pilot`'s ship by one blow (stage-server.mjs), while everyone flies on. */
+  async wreck(ctx, step) {
+    const response = await fetch(`${ctx.session.serverOrigin}/harness/wreck`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pilot: step.pilot }),
+    });
+    const { error } = await response.json();
+    if (!response.ok) {
+      return { achieved: false, reason: error ?? `status ${response.status}` };
+    }
+    await captureIf(ctx, step.capture);
+    return { wrecked: step.pilot };
+  },
+
   /** Sit still in a hazard until it downs the observer. Captures: `downed`, then `waiting`. */
   async goDown(ctx, step) {
     const observer = ctx.observer;

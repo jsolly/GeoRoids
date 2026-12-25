@@ -65,7 +65,6 @@
       inPlay: false,
       touchMode: false,
       braking: false,
-      seenThrough: false,
       toolCycle: { count: 0, changed: false },
       tools: [],
       fitted: '',
@@ -83,7 +82,6 @@
       contourLock: {
         name: 'Contour Lock',
         blocked: false,
-        lit: false,
         active: false,
         disabled: true,
         pressed: false,
@@ -160,28 +158,7 @@
     y: number;
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
-  /**
-   * Whether a pointer is on the radar now (a mouse over it, or a finger while it is down) or the
-   * keyboard has walked to it. The dial lights and says what it opens for just that long.
-   */
-  let radarLit = $state(false);
-  function leaveRadar(): void {
-    cancelRadarPress();
-    radarLit = false;
-  }
-  /**
-   * A click or a tap leaves the page's focus on the dial, which would keep it lit for the rest of the
-   * flight, and the fire key would press it. It goes back to the playfield; the keyboard's own stays.
-   */
-  function releaseRadar(event: PointerEvent): void {
-    cancelRadarPress();
-    if (event.pointerType === 'touch') {
-      radarLit = false;
-    }
-    canvas.focus({ preventScroll: true });
-  }
   function openMapFromRadar(): void {
-    radarLit = false;
     radarHintRetired = true;
     radarHintVisible = false;
     if (startup.kind === 'ready') {
@@ -195,7 +172,6 @@
     }
   }
   function pressRadar(event: PointerEvent): void {
-    radarLit = true;
     if (!touchControls || event.pointerType !== 'touch') {
       return;
     }
@@ -380,7 +356,6 @@
               wrapper.style.setProperty('--mobile-controls-top', `${geometry.mobileControlsTop}px`);
               wrapper.style.setProperty('--notice-x', `${geometry.noticeX}px`);
               wrapper.style.setProperty('--notice-y', `${geometry.noticeY}px`);
-              wrapper.style.setProperty('--hud-scale', `${geometry.hudScale}`);
               wrapper.style.setProperty('--radar-tip-y', `${geometry.tipY}px`);
               wrapper.style.setProperty('--map-toggle-x', `${geometry.mapX}px`);
               wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
@@ -490,26 +465,16 @@
         type="button"
         class="radar-map-toggle"
         class:is-touch={touchControls}
-        class:is-lit={radarLit}
         aria-label={touchControls
           ? 'Open universe map: press and hold the radar'
           : 'Open universe map, M'}
         aria-keyshortcuts={touchControls ? undefined : 'M'}
         aria-expanded={view.overlay === 'universe-map'}
         onpointerdown={pressRadar}
-        onpointerenter={(event) => {
-          radarLit = event.pointerType !== 'touch';
-        }}
         onpointermove={moveRadarPress}
-        onpointerup={releaseRadar}
-        onpointercancel={leaveRadar}
-        onpointerleave={leaveRadar}
-        onfocus={(event) => {
-          radarLit ||= event.currentTarget.matches(':focus-visible');
-        }}
-        onblur={() => {
-          radarLit = false;
-        }}
+        onpointerup={cancelRadarPress}
+        onpointercancel={cancelRadarPress}
+        onpointerleave={cancelRadarPress}
         oncontextmenu={(event) => event.preventDefault()}
         onclick={(event) => {
           // A touch opens the map only by holding; keyboard and assistive clicks always open it.
@@ -518,7 +483,7 @@
           }
         }}
       >
-        {#if radarLit}<span class="radar-map-label hud-slab">Open map</span>{/if}
+        <span class="radar-map-label hud-slab">Open map</span>
       </button>
       <!-- The hint draws above the performance collector, so it steps aside for any overlay. -->
       <p
@@ -669,7 +634,6 @@
     border: 0;
     border-radius: 50%;
     background: transparent;
-    outline: none;
     cursor: pointer;
     transition:
       box-shadow 160ms ease,
@@ -682,12 +646,14 @@
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
   }
-  /* Lit in crew teal while a pointer is on it, never by `:hover`, which a phone keeps after a touch. */
-  .radar-map-toggle.is-lit {
-    background: rgb(94 234 212 / 7%);
+  /* A phone keeps a hover after a touch, so only real pointers light the radar on hover. */
+  .radar-map-toggle:not(.is-touch):hover,
+  .radar-map-toggle:focus-visible {
+    background: rgb(167 139 250 / 8%);
     box-shadow:
-      0 0 0 2px rgb(94 234 212 / 80%),
-      0 0 16px 3px rgb(94 234 212 / 30%);
+      0 0 0 2px rgb(167 139 250 / 75%),
+      0 0 18px 4px rgb(167 139 250 / 35%);
+    outline: none;
   }
   .radar-map-label {
     --hud-cut: 6px;
@@ -699,7 +665,13 @@
     color: var(--foreground);
     font: 600 11px var(--font-display);
     white-space: nowrap;
+    opacity: 0;
+    transition: opacity 160ms ease;
     pointer-events: none;
+  }
+  .radar-map-toggle:not(.is-touch):hover .radar-map-label,
+  .radar-map-toggle:focus-visible .radar-map-label {
+    opacity: 1;
   }
   .radar-map-hint {
     --hud-cut: 7px;
@@ -749,7 +721,7 @@
     font-size: 14px;
     font-weight: 700;
   }
-  /* In flight it stands under the place of the HUD's own passing notices. */
+  /* In flight the HUD's call-outs own the top centre, so the notice stands clear under them. */
   .network-banner.is-in-play {
     left: var(--notice-x, 50%);
     top: var(--notice-y, 132px);

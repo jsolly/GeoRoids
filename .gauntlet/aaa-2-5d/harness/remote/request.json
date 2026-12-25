@@ -1,27 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-phone-hud-downed",
-      "case": "phone-hud-downed",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-lost",
-      "case": "desktop-hud-lost",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-spill-crew",
-      "case": "phone-hud-spill-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --reduced-motion",
-  "askedAt": 1798176777556,
-  "target": "e51fb86a827a11370e82d184bf6eadb5f2e9fb6b with uncommitted edits"
+  "port": 4470,
+  "stackArgs": [],
+  "command": "'node' 'play.mjs' 'phone'",
+  "askedAt": 1798176828809,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r10/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r10/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p3-rocks",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "90650c42261cc63fb11cda6d8c3c8533d46c8520"
 }

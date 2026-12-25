@@ -2,20 +2,38 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-title-launch-hauler",
-      "case": "phone-title-launch-hauler",
+      "id": "command-wide-mine-chain",
+      "case": "wide-mine-chain",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 75
+      "minutes": 40
     },
     {
-      "id": "command-desktop-title-launch-hauler",
-      "case": "desktop-title-launch-hauler",
+      "id": "command-phone-mine-chain",
+      "case": "phone-mine-chain",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 75
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-mine",
+      "case": "wide-mine",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-deliver",
+      "case": "wide-deliver",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-take-damage",
+      "case": "wide-take-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "collect": "rec",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out rec --profiles \"${REMOTE_CASE%%-*}\" --scenarios \"${REMOTE_CASE#*-}\"",
-  "askedAt": 1798193456970,
-  "target": "dd6671ce19fb66f12c82cdef546f9eeb9ed94bf6 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798193466802,
+  "target": "5e62799152386b39ab601ca9361a823e3697753b"
 }

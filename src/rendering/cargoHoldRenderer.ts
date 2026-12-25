@@ -5,7 +5,7 @@ import type { DrawingContext } from './drawingContext';
 
 /**
  * The Wiki art's hull-local holds, aft of the cockpit and clear of the equipped
- * tool. In play the lit containers on the Hauler's deck (`scene/shipLight.ts`) show the load.
+ * tool; the game's lit bays (`cargoBay` in `scene/shipModels.ts`) sit on the same decks.
  */
 const CARGO_BAYS: Record<
   ShipKitId,

@@ -1,35 +1,39 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-phone-hangar",
+      "case": "phone-hangar",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 30
+    },
+    {
+      "id": "command-wide-hangar-inventory",
+      "case": "wide-hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 30
+    },
+    {
+      "id": "command-phone-hangar-inventory",
+      "case": "phone-hangar-inventory",
+      "runner": "macos-15",
+      "minutes": 30
+    },
+    {
+      "id": "command-wide-hangar-hands",
+      "case": "wide-hangar-hands",
+      "runner": "macos-15",
+      "minutes": 30
+    },
+    {
+      "id": "command-calm-hangar-hands",
+      "case": "calm-hangar-hands",
+      "runner": "macos-15",
+      "minutes": 30
     }
   ],
-  "port": 4500,
-  "stackArgs": [],
-  "command": "'node' 'look.mjs'",
-  "askedAt": 1798188981217,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p16r9-cap/look",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p16r9-cap/look"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p16-hangar",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
+  "collect": "sout",
+  "command": "P=${REMOTE_CASE%%-*}; R=; if [ \"$P\" = calm ]; then P=wide; R=--reduced-motion; fi; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles $P --scenarios ${REMOTE_CASE#*-} --settle 4 $R",
+  "askedAt": 1798188904519,
   "target": "546f9c1cc7dc9e4742c9a978e1718b30edb306c1"
 }

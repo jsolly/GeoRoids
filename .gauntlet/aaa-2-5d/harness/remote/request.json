@@ -1,35 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 60
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'desktop' 'b' 'hud-downed' 'hud-haul' 'hud-rescue' 'hud-eight'",
-  "askedAt": 1798189051094,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/sweep",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/sweep"
-    ],
-    "links": [
-      [
-        "/home/user/wt-speed-draw",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "1111df55737b916e23fecc73bdafadbc8d5305c4 with uncommitted edits"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/title-times.mjs\" --builds \"old=$BESIDE_DIR,r8=.\" --takes 4 --cpu 1 --out times",
+  "askedAt": 1798189148791,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26 with uncommitted edits",
+  "beside": "76bba24130737cf8423e5c3a473e1d569290856e"
 }

@@ -199,12 +199,6 @@ export class GlHangarRenderer {
 
   /** Show these parts; `whole` is their contact shadow with everything seated. */
   setParts(parts: readonly StagePart[], whole: OcclusionGrid): void {
-    this.rehearse(parts, whole);
-    this.release();
-  }
-
-  /** Stand these parts alone on the stage, to put them on the GPU beside all it holds already. */
-  rehearse(parts: readonly StagePart[], whole: OcclusionGrid): void {
     this.parts = parts;
     this.mirrored = parts.map((part) => ({
       ...coarser(part, 'far'),
@@ -212,11 +206,7 @@ export class GlHangarRenderer {
       alone: null,
     }));
     this.whole = whole;
-  }
-
-  /** Whether `part` is on the GPU. */
-  holds(part: StagePart): boolean {
-    return this.pass.holds(part);
+    this.release();
   }
 
   /** Free what nothing on the stage uses any more. */
@@ -236,17 +226,6 @@ export class GlHangarRenderer {
   }
 
   draw(frame: HangarFrame, dpr: number, spacing: number): void {
-    const passes = this.passes(frame, dpr, spacing);
-    while (!passes.next().done) {
-      // One picture, all in this frame.
-    }
-  }
-
-  /**
-   * Draw one pass at a time, for a caller that spreads the first picture over frames: the browser
-   * builds a shader again for each way it blends and each target it draws to.
-   */
-  *passes(frame: HangarFrame, dpr: number, spacing: number): Generator<void, void> {
     const gl = this.gl;
     const { view } = frame;
     const width = Math.max(1, Math.round(view.width * dpr));
@@ -273,7 +252,6 @@ export class GlHangarRenderer {
     };
     if (this.set) {
       this.keepBay(still, this.set, width, height);
-      yield;
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -308,7 +286,6 @@ export class GlHangarRenderer {
         whole: null,
       });
       this.pass.draw(camera, show, piece(this.set.pedestal));
-      yield;
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       for (const [axis, alpha] of frame.names.entries()) {
@@ -323,7 +300,6 @@ export class GlHangarRenderer {
       this.pass.draw(camera, { ...show, mirror: { share: 0.3, fade: 3.4 } }, image);
       gl.disable(gl.BLEND);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      yield;
     }
     this.pass.layDepth(camera, body);
     this.pass.draw(camera, show, body);

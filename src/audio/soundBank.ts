@@ -52,6 +52,7 @@ export const SFX_ASSETS = {
   'hit-crystal': { kind: 'oneShot', variants: 4 },
   // Impact layers, assembled per event by `cues.ts`.
   'impact-crack': { kind: 'oneShot', variants: 6 },
+  'impact-front': { kind: 'oneShot', variants: 4 },
   'impact-sub': { kind: 'oneShot', variants: 4 },
   'body-ice': { kind: 'oneShot', variants: 4 },
   'body-metal': { kind: 'oneShot', variants: 4 },

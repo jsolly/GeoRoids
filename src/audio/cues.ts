@@ -50,6 +50,8 @@ export interface CueLayer {
   sizePitch?: readonly [number, number];
   /** Extra dB at intensity 0 and at 1. */
   sizeGainDb?: readonly [number, number];
+  /** Extra dB when the struck body is this mineral. */
+  mineralGainDb?: Partial<Record<AsteroidMaterial, number>>;
   /** The layer joins only at or above this intensity. */
   minIntensity?: number;
   /** Extra dB at `progress` 0 and at 1: a deposit's crack grows louder as it wears. */
@@ -94,6 +96,10 @@ export type CueSpec = (
   side?: number;
   /** Close a low-pass over this cue itself, Hz: a sound that is always further off than it is loud. */
   toneHz?: number;
+  /** Extra dB lost by the edge of its hearing: company fades with distance faster than an event does. */
+  farDb?: number;
+  /** Share of plays left out at random, so somebody else's steady trigger is not a metronome. */
+  skips?: number;
   /** Semitones added at `progress` 1, so repeated hits climb toward the break. */
   rise?: number;
   /** Cues of the pilot's own whose sounding voices are cut short as this one plays, so it lands in a gap. */
@@ -128,10 +134,10 @@ const LOUDNESS_LADDER = {
   smash: { gainDb: -9.5, duck: [14, 0.6], reach: 3, priority: 9 },
   delivery: { gainDb: -15, duck: [10, 0.4], reach: 3, priority: 8 },
   damage: { gainDb: -15.5, duck: [16, 0.4], reach: 1, priority: 7 },
-  break: { gainDb: -15, duck: [10, 0.2], reach: 1.8, priority: 7 },
+  break: { gainDb: -19, duck: [12, 0.18], reach: 1.8, priority: 7 },
   attach: { gainDb: -17, reach: 1.2, priority: 4 },
   chip: { gainDb: -21, reach: 1, priority: 3 },
-  shot: { gainDb: -19.5, duck: [4, 0.05], reach: 1, priority: 2 },
+  shot: { gainDb: -21.5, reach: 1, priority: 2 },
 } as const satisfies Record<string, Pick<CueSpec, 'gainDb' | 'duck' | 'reach' | 'priority'>>;
 type Rung = keyof typeof LOUDNESS_LADDER;
 const rung = (name: Rung) => LOUDNESS_LADDER[name];
@@ -156,20 +162,23 @@ const BIG_BREAK_INTENSITY = Math.sqrt(BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE);
  * Breaks in a row (`progress`) climb: burst, crack and boom a little, the chime up its chord.
  */
 const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
-  { asset: 'impact-crack', gainDb: 5, wearPitch: [0, 3] },
-  { asset: mineral('burst'), gainDb: 3, sizePitch: [2, -4], wearPitch: [0, 4] },
-  { asset: 'break-boom', gainDb: 0, sizePitch: [4, -3], sizeGainDb: [-1, 2], wearPitch: [0, 2] },
+  { asset: 'impact-front', gainDb: 6, sizePitch: [2, -2] },
+  { asset: 'impact-crack', gainDb: 6, wearPitch: [0, 3] },
+  { asset: mineral('burst'), gainDb: 1, sizePitch: [2, -4], wearPitch: [0, 4] },
+  { asset: 'break-boom', gainDb: -1, sizePitch: [4, -3], sizeGainDb: [-1, 3], wearPitch: [0, 2] },
   {
     asset: mineral('shatter'),
-    gainDb: 4,
+    gainDb: 6,
     delayMs: 14,
     sizePitch: [2, -4],
     wearPitch: [0, 4],
     wearGainDb: [0, 2],
+    // Glass has no roar to be heard by, so what it does have stands as far over the band as a plate does.
+    mineralGainDb: { ice: 6, crystal: 6 },
     tuned: ({ material }) => material === 'crystal',
   },
-  { asset: mineral('collapse'), gainDb: 4, delayMs: 60, sizePitch: [4, -4], sizeGainDb: [-2, 1] },
-  { asset: 'boom', gainDb: -1, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-5, 0] },
+  { asset: mineral('collapse'), gainDb: 0, delayMs: 60, sizePitch: [4, -4], sizeGainDb: [-3, 2] },
+  { asset: 'boom', gainDb: -1, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-5, 2] },
 ];
 
 /**
@@ -179,17 +188,19 @@ const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
  * the game is the deepest, the loudest and the longest.
  */
 const SMASH_LAYERS: readonly CueLayer[] = [
-  { asset: 'smash-drop', gainDb: 1 },
+  { asset: 'impact-front', gainDb: 10, sizePitch: [-2, -2] },
+  { asset: 'smash-drop', gainDb: -3 },
   { asset: 'impact-crack', gainDb: 6 },
-  { asset: mineral('burst'), gainDb: 9, sizePitch: [-1, -4] },
-  { asset: 'burst-metal', gainDb: 6, sizePitch: [2, 2] },
-  { asset: 'boom', gainDb: 1 },
-  { asset: mineral('body'), gainDb: -12, sizePitch: [-3, -7] },
-  { asset: 'smash-roll', gainDb: 1, delayMs: 110, sizePitch: [0, -2] },
-  // It goes on breaking: the wreck splits again and a slab comes down after it.
-  { asset: 'burst-rubble', gainDb: 1, delayMs: 270, sizePitch: [-3, -6] },
-  { asset: 'boom', gainDb: -3, delayMs: 640, sizePitch: [-2, -5] },
-  { asset: mineral('collapse'), gainDb: 2, delayMs: 420, sizePitch: [-2, -5] },
+  { asset: mineral('burst'), gainDb: 3, sizePitch: [-1, -4] },
+  { asset: 'burst-metal', gainDb: 0, sizePitch: [2, 2] },
+  { asset: 'boom', gainDb: -3 },
+  { asset: mineral('body'), gainDb: -13, sizePitch: [-3, -7] },
+  { asset: 'smash-roll', gainDb: -3, delayMs: 180, sizePitch: [0, -2] },
+  // It goes on breaking: the wreck splits again and a slab comes down after it, each a blow of its own.
+  { asset: 'impact-front', gainDb: 0, delayMs: 330, sizePitch: [-5, -5] },
+  { asset: 'burst-rubble', gainDb: -1, delayMs: 330, sizePitch: [-3, -6] },
+  { asset: 'boom', gainDb: -4, delayMs: 700, sizePitch: [-2, -5] },
+  { asset: mineral('collapse'), gainDb: 1, delayMs: 420, sizePitch: [-2, -5] },
 ];
 
 /** The rail's catch: a bright snap on the first instant, the coupling's weight, and the light running off. */
@@ -205,9 +216,10 @@ const CONTOUR_LOCK_LAYERS: readonly CueLayer[] = [
  * after the blow. No rock breaks with any of these.
  */
 const HULL_LAYERS: readonly CueLayer[] = [
+  { asset: 'impact-front', gainDb: 6, sizePitch: [1, -2] },
   { asset: 'hull-shard', gainDb: 6, sizePitch: [2, -2] },
-  { asset: 'hull-hit', gainDb: 4, sizePitch: [2, -2] },
-  { asset: 'hull-plate', gainDb: -3, sizePitch: [1, -2] },
+  { asset: 'hull-hit', gainDb: 2, sizePitch: [2, -2] },
+  { asset: 'hull-plate', gainDb: -5, sizePitch: [1, -2] },
   { asset: 'hull-groan', gainDb: 1, delayMs: 90, sizePitch: [2, -2], sizeGainDb: [-4, 1] },
 ];
 
@@ -267,8 +279,10 @@ export const CUES = {
     gainDb: -33,
     voices: 4,
     pitchJitter: 3,
-    gainJitterDb: 4,
-    swayMs: 80,
+    gainJitterDb: 5,
+    swayMs: 170,
+    skips: 0.4,
+    farDb: 12,
     toneHz: 3200,
     side: 0.4,
     minIntervalMs: 90,
@@ -304,7 +318,9 @@ export const CUES = {
     pitchJitter: 3,
     gainJitterDb: 4,
     rise: 3,
-    swayMs: 60,
+    swayMs: 150,
+    skips: 0.35,
+    farDb: 12,
     toneHz: 2600,
     side: 0.4,
     minIntervalMs: 90,
@@ -351,6 +367,7 @@ export const CUES = {
     gainJitterDb: 2,
     side: 0.45,
     toneHz: 2400,
+    farDb: 9,
     minIntervalMs: 160,
     reach: 1.4,
     priority: 2,

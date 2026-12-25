@@ -7,7 +7,7 @@
  *   score ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ─ width ┤
  *   stingers ─────────────────────── accents ──────────────────── width ┴─ muffle ─┐
  *   the pilot's own hull hits ─ focus ────────────────────────────────────┤
- *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
+ *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ guard ─ speakers
  *
  * On phones and tablets `weight` also feeds `limiter` through a bass
  * harmonics path (see `SPEAKER_SPLIT_HZ`) and `handsetVoice` lifts the
@@ -20,7 +20,7 @@
  * thump lands, and the bass returning under the debris is the drop.
  *
  * The score also rides under the one-shot effects all the time: an
- * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 8 dB
+ * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 4 dB
  * while shots and chips sound, so the moment-to-moment layer is
  * always heard over the arrangement (see `SIDECHAIN_MAX_DB`), and its lows
  * by more, so the kick never beats the pilot's own hits. The whooshes of flying
@@ -44,7 +44,7 @@
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp; it closes at most once a second
  * and never for longer than a breath, so a run of hits never buries the mix. The last stage is a soft clipper
- * whose curve never exceeds -1.8 dBFS, oversampled so inter-sample peaks stay
+ * whose curve never exceeds -2.4 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
  * ceiling, so the biggest smash can never clip the output. The
  * margin under the usual -1 dBTP is for a sharp crack's overshoot, in the
@@ -111,9 +111,9 @@ const SCORE_CARVE_DB = -4;
  * chip is heard over the arrangement and the score swells back between
  * them. The same key also pulls the lows shelf down (`SIDECHAIN_LOWS_DB`), so
  * a kick that lands on a mining hit steps out of its way. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
- * cut: a lone laser takes about 2 dB, a mining burst 5-6 dB, a break all of it.
+ * cut: a lone laser takes under 1 dB, a mining burst 2-3 dB, a break all of it.
  */
-const SIDECHAIN_MAX_DB = 8;
+const SIDECHAIN_MAX_DB = 4;
 /** The most the same key takes off the score's lows on top, dB: the kick gives way to the pilot's hits. */
 const SIDECHAIN_LOWS_DB = 9;
 const SIDECHAIN_SENSE = 40;
@@ -137,8 +137,8 @@ const WIDTH = 0.9;
  * `SPEAKER_HARMONICS_GAIN`: the ear rebuilds the missing fundamental from
  * them. The lows themselves stay in, for headphones and larger speakers.
  */
-const SPEAKER_SPLIT_HZ = 90;
-const SPEAKER_HARMONICS_HZ = [105, 380] as const;
+const SPEAKER_SPLIT_HZ = 130;
+const SPEAKER_HARMONICS_HZ = [150, 900] as const;
 const SPEAKER_HARMONICS_GAIN = 0.4;
 /** A handset speaker is loudest here, so the effects get a lift where a crack, a chip and a shot bite. */
 const SPEAKER_BITE_HZ = 2500;
@@ -151,10 +151,16 @@ const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Time constant of the muffle opening again, s: about 95% open within half a second. */
 const MUFFLE_RELEASE = 0.16;
-/** Output ceiling of the final clipper, linear (-1.8 dBFS). */
-const TRUE_PEAK_CEILING = 10 ** (-1.8 / 20);
-/** Below this the clipper is a straight wire (-4.5 dBFS). */
-const CLIP_KNEE = 10 ** (-4.5 / 20);
+/** Output ceiling of the final clipper, linear (-2.4 dBFS). */
+const TRUE_PEAK_CEILING = 10 ** (-2.4 / 20);
+/** Below this the clipper is a straight wire (-5 dBFS). */
+const CLIP_KNEE = 10 ** (-5 / 20);
+/**
+ * The clipper's own oversampling filter rings up to 1.5 dB over its ceiling on the first sample of a square
+ * front. A second, plain clipper takes only that: straight to -2.3 dBFS, never over -2.
+ */
+const GUARD_CEILING = 10 ** (-2 / 20);
+const GUARD_KNEE = 10 ** (-2.3 / 20);
 const MUFFLE_OPEN_HZ = 20000;
 /**
  * The limiter sits above the clipper's knee and lets go fast. A crack's first
@@ -255,16 +261,13 @@ function duckLows(
 }
 
 /** Linear below the knee, then a smooth curve that only approaches the ceiling. */
-function truePeakCurve(points = 4097): Float32Array<ArrayBuffer> {
+function clipCurve(knee: number, ceiling: number, points = 4097): Float32Array<ArrayBuffer> {
   const curve = new Float32Array(points);
-  const room = TRUE_PEAK_CEILING - CLIP_KNEE;
+  const room = ceiling - knee;
   for (let index = 0; index < points; index++) {
     const x = (index / (points - 1)) * 2 - 1;
     const magnitude = Math.abs(x);
-    const y =
-      magnitude <= CLIP_KNEE
-        ? magnitude
-        : CLIP_KNEE + room * Math.tanh((magnitude - CLIP_KNEE) / room);
+    const y = magnitude <= knee ? magnitude : knee + room * Math.tanh((magnitude - knee) / room);
     curve[index] = Math.sign(x) * y;
   }
   return curve;
@@ -457,8 +460,10 @@ export function createMixer(context: AudioContext): Mixer {
   const trim = context.createGain();
   trim.gain.value = 10 ** (-LIMITER_MAKEUP_DB / 20);
   const clip = context.createWaveShaper();
-  clip.curve = truePeakCurve();
+  clip.curve = clipCurve(CLIP_KNEE, TRUE_PEAK_CEILING);
   clip.oversample = '4x';
+  const guard = context.createWaveShaper();
+  guard.curve = clipCurve(GUARD_KNEE, GUARD_CEILING);
   const weight = context.createBiquadFilter();
   weight.type = 'lowshelf';
   weight.frequency.value = WEIGHT_HZ;
@@ -468,7 +473,8 @@ export function createMixer(context: AudioContext): Mixer {
   const speaker = hasSmallSpeakers() ? speakerHarmonics(context, weight, limiter) : [];
   limiter.connect(trim);
   trim.connect(clip);
-  clip.connect(context.destination);
+  clip.connect(guard);
+  guard.connect(context.destination);
 
   const muffleFilter = context.createBiquadFilter();
   muffleFilter.type = 'lowpass';

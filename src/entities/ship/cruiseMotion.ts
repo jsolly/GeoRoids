@@ -1,5 +1,5 @@
-import { GAME, SHIP } from '../../../shared/constants/gameplay';
-import { loadoutThrust } from '../../../shared/loadoutStats';
+import { GAME } from '../../../shared/constants/gameplay';
+import { loadoutCruise, loadoutThrust } from '../../../shared/loadoutStats';
 import { cruiseVelocity } from '../../../shared/shipFlight';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { terrainCruiseVelocity } from '../../../shared/terrainTravel';
@@ -35,8 +35,10 @@ export function advanceCruiseVelocity(
 }
 
 /** Actual terrain speed, excluding collision impulses. */
-export function contourSpeedStrength(ship: Pick<Ship, 'velocity' | 'throwSpeed'>): number {
-  const baseline = SHIP.MAX_VELOCITY;
+export function contourSpeedStrength(
+  ship: Pick<Ship, 'velocity' | 'throwSpeed' | 'kitId' | 'loadout'>
+): number {
+  const baseline = loadoutCruise(ship);
   if (ship.throwSpeed > baseline) {
     return 0;
   }

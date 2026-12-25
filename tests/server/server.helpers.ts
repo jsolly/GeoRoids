@@ -15,7 +15,6 @@ import { expect, onTestFinished, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { parkSatellitePickups } from '../../scripts/harness/satellitePickups';
 import type { GameEngine } from '../../server/core/GameEngine';
-import { RNGService } from '../../server/core/RNGService';
 import { SteppedServerClock } from '../../server/core/ServerClock';
 import { createServerInstance } from '../../server/createServer';
 import { SERVER_RELEASE_ID } from '../../server/release';
@@ -267,7 +266,7 @@ class Pilot {
         state: result.state,
       });
       if (this.wire.ws.readyState === WebSocket.OPEN) {
-        this.acknowledge(result.metadata.sequence);
+        this.send('snapshotAck', { sequence: result.metadata.sequence });
       }
       return;
     }
@@ -288,11 +287,6 @@ class Pilot {
       }
       this.towEvents.push(event);
     }
-  }
-
-  /** Tells the server a frame was applied: at once, unless a page on a slow link carries it (`PredictingClient`). */
-  acknowledge(sequence: number): void {
-    this.send('snapshotAck', { sequence });
   }
 
   /** Sends a message as the game page does, which numbers each command that uses or changes a tool. */
@@ -861,7 +855,7 @@ export function framesAfter(pilot: Pilot, afterTick: number): AppliedFrame[] {
 }
 
 /** Moves pilots to `spots` with the named test hook, so a scene does not wait on flying there. */
-function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>): void {
+export function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>): void {
   for (const [pilot, spot] of spots) {
     if (!engine.playerMotion.placeActorForTesting(pilot.id, spot, engine.getServerTime())) {
       throw new Error(`${pilot.id} could not be placed`);
@@ -1817,41 +1811,6 @@ export function gap(a: Position, b: Position): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/** A link with jitter and loss, in frames: what it adds to each chunk's trip. */
-interface Roughness {
-  readonly seed: number;
-  /** Each chunk takes up to this many frames more or less. */
-  readonly jitter: number;
-  /** The share of chunks lost, each held `hold` frames until it is sent again. */
-  readonly loss: number;
-  readonly hold: number;
-}
-
-/**
- * One way along a rough link, as TCP carries it: a chunk is whatever is sent on one frame, a lost
- * one is held, and everything behind it waits for it.
- */
-class RoughLink {
-  private readonly rng: RNGService;
-  private sentAt = -1;
-  private arrival = 0;
-
-  constructor(private readonly rough: Roughness) {
-    this.rng = new RNGService(rough.seed);
-  }
-
-  /** The frame a message sent on frame `at` arrives on, `latency` frames being the usual trip. */
-  due(at: number, latency: number): number {
-    if (at !== this.sentAt) {
-      this.sentAt = at;
-      const { jitter, loss, hold } = this.rough;
-      const trip = latency + (this.rng.random() * 2 - 1) * jitter + (this.rng.random() < loss ? hold : 0);
-      this.arrival = Math.max(this.arrival, at + trip);
-    }
-    return this.arrival;
-  }
-}
-
 /**
  * A pilot's browser flying its own ship with the game's own modules, on its pilot's real socket:
  * its frames reach the game's motion reconciliation (`PlayerMotionReconciliation`), the pilot's
@@ -1927,21 +1886,12 @@ export class PredictingClient {
   private heldUntil = 0;
   /** No pose this client sends before then reaches the server sooner (`losePose`). */
   private sentUntil = 0;
-  private readonly down: RoughLink | undefined;
-  private readonly up: RoughLink | undefined;
 
   constructor(
     readonly pilot: Pilot,
     seen: AppliedFrame,
-    private latency: number,
-    rough?: Roughness
+    private latency: number
   ) {
-    if (rough) {
-      this.down = new RoughLink({ ...rough, seed: 2 * rough.seed });
-      this.up = new RoughLink({ ...rough, seed: 2 * rough.seed + 1 });
-      // The page acknowledges a frame once it has heard it, over the same link.
-      pilot.acknowledge = () => {};
-    }
     const own = actor(seen, pilot.id);
     const kitId = own.kitId;
     if (!(own.playerMotion && kitId)) {
@@ -2062,11 +2012,7 @@ export class PredictingClient {
 
   /** After the world played a frame: whatever the socket received starts its trip, in order. */
   hear(): void {
-    const due = () =>
-      Math.max(
-        this.down?.due(this.played, this.latency) ?? this.played + this.latency,
-        this.heldUntil
-      );
+    const due = Math.max(this.played + this.latency, this.heldUntil);
     const frames = new Map(
       this.pilot.frames.slice(this.heard).map((frame) => [frame.message, frame])
     );
@@ -2074,18 +2020,10 @@ export class PredictingClient {
       const frame = frames.get(this.read + index);
       if (frame) {
         const seen = structuredClone(frame.state);
-        this.inbox.push({
-          due: due(),
-          arrive: () => {
-            this.receive(frame.tick, seen);
-            if (this.up) {
-              this.send('snapshotAck', { sequence: frame.sequence });
-            }
-          },
-        });
+        this.inbox.push({ due, arrive: () => this.receive(frame.tick, seen) });
       } else if (type === 'shotAcknowledged') {
         this.inbox.push({
-          due: due(),
+          due,
           arrive: () => this.bolts.acknowledge(data as PlayerShotAcknowledgement),
         });
       }
@@ -2228,10 +2166,7 @@ export class PredictingClient {
   }
 
   private send(type: string, data: Record<string, unknown>): void {
-    const due = Math.max(
-      this.up?.due(this.played, this.latency) ?? this.played + this.latency,
-      this.sentUntil
-    );
+    const due = Math.max(this.played + this.latency, this.sentUntil);
     this.outbox.push({ due, type, data });
   }
 }

@@ -24,7 +24,7 @@ export const TITLE_BPM = 100;
 export const TITLE_BARS = 32;
 
 /** Seconds of swell before the Enter Universe stinger lands on its downbeat. */
-export const LAUNCH_SWELL_SECONDS = 0.9;
+export const LAUNCH_SWELL_SECONDS = 1.2;
 /** Seconds the pad holds the ship after the ignition while its engines swell, before it tears away. */
 export const LAUNCH_HOLD_SECONDS = 0.45;
 /** The breath held before it lands: the spool and the riser cut out, so the ignition hits silence. */
@@ -71,10 +71,6 @@ export const SFX_ASSETS = {
   'collapse-metal': { kind: 'oneShot', variants: 3 },
   'collapse-rubble': { kind: 'oneShot', variants: 3 },
   'collapse-crystal': { kind: 'oneShot', variants: 3 },
-  'shatter-ice': { kind: 'oneShot', variants: 3 },
-  'shatter-metal': { kind: 'oneShot', variants: 3 },
-  'shatter-rubble': { kind: 'oneShot', variants: 3 },
-  'shatter-crystal': { kind: 'oneShot', variants: 3 },
   boom: { kind: 'oneShot', variants: 3 },
   // Only a towed rock's smash plays the drop.
   'smash-drop': { kind: 'oneShot', variants: 3 },
@@ -115,9 +111,6 @@ export const SFX_ASSETS = {
   'thrust-burst': { kind: 'oneShot', variants: 3 },
   boost: { kind: 'oneShot', variants: 2 },
   scan: { kind: 'oneShot', variants: 1 },
-  'count-tick': { kind: 'oneShot', variants: 2 },
-  'payout-stamp': { kind: 'oneShot', variants: 2 },
-  'payout-flight': { kind: 'oneShot', variants: 1 },
   'ui-tick': { kind: 'oneShot', variants: 2 },
   'ui-hover': { kind: 'oneShot', variants: 3 },
   'ui-confirm': { kind: 'oneShot', variants: 1 },
@@ -129,7 +122,6 @@ export const SFX_ASSETS = {
   'threat-tone': { kind: 'oneShot', variants: 1 },
   'engine-scout': { kind: 'loop', seconds: 2 },
   'engine-hauler': { kind: 'loop', seconds: 2 },
-  'engine-heft': { kind: 'loop', seconds: 2 },
   'tow-strain': { kind: 'loop', seconds: 4 },
   'tow-drag': { kind: 'loop', seconds: 4 },
   'rock-scrape': { kind: 'loop', seconds: 2 },

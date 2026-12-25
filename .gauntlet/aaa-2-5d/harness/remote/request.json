@@ -14,12 +14,6 @@
       "minutes": 40
     },
     {
-      "id": "command-radar",
-      "case": "radar",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
       "id": "command-multiplayer",
       "case": "multiplayer",
       "runner": "ubuntu-24.04",
@@ -70,6 +64,6 @@
   ],
   "collect": "results",
   "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
-  "askedAt": 1798158920217,
-  "target": "a488fd4f5dbe09c9869d165a1ced1937aba17e07"
+  "askedAt": 1798159107813,
+  "target": "c2f50a5251ebc4a9a9be6b4669a07aa064cdada4"
 }

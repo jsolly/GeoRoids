@@ -6,8 +6,9 @@
  * and the first tail lies under the next downbeat. What sits in the middle of the field is one
  * mono layer; the harmony, the tune and every room go out to the sides.
  *
- *   explore  half time in A minor: a soft kick, a long warm bass and a horn over a wide pad; the
- *            lift is a plucked run the ship's speed opens
+ *   explore  half time in A minor: a soft kick, a long warm bass and a horn over a wide pad, then the
+ *            title's motif sung out over it; the lift is a plucked run and light high percussion that
+ *            the ship's speed and a busy crew open
  *   home     a walking groove in C: the title's motif in the major, sung by brass and bells
  *   work     the title's 3-3-2 as a riff in D minor over a hard backbeat, with an anvil on it; the
  *            lift is sixteenth hats and a lead that answers the riff
@@ -202,6 +203,20 @@ function backbeat(rng: Rng): Mono {
 }
 
 /** Above this the harmony belongs to the sides. */
+/** A small bar of metal tapped once, far over the tune. */
+function glint(rng: Rng, hz: number): Mono {
+  const bar = modes(
+    0.3,
+    [1, 1.51, 2.13].map((ratio, k) => ({
+      frequency: hz * ratio,
+      gain: 0.5 - 0.14 * k,
+      decay: 0.09 - 0.02 * k,
+    })),
+    rng
+  );
+  return shape(bar, strike(0.0008, 0.09));
+}
+
 const SIDES_FROM_HZ = 260;
 
 /** Spread a bed or a lift across the field, clear its lows for the core, put it in its room and let it ring out. */
@@ -256,7 +271,10 @@ function toms(core: Stereo, seed: number, gain: number, bar: number): void {
 // Explore
 // ---------------------------------------------------------------------------
 
-/** The tune of open space: the motif slowed down, a leap up a fourth and a step back, landing somewhere new each time. */
+/**
+ * The tune of open space. Its first idea is the motif slowed down, a leap up a fourth and a step back,
+ * landing somewhere new each time; its second is the motif itself, in the title's 3-3-2, answered every other bar.
+ */
 const EXPLORE_TUNE: readonly Tune[] = [
   [
     [
@@ -331,68 +349,95 @@ const EXPLORE_TUNE: readonly Tune[] = [
   ],
   [
     [
-      [0, 8, 81],
-      [8, 4, 84],
-      [12, 4, 81],
+      [0, 3, 72],
+      [3, 3, 77],
+      [6, 2, 76],
+      [8, 8, 72],
     ],
     [
-      [0, 6, 79],
-      [6, 10, 77],
+      [0, 3, 72],
+      [3, 5, 77],
+      [8, 8, 81],
     ],
     [
-      [0, 8, 83],
-      [8, 4, 86],
-      [12, 4, 83],
+      [0, 3, 74],
+      [3, 3, 79],
+      [6, 2, 77],
+      [8, 8, 74],
     ],
     [
-      [0, 6, 81],
-      [6, 10, 79],
+      [0, 3, 74],
+      [3, 5, 79],
+      [8, 8, 83],
     ],
     [
-      [0, 4, 79],
-      [4, 4, 84],
+      [0, 3, 79],
+      [3, 3, 84],
+      [6, 2, 83],
+      [8, 8, 79],
+    ],
+    [
+      [0, 3, 79],
+      [3, 5, 84],
       [8, 8, 88],
     ],
     [
-      [0, 6, 86],
-      [6, 10, 84],
+      [0, 3, 76],
+      [3, 3, 81],
+      [6, 2, 79],
+      [8, 8, 76],
     ],
     [
-      [0, 6, 88],
-      [6, 6, 84],
-      [12, 4, 81],
-    ],
-    [
-      [0, 6, 83],
-      [6, 8, 81],
+      [0, 3, 84],
+      [3, 5, 83],
+      [8, 8, 81],
     ],
   ],
   [
     [
-      [0, 12, 81],
-      [12, 4, 79],
-    ],
-    [[0, 12, 77]],
-    [
-      [0, 12, 79],
-      [12, 4, 83],
-    ],
-    [[0, 12, 76]],
-    [
-      [0, 6, 77],
-      [6, 6, 81],
-      [12, 4, 86],
+      [0, 3, 84],
+      [3, 3, 89],
+      [6, 2, 88],
+      [8, 8, 84],
     ],
     [
-      [0, 8, 84],
+      [0, 3, 81],
+      [3, 5, 84],
       [8, 8, 81],
     ],
     [
-      [0, 6, 83],
-      [6, 6, 81],
-      [12, 4, 79],
+      [0, 3, 83],
+      [3, 3, 88],
+      [6, 2, 86],
+      [8, 8, 83],
     ],
-    [[0, 10, 74]],
+    [
+      [0, 3, 79],
+      [3, 5, 83],
+      [8, 8, 79],
+    ],
+    [
+      [0, 3, 81],
+      [3, 3, 86],
+      [6, 2, 84],
+      [8, 8, 81],
+    ],
+    [
+      [0, 3, 77],
+      [3, 5, 81],
+      [8, 8, 86],
+    ],
+    [
+      [0, 3, 74],
+      [3, 3, 79],
+      [6, 2, 77],
+      [8, 8, 74],
+    ],
+    [
+      [0, 3, 79],
+      [3, 3, 81],
+      [6, 8, 83],
+    ],
   ],
 ];
 
@@ -451,7 +496,8 @@ function explore(p: number, seed: number): Layers {
     G.step,
     kicks,
     (rng) => kick(rng, 0.72),
-    (s) => (s % 16 === 0 ? 1.3 : 0.9),
+    // Soft: open space has no backbeat, and a kick as tall as a breaking rock hides one.
+    (s) => (s % 16 === 0 ? 0.95 : 0.7),
     0,
     seed + 1
   );
@@ -509,6 +555,13 @@ function explore(p: number, seed: number): Layers {
   }
   pingPong(bells, G.step * 6, 0.45, 0.4, 3800);
   mixStereo(bed, bells, 0, 1);
+  if (second) {
+    // The motif is the lead here, in front of the horn and in the middle, where a tune is sung.
+    const front = bus();
+    playPart(front, sing(tune), hookVoice, 0.8, 0, seed + 24);
+    pingPong(front, G.step * 6, 0.3, 0.22, 3600);
+    mixStereo(bed, front, 0, 1);
+  }
   hits(
     bed,
     G.step,
@@ -561,6 +614,25 @@ function explore(p: number, seed: number): Layers {
     0.28,
     0.4,
     seed + 16
+  );
+  // High and light: ticking hats on the motif's 3-3-2, and a glint of metal that answers them.
+  hits(
+    lift,
+    G.step,
+    on((s) => s % 8 === 0 || s % 8 === 3 || s % 8 === 6),
+    (rng) => hat(rng),
+    (step) => (step % 8 === 0 ? 0.5 : 0.36),
+    0.2,
+    seed + 25
+  );
+  hits(
+    lift,
+    G.step,
+    on((s, bar) => s === 11 || s === 14 || (bar % 2 === 1 && s === 5)),
+    (rng, step) => glint(rng, step % 16 === 14 ? 5200 : 4350),
+    0.2,
+    -0.5,
+    seed + 26
   );
   return {
     core: finishCore(core, seed + 17, 0.08),

@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { launchDrawingBrowser, openDrawingPage } from './drawing-page.ts';
+import { chromium } from 'playwright';
+import { build, type Rolldown } from 'vite';
 
 // Compiles and links every WebGL2 program the world renderer builds, in headless Chromium, and
 // fails with the shader log on any error (`npm run check:shaders`). It does not copy the program
@@ -12,8 +13,8 @@ import { launchDrawingBrowser, openDrawingPage } from './drawing-page.ts';
 // the same way. A program
 // the renderer adds is checked without touching this file. A new place that builds programs
 // outside the renderer fails the source scan below until it is added to ENTRY.
-// `drawing-page.ts` forces SwiftShader, so the verdict is the same with or without a GPU; ANGLE's
-// GLSL ES translator, which reports these errors, is the same on every backend.
+// SwiftShader is forced so the verdict is the same with or without a GPU; ANGLE's GLSL ES
+// translator, which reports these errors, is the same on every backend.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The modules allowed to create programs or hold GLSL, each reached through ENTRY. */
@@ -28,6 +29,8 @@ const PROGRAM_SOURCES = [
   'src/rendering/hangar/hero/glProgram.ts',
   'src/rendering/hangar/hero/heroPass.ts',
 ];
+const ENTRY_ID = 'virtual:georoids-shader-check';
+const RESOLVED_ENTRY_ID = '\0georoids-shader-check';
 // Runs in the page. Capacities only size buffers, so one row of each keeps the check small.
 const ENTRY = `
 import { GlSceneRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glSceneRenderer.ts'))};
@@ -39,7 +42,7 @@ import { stageModels } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/sta
 import { stageStars } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
 import { GlHangarRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/glHangarRenderer.ts'))};
 import { STOCK_LOADOUT } from ${JSON.stringify(join(ROOT, 'shared/loadout.ts'))};
-import { loadHeroMeshes } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hero/loadHeroMeshes.ts'))};
+import { loadHeroMeshes } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hero/heroMeshes.ts'))};
 import { HANGAR_LOOK } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hangarFloor.ts'))};
 
 globalThis.georoidsShaderCheck = async () => {
@@ -148,6 +151,35 @@ function unreachedProgramSources(): string[] {
   );
 }
 
+async function bundle(): Promise<string> {
+  const result = await build({
+    configFile: false,
+    logLevel: 'silent',
+    root: ROOT,
+    plugins: [
+      {
+        name: 'georoids-shader-check-entry',
+        resolveId: (id) => (id === ENTRY_ID ? RESOLVED_ENTRY_ID : null),
+        load: (id) => (id === RESOLVED_ENTRY_ID ? ENTRY : null),
+      },
+    ],
+    build: {
+      write: false,
+      // The page has no server behind it, so the hero meshes travel inside the bundle.
+      assetsInlineLimit: Number.POSITIVE_INFINITY,
+      minify: false,
+      emptyOutDir: false,
+      rolldownOptions: { input: ENTRY_ID, output: { format: 'es' } },
+    },
+  });
+  const outputs = (Array.isArray(result) ? result : [result]) as Rolldown.RolldownOutput[];
+  const chunks = outputs.flatMap((output) => output.output).filter((item) => item.type === 'chunk');
+  if (chunks.length !== 1 || chunks[0] === undefined) {
+    throw new Error(`Expected one bundled chunk for the shader check, got ${chunks.length}`);
+  }
+  return chunks[0].code;
+}
+
 /** The info log, followed by each source line it names (`0:<line>:`), numbered as GLSL counts them. */
 function explain(shader: ShaderRecord): string {
   const lines = shader.source.split('\n');
@@ -173,10 +205,17 @@ if (unreached.length > 0) {
   );
   process.exit(1);
 }
-const browser = await launchDrawingBrowser();
+const code = await bundle();
+const browser = await chromium.launch({
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
 let result: CheckResult;
 try {
-  const page = await openDrawingPage(browser, ENTRY, 'georoidsShaderCheck');
+  const page = await browser.newPage();
+  await page.setContent('<!doctype html><title>shader check</title>');
+  await page.addScriptTag({ type: 'module', content: code });
+  // An inline module runs after its tag is in the page, later still on a busy machine.
+  await page.waitForFunction('typeof globalThis.georoidsShaderCheck === "function"');
   result = (await page.evaluate('globalThis.georoidsShaderCheck()')) as CheckResult;
 } finally {
   await browser.close();

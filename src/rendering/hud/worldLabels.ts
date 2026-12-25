@@ -99,14 +99,18 @@ export function requestWorldLabels(
   viewer: Position,
   /** The pilot has a rock on the cable or ore in the hold to bring in. */
   laden: boolean,
+  /** A payout's figure is still in the sky: the names of places and pickups wait until it lands. */
+  paying: boolean,
   now: number
 ): void {
-  requestFurnaces(scene, viewer, laden);
-  drawHolds(scene, players, now);
-  requestPickups(scene, roids, loot);
+  if (!paying) {
+    requestFurnaces(scene, viewer, laden);
+    requestPickups(scene, roids, loot);
+  }
+  drawHolds(scene, players);
   requestWarnings(scene);
   requestToolNotice(scene, viewer, now);
-  if (onScreen(scene, RICOCHET_COURT.center, 0)) {
+  if (!paying && onScreen(scene, RICOCHET_COURT.center, 0)) {
     const plate = plateLabel(
       scene.ctx,
       [
@@ -178,10 +182,10 @@ function requestFurnaces(scene: LabelScene, viewer: Position, laden: boolean): v
 const CRATE = { desktop: 8, phone: 7 } as const;
 
 /**
- * A hold at work, as a crate at the ship's own shoulder: it drains as the ore goes into the
- * furnace, and beats gold while it is full. No words: how much is left is the crate's level.
+ * A hold emptying into a furnace, as a crate at the ship's own shoulder that drains as the ore
+ * goes. No words: how much is left is the crate's level. The pilot panel says how full a hold is.
  */
-function drawHolds(scene: LabelScene, players: readonly Player[], now: number): void {
+function drawHolds(scene: LabelScene, players: readonly Player[]): void {
   const { ctx, compact } = scene;
   const half = compact ? CRATE.phone : CRATE.desktop;
   for (const player of players) {
@@ -196,15 +200,13 @@ function drawHolds(scene: LabelScene, players: readonly Player[], now: number): 
     ) {
       continue;
     }
-    const banking = worldFurnaces.intakeAt(ship.position, ship.r) !== undefined;
-    const level = Math.min(1, player.cargo / cargoCapacity(ship.kitId));
-    if (!banking && level < 1) {
+    if (worldFurnaces.intakeAt(ship.position, ship.r) === undefined) {
       continue;
     }
+    const level = Math.min(1, player.cargo / cargoCapacity(ship.kitId));
     const reach = Math.max(ship.r * scene.worldScale * 0.95, compact ? 15 : 19) + half;
     const x = at.x - reach * 0.76;
     const y = at.y - reach * 0.76;
-    const beat = banking ? 0 : 0.5 + 0.5 * Math.sin(now / 180);
     scene.labels.reserve(x, y, half * 2 + 6, half * 2 + 6, LABEL_RANK.crewName - 1);
     const tall = half * 0.8;
     ctx.save();
@@ -219,7 +221,7 @@ function drawHolds(scene: LabelScene, players: readonly Player[], now: number): 
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(x - half, top, half * 2, 1.5);
     // The same crossed crate that marks ORE on the pilot panel.
-    crateIcon(ctx, x, y, half * (1 + 0.12 * beat), level > 0.55 ? '#FFF3D6' : PALETTE.LOOT);
+    crateIcon(ctx, x, y, half, level > 0.55 ? '#FFF3D6' : PALETTE.LOOT);
     ctx.restore();
   }
 }

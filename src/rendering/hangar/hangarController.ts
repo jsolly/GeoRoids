@@ -1,7 +1,6 @@
 /**
  * Mounts the hangar stage in a DOM host: picks the WebGL2 renderer or its
- * Canvas 2D twin, turns the model under a drag, brings the camera closer with
- * the wheel or a pinch, lifts the module under the
+ * Canvas 2D twin, turns the model under a drag, lifts the module under the
  * pointer (a hand cursor on parts, the grab cursor off them), selects one on
  * a click, voices the refit (feel.md, "Hangar exploded view"), and paints the
  * callouts on a transparent 2D layer above the stage (art canon, "HUD layer":
@@ -83,11 +82,6 @@ function cssColor(color: Readonly<Rgb>, alpha = 1): string {
 
 /** The HUD's own face, so the stage's plates and the panels are one hand. */
 const DISPLAY_FONT = '"Chakra Petch", system-ui, sans-serif';
-/**
- * A wheel's notch in pixels, a line of one that counts in lines, how much closer a notch brings the
- * camera, and how much more a trackpad's pinch, sent as small turns with Ctrl held, counts for.
- */
-const WHEEL = { notch: 100, line: 34, step: 0.24, pinch: 5 } as const;
 /** A drag shorter than this many pixels is a click. */
 const CLICK_SLOP = 6;
 /** Each drive lights on its own note, semitones from the stock one. */
@@ -255,8 +249,6 @@ export class HangarStageController {
   private frameHandle = 0;
   private subject: HangarSubject | null = null;
   private dragging: { x: number; y: number; moved: number } | null = null;
-  /** Every finger or button down on the stage; two of them pinch. */
-  private readonly fingers = new Map<number, ScreenPoint>();
   private pointer: { x: number; y: number } | null = null;
   private lastFrame: HangarFrame | null = null;
   private grid = { metres: 5, spacing: 1 / 3 };
@@ -317,8 +309,7 @@ export class HangarStageController {
     host.addEventListener('pointerdown', (event) => this.pointerDown(event), { signal });
     host.addEventListener('pointermove', (event) => this.pointerMove(event), { signal });
     host.addEventListener('pointerup', (event) => this.pointerUp(event), { signal });
-    host.addEventListener('pointercancel', (event) => this.pointerGone(event), { signal });
-    host.addEventListener('wheel', (event) => this.wheel(event), { signal, passive: false });
+    host.addEventListener('pointercancel', () => this.endDrag(), { signal });
     host.addEventListener(
       'pointerleave',
       () => {
@@ -422,69 +413,17 @@ export class HangarStageController {
     this.stage.turn(radians / 0.009, 0, this.stageTime);
   }
 
-  private local(event: MouseEvent): ScreenPoint {
+  private local(event: PointerEvent): { x: number; y: number } {
     const rect = this.host.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
   private pointerDown(event: PointerEvent): void {
-    this.fingers.set(event.pointerId, this.local(event));
+    this.dragging = { x: event.clientX, y: event.clientY, moved: 0 };
     this.host.setPointerCapture?.(event.pointerId);
-    // A second finger pinches: the drag is over, and lifting it is no tap.
-    this.dragging = this.fingers.size > 1 ? null : { x: event.clientX, y: event.clientY, moved: 0 };
-  }
-
-  /** Bring the camera `factor` times closer to, or back from, a point on the stage. */
-  private zoomAt(factor: number, at: ScreenPoint): void {
-    const { clientWidth: width, clientHeight: height } = this.host;
-    const clear = this.stage.focus ?? { x: 0, y: 0, width, height };
-    this.setHovered(null);
-    this.stage.zoom(
-      factor,
-      at.x - clear.x - clear.width / 2,
-      clear.y + clear.height / 2 - at.y,
-      height
-    );
-  }
-
-  /** A step closer or back by key or button, about the middle of the view. */
-  zoom(factor: number): void {
-    const { x, y, width, height } = this.stage.focus ?? {
-      x: 0,
-      y: 0,
-      width: this.host.clientWidth,
-      height: this.host.clientHeight,
-    };
-    this.zoomAt(factor, { x: x + width / 2, y: y + height / 2 });
-  }
-
-  private wheel(event: WheelEvent): void {
-    event.preventDefault();
-    const pixels = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL.line : 1);
-    // One notch of a mouse wheel is one step, however far its driver says it went.
-    const turned = clamp(pixels * (event.ctrlKey ? WHEEL.pinch : 1), -WHEEL.notch, WHEEL.notch);
-    this.zoomAt(Math.exp((-turned / WHEEL.notch) * WHEEL.step), this.local(event));
-  }
-
-  /** Two fingers: how far apart they are sets how close the camera is, and where they meet is held. */
-  private pinch(event: PointerEvent): void {
-    const other = [...this.fingers].find(([id]) => id !== event.pointerId)?.[1];
-    const was = this.fingers.get(event.pointerId);
-    if (!(other && was)) {
-      return;
-    }
-    const now = this.local(event);
-    const apart = (from: ScreenPoint) =>
-      Math.max(12, Math.hypot(from.x - other.x, from.y - other.y));
-    this.zoomAt(apart(now) / apart(was), { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 });
-    this.fingers.set(event.pointerId, now);
   }
 
   private pointerMove(event: PointerEvent): void {
-    if (this.fingers.size > 1) {
-      this.pinch(event);
-      return;
-    }
     this.pointer = this.local(event);
     const drag = this.dragging;
     if (!drag) {
@@ -502,15 +441,14 @@ export class HangarStageController {
     }
   }
 
-  private pointerGone(event: PointerEvent): void {
-    this.fingers.delete(event.pointerId);
+  private endDrag(): void {
     this.dragging = null;
     this.host.style.cursor = this.stage.hovered === null ? 'grab' : 'pointer';
   }
 
   private pointerUp(event: PointerEvent): void {
     const drag = this.dragging;
-    this.pointerGone(event);
+    this.endDrag();
     this.host.releasePointerCapture?.(event.pointerId);
     if (!drag || drag.moved > CLICK_SLOP || this.subject?.kind !== 'ship') {
       return;

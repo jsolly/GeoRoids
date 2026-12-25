@@ -2,32 +2,56 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-carve-scout",
-      "case": "wide-carve-scout",
+      "id": "command-desktop-mine-damage",
+      "case": "desktop-mine-damage",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-carve-scout",
-      "case": "phone-carve-scout",
+      "id": "command-phone-mine-damage",
+      "case": "phone-mine-damage",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-carve-hauler",
-      "case": "wide-carve-hauler",
+      "id": "command-landscape-mine-damage",
+      "case": "landscape-mine-damage",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-carve-hauler",
-      "case": "phone-carve-hauler",
+      "id": "command-desktop-contour-lock",
+      "case": "desktop-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-contour-lock",
+      "case": "phone-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-overlap-spin",
+      "case": "desktop-overlap-spin",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-overlap-spin",
+      "case": "phone-overlap-spin",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-landscape-hud-dodge",
+      "case": "landscape-hud-dodge",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --pilots 1",
-  "askedAt": 1798189013497,
-  "target": "ece7d2b587d2415cc9030e3e644103f1e8c819bb"
+  "command": "CAPTURE_QUERY='' node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798188916004,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26"
 }

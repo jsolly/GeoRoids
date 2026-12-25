@@ -45,8 +45,8 @@ export interface StagePart extends HeroShape {
   readonly slot: StageSlot;
   readonly side: StageSide;
   readonly moduleId: ShipModuleId | null;
-  /** Nothing shades a part afloat but the sky baked into it. */
-  readonly alone: null;
+  /** Contact shadow of the part by itself, while it floats clear of the hull. */
+  readonly alone: OcclusionGrid;
   /** Unit direction the part flies out along when the ship explodes. */
   readonly axis: Vec3;
   /** Distance travelled at full explode, in model units. */
@@ -174,12 +174,17 @@ function part(
   solid.within(side === -1 ? { scale: [1, -1, 1] } : {}, () => build(solid));
   const shape = solid.finish();
   const mirror = (v: Vec3): Vec3 => (side === -1 ? [v[0], -v[1], v[2]] : v);
+  let alone: OcclusionGrid | null = null;
   const made: StagePart = {
     slot,
     side,
     moduleId,
     ...shape,
-    alone: null,
+    /** Worked out when first asked for: a ship never opened up has no use for it. */
+    get alone() {
+      alone ??= occlusionGrid([shape]);
+      return alone;
+    },
     axis: unit(mirror(mount.axis)),
     travel: mount.travel,
     seam: mirror(mount.at),
@@ -324,7 +329,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         'laser',
         side,
         loadout.laser,
-        { at: seat(gun), axis: [0.3, 0.1, 1], travel: 0.5 },
+        { at: seat(gun), axis: [0.25, 0, 1], travel: 0.34 },
         23,
         (s) => s.within({ at: seat(gun), scale: scale * 1.45 }, () => s.cast(loadout.laser))
       )
@@ -342,24 +347,6 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
     )
   );
   return parts;
-}
-
-/** The hero parts `buildHangarModel` places for this hull, by the names of their files: fetch these first. */
-export function shipPartNames(
-  kitId: ShipKitId,
-  { hull, engine, laser, scanner, towRig }: ShipLoadout,
-  utility: HaulerUtilityId | null
-): readonly string[] {
-  return [
-    `${kitId}-core`,
-    `${kitId}-gear`,
-    `${kitId}-${hull}`,
-    engine,
-    laser,
-    ...(kitId === 'scout'
-      ? [engine.replace('engine-', 'nacelle-'), scanner]
-      : [towRig, ...(utility ? [`tool-${utility}`] : [])]),
-  ];
 }
 
 /** The hero model for `kitId` with `loadout` mounted: the hull first, then each mount in slot order. */
@@ -399,7 +386,7 @@ function display(
       () => s.within({ turn: [turn, 0, 0] }, () => build(s))
     )
   );
-  return { parts: [made], whole: occlusionGrid([made]) };
+  return { parts: [made], whole: made.alone };
 }
 
 /** The bay's drone, built round its own origin: the stage flies it. */
@@ -409,11 +396,7 @@ export function buildDrone(): StagePart {
 
 /** The bay's tug with its driver, its wheels on z = 0: the stage drives it. */
 export function buildTug(): StagePart {
-  return part('tug', 'traffic', 0, null, FIXED, 59, (s) => {
-    s.cast('bay-tug');
-    // The dark under it: it drives facing the viewer's left, away from the key.
-    s.shade([-0.012, 0.02, 0.004], [0.215, 0.12], HERO.rubber);
-  });
+  return part('tug', 'traffic', 0, null, FIXED, 59, (s) => s.cast('bay-tug'));
 }
 
 /** One module alone, turned to its telling side: the compare cards' renders. */

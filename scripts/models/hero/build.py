@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-TARGET = HERE.parents[2] / "src/rendering/hangar/hero/hero-meshes.bin"
+TARGET = HERE.parents[2] / "src/rendering/hangar/hero/meshes"
 COUNTS = HERE / "counts.json"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "georoids-asset-tools/hero-parts"
 
@@ -76,7 +76,8 @@ def build(job: tuple[str, str, str]) -> tuple[str, float, int]:
 def main(only: list[str], accept: bool) -> None:
     CACHE.mkdir(parents=True, exist_ok=True)
     wanted = parts()
-    kit_stamp = hashlib.sha256((HERE / "kit.py").read_bytes()).hexdigest()
+    shared = b"".join((HERE / name).read_bytes() for name in ("kit.py", "recess.py"))
+    kit_stamp = hashlib.sha256(shared).hexdigest()
     jobs, stamps = [], {}
     for name, (module, function) in wanted.items():
         source = hashlib.sha256((HERE / f"{module}.py").read_bytes() + kit_stamp.encode()).hexdigest()

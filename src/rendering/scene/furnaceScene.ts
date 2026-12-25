@@ -10,9 +10,12 @@ import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import {
   CIVIC_LOTS,
+  DOCK_ARM,
   pipeHopToParent,
   pipeToTownSquare,
+  TOWN_DECK_RADIUS,
   TOWN_HEARTH,
+  townDockArms,
 } from '../../../shared/furnaces';
 import type { Position } from '../../../shared-types';
 import { PALETTE } from '../../constants';
@@ -77,8 +80,6 @@ const DECK_LOOK = {
 
 /** The hearth model's drawn radius as a share of the furnace intake radius. */
 const HEARTH_SHARE = 0.42;
-/** Town Square's octagonal deck, as a share of its intake radius. */
-const DECK_SHARE = 1.6;
 /** Where the grate sits below the furnace centre, in intake radii. */
 const MOUTH_DROP = 0.32;
 /** The draft may surge most of the way up the intake, never past its ring (in radii above centre). */
@@ -247,7 +248,7 @@ export function emitFurnaces(
       continue;
     }
     const town = furnace.id === TOWN_HEARTH.id;
-    const footprint = town ? furnace.radius * DECK_SHARE * 2.2 : furnace.radius * 1.4;
+    const footprint = town ? TOWN_DECK_RADIUS * 2.2 : furnace.radius * 1.4;
     if (!frame.isVisible(furnace.position.x, furnace.position.y, footprint)) {
       continue;
     }
@@ -257,7 +258,7 @@ export function emitFurnaces(
     }
     const place = town
       ? {
-          shadow: furnace.radius * DECK_SHARE * FOOTING.deck,
+          shadow: TOWN_DECK_RADIUS * FOOTING.deck,
           reach: FOOTING.reach,
           spill: FOOTING.spill,
           key: FOOTING.key,
@@ -451,13 +452,11 @@ function emitTownSquare(
   level: number
 ): void {
   const atlas = meshAtlas().entries;
-  const deck = radius * DECK_SHARE;
+  const deck = TOWN_DECK_RADIUS;
   pushMesh(frame, atlas['town-deck'], x, y, deck, Math.PI / 8, { ...DECK_LOOK, lift: 0.13 });
-  const arms = Math.min(12, 2 + level * 2);
-  const modules = 1 + Math.min(2, Math.floor(Math.max(0, level) / 3));
-  // An arm module is 2.5 widths long; its model reaches its corner at scale.
-  const width = radius * 0.4;
-  const length = width * 2.5;
+  const { count: arms, modules } = townDockArms(level);
+  // An arm module's model reaches its corner at scale.
+  const { width, length } = DOCK_ARM;
   const moduleScale = Math.hypot(length / 2, width / 2);
   for (let i = 0; i < arms; i++) {
     // North-up: the first arm points due east whatever the camera does.

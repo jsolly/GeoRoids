@@ -668,8 +668,6 @@ play uses it.
 - **Title hulls.** The title and its ship cards draw the hangar's own hero models
   with the pilot's refit on them, so the ship on the pad, in the hangar and in
   the card is one ship. Both renderers shade every pixel of it.
-  A worker makes the stage and paints both cards (`stageKit.worker.ts`), so the menu
-  answers from the moment it shows, and both cards change over together.
 - **Hangar models.** The hangar's hulls and modules are modelled in Blender
   (`scripts/models/hero/`) and stand up to a camera a hand's breadth away: round
   parts are round, edges are bevelled, ends are closed, and structure shows under

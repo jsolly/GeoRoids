@@ -145,11 +145,6 @@ const OCTAVES = [
 
 let tile: Uint8Array | null = null;
 
-/** Take the tile a worker painted as this thread's own. */
-export function keepCloudTile(painted: Uint8Array): void {
-  tile = painted;
-}
-
 /** A tile of billows that repeats: soft banks in red, the round heaps on them in green. */
 export function cloudTile(): Uint8Array {
   if (tile) {

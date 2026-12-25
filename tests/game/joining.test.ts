@@ -1,7 +1,6 @@
 import type { Page } from 'playwright';
 import { expect } from 'vitest';
 import {
-  openUniverseMap,
   playfield,
   startScreen,
   universeMapControls,
@@ -284,38 +283,6 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
   }
 });
 
-test('A pilot can type a name and enter while the title is still being dressed, and is in play at once', async ({
-  game,
-  browser,
-}) => {
-  const context = await newVisitor(browser, 'desktop');
-  const { promise: arrives, resolve: arrive } = Promise.withResolvers<void>();
-  await context.route('**/*.bin', async (route) => {
-    await arrives;
-    await route.continue();
-  });
-  try {
-    const page = await heldPage(context, 13);
-    const errors = collectErrors(page);
-    await page.goto(`${game.origin}/${GAME_QUERY}`);
-    await waitForIslands(page);
-    const frames = new Frames([page], game);
-    const start = startScreen(page);
-    await start.pilotName.pressSequentially('Mira');
-    expect(await start.pilotName.inputValue()).toBe('Mira');
-    expect(await page.locator('#title-stage[data-painted]').count()).toBe(0);
-    await frames.act(() => start.pilotName.press('Enter'));
-    await playfield(page).waitFor({ state: 'visible' });
-    // There is no ship to launch yet, so the HUD is the pilot's from the first frame.
-    await openUniverseMap(page, false);
-    expect((await game.health()).world.players).toBe(1);
-    expect(errors).toEqual([]);
-  } finally {
-    arrive();
-    await context.close();
-  }
-});
-
 test('A pilot on a tall screen reads the ship cards larger than on a laptop, with Enter Universe still in view', async ({
   game,
   browser,
@@ -413,8 +380,6 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
   const frames = new Frames([pilot.page], game);
   const stage = pilot.page.locator('#title-stage');
   try {
-    // The ship has to stand on its pad to be watched leaving it.
-    await runUntilVisible(pilot.page, pilot.page.locator('#title-stage[data-painted]'));
     const start = startScreen(pilot.page);
     await start.pilotName.fill('Juno');
     await frames.act(() => start.join.click());

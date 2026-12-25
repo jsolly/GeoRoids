@@ -120,11 +120,6 @@ export function fireColor(heat: number): Rgb {
 export const FIRE_NOISE_SIZE = 128;
 let noise: Uint8Array | null = null;
 
-/** Take the tile a worker painted as this thread's own. */
-export function keepFireNoise(painted: Uint8Array): void {
-  noise = painted;
-}
-
 /** A tile of soft noise that repeats: broad billows in red, finer ones in green. */
 export function fireNoise(): Uint8Array {
   if (noise) {

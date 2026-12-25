@@ -67,7 +67,7 @@ function ringWall(s: Solid, z: number): void {
       [high - 0.08, inner],
       [0.3, inner - 0.12],
     ],
-    (band) => (band === 0 ? hot : bore),
+    (band) => (band === 0 ? light : bore),
     { sides: 48 }
   );
   const step = 360 / plates;

@@ -9,8 +9,8 @@
   ],
   "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone' 'free' 'hud-haul' 'take-damage-crew' 'hud-distress'",
-  "askedAt": 1798172932077,
+  "command": "'node' 'play.mjs' 'desktop' 'free' 'hud-haul' 'take-damage-crew' 'hud-distress'",
+  "askedAt": 1798172932200,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-hud-r9/play",
     "folders": [

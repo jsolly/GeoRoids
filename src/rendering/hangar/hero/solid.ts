@@ -17,7 +17,7 @@
 
 import { facetHash } from '../../scene/shading';
 import { heroMesh } from './heroMeshes';
-import { HERO_FLOATS, type HeroShape, joined } from './heroShape';
+import { HERO_FLOATS, type HeroShape, joined, PLATE_FLOATS } from './heroShape';
 
 /**
  * Baked open sky runs 0..1; this marks a shape without one, which gets its
@@ -26,6 +26,10 @@ import { HERO_FLOATS, type HeroShape, joined } from './heroShape';
 export const UNBAKED = 2;
 /** Stored for a face with no hard edge near: far beyond any wear width. */
 const NO_EDGE = 1;
+/** How worn a shape is unless told, 0..1. */
+const WORN = 0.3;
+/** A face narrower than this is left whole; a wider one is a plate the shader cuts into panels. */
+const PLATE_LEAST = 0.05;
 
 /** Surface kinds; `heroLight.ts` owns how each one takes light. */
 export const HERO = {
@@ -97,6 +101,8 @@ interface Placement {
   /** Rotation about z, then y, then x, in degrees. */
   readonly turn?: Vec3;
   readonly scale?: number | Vec3;
+  /** How worn what is built here is, 0..1. */
+  readonly worn?: number;
 }
 
 /** Faces meeting flatter than this share a smooth surface: no edge between them. */
@@ -132,7 +138,7 @@ function frameOf(dir: Vec3, up: Vec3 = [0, 0, 1]): [Vec3, Vec3] {
   return [unit(cross(dir, side)), side];
 }
 
-/** A deterministic 0..1 value for greebles and spacing. */
+/** A deterministic 0..1 value for spacing and tone. */
 export function pick(seed: number, index: number): number {
   return facetHash(seed, index) / 4294967296;
 }
@@ -143,13 +149,15 @@ export class Solid {
   private readonly index: number[] = [];
   private readonly casts: HeroShape[] = [];
   private matrix: readonly number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  private worn = WORN;
   private facets = 0;
 
   constructor(private readonly seed: number) {}
 
   /** Build `parts` in a placed, turned and scaled local frame. */
   within(placement: Placement, parts: () => void): void {
-    const before = this.matrix;
+    const [before, wornBefore] = [this.matrix, this.worn];
+    this.worn = placement.worn ?? wornBefore;
     const [rz, ry, rx] = (placement.turn ?? [0, 0, 0]).map((degrees) => (degrees * Math.PI) / 180);
     const [cz, sz] = [Math.cos(rz as number), Math.sin(rz as number)];
     const [cy, sy] = [Math.cos(ry as number), Math.sin(ry as number)];
@@ -184,6 +192,7 @@ export class Solid {
     this.matrix = next;
     parts();
     this.matrix = before;
+    this.worn = wornBefore;
   }
 
   /** Whether the current frame is a mirror image: lettering must then run the other way. */
@@ -233,7 +242,7 @@ export class Solid {
     };
     // What is drawn here over a part from Blender is the lettering on it.
     const marks = this.casts.length > 0 ? this.corners.length / HERO_FLOATS : 0;
-    return { ...joined([built, ...this.casts]), marks };
+    return { ...joined([built, ...this.casts]), marks, closedFrom: this.index.length };
   }
 
   /** Place a part modelled in Blender (`heroMeshes.ts`). */
@@ -259,6 +268,9 @@ export class Solid {
       }
       const edge = corners[o + 7] as number;
       vertices[o + 7] = edge >= NO_EDGE ? NO_EDGE : edge * scale;
+      for (let k = 0; k < 4; k++) {
+        vertices[o + PLATE_FLOATS + k] = (corners[o + PLATE_FLOATS + k] as number) * scale;
+      }
     }
     // A mirror image turns its triangles inside out: swap two corners to turn them back.
     this.casts.push({
@@ -357,8 +369,11 @@ export class Solid {
         }
         return least;
       };
+      const plate = plateOf(sides, n);
       const lay = (p: Vec3, normal: Vec3, tone: number): number =>
-        this.corners.push(...p, ...normal, tone, inset(p), UNBAKED, 0) / HERO_FLOATS - 1;
+        this.corners.push(...p, ...normal, tone, inset(p), UNBAKED, 0, ...plate(p), this.worn) /
+          HERO_FLOATS -
+        1;
       const spot = (i: number) => placed[face.at[i % face.at.length] as number] as Vec3;
       const facing = (i: number) => corners[i % face.at.length] as Vec3;
       const half = (i: number): [Vec3, Vec3, number] => [
@@ -837,6 +852,49 @@ export class Solid {
     );
   }
 
+  /** The dark something standing at `at` lays on a level floor: black under it, nothing at its rim. */
+  shade(at: Vec3, reach: Vec2, material: HeroMaterial, turn = 0, open = 0): void {
+    const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+    const lay = (x: number, y: number, lit: number): number =>
+      this.corners.push(
+        at[0] + cos * x - sin * y,
+        at[1] + sin * x + cos * y,
+        at[2],
+        0,
+        0,
+        1,
+        material + 0.5,
+        NO_EDGE,
+        lit,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ) /
+        HERO_FLOATS -
+      1;
+    const middle = lay(0, 0, open);
+    const sides = 20;
+    const ring = (share: number, lit: number) =>
+      Array.from({ length: sides }, (_, k) => {
+        const angle = (k / sides) * Math.PI * 2;
+        return lay(Math.cos(angle) * reach[0] * share, Math.sin(angle) * reach[1] * share, lit);
+      });
+    const [inner, outer] = [ring(0.5, 0.12 + 0.88 * open), ring(1, 1)];
+    for (let k = 0; k < sides; k++) {
+      const next = (k + 1) % sides;
+      const [a, b, c, d] = [inner[k], inner[next], outer[next], outer[k]] as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      this.index.push(middle, a, b, d, c, b, d, b, a);
+    }
+  }
+
   /** Amber and black hazard chevrons along a band. */
   hazard(centre: Vec3, along: Vec3, normal: Vec3, size: Vec2, count: number): void {
     const u = unit(along);
@@ -940,65 +998,25 @@ export class Solid {
     }
     this.bar(top, u, v, n, [size[0] * 0.34, size[1] * 0.16, 0.005], HERO.amber);
   }
+}
 
-  /** Small machinery on a surface patch: boxes, canisters and conduit, seeded. */
-  greeble(
-    centre: Vec3,
-    along: Vec3,
-    normal: Vec3,
-    size: Vec2,
-    count: number,
-    seed: number,
-    height = 0.022
-  ): void {
-    const n = unit(normal);
-    const u = unit(sub(along, scaleOf(n, dot(along, n))));
-    const v = cross(n, u);
-    const columns = Math.max(1, Math.round(Math.sqrt((count * size[0]) / size[1])));
-    const rows = Math.max(1, Math.ceil(count / columns));
-    const [cw, ch] = [size[0] / columns, size[1] / rows];
-    for (let i = 0; i < columns; i++) {
-      for (let j = 0; j < rows; j++) {
-        const k = i * rows + j;
-        const roll = pick(seed, k * 5);
-        const at = add(
-          add(centre, u, -size[0] / 2 + (i + 0.5) * cw),
-          v,
-          -size[1] / 2 + (j + 0.5) * ch
-        );
-        const w = cw * (0.55 + 0.4 * pick(seed, k * 5 + 1));
-        const d = ch * (0.5 + 0.42 * pick(seed, k * 5 + 2));
-        const h = height * (0.35 + 0.65 * pick(seed, k * 5 + 3));
-        const material = ([HERO.mech, HERO.steel, HERO.mech, HERO.slate, HERO.copper] as const)[
-          Math.floor(pick(seed, k * 5 + 4) * 5)
-        ] as HeroMaterial;
-        if (roll < 0.56) {
-          this.bar(at, u, v, n, [w, d, h], material);
-          if (roll < 0.22) {
-            this.bar(add(at, n, h), u, v, n, [w * 0.5, d * 0.4, h * 0.4], HERO.steel);
-          }
-        } else if (roll < 0.8) {
-          const r = Math.min(d * 0.45, h * 0.8);
-          this.rod(add(add(at, u, -w / 2), n, r), add(add(at, u, w / 2), n, r), r, material, 8);
-        } else {
-          this.turned(
-            at,
-            n,
-            [
-              [0, d * 0.45],
-              [h * 0.8, d * 0.45],
-              [h, d * 0.3],
-            ],
-            material,
-            {
-              sides: 8,
-              caps: [null, HERO.steel],
-            }
-          );
-        }
-      }
-    }
-  }
+/**
+ * Where a point lies on a face as a plate: along its longest side and across it, then the
+ * plate's length and width; nothing for a face too narrow to cut into panels.
+ */
+function plateOf(
+  sides: readonly { readonly a: Vec3; readonly run: Vec3; readonly length: number }[],
+  normal: Vec3
+): (p: Vec3) => readonly [number, number, number, number] {
+  const longest = sides.reduce((most, side) => (side.length > most.length ? side : most));
+  const u = unit(longest.run);
+  const v = cross(normal, u);
+  const [us, vs] = [u, v].map((axis) => sides.map(({ a }) => dot(a, axis))) as [number[], number[]];
+  const [u0, v0] = [Math.min(...us), Math.min(...vs)];
+  const [length, width] = [Math.max(...us) - u0, Math.max(...vs) - v0];
+  return Math.min(length, width) < PLATE_LEAST
+    ? () => [0, 0, 0, 0]
+    : (p) => [dot(p, u) - u0, dot(p, v) - v0, length, width];
 }
 
 /** Points a rounded corner is cut into. */

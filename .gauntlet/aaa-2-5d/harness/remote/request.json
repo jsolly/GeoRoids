@@ -3,12 +3,13 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "runner": "macos-15",
+      "minutes": 75
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; nproc > results/cpu; npm run build > results/build.log 2>&1; for i in 1 2 3 4; do TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --shard=$i/4 > results/raw 2>&1; echo \"exit $?\" >> results/raw; grep -v \"^{\\\"version\\\"\" results/raw > results/t$i.log; done; npm run check:shaders > results/shaders.log 2>&1; echo \"exit $?\" >> results/shaders.log; rm -f results/raw",
-  "askedAt": 1798193476950,
-  "target": "dd6671ce19fb66f12c82cdef546f9eeb9ed94bf6 with uncommitted edits"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/hab.mjs\" --new . --old \"$BESIDE_DIR\" --out times --takes 7",
+  "askedAt": 1798194655534,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26",
+  "beside": "76bba24130737cf8423e5c3a473e1d569290856e"
 }

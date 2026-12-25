@@ -418,10 +418,8 @@ export function stageBay(deck: number): HeroShape {
     s.within({ scale: [-1, 1, 1] }, () => serviceArm(s, z));
     stores(s, z);
     for (const { part, at, turn } of CREW) {
-      // The key stands up and to the left: a figure's shadow leaves its boots and lies away from it,
-      // toward the viewer's right, softer and thinner as it goes.
-      s.shade([at[0] + 0.13, at[1] - 0.085, z + 0.002], [0.16, 0.042], HERO.floor, -33, 0.42);
-      s.shade([at[0] + 0.012, at[1] - 0.008, z + 0.003], [0.058, 0.04], HERO.floor, -33);
+      // The key stands up and to the left, so what they shade lies toward the viewer's right.
+      s.shade([at[0] + 0.03, at[1] - 0.025, z + 0.003], [0.13, 0.1], HERO.floor);
       s.within({ at: [at[0], at[1], z], turn: [turn, 0, 0], scale: CREW_SIZE }, () => s.cast(part));
     }
     bay = s.finish();

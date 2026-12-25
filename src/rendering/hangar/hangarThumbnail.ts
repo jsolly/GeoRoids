@@ -97,7 +97,6 @@ export function showPicture(canvas: HTMLCanvasElement, subject: PictureSubject):
     if (!picture) {
       return;
     }
-    canvas.setAttribute('data-painted', '');
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr));
     canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));

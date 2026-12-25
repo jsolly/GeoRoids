@@ -1,27 +1,41 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-desktop-title-screen",
-      "case": "desktop-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 75
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 75
-    },
-    {
-      "id": "command-desktop-title-launch-hauler",
-      "case": "desktop-title-launch-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 75
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 20
     }
   ],
-  "collect": "rec",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out rec --profiles \"${REMOTE_CASE%%-*}\" --scenarios \"${REMOTE_CASE#*-}\"",
-  "askedAt": 1798190605298,
-  "target": "6e4c92b88c01558b6ac88af93fa16818ebcdc70d"
+  "port": 4490,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "75",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'bash' '/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y75/run.sh'",
+  "askedAt": 1798190613712,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y75",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y75"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26"
 }

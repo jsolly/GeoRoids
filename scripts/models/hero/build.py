@@ -25,8 +25,6 @@ def parts() -> dict[str, tuple[str, str]]:
     """Every part's name, with the module and function that build it."""
     return {
         "scout-core": ("scout", "core"),
-        "scout-canopy": ("scout", "canopy"),
-        "scout-cabin": ("crew", "scout_cabin"),
         "scout-gear": ("scout", "gear"),
         "scout-frame-standard": ("scout", "survey"),
         "scout-frame-bastion": ("scout", "bastion"),
@@ -47,8 +45,6 @@ def parts() -> dict[str, tuple[str, str]]:
         "tow-heavy": ("tow", "heavy"),
         "tow-longline": ("tow", "longline"),
         "hauler-core": ("hauler", "core"),
-        "hauler-canopy": ("hauler", "canopy"),
-        "hauler-cabin": ("crew", "hauler_cabin"),
         "hauler-gear": ("hauler", "gear"),
         "hauler-frame-standard": ("hauler", "survey"),
         "hauler-frame-bastion": ("hauler", "bastion"),
@@ -56,10 +52,6 @@ def parts() -> dict[str, tuple[str, str]]:
         "tool-boost_coupling": ("hauler", "coupling"),
         "tool-tow_cable": ("hauler", "cable"),
         "tool-resource_tap": ("hauler", "tap"),
-        "crew-head": ("crew", "head"),
-        "crew-reach": ("crew", "reach"),
-        "crew-grip": ("crew", "grip"),
-        "crew-lever": ("crew", "lever"),
         "bay-crew": ("bay", "crew"),
         "bay-welder": ("bay", "welder"),
         "bay-tug": ("bay", "tug"),

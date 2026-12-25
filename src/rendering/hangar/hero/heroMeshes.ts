@@ -14,7 +14,6 @@ interface PartTable {
   readonly plateStep: number;
   readonly normalSteps: number;
   readonly shades: number;
-  readonly places: number;
   readonly corners: number;
   readonly triangles: number;
   readonly low: readonly [number, number, number];
@@ -36,37 +35,19 @@ function unwind(bytes: Uint8Array, at: number, count: number, width: 1 | 2): Uin
   return out;
 }
 
-/** Undo the packer's steps back: what each reference points at, 0 back being one not seen before. */
-function referred(bytes: Uint8Array, at: number, count: number): Uint32Array {
-  const out = new Uint32Array(count);
-  let seen = 0;
-  for (let i = 0; i < count; i++) {
-    const back =
-      (bytes[at + i] as number) |
-      ((bytes[at + count + i] as number) << 8) |
-      ((bytes[at + count * 2 + i] as number) << 16);
-    const reference = seen - back;
-    out[i] = reference;
-    seen = Math.max(seen, reference + 1);
-  }
-  return out;
-}
-
 /** Take in the part `name` from its file, already unzipped. */
 export function unpackHeroPart(name: string, file: ArrayBuffer): void {
   const bytes = new Uint8Array(file);
   const headLength = new DataView(file).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + headLength))) as PartTable;
-  const { places, corners: count, triangles, low } = head;
+  const { corners: count, triangles, low } = head;
   let at = 4 + headLength;
-  const stream = (width: 1 | 2, length = count) => {
-    const values = unwind(bytes, at, length, width);
-    at += length * width;
+  const stream = (width: 1 | 2) => {
+    const values = unwind(bytes, at, count, width);
+    at += count * width;
     return values;
   };
-  const [x, y, z] = [stream(2, places), stream(2, places), stream(2, places)];
-  const stands = referred(bytes, at, count);
-  at += count * 3;
+  const [x, y, z] = [stream(2), stream(2), stream(2)];
   const [u, v] = [stream(2), stream(2)];
   const [material, tone, open, edge, spill] = [
     stream(1),
@@ -87,10 +68,9 @@ export function unpackHeroPart(name: string, file: ArrayBuffer): void {
     const ny = b + (b >= 0 ? -fold : fold);
     const length = Math.hypot(nx, ny, c);
     const far = (edge[i] as number) === 255;
-    const place = stands[i] as number;
-    vertices[o] = low[0] + (x[place] as number) * head.placeStep;
-    vertices[o + 1] = low[1] + (y[place] as number) * head.placeStep;
-    vertices[o + 2] = low[2] + (z[place] as number) * head.placeStep;
+    vertices[o] = low[0] + (x[i] as number) * head.placeStep;
+    vertices[o + 1] = low[1] + (y[i] as number) * head.placeStep;
+    vertices[o + 2] = low[2] + (z[i] as number) * head.placeStep;
     vertices[o + 3] = nx / length;
     vertices[o + 4] = ny / length;
     vertices[o + 5] = c / length;
@@ -103,7 +83,18 @@ export function unpackHeroPart(name: string, file: ArrayBuffer): void {
     }
     vertices[o + PLATE_FLOATS + 4] = (worn[i] as number) / head.shades;
   }
-  meshes.set(name, { vertices, index: referred(bytes, at, triangles * 3) });
+  const size = triangles * 3;
+  const index = new Uint32Array(size);
+  let seen = 0;
+  for (let i = 0; i < size; i++) {
+    const back =
+      (bytes[at + i] as number) |
+      ((bytes[at + size + i] as number) << 8) |
+      ((bytes[at + size * 2 + i] as number) << 16);
+    index[i] = seen - back;
+    seen = Math.max(seen, (index[i] as number) + 1);
+  }
+  meshes.set(name, { vertices, index });
 }
 
 export function heroMesh(name: string): HeroShape {

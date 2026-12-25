@@ -81,12 +81,6 @@ export const HERO = {
   floor: 22,
   /** Gilded mirror: a still, deep gold. */
   gold: 23,
-  /** A pressure suit's cloth, and dark padding below a tone of 0.2. */
-  cloth: 24,
-  /** A helmet's dark mirror: it shows the cabin's screens. */
-  visor: 25,
-  /** A lit display: its tone says what it shows. */
-  screen: 26,
 } as const;
 export type HeroMaterial = (typeof HERO)[keyof typeof HERO];
 

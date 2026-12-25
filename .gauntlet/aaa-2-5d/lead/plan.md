@@ -1273,3 +1273,38 @@ Look at `9259c651e77e`, `88fecdc2cc43` and `84578804280e` in the round's blind f
 
 Before you report, put your cockpit and ignition frames beside the references yourself. If you
 would not pick ours, the round is not finished.
+
+## The HUD after its round 9 (2026-12-25)
+
+12 of 12 again, but 7.7: the staged scenes win and the open field does not. Keep the layout, the
+panels, the threat timers, the tow line, the payout and the partner in distress. The live frames
+are in `critic-hud-r9/out-phone/live-phone/frames/` (`free--*`) in the lead's scratchpad.
+**Judge this round in the open spawn field with 50 or more rocks, not only in staged scenes.**
+
+1. **The radar ranks.** The lead asked for every rock in full color, and that made confetti. Every
+   rock stays on it, but quietly: small flat dots at 35 to 45% strength, no outline or shine, no
+   dot larger than half a crew pointer. Touching dots merge into one soft patch. Full color goes
+   only to the mineral the goal needs and to scanned ore. Crew, danger and furnace are always on top,
+   1.5 times larger, in a dark clearing of their own. Check: in the phone's field at 1.0 km both
+   partners and any danger are found within half a second, and in greyscale too.
+2. **A partner's death is the loudest crew event.** Now it is a small brown word. A red row
+   with a countdown, a marker where they fell on screen and on the radar, and a call-out once.
+3. **Stuck "Open map".** After one tap the tag and a violet ring stay on the dial for good (phone and
+   desktop). Clear them when the finger lifts or the pointer leaves, and test it.
+4. **Panels never hide a ship or a threat.** Lyra passed under the top panels, Orion under the
+   buttons, and at 360x640 the goal chip sat on her. Treat a panel as off-screen: show the edge
+   marker at the panel's edge, and fade the panel while something is behind it.
+5. **The phone's goal says what it is:** icon, "ICE", "40 to go" and its bar. Rest the credits
+   small, growing only when they change, and spend that room on hull and crew.
+6. **Threat preview is not loss.** Hatch and pulse the segments at risk and print "-25?" beside the
+   number. Solid red means already lost.
+7. **One line per hit** at the ship: "-39 HULL -110 ORE" together, small enough never to cover a
+   ship. The hull chip waits until that line has gone. World labels wait for the payout to land.
+8. **One bold moment.** At a critical hull, once per scare, a full-width "HULL CRITICAL" strike
+   across the upper third for about 0.8 s, with the sound's danger cue, then back to the corner.
+   Brightness only with reduced motion.
+9. **Large screens:** buttons scale with the panels at 2560x1440.
+10. **On a phone the mineral's name and health bar sit above the rock**, clear of chips and bolts
+    (from the rocks' critic).
+
+Still unjudged after two rounds: reduced motion and a poor network. Record both.

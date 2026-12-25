@@ -8,7 +8,7 @@ const LANDING_MS = 250;
 
 /** Bodies of one kind that can hurt a ship; those without a radius of their own share the set's. */
 export interface BlowSources {
-  readonly bodies: readonly { position: Position; r?: number }[];
+  bodies: readonly { position: Position; r?: number }[];
   readonly radius: number;
 }
 

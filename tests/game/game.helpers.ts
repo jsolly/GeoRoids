@@ -189,57 +189,10 @@ export async function openHangar(page: Page, frames: Frames): Promise<void> {
   await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
 }
 
-/** Plays the opened hangar until both its bay doors have parted, which they do once the ship stands behind them. */
-export async function doorsPart(page: Page, frames: Frames): Promise<void> {
-  const doors = page.locator('#hangar-dialog .door');
-  let hung = false;
-  const ceiling = setTimeout(() => {
-    hung = true;
-  }, HANG_GUARD_MS);
-  try {
-    while ((await doors.filter({ visible: true }).count()) > 0) {
-      if (hung) {
-        throw new Error('Timed out: the bay doors part');
-      }
-      await frames.play(1);
-    }
-  } finally {
-    clearTimeout(ceiling);
-  }
-}
-
 /** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
 export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
   await openHangar(page, frames);
-  await frames.act(() => mountKey(page, slot).click());
-}
-
-/** The key of one mount in the hangar's strip: it names the module fitted there and opens its cards. */
-export function mountKey(page: Page, slot: LoadoutSlot): Locator {
-  return page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`);
-}
-
-/**
- * The lines of text on `key` that run past its left or right edge, by more than a pixel's rounding,
- * once the page's own fonts are in: until then a stand-in of another width holds their place.
- */
-export async function spillOver(key: Locator): Promise<string[]> {
-  return await key.evaluate(async (host) => {
-    await document.fonts.ready;
-    const { left, right } = host.getBoundingClientRect();
-    const spilled: string[] = [];
-    const texts = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const line = document.createRange();
-      line.selectNodeContents(texts.currentNode);
-      for (const box of line.getClientRects()) {
-        if (box.left < left - 1 || box.right > right + 1) {
-          spilled.push(texts.currentNode.textContent ?? '');
-        }
-      }
-    }
-    return spilled;
-  });
+  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`).click());
 }
 
 /** Turns the open hangar to one of its inventory tabs. */
@@ -300,16 +253,6 @@ export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<n
   return Number((await value.textContent())?.replaceAll(',', ''));
 }
 
-/** How far the refits have moved one of those figures from the stock ship's; nothing where they have not. */
-export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'speed' | 'turn'): Locator {
-  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] .delta`);
-}
-
-/** The name of one of those figures, in the room it has beside its value. */
-export function systemName(page: Page, stat: 'thrust' | 'speed' | 'turn'): Locator {
-  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] dt`);
-}
-
 /** One of the chosen ship's figures on the title, as a number. */
 export async function titleFigure(page: Page, label: 'Agility'): Promise<number> {
   const row = page.locator('.ship-spec .spec-stat').filter({ hasText: label });
@@ -321,6 +264,39 @@ export async function closeHangar(page: Page, frames: Frames): Promise<void> {
   await frames.act(() => page.locator('#hangar-close').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(async () => !(await hangar.isVisible()), 'the hangar closes', HANGAR_FRAMES);
+}
+
+/**
+ * Plays on until the open hangar has its ship ready, then waits for the bay doors to slide clear of
+ * it. The ship's parts load and the graphics card draws each of them first, so no count of frames
+ * bounds the first wait; the doors slide without the game's frames.
+ */
+export async function bayOpens(page: Page, frames: Frames): Promise<void> {
+  const stage = page.locator('#hangar-dialog .hangar-stage');
+  const rollingOut = stage.getByText('Rolling out');
+  const hung = Date.now() + HANG_GUARD_MS;
+  while ((await rollingOut.count()) > 0) {
+    if (Date.now() > hung) {
+      throw new Error('Timed out: the ship rolls out in the hangar');
+    }
+    await frames.play(2);
+  }
+  await page.waitForFunction(
+    () => {
+      const bay = document.querySelector('#hangar-dialog .hangar-stage')?.getBoundingClientRect();
+      const doors = [...document.querySelectorAll('#hangar-dialog .door')];
+      return (
+        bay !== undefined &&
+        doors.length === 2 &&
+        doors.every((door) => {
+          const { left, right } = door.getBoundingClientRect();
+          return right <= bay.left || left >= bay.right;
+        })
+      );
+    },
+    undefined,
+    { polling: 50, timeout: HANG_GUARD_MS }
+  );
 }
 
 /** A ship's latest pose in the frames a page received. */
@@ -635,6 +611,11 @@ export function headingSteps(headings: readonly number[]): number[] {
  */
 export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
+}
+
+/** What the radar has marked, such as `Radar 1.0 km: 5 rocks, 3 on screen`. */
+export async function radarReadout(page: Page): Promise<string> {
+  return (await page.locator('#radar-readout').textContent()) ?? '';
 }
 
 /** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */

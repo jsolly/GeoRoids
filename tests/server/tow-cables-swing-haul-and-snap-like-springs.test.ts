@@ -356,7 +356,7 @@ test('A Hauler sprinting a contour rail feels its cargo hold it back along the r
   expect(client.epochs.size).toBe(1);
 });
 
-test('A Hauler sprinting a contour rail with cargo in tow, struck by a rock only the server saw, is put back once and flies on without a jolt', async () => {
+test('A Hauler sprinting a contour rail with cargo in tow, struck by a rock only the server saw, is thrown off the rail where they are and flies on without a jolt', async () => {
   const seed = 43;
   ensureTerrain(seed);
   const { at: railAt, rail } = westboundRail({ x: -4000, y: 4600 });
@@ -389,7 +389,7 @@ test('A Hauler sprinting a contour rail with cargo in tow, struck by a rock only
     at: alongRail(hull.position, rail, hullRadiusForKit('hauler') + 15 + 4),
   });
   let frames = 0;
-  while (client.epochs.size === 1) {
+  while (client.diagnostics.report().kicks === 0) {
     frames += 1;
     expect(frames).toBeLessThan(60);
     await flyTogether(world, [client], 1, () => thrustX(-1));
@@ -400,8 +400,8 @@ test('A Hauler sprinting a contour rail with cargo in tow, struck by a rock only
 
   // The pilot keeps the nose along the hull's own flight, at full thrust.
   const onward = (ship: Ship) => cruise(Math.atan2(-ship.velocity.y, ship.velocity.x))(ship);
-  // The blow ended the ride where the server had the hull, and the pilot's screen took that
-  // place and speed the moment it heard. From then on, for two seconds, the hull moves only as
+  // Word of the blow ended the ride where the pilot's own screen had the hull, and turned its
+  // speed there: they were never put back. From then on, for two seconds, the hull moves only as
   // it flies: each frame it goes where its velocity takes it, and its velocity changes by no more
   // than one frame of its engines, at the best a contour gives, and of the line's pull at its cap.
   const engines = ((1 + TERRAIN.CONTOUR_SPEED_BONUS) * SHIP.THRUST) / GAME.FPS;
@@ -426,7 +426,7 @@ test('A Hauler sprinting a contour rail with cargo in tow, struck by a rock only
       `speed, ${frame} frames on`
     ).toBeLessThan(engines + linePull);
   }
-  expect(client.epochs.size).toBe(2);
+  expect(client.epochs.size).toBe(1);
 });
 
 /**

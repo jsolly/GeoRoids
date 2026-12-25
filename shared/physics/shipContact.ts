@@ -28,9 +28,10 @@ export const SHIP_CONTACT = {
   /** Most rocks one pose may name as bounced off: more than ever fit around a hull at once. */
   MAX_BOUNCES: 16,
   /**
-   * A late pose is checked against rocks rewound at most this many ticks: every
-   * step a page that paints late may owe, since it flies them all at once and
-   * each met the rocks of its own tick.
+   * A blow a late pose tells of carries its rock on at most this many ticks at
+   * once, so no rock leaps across everyone's screen: every step a page that
+   * paints late may owe, since it flies them all at once. Rocks are searched
+   * for as far around the pose as one may have come in that time.
    */
   MAX_REWIND_TICKS: MAX_CATCH_UP_TICKS,
   /**

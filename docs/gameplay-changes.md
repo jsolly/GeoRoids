@@ -40,8 +40,16 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   server repeats those contacts (`ContactCombat.poseContact`), never guesses
   one from a changed velocity, and widens
   the pose envelope only from contacts and tows it computes itself, against its
-  rocks on exactly the pose's own tick and on any course the browser may not
-  have heard they left (`RockPasts`); a held
+  rocks on exactly the pose's own tick and on any course the browser may still
+  have them on (`RockPasts`). Anything new outside the belt pass that turns a
+  rock goes through `AsteroidManager.turn`, and anything that takes hold of one
+  calls `taken`, or a pilot who bounced off the course it left is put back. The
+  tick, like the bounce, is the pilot's word: meet rocks only on the tick
+  `ContactCombat.flownFor` allows, never on the pose's own. A rock may be
+  struck on the tick a pose was flown for before the server has run it, so a pose too
+  fast for its bounce waits for its tick before it is refused. A bounce that leaves the hull no faster than its own
+  flight could be lets it outrun nothing (`Ship.takeBlow`), because the server
+  allows it nothing for one either; a held
   contact never opens an epoch, so a pilot pressed against a rock steers away
   as soon as the server reads the turn. The local
   hull is eased out of an overlap at most `SHIP_CONTACT.HULL_PUSH_PER_TICK` a
@@ -51,17 +59,23 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   150 ms (`LocalCorrection`); heading and input are never smoothed
   (`tests/game/flight.test.ts`). Rocks near
   the hull are predicted at its tick and eased onto each snapshot carried
-  forward to that tick, all together, through rock-on-rock contact and the
+  forward to that tick (and again whenever the measured trip moves the tick), all together, through rock-on-rock contact and the
   contacts of every pose the snapshot has not read (`RockMotion`,
   `resolvePoseContact`), so a shoved rock, and the rocks it knocks, never wait
   on a hold and every pilot draws them in one place once the shove has reached
   them, within 8 px at one tick
   (`tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`, which
   also holds a pilot against a rock for three seconds and steers away on one
-  epoch); remote ships, their cargo and other rocks
+  epoch). Until then a rock someone else struck is drawn on its old course for the
+  trip the news takes: a rock knocked at 1 px a tick stands about 18 px off for a
+  pilot 150 ms away, then is eased over in about a quarter of a second. That gap is
+  the latency itself, and shrinks to nothing with it. Remote ships, their cargo and
+  other rocks
   are drawn 100 ms behind the newest snapshot (`NetClock`,
   `RemoteShipTimeline`), and a page that hung passes its clock over the steps it
-  dropped unflown; when the snapshots stall, a rock drawn from them
+  dropped unflown. Each body keeps its snapshots as far back as it can be drawn
+  (`MotionSamples`), so it glides on while a page catches up or its drawn clock eases
+  onto a connection that just got quicker; when the snapshots stall, a rock drawn from them
   coasts on from the newest with the shared belt step, so a rock that meets
   nothing is drawn where the server has it however long the stall lasts (the
   same test's stalled crewmate), and only a contact the stalled pilot has not
@@ -77,7 +91,31 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   share live against that cargo carried on from its newest snapshot
   (`RockMotion.towHeldCargo`), so every Hauler on a cable feels the load
   (`tests/server/tow-cables-swing-haul-and-snap-like-springs.test.ts`).
-  Epochs are only for teleports and refused poses.
+  Epochs are only for teleports and refused poses. A blow the browser missed
+  reaches its hull as a kick, on a contour rail too: the hull is thrown off the
+  rail where its pilot sees it and flies on, never put back.
+- Keep bolts on the clock of the world they fly through (`BoltMotion`). A
+  pilot's own bolts fly on the prediction clock, among the rocks predicted for
+  that tick; a crewmate's fly at the newest tick heard from the server, not held
+  back the 100 ms their ship is, and meet the rocks where the snapshots have
+  them at that tick, not predicted ones run back to it: a rock slowing from a
+  break or a knock is several px from there. Each page flies a bolt itself from
+  the shot with the function the server flies its shots with (`flyBolt` in
+  `shared/boltFlight.ts`), and stops it at the first rock, spider, silk, probe,
+  hive sac or, once it has bounced, hull on its path. Keep that one function for
+  both, and keep it sweeping a bolt past each rock in the rock's own frame
+  (`startBesideRock`): a rock drifts as far in a tick as a bolt flies, so a test
+  of the bolt's step alone lets a face pass over the bolt unseen. Both sides also
+  sweep a new shot from the hull's rim to the muzzle (`rockBeforeMuzzle`): the
+  guns stand out past the hull, so a small rock at the nose lies behind them. A rock is
+  often drawn at another tick than the bolt nearing it, so the bolt leans over
+  by that drift as it closes and meets the face the pilot sees
+  (`RockMotion.leanInto`); everything else is met where it is drawn. A snapshot
+  row says how far along that path the bolt is, and moves it off only when the
+  server's bolt struck or bounced where the page's did not: a bolt behind or
+  ahead of its clock closes the gap within about 150 ms by flying faster or
+  slower, at least half speed and never backward
+  (`tests/server/bolts-fly-evenly-and-stop-where-they-hit.test.ts`).
   `GameController.motionReport()` counts drawn-hull jumps and corrections.
 - Keep the fixed server tick, bounded catch-up and render interpolation.
   Hide/resume and reconnect must not start a second loop or replay held input.

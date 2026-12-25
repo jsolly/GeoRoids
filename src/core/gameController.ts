@@ -21,7 +21,7 @@ import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { advanceRemotePlayerShips } from '../entities/player/remoteLasers';
+import { advanceRemotePlayerShips } from '../entities/player/remoteShips';
 import { Roid, RoidBelt } from '../entities/roid/Roid';
 import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/harpoonField';
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
@@ -58,7 +58,6 @@ import { noteCrewHaul } from '../rendering/hud/crewHaul';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
 import { HUD_INK } from '../rendering/hud/hudStyle';
 import { noteCrewChip, noteLocalChip } from '../rendering/hud/rockTarget';
-import { isGameOverlayOpen } from '../runtime/overlayState';
 import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
@@ -598,6 +597,14 @@ export class GameController {
       network.motionDiagnostics
     );
     network.rockMotion.present();
+    // Bolts fly on once the rocks they may strike stand where this step has them.
+    network.boltMotion.step();
+    ship.lasers = network.boltMotion.drawnFor(undefined);
+    for (const player of allPlayers) {
+      if (player !== currPlayer) {
+        player.ship.lasers = network.boltMotion.drawnFor(player.id);
+      }
+    }
     network.localCorrection.decay();
     this.publishLiveHarpoonField();
 
@@ -664,10 +671,6 @@ export class GameController {
       playersToRender.filter((player) => player !== currPlayer),
       this.currRoidBelt.getRoids()
     );
-    // The hangar stands over the whole screen, and has the frame to itself.
-    if (isGameOverlayOpen('hangar')) {
-      return;
-    }
     // Under the title's launch, play paints one frame (its renderer warms up) and then none
     // until the launch's cloud opens on it.
     if (isPlayCovered()) {

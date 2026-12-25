@@ -26,16 +26,7 @@ import {
   tonemapShoulder,
 } from '../../scene/shading';
 import { STAGE_FLOOR_Z } from '../hangarModel';
-import {
-  CABIN_IDLE,
-  type CabinLight,
-  GLASS,
-  SCREENS_GLSL,
-  SLIDE,
-  screenGlow,
-  smudged,
-  visorGlow,
-} from './heroCrew';
+import { CABIN_GLSL, CREW_AT_THE_CONTROLS, type CrewRig, cabin } from './heroCabin';
 import { C, HERO_NOISE_GLSL, hash3, normalize, smooth, valueNoise } from './heroNoise';
 import { footprint, HERO_PLATES_GLSL, plated } from './heroPlates';
 import { HERO, type HeroMaterial, UNBAKED, type Vec3 } from './solid';
@@ -247,34 +238,7 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     chip: 0,
     glow: 0,
   },
-  [HERO.cloth]: {
-    base: [0.62, 0.2, 0.05],
-    metal: 0,
-    rough: 0.86,
-    coat: 0,
-    chip: 0,
-    glow: 0,
-  },
-  [HERO.visor]: {
-    base: [0.075, 0.07, 0.1],
-    metal: 0.82,
-    rough: 0.06,
-    coat: 1,
-    chip: 0,
-    glow: 0,
-  },
-  [HERO.screen]: {
-    base: [0.012, 0.02, 0.024],
-    metal: 0,
-    rough: 0.2,
-    coat: 0.6,
-    chip: 0,
-    glow: 0,
-  },
 };
-
-/** How much of the warm lamps' wash a visor takes. */
-const VISOR_WASH = 0.12;
 
 /** Heat stains on a bell, from its cool throat flange (0) to the lip (1): bare, straw, bronze, violet, blue. */
 const HEAT_STOPS: readonly (readonly [at: number, color: Readonly<Rgb>])[] = [
@@ -351,14 +315,6 @@ export const HERO_LIGHT = {
     [21, 0.42],
     [52, 0.2],
   ] as const,
-  /** A pressure suit hangs in soft folds with small ones between: how many to a unit, and how deep. */
-  folds: [
-    [26, 0.2],
-    [64, 0.16],
-  ] as const,
-  /** Under a fierce coloured light crew paint keeps this much of its own hue, and takes the light's at its edges instead. */
-  trueHue: 0.86,
-  warmedEdge: 0.5,
   /** Width of one tow of carbon twill. */
   weave: 0.0065,
   /** Dirt settles where air and hands do not reach: how dark, in a corner shut in on all sides. */
@@ -575,8 +531,6 @@ export interface HeroSurface {
   highlight: number;
   /** Seat flash, already falling off with distance from the mount. */
   flash: number;
-  /** Set for a part of the crew or its tub: model space taken into the pilot's seat, 4 by 4, column-major. */
-  seat: Float32Array | null;
 }
 
 const base: Rgb = [0, 0, 0];
@@ -740,8 +694,8 @@ export interface HeroMood {
   /** The air between the model and the viewer, and the share of it that hides the model. */
   readonly haze: Readonly<Rgb>;
   readonly hazeShare: number;
-  /** What the cabin's screens give; steady when left out. */
-  readonly cabin?: CabinLight;
+  /** The crew behind the glass, posed; at the controls when left out. */
+  readonly crew?: CrewRig;
 }
 
 /** One small light standing by the model for a moment: a seat's flash, a burning engine, a launch. */
@@ -810,9 +764,7 @@ export function shadeHero(
   let coat = finish.coat;
   let metal = finish.metal;
   let rough = finish.rough;
-  // A suit's cloth is bright; what is padded with it is dark.
-  const tone =
-    s.material === HERO.cloth ? 0.32 + 0.78 * smooth(0.2, 0.3, s.tone) : 0.94 + s.tone * 0.12;
+  const tone = 0.94 + s.tone * 0.12;
   for (const c of C) {
     base[c] =
       (s.material === HERO.paint || s.material === HERO.enamel
@@ -955,18 +907,6 @@ export function shadeHero(
       lean(c, crushed[c]);
     }
   }
-  if (s.material === HERO.cloth) {
-    const hung: Rgb = [0, 0, 0];
-    for (const [per, depth] of L.folds) {
-      const climb = creased(p[0] * per + depth * 50, p[1] * per, p[2] * per * 1.7);
-      for (const c of C) {
-        hung[c] += climb[c] * depth;
-      }
-    }
-    for (const c of C) {
-      lean(c, hung[c]);
-    }
-  }
   // Hard edges are rounded: the normal swings out over them, unless the model's own bevel does it.
   const roundOver = L.bevel + s.pixel * 0.7;
   const swing = !sculpted && s.edge < roundOver ? (1 - s.edge / roundOver) ** 1.5 * L.bevelLean : 0;
@@ -1038,10 +978,7 @@ export function shadeHero(
   const rimward = Math.max(dot(world, mood.rimFrom), 0);
   const warmDot = dot(world, mood.warmFrom);
   const warmward = Math.max(warmDot, 0);
-  // A visor is a black mirror: it shows its room, not the light that falls on it.
-  const warmEdge =
-    (smooth(-0.3, 0.4, warmDot) * (away ** 2.5 + line * 0.8) + warmward * L.warmWash) *
-    (s.material === HERO.visor ? VISOR_WASH : 1);
+  const warmEdge = smooth(-0.3, 0.4, warmDot) * (away ** 2.5 + line * 0.8) + warmward * L.warmWash;
   // The end nearest the fire takes most of it.
   const warmNear = 0.3 + 0.7 * smooth(-0.6, 0.9, dot(s.at, mood.warmFrom));
   const ring = padRing(s.at, world);
@@ -1083,15 +1020,8 @@ export function shadeHero(
   const lampNear = (s.lamp * open) / (1 + (lampFar / light.reach) ** 2) ** 2;
   const lampFace = Math.max(dot(world, lampward), 0) * lampNear;
   const lampGleam = gleam(world, s.view, lampward, rough) * L.warmSpecular * lampNear;
-  const cabin = mood.cabin ?? CABIN_IDLE;
-  const seen = cabinShows(s, world, facing, cabin);
-  // The tub is lit by its screens, and dims with them.
-  const spilt = s.spill * (s.seat ? cabin.level : 1);
-  const trueHue =
-    s.material === HERO.paint || s.material === HERO.enamel ? L.trueHue * (1 - metal) : 0;
-  const keyLevel = strength(mood.keyColor);
-  const lampLevel = strength(light.color);
-  const warmLevel = strength(L.warmColor);
+  const seen =
+    s.material === HERO.glass ? cabin(p, s.sight, mood.crew ?? CREW_AT_THE_CONTROLS, inner) : NONE;
   const matte = 1 - metal;
   const inspected = (held ? 1 : lit) * facing;
   let scanned = 0;
@@ -1112,21 +1042,14 @@ export function shadeHero(
     const reflect = 0.04 + (base[c] - 0.04) * metal;
     const fresnel = reflect + (1 - reflect) * away ** 5 * (1 - rough) * 0.8;
     const body =
-      base[c] * lambert * lerp(mood.keyColor[c], keyLevel, trueHue) * keyShare +
+      base[c] * lambert * mood.keyColor[c] * keyShare +
       base[c] * (L.ground[c] + (L.sky[c] - L.ground[c]) * up + ambient) * bounced * mood.fill +
       base[c] * L.rimColor[c] * rimward * L.rimDiffuse * open * mood.rim +
-      base[c] *
-        lerp(L.warmColor[c], warmLevel, trueHue) *
-        warmward *
-        L.warmGain *
-        open *
-        mood.warm +
-      (base[c] * lerp(light.color[c], lampLevel, trueHue) +
-        (trueHue > 0 ? 0.1 * light.color[c] * away ** 2 * L.warmedEdge : 0)) *
-        lampFace +
+      base[c] * L.warmColor[c] * warmward * L.warmGain * open * mood.warm +
+      base[c] * light.color[c] * lampFace +
       base[c] * L.inspect[c] * inspected * open +
       (base[c] + 0.02) *
-        (spilt > 0 ? s.identity[c] * spilt : L.lampColor[c] * -0.5 * spilt) *
+        (s.spill > 0 ? s.identity[c] * s.spill : L.lampColor[c] * -0.5 * s.spill) *
         L.spill;
     out[c] =
       body * (0.16 + 0.84 * matte) * (1 - coatShare) +
@@ -1140,10 +1063,7 @@ export function shadeHero(
       clear[c] * coatShare * mirrored +
       L.rimColor[c] * rimward * away ** 3 * L.rimEdge * open * mood.rim * (1 - 0.5 * rough) +
       (base[c] * 0.6 + 0.14) * L.warmColor[c] * warmEdge * warmNear * open * mood.warmRim +
-      (base[c] + 0.03) *
-        lerp(mood.under[c], strength(mood.under), trueHue) *
-        ring *
-        (0.35 + 0.65 * open) +
+      (base[c] + 0.03) * mood.under[c] * ring * (0.35 + 0.65 * open) +
       (base[c] * 0.6 + 0.08) * line * L.edgeGain * open * (0.4 + 0.6 * keyLight) * mood.key +
       s.identity[c] * edgeLight * (away ** 3 + line * 0.8) +
       L.flashColor[c] * s.flash +
@@ -1159,68 +1079,6 @@ export function shadeHero(
     out[c] = haze(tonemapShoulder(out[c]), mood, c);
   }
   return out;
-}
-
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
-
-/** How strong a coloured light is, as one number. */
-function strength(color: Readonly<Rgb>): number {
-  return color[0] * 0.34 + color[1] * 0.5 + color[2] * 0.16;
-}
-
-/** What a screen gives, a visor mirrors of the cabin, or a film and a sliding highlight add to clear glass. */
-function cabinShows(s: HeroSurface, turned: Vec3, facing: number, cabin: CabinLight): Rgb {
-  if (s.material === HERO.screen) {
-    const { along, across, length, width } = s;
-    // A dial let into metal has no plate of its own: it glows as one lamp.
-    return length > 0
-      ? screenGlow(s.tone, along / length, across / width, cabin, s.identity, inner)
-      : screenGlow(0.9, 0.5, 0.5, cabin, s.identity, inner);
-  }
-  if (s.material === HERO.visor && s.seat) {
-    const m = s.seat;
-    const back: [number, number, number] = [0, 0, 0];
-    for (const c of C) {
-      back[c] = 2 * facing * turned[c] - s.view[c];
-    }
-    const [at, way]: [[number, number, number], [number, number, number]] = [
-      [0, 0, 0],
-      [0, 0, 0],
-    ];
-    const own = C.map(
-      (c) =>
-        (s.turn[c * 3] as number) * back[0] +
-        (s.turn[c * 3 + 1] as number) * back[1] +
-        (s.turn[c * 3 + 2] as number) * back[2]
-    ) as [number, number, number];
-    for (const r of C) {
-      const row = (v: Vec3) =>
-        (m[r] as number) * v[0] + (m[4 + r] as number) * v[1] + (m[8 + r] as number) * v[2];
-      at[r] = row(s.p) + (m[12 + r] as number);
-      way[r] = row(own);
-    }
-    return visorGlow(at, way, cabin, s.identity, inner);
-  }
-  if (s.material === HERO.glass) {
-    const slid = (s.p[0] - SLIDE.from) / (SLIDE.to - SLIDE.from) - cabin.slide;
-    const glint =
-      cabin.slide > 0 && cabin.slide < 1
-        ? 0.55 * Math.exp(-(((slid * (SLIDE.to - SLIDE.from)) / SLIDE.wide) ** 2))
-        : 0;
-    for (const c of C) {
-      inner[c] = glint;
-    }
-    return inner;
-  }
-  return NONE;
-}
-
-/** How much of what is behind a clear pane it hides at this point. */
-export function glassCover(p: Vec3, n: Vec3, sight: Vec3): number {
-  const away = 1 - Math.max(0, dot(n, sight));
-  return Math.min(1, GLASS.tint + GLASS.smudge * smudged(p) + GLASS.edge * away ** 3);
 }
 
 function dot(a: Vec3 | Readonly<Rgb>, b: Vec3 | Readonly<Rgb>): number {
@@ -1260,9 +1118,6 @@ const L = HERO_LIGHT;
 
 /** GLSL twin of `shadeHero`; needs `SHADING_GLSL` before it. */
 export const HERO_LIGHT_GLSL = `${HERO_NOISE_GLSL}
-uniform vec3 u_cabin; // the cabin's light: its level, its clock, and where a highlight slides on the glass
-uniform mat4 u_seat; // model space into the pilot's seat, for a part of the crew
-uniform float u_seated; // 1 for a part of the crew or its tub
 ${HERO_PLATES_GLSL}
 const vec3 FINISH_BASE[${count}] = vec3[${count}](${table('base')});
 const float FINISH_COAT[${count}] = float[${count}](${table('coat')});
@@ -1349,7 +1204,7 @@ float padRing(vec3 at, vec3 n) {
   return max(facing + 0.15, 0.0) / (1.0 + q * q)
     + below * 0.55 * (1.0 - smoothstep(${g(L.ringRadius)}, ${g(L.ringRadius * 1.6)}, out_));
 }
-${SCREENS_GLSL}
+${CABIN_GLSL}
 vec3 bayFog(vec3 color, vec2 at) {
   float fog = smoothstep(${g(L.fogNear)}, ${g(L.fogFar)}, length(at)) * ${g(L.fogMost)};
   vec3 level = vec3(${g(L.bayLevel)});
@@ -1382,27 +1237,6 @@ vec3 deckLines(vec2 at, float pixel, vec4 deck) {
     + ${glslVec3(L.foreColor)} * fore * 0.6 + ${glslVec3(L.portColor)} * port * 0.5) * sunk
     + ${glslVec3(L.ringColor)} * exp(-d * d) * deck.z;
 }
-/** A light as crew paint takes it: its strength, and only a share of its colour. */
-vec3 held_(vec3 light, float trueHue) {
-  return mix(light, vec3(dot(light, vec3(0.34, 0.5, 0.16))), trueHue);
-}
-vec3 cabinShows(int material, float tone, vec3 p, vec3 back, mat3 turn, vec2 spot, vec3 plate, vec3 identity) {
-  if (material == ${HERO.screen}) {
-    return plate.x > 0.0 ? screenGlow(tone, spot / plate.xy, u_cabin.xyz, identity) : screenGlow(0.9, vec2(0.5), u_cabin.xyz, identity);
-  }
-  if (material == ${HERO.visor} && u_seated > 0.5) {
-    return visorGlow((u_seat * vec4(p, 1.0)).xyz, mat3(u_seat) * (transpose(turn) * back), u_cabin.xyz, identity);
-  }
-  if (material == ${HERO.glass} && u_cabin.z > 0.0 && u_cabin.z < 1.0) {
-    float slid = (p.x - ${g(SLIDE.from)} - u_cabin.z * ${g(SLIDE.to - SLIDE.from)}) / ${g(SLIDE.wide)};
-    return vec3(0.55 * exp(-slid * slid));
-  }
-  return vec3(0.0);
-}
-float glassCover(vec3 p, vec3 n, vec3 sight) {
-  float away = 1.0 - max(0.0, dot(n, sight));
-  return min(1.0, ${g(GLASS.tint)} + ${g(GLASS.smudge)} * smudged(p) + ${g(GLASS.edge)} * away * away * away);
-}
 /**
  * p, n: model space; inward: the way in from the nearest hard edge along the surface.
  * turn: model axes into hero space; toShade: hero space into shading axes.
@@ -1433,7 +1267,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   vec3 relief = n;
   float metal = FINISH_METAL[material];
   float rough = FINISH_ROUGH[material];
-  vec3 base = FINISH_BASE[material] * (material == ${HERO.cloth} ? 0.32 + 0.78 * smoothstep(0.2, 0.3, toneIn) : 0.94 + toneIn * 0.12);
+  vec3 base = FINISH_BASE[material] * (0.94 + toneIn * 0.12);
   if (material == ${HERO.paint} || material == ${HERO.enamel}) {
     base *= pow(identity, vec3(${g(L.paintPower)}));
   }
@@ -1518,15 +1352,6 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
       .join('\n      + ')};
     relief += crease - n * dot(crease, n);
   }
-  if (material == ${HERO.cloth}) {
-    vec3 hung = ${L.folds
-      .map(
-        ([per, depth]) =>
-          `creased(p * vec3(${g(per)}, ${g(per)}, ${g(per * 1.7)}) + vec3(${g(depth * 50)}, 0.0, 0.0)) * ${g(depth)}`
-      )
-      .join('\n      + ')};
-    relief += hung - n * dot(hung, n);
-  }
   float roundOver = ${g(L.bevel)} + pixel * 0.7;
   float swing = !sculpted && edge < roundOver ? pow(1.0 - edge / roundOver, 1.5) * ${g(L.bevelLean)} : 0.0;
   relief = normalize(relief - inward * swing);
@@ -1568,8 +1393,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   float rimward = max(dot(world, rimFrom), 0.0);
   float warmDot = dot(world, warm.xyz);
   float warmward = max(warmDot, 0.0);
-  float warmEdge = (smoothstep(-0.3, 0.4, warmDot) * (pow(away, 2.5) + line * 0.8) + warmward * ${g(L.warmWash)})
-    * (material == ${HERO.visor} ? ${g(VISOR_WASH)} : 1.0);
+  float warmEdge = smoothstep(-0.3, 0.4, warmDot) * (pow(away, 2.5) + line * 0.8) + warmward * ${g(L.warmWash)};
   float warmNear = 0.3 + 0.7 * smoothstep(-0.6, 0.9, dot(at, warm.xyz));
   float lambert = max(dot(shade, KEY_LIGHT), 0.0);
   float keyed = keyLight * mood.x;
@@ -1593,15 +1417,12 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   vec3 ambient = mix(${glslVec3(SHADING.ambientLow)}, ${glslVec3(SHADING.ambientHigh)}, max(shade.z, 0.0));
   vec3 reflectance = mix(vec3(0.04), base, metal);
   vec3 fresnel = reflectance + (1.0 - reflectance) * pow(away, 5.0) * (1.0 - rough) * 0.8;
-  float trueHue = material == ${HERO.paint} || material == ${HERO.enamel} ? ${g(L.trueHue)} * (1.0 - metal) : 0.0;
-  vec2 bakeIn = vec2(bake.x, bake.y * (u_seated > 0.5 ? u_cabin.x : 1.0));
-  vec3 body = base * (lambert * held_(keyColor, trueHue) * keyed * (0.5 + 0.5 * bounced)
+  vec3 body = base * (lambert * keyColor * keyed * (0.5 + 0.5 * bounced)
     + (mix(${glslVec3(L.ground)}, ${glslVec3(L.sky)}, up) + ambient) * bounced * mood.y
     + ${glslVec3(L.rimColor)} * rimward * ${g(L.rimDiffuse)} * open * mood.z
-    + held_(${glslVec3(L.warmColor)}, trueHue) * warmward * ${g(L.warmGain)} * open * under.w + held_(lampLight.rgb, trueHue) * lampFace
+    + ${glslVec3(L.warmColor)} * warmward * ${g(L.warmGain)} * open * under.w + lampLight.rgb * lampFace
     + ${glslVec3(L.inspect)} * (held ? 1.0 : min(highlight, 1.0)) * facing * open)
-    + (trueHue > 0.0 ? 0.1 * lampLight.rgb * away * away * ${g(L.warmedEdge)} * lampFace : vec3(0.0))
-    + (base + 0.02) * (bakeIn.y > 0.0 ? identity * bakeIn.y : ${glslVec3(L.lampColor)} * -0.5 * bakeIn.y) * ${g(L.spill)};
+    + (base + 0.02) * (bake.y > 0.0 ? identity * bake.y : ${glslVec3(L.lampColor)} * -0.5 * bake.y) * ${g(L.spill)};
   vec3 marks = material == ${HERO.deck} ? deckLines(p.xy, pixel, deck) * open * (0.45 + 0.55 * key) : vec3(0.0);
   if (material == ${HERO.bore}) {
     marks = (${glslVec3(L.boreNear)} * pow(toneIn, 5.0) + ${glslVec3(L.boreFar)} * toneIn * toneIn) * glow;
@@ -1613,11 +1434,11 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     + clear * coatShare * mirrored
     + ${glslVec3(L.rimColor)} * rimward * away * away * away * ${g(L.rimEdge)} * open * mood.z * (1.0 - 0.5 * rough)
     + (base * 0.6 + 0.14) * ${glslVec3(L.warmColor)} * warmEdge * warmNear * open * warm.w
-    + (base + 0.03) * held_(under.rgb, trueHue) * padRing(at, world) * (0.35 + 0.65 * open)
+    + (base + 0.03) * under.rgb * padRing(at, world) * (0.35 + 0.65 * open)
     + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight) * mood.x
     + identity * (held ? 0.0 : min(highlight, 1.0) * ${g(L.highlightEdge)} + max(highlight - 1.0, 0.0) * ${g(L.pointedEdge)}) * (away * away * away + line * 0.8)
     + ${glslVec3(L.flashColor)} * flash
-    + cabinShows(material, toneIn, p, 2.0 * facing * world - view, turn, spot, plate, identity) * (1.0 - fresnel);
+    + (material == ${HERO.glass} ? cabin(p, sight) * (1.0 - fresnel) : vec3(0.0));
   if (held) {
     float behind = highlight - ${g(HELD)} - p.x;
     float rim = away * away;

@@ -34,7 +34,7 @@ export type HudLayout = {
     rowHeight: number;
     maxRows: number;
   };
-  /** The world event's chip hangs from the right end of this row (`eventChipRect`). */
+  /** The world event's chip hangs from the right end of this row on a desktop (`eventChipRect`). */
   event: { x: number; y: number; width: number };
   /** Where the page's connection notice hangs, under a notice of the HUD's own. */
   notice: { centerX: number; y: number };
@@ -82,7 +82,7 @@ const ZERO_SAFE: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** The desktop HUD is drawn at 1:1 up to this screen and grows with larger ones. */
 const DESKTOP_REFERENCE = { width: 1200, height: 760 } as const;
-const DESKTOP_MAX_SCALE = 1.4;
+const DESKTOP_MAX_SCALE = 1.6;
 
 /** Screen pixels per HUD unit on a desktop screen of this size. */
 function desktopHudScale(viewport: PlayfieldSize): number {
@@ -110,10 +110,8 @@ const DESKTOP = {
   radarPlate: 10,
   gap: 8,
   eventHeight: 32,
-  /** The action keys, two by two in the bottom left corner (`ActionControls.svelte`), in pixels. */
-  dock: { width: 196, height: 124 },
-  /** The same on a screen with room for larger ones. */
-  largeDock: { width: 224, height: 140, fromWidth: 1360, fromHeight: 860 },
+  /** The action keys, two by two in the bottom left corner (`ActionControls.svelte`), and their margin. */
+  dock: { width: 196, height: 124, edge: 16 },
   promptHalfWidth: 150,
 } as const;
 
@@ -133,11 +131,11 @@ const PHONE = {
   halfTopLane: 47,
   columnSnug: 132,
   columnMax: 172,
-  pilotHeight: 88,
-  objectiveHeight: 23,
+  pilotHeight: 90,
+  objectiveHeight: 31,
   rosterRow: 30,
   rosterRows: 2,
-  radar: 112,
+  radar: 120,
   radarShort: 104,
   gap: 5,
   /** The radar's range plate hangs this far under its rim. */
@@ -262,17 +260,12 @@ export function computeHudLayout(
       y: miniMap.y - RADAR_CROWN - DESKTOP.gap - DESKTOP.eventHeight,
       width: size,
     };
-    const { largeDock } = DESKTOP;
-    const keys =
-      viewport.width >= largeDock.fromWidth && viewport.height >= largeDock.fromHeight
-        ? largeDock
-        : DESKTOP.dock;
-    const dock = { width: keys.width / scale, height: keys.height / scale };
+    const { dock } = DESKTOP;
     const controls = {
       x: 0,
-      y: units.height - 16 / scale - dock.height,
-      width: 16 / scale + dock.width,
-      height: 16 / scale + dock.height,
+      y: units.height - dock.edge - dock.height,
+      width: dock.edge + dock.width,
+      height: dock.edge + dock.height,
     };
     return {
       compact: false,
@@ -319,7 +312,7 @@ export function computeHudLayout(
     rowHeight: PHONE.rosterRow,
     maxRows: PHONE.rosterRows,
   };
-  // The goal rides under the partner rows, and a storm's clock beside it.
+  // The goal rides under the partner rows.
   const objective = {
     x: roster.x,
     y: roster.y + roster.rowHeight * roster.maxRows + 4 + PHONE.gap,

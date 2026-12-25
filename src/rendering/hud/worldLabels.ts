@@ -99,14 +99,18 @@ export function requestWorldLabels(
   viewer: Position,
   /** The pilot has a rock on the cable or ore in the hold to bring in. */
   laden: boolean,
+  /** A payout's figure is still in the sky: the names of places and pickups wait until it lands. */
+  paying: boolean,
   now: number
 ): void {
-  requestFurnaces(scene, viewer, laden);
+  if (!paying) {
+    requestFurnaces(scene, viewer, laden);
+    requestPickups(scene, roids, loot);
+  }
   drawHolds(scene, players);
-  requestPickups(scene, roids, loot);
   requestWarnings(scene);
   requestToolNotice(scene, viewer, now);
-  if (onScreen(scene, RICOCHET_COURT.center, 0)) {
+  if (!paying && onScreen(scene, RICOCHET_COURT.center, 0)) {
     const plate = plateLabel(
       scene.ctx,
       [

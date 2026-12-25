@@ -4,8 +4,9 @@
 import { ROID } from '../../shared/constants/gameplay';
 import { IMPACT } from '../../shared/physics/impact';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
+import { HULL_CRITICAL } from '../rendering/localHit';
 import { getRunningMixer } from './audioRuntime';
-import { holdBandForDelivery, playStinger, readScoreChord, resumeScoreAfterDeath } from './music';
+import { holdBandForDelivery, playStinger, resumeScoreAfterDeath } from './music';
 import {
   forgetWornRock,
   noteContact,
@@ -13,7 +14,6 @@ import {
   resetRockLoops,
   updateRockLoops,
 } from './rockLoops';
-import { rewardShift } from './scoreSheet';
 import { noteRockBroken } from './scoreState';
 import { playCue } from './soundEngine';
 
@@ -22,13 +22,28 @@ interface RockDestruction {
   at: Position;
   material?: AsteroidMaterial;
   size: number;
-  /** The local pilot's own blow broke it (`AsteroidDestroyEvent.breakerId`). */
-  own: boolean;
   consumedBy?: 'furnace';
   /** The server broke it in a towed-cargo smash (`AsteroidDestroyEvent.cause`). */
   smash?: boolean;
   /** It was on some pilot's tow line, which parts with it. */
   towed?: boolean;
+}
+
+/** Rocks remembered by who chipped them last; past this the oldest is forgotten. */
+const SHOOTER_MEMORY = 256;
+/** Whether the local pilot landed the last chip on each rock still in the field. */
+const chippedByPilot = new Map<string, boolean>();
+
+/** A chip landed on a rock: remember whether it was the pilot's, so its break sounds in front or behind. */
+function noteRockChip(asteroidId: string, own: boolean): void {
+  chippedByPilot.delete(asteroidId);
+  chippedByPilot.set(asteroidId, own);
+  if (chippedByPilot.size > SHOOTER_MEMORY) {
+    const oldest = chippedByPilot.keys().next().value;
+    if (oldest !== undefined) {
+      chippedByPilot.delete(oldest);
+    }
+  }
 }
 
 /**
@@ -89,8 +104,9 @@ export function flushFrameSounds(now: number): void {
   updateRockLoops(now);
 }
 
-/** Forget worn rocks and held sounds when a game session starts or ends. */
+/** Forget chip owners and held sounds when a game session starts or ends. */
 export function resetWorldSounds(): void {
+  chippedByPilot.clear();
   frameSounds.length = 0;
   frameBreaks.length = 0;
   resetRockLoops();
@@ -110,6 +126,7 @@ interface RockChip {
 
 /** A chip landed on a rock that held; voiced on the frame that draws its flash. */
 export function playRockChip(chip: RockChip, now: number): void {
+  noteRockChip(chip.asteroidId, chip.own);
   if (chip.wear !== undefined) {
     noteRockWorn({ ...chip, wear: chip.wear }, now);
   }
@@ -127,16 +144,18 @@ export function playRockChip(chip: RockChip, now: number): void {
 
 /** A rock broke or a furnace took it; voiced on the frame that draws it (`flushFrameSounds`). */
 export function playRockDestroyed(event: RockDestruction, now: number): void {
+  const own = chippedByPilot.get(event.asteroidId) === true;
+  chippedByPilot.delete(event.asteroidId);
   forgetWornRock(event.asteroidId);
   frameBreaks.push({ x: event.at.x, y: event.at.y });
   frameSounds.push({
     queuedAt: now,
-    play: () => voiceRockDestroyed(event),
+    play: () => voiceRockDestroyed(event, own),
   });
 }
 
-function voiceRockDestroyed(event: RockDestruction): void {
-  const { at, material, own } = event;
+function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
+  const { at, material } = event;
   const delaySeconds = framePresentationDelay();
   if (event.consumedBy === 'furnace') {
     playCue('furnace-swallow', { at, delaySeconds });
@@ -166,8 +185,8 @@ function voiceRockDestroyed(event: RockDestruction): void {
   }
 }
 
-/** Shares of health at which the hull alarm sounds once, as the hull falls past them. */
-const HULL_ALARM_LINES = [0.4, 0.2] as const;
+/** Shares of health at which the hull alarm sounds once, as the hull falls past them: the first lands with the HUD's strike. */
+const HULL_ALARM_LINES = [HULL_CRITICAL, 0.2] as const;
 /**
  * The lowest warning line the hull has fallen past since it was last above
  * the first; a hit on a repaired or respawned hull re-arms every line.
@@ -237,17 +256,14 @@ export function playPayoutLanded(source: 'rock' | 'ore' | 'field'): void {
   const delaySeconds = framePresentationDelay();
   playCue(source === 'field' ? 'hud-ore' : 'hud-credit', { delaySeconds });
   if (source === 'rock') {
-    playCue('furnace-reward', {
-      delaySeconds,
-      semitones: rewardShift(readScoreChord(delaySeconds) ?? 'C'),
-    });
+    playCue('furnace-reward', { delaySeconds });
     playStinger('delivery', { delaySeconds });
   }
 }
 
 /** Town Square grew a level. */
 export function playSettlementMilestone(): void {
-  playCue('furnace-reward', { semitones: rewardShift(readScoreChord() ?? 'C') });
+  playCue('furnace-reward');
   playStinger('milestone');
 }
 

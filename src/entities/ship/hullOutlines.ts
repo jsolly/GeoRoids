@@ -26,6 +26,8 @@ interface HullOutline {
   topology: HullTopology;
   hull: HullPolyline;
   extras: readonly HullPolyline[];
+  thruster: HullLocalPoint;
+  nozzles: readonly HullLocalPoint[];
 }
 
 const HULL_SVG_VIEWBOX = 64;
@@ -67,9 +69,14 @@ function kitOutline(
   kitId: ShipKitId,
   topology: HullTopology,
   hull: HullPolyline,
-  extras: readonly HullPolyline[]
+  extras: readonly HullPolyline[],
+  nozzles: readonly HullLocalPoint[]
 ): HullOutline {
-  return { kitId, topology, hull, extras };
+  const thruster = nozzles[0];
+  if (!thruster) {
+    throw new Error(`${kitId} needs a thruster nozzle`);
+  }
+  return { kitId, topology, hull, extras, thruster, nozzles };
 }
 
 /** Twin forward towers, cargo yoke, and two engine bells. Traced from the hangar sheet. */
@@ -114,6 +121,10 @@ const HAULER_CARGO_YOKE: HullOutline = kitOutline(
     flipP(HAULER_LEFT_ENGINE_INNER),
     HAULER_LEFT_SHOULDER,
     flipP(HAULER_LEFT_SHOULDER),
+  ],
+  [
+    { f: -0.86, p: -0.83 },
+    { f: -0.86, p: 0.83 },
   ]
 );
 
@@ -215,6 +226,11 @@ const SCOUT_DELTA_WING: HullOutline = kitOutline(
     SCOUT_LEFT_NACELLE,
     flipP(SCOUT_LEFT_NACELLE),
     oval(-0.8, 0, 0.05, 0.09, 8),
+  ],
+  [
+    { f: -0.86, p: 0 },
+    { f: -0.86, p: 0.38 },
+    { f: -0.86, p: -0.38 },
   ]
 );
 

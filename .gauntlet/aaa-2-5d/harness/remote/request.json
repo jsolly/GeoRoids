@@ -3,26 +3,34 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 40
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     }
   ],
-  "port": 4470,
-  "stackArgs": [],
-  "command": "'bash' 'both.sh'",
-  "askedAt": 1798157959456,
+  "port": 4320,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "150",
+    "--jitter",
+    "30",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798158096476,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/phys-r3/sync",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/phys-r3/sync"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/wt-physics",
         "."
       ],
       [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +39,5 @@
       ]
     ]
   },
-  "target": "0a79a3311491b1465e452ebb6ed44ebcea27bc3e"
+  "target": "39df061d1948d3880e9b60f51f27333da785116e"
 }

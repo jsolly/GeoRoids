@@ -35,7 +35,6 @@ import {
 } from './stageFloor';
 import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
 import type { StageDecal, StageFrame, StageHero, StageRock, StageStreak } from './stageScene';
-import { paintShimmer } from './stageShimmer';
 import { domeAt, MOON, skyRays, stageSky } from './stageSky';
 import {
   heroCamera,
@@ -182,7 +181,6 @@ class Plate {
     if (middle.depth < 8) {
       return false;
     }
-    let beside = false;
     const at = { x: middle.x, y: middle.y, depth: middle.depth };
     if (this.keeps(keep)) {
       this.age += 1;
@@ -203,15 +201,9 @@ class Plate {
             y0 = Math.min(y0, p.y);
             x1 = Math.max(x1, p.x);
             y1 = Math.max(y1, p.y);
-          } else {
-            beside = true;
           }
         }
       }
-    }
-    if (beside) {
-      // The lens is inside the box, as it is when it closes on the canopy: the body may be anywhere.
-      [x0, y0, x1, y1] = [0, 0, view.width, view.height];
     }
     x0 = Math.max(0, x0);
     y0 = Math.max(0, y0);
@@ -363,9 +355,6 @@ export class CanvasStageRenderer {
     const { veil } = frame;
     if (!frame.crossed) {
       this.drawStage(frame, veil !== null);
-      if (frame.shimmer) {
-        paintShimmer(ctx, frame.shimmer, dpr);
-      }
     }
     if (veil) {
       this.drawVeil(view, veil);
@@ -376,7 +365,7 @@ export class CanvasStageRenderer {
     for (const glow of frame.bed) {
       this.streak(view, glow);
     }
-    const chosen = frame.heroes.find((hero) => hero.leads);
+    const chosen = frame.heroes.find((hero) => hero.chosen);
     if (chosen?.shown && (veil || frame.crossed)) {
       // The pilot's ship flies in front of the cloud, and of the play behind it.
       for (const { paint } of this.heroPlates(frame, chosen, {
@@ -553,7 +542,7 @@ export class CanvasStageRenderer {
       });
     }
     for (const hero of frame.heroes) {
-      const ship = hero.shown && !(hero.leads && revealing);
+      const ship = hero.shown && !(hero.chosen && revealing);
       out.push(...this.heroPlates(frame, hero, { pad: true, ship }));
     }
     return out;
@@ -591,7 +580,7 @@ export class CanvasStageRenderer {
         centre: [0, 0, -0.42],
         half: [1.36, 1.36, 0.14],
       };
-      if (hero.leads && this.pad.take(frame, alone, PASSING.pixels, PASSING.kept)) {
+      if (hero.chosen && this.pad.take(frame, alone, PASSING.pixels, PASSING.kept)) {
         out.push({
           // The ship has lifted off it: whatever the angle, the pad lies underneath.
           depth: Number.MAX_VALUE,
@@ -613,24 +602,24 @@ export class CanvasStageRenderer {
             whole,
           }
         : ship,
-      casters: hero.leads ? parts.length : 0,
+      casters: hero.chosen ? parts.length : 0,
       ...(standing ? { standing: { ...onDeck, from: parts.length } } : {}),
       centre: standing ? [0, 0, -0.05] : hero.centre,
       half: standing ? [1.36, 1.36, 0.52 + Math.max(0, hero.centre[2])] : [1.15, 1.15, 0.6],
     };
-    const plate = hero.leads ? this.near : this.far;
+    const plate = hero.chosen ? this.near : this.far;
     const far = away || hero.lifted ? PASSING : { pixels: FAR_PIXELS / 2, kept: FAR_KEPT };
-    const lit = { at: frame.launched ?? Number.NaN, stance: hero.leads ? stance(view, hero) : [] };
+    const lit = { at: frame.launched ?? Number.NaN, stance: hero.chosen ? stance(view, hero) : [] };
     const steady =
       Math.abs(lit.at - this.taken.at) < BUDGET.every &&
       lit.stance.every((v, i) => Math.abs(v - (this.taken.stance[i] as number)) < BUDGET.turned);
     const again = steady ? 1 : 0;
-    const kept = hero.leads ? again : this.farKit !== hero.kit ? 0 : far.kept;
+    const kept = hero.chosen ? again : this.farKit !== hero.kit ? 0 : far.kept;
     const near = this.budget * (away ? BUDGET.flight : 1);
     const started = performance.now();
-    const fresh = !hero.leads || !plate.keeps(kept);
-    const seen = plate.take(frame, subject, hero.leads ? near : far.pixels, kept);
-    if (hero.leads && fresh) {
+    const fresh = !hero.chosen || !plate.keeps(kept);
+    const seen = plate.take(frame, subject, hero.chosen ? near : far.pixels, kept);
+    if (hero.chosen && fresh) {
       this.taken = lit;
       const took = performance.now() - started;
       // No plate is drawn in no time: a browser that coarsens this clock has measured nothing.

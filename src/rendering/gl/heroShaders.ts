@@ -142,6 +142,6 @@ void main() {
   vec3 glare = texture(u_bloom, v_screen).rgb;
   float strongest = max(glare.r, max(glare.g, glare.b));
   c += mix(glare, strongest * h.rgb / max(max(h.r, max(h.g, h.b)), 0.02), 0.7) * u_bloomGain * 0.35 * h.a;
-  c = screenFinish(c, v_screen, u_aspect);
+  c = screenFinish(c, v_screen, u_aspect, 1.0);
   outColor = vec4(c, h.a);
 }`;

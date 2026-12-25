@@ -19,13 +19,19 @@ import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
-import { loadHeroMeshes } from '../hangar/hero/loadHeroMeshes';
+import { followHeroMeshes, loadHeroParts } from '../hangar/hero/loadHeroMeshes';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer } from './glStageRenderer';
 import { shipPortrait } from './shipPortraits';
 import { stageFloorLines, stageGrids } from './stageFloor';
-import { type StageModels, type StageShips, stageModels, stageShips } from './stageModels';
+import {
+  type StageModels,
+  type StageShips,
+  stageModels,
+  stagePartNames,
+  stageShips,
+} from './stageModels';
 import {
   LAUNCH_DONE,
   LAUNCH_HANDOFF,
@@ -70,6 +76,8 @@ interface TitleStage {
   /** Other pilots are flying: the partner's pad lights up and its ship wakes. */
   setCrew(flying: boolean): void;
   setMotion(allowed: boolean): void;
+  /** The hangar stands over the whole title: the stage rests, and goes on from there after it. */
+  setCovered(covered: boolean): void;
   dispose(): void;
 }
 
@@ -99,10 +107,8 @@ const COMPACT_MAX_WIDTH = 760;
 const HERO_WINDOW_ID = 'title-stage-window';
 /** The start screen's name tag for the partner's ship, placed by `--partner-x` and `--partner-y`. */
 const PARTNER_TAG_ID = 'title-partner-tag';
-/** The start screen's logo, which the tag stays clear of. */
-const BRAND_ID = 'title-brand';
-/** Room the tag needs inside the hero window: half its longest line, its height with the stem, and its gap from the logo, in CSS pixels. */
-const PARTNER_TAG = { half: 130, height: 34, gap: 14 } as const;
+/** Room the tag needs inside the hero window: half its width, and its height with the stem, in CSS pixels. */
+const PARTNER_TAG = { half: 96, height: 34 } as const;
 /** Time between two ship card pictures: a few painted frames. */
 const PORTRAIT_GAP_MS = 60;
 
@@ -113,16 +119,6 @@ function heroWindow(width: number, height: number): StageBox {
     return { x: 0, y: 0, width, height };
   }
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
-}
-
-/** The part of the hero window the partner's tag may use: the logo reaches into its top left corner. */
-function tagWindow(hero: StageBox): StageBox {
-  const logo = document.querySelector(`#${BRAND_ID}`)?.getBoundingClientRect();
-  if (!logo || logo.bottom <= hero.y) {
-    return hero;
-  }
-  const x = Math.max(hero.x, logo.right + PARTNER_TAG.gap);
-  return { ...hero, x, width: hero.x + hero.width - x };
 }
 
 interface StageBackend {
@@ -163,8 +159,9 @@ function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBac
 }
 
 /**
- * The title's stage, which starts once its hero models are down: the menu never waits for them.
- * Both ship cards get their pictures first, so neither is left a drawing beside the other.
+ * The title's stage, which starts once the two ships as they are fitted are down: the menu never
+ * waits for them, and the modules nobody has fitted yet follow after. Both ship cards get their
+ * pictures first, so neither is left a drawing beside the other.
  * Until then it only keeps what the menu last asked of it, and a pilot who launches first goes
  * straight into play.
  */
@@ -174,8 +171,17 @@ export function mountTitleStage(
   fitted: ShipLoadout,
   motionAllowed: boolean
 ): TitleStage {
-  const menu = { kit, loadout: fitted, motion: motionAllowed, crew: false, up: true };
+  const menu = {
+    kit,
+    loadout: fitted,
+    motion: motionAllowed,
+    crew: false,
+    covered: false,
+    up: true,
+  };
   let picture: ((kit: ShipKitId, url: string) => void) | null = null;
+  /** The latest refit asked for: a slower one before it must not land on top. */
+  let wanted = fitted;
   let loaded = false;
   let disposed = false;
   let stage: RunningStage | null = null;
@@ -189,6 +195,7 @@ export function mountTitleStage(
     if (stage === null) {
       stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
       stage.setCrew(menu.crew);
+      stage.setCovered(menu.covered);
     }
     return stage;
   };
@@ -212,20 +219,21 @@ export function mountTitleStage(
   const start = () => {
     workTimer ??= window.setTimeout(work, stage ? PORTRAIT_GAP_MS : 0);
   };
-  loadHeroMeshes().then(
-    () => {
+  const missing = (error: unknown) => {
+    // The title still works without its hero shot: the menu sits on the dark backdrop.
+    logger.error(
+      'STATE',
+      'Title stage models failed to load',
+      boundedDiagnosticError(error, 'Unknown title stage load failure')
+    );
+  };
+  loadHeroParts(stagePartNames(fitted))
+    .then(() => {
       loaded = true;
       start();
-    },
-    (error: unknown) => {
-      // The title still works without its hero shot: the menu sits on the dark backdrop.
-      logger.error(
-        'STATE',
-        'Title stage models failed to load',
-        boundedDiagnosticError(error, 'Unknown title stage load failure')
-      );
-    }
-  );
+      return followHeroMeshes();
+    })
+    .catch(missing);
 
   return {
     select(next) {
@@ -266,8 +274,15 @@ export function mountTitleStage(
       start();
     },
     refit(loadout) {
-      menu.loadout = loadout;
-      stage?.refit(loadout);
+      wanted = loadout;
+      loadHeroParts(stagePartNames(loadout))
+        .then(() => {
+          if (wanted === loadout) {
+            menu.loadout = loadout;
+            stage?.refit(loadout);
+          }
+        })
+        .catch(missing);
     },
     portraits(ready) {
       picture = ready;
@@ -281,6 +296,10 @@ export function mountTitleStage(
     setMotion(allowed) {
       menu.motion = allowed;
       stage?.setMotion(allowed);
+    },
+    setCovered(covered) {
+      menu.covered = covered;
+      stage?.setCovered(covered);
     },
     dispose() {
       disposed = true;
@@ -327,7 +346,6 @@ function startTitleStage(
   let lastFrameSlow = false;
   /** The menu's window for the hero shot; held still while a launch is in flight. */
   let hero: StageBox = { x: 0, y: 0, width: 1, height: 1 };
-  let tagBox: StageBox = hero;
   /** Where play shows the pilot, once play has started under the launch. */
   let readArrival: (() => StageArrival | null) | null = null;
   /** Play's hooks for the launch: its camera under the dive, and the landing. */
@@ -337,14 +355,14 @@ function startTitleStage(
   /** This frame's picture already stands: the landing's own, painted before play's. */
   let landedThisFrame = false;
   let visible = true;
+  let covered = false;
   let disposed = false;
 
   /**
    * One clock for every stage event, advanced by each painted frame's real time but never by
    * more than `MAX_FRAME_SECONDS`, so the launch is a continuous move however the frames come.
-   * It starts with the stage, so the title opens on the ship's best side however long it loaded.
    */
-  let clock = 0;
+  let clock = performance.now() / 1000;
   let clockAt = performance.now();
   const advance = () => {
     const now = performance.now();
@@ -364,18 +382,18 @@ function startTitleStage(
   const placePartnerTag = ({ x, y, settled }: StageFrame['partner']) => {
     // On the tag alone: a variable on the whole menu would restyle every part of it each frame.
     const tag = document.querySelector<HTMLElement>(`#${PARTNER_TAG_ID}`);
-    // Inside its own window, whatever the camera does: never over the logo or the ship bay.
+    // Inside the hero window, whatever the camera does: never over the logo or the ship bay.
     const inside = (at: number, from: number, size: number, before: number, after: number) =>
       Math.max(from + before, Math.min(from + size - after, at));
-    const left = inside(x, tagBox.x, tagBox.width, PARTNER_TAG.half, PARTNER_TAG.half);
-    const top = inside(y, tagBox.y, tagBox.height, PARTNER_TAG.height, 0);
+    const left = inside(x, hero.x, hero.width, PARTNER_TAG.half, PARTNER_TAG.half);
+    const top = inside(y, hero.y, hero.height, PARTNER_TAG.height, 0);
     tag?.style.setProperty('--partner-x', `${left.toFixed(1)}px`);
     tag?.style.setProperty('--partner-y', `${top.toFixed(1)}px`);
     tag?.style.setProperty('--partner-shown', settled.toFixed(2));
   };
 
   const paint = () => {
-    if (!backend || !visible) {
+    if (!backend || !visible || covered) {
       return;
     }
     const time = advance();
@@ -424,6 +442,7 @@ function startTitleStage(
     paint();
     if (
       visible &&
+      !covered &&
       !disposed &&
       handoffAt === null &&
       (motion || scene.launchElapsed(seconds()) !== null)
@@ -433,7 +452,7 @@ function startTitleStage(
   };
 
   const wake = () => {
-    if (frameRequest === null && visible && !disposed && backend) {
+    if (frameRequest === null && visible && !covered && !disposed && backend) {
       frameRequest = window.requestAnimationFrame(loop);
     }
   };
@@ -461,9 +480,8 @@ function startTitleStage(
     height = Math.max(1, window.innerHeight);
     if (scene.launchElapsed(seconds()) === null) {
       hero = heroWindow(width, height);
-      tagBox = tagWindow(hero);
     }
-    if (visible && backend) {
+    if (visible && !covered && backend) {
       fitCanvas();
       paint();
     }
@@ -628,6 +646,14 @@ function startTitleStage(
       scene.setMotion(allowed);
       wake();
       paint();
+    },
+    setCovered(over) {
+      if (covered !== over) {
+        covered = over;
+        // The window may have changed size under the cover.
+        resize();
+        wake();
+      }
     },
     dispose() {
       if (disposed) {

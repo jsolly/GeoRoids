@@ -222,8 +222,6 @@ class Trail {
   young: Rgb = [1, 1, 1];
   old: Rgb = [1, 1, 1];
   hue: Rgb = [1, 1, 1];
-  /** What the floor under the wake makes of that color. */
-  cast: Rgb = [1, 1, 1];
   /** When the ride under way began to charge (infinite: none is). */
   private ridingSince = Number.POSITIVE_INFINITY;
   /** When the last ride let go, and how charged it was: its outer lanes die with the wake. */
@@ -592,8 +590,7 @@ export class StreamlineTrails {
     x: number,
     y: number,
     radius: number,
-    color: Readonly<Rgb>,
-    floor: Readonly<Rgb>
+    color: Readonly<Rgb>
   ): void {
     let trail = this.trails.get(id);
     if (strength === null) {
@@ -611,7 +608,6 @@ export class StreamlineTrails {
     trail.seen = this.generation;
     trail.radius = radius;
     trail.hue = [color[0], color[1], color[2]];
-    trail.cast = [floor[0], floor[1], floor[2]];
     streamlineColor(color, 0, trail.young);
     streamlineColor(color, 1, trail.old);
     trail.ride(time, strength >= STREAMLINE.chargeFrom);
@@ -729,7 +725,7 @@ export class StreamlineTrails {
         if (strength > 0.05 && newerAge < lit && age >= lit) {
           const wake = FLOOR_LIGHT.wake;
           pushFloorLight(frame, x, y, {
-            color: riding > 0.5 ? trail.old : trail.cast,
+            color: riding > 0.5 ? trail.old : trail.hue,
             reach: wake.reach,
             intensity: wake.intensity * (1 - lit / WAKE_SECONDS) * strength,
           });

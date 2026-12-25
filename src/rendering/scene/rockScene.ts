@@ -99,9 +99,8 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
   if (pose && pose.tip !== 0 && !rock.mirror) {
     // Tipped over the way the blow pushed: its near side goes down where it was struck.
     turn = turnBoth(turnAbout([-pose.pushY, pose.pushX, 0], pose.tip), turn);
-    turn = turnBoth(turnAbout([0, 0, 1], pose.wrench), turn);
   }
-  rockForms.face(form, turn, size);
+  rockForms.face(form, turn);
   const hit = pose && (flash > 0 || scorch > 0) ? surfacePoint(form, turn, pose.hit) : null;
   pushRock(frame, rock.x, rock.y, size, turn, {
     form,

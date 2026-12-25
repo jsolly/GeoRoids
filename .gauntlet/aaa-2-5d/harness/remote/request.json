@@ -2,13 +2,32 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04",
+      "id": "command-desktop-title-screen",
+      "case": "desktop-title-screen",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 28
+    },
+    {
+      "id": "command-phone-title-screen",
+      "case": "phone-title-screen",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 28
+    },
+    {
+      "id": "command-desktop-title-launch-hauler",
+      "case": "desktop-title-launch-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 28
+    },
+    {
+      "id": "command-phone-title-launch-hauler",
+      "case": "phone-title-launch-hauler",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 28
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts tests/game/hangar.test.ts 2>&1 | tail -80 | tee results/t.log",
-  "askedAt": 1798179261720,
+  "collect": "rec",
+  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out rec --profiles \"${REMOTE_CASE%%-*}\" --scenarios \"${REMOTE_CASE#*-}\"",
+  "askedAt": 1798179261646,
   "target": "798629cb3ab5e4af725cb2a807d545cac439d0b6"
 }

@@ -1,35 +1,51 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-wide-hangar",
+      "case": "wide-hangar",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 100
+    },
+    {
+      "id": "command-wide-hangar-hands",
+      "case": "wide-hangar-hands",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 100
+    },
+    {
+      "id": "command-wide-hangar-inventory",
+      "case": "wide-hangar-inventory",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 100
+    },
+    {
+      "id": "command-calm-hangar-hands",
+      "case": "calm-hangar-hands",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 100
+    },
+    {
+      "id": "command-phone-hangar",
+      "case": "phone-hangar",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 100
+    },
+    {
+      "id": "command-phone-hangar-hands",
+      "case": "phone-hangar-hands",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 100
+    },
+    {
+      "id": "command-phone-hangar-inventory",
+      "case": "phone-hangar-inventory",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 100
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'node' '--import' 'tsx' 'stills.mts' 'o' '[{\"name\":\"s07\",\"launch\":0.7},{\"name\":\"s11\",\"launch\":1.12},{\"name\":\"h08\",\"kit\":\"hauler\",\"launch\":0.8},{\"name\":\"p07\",\"launch\":0.7,\"phone\":true}]'",
-  "askedAt": 1798173713146,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p15-title",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "17d7e36a4a6542d00acfd197ccf971f9068c1be8 with uncommitted edits"
+  "collect": "sout",
+  "command": "P=${REMOTE_CASE%%-*}; R=; if [ \"$P\" = calm ]; then P=wide; R=--reduced-motion; fi; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles $P --scenarios ${REMOTE_CASE#*-} --settle 4 $R",
+  "askedAt": 1798173792063,
+  "target": "0aff6a39e22d6f87155ec8dc343d3ae6c146a2b4"
 }

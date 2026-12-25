@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import math
 
-import bpy
 from kit import (
     AFT,
     DOWN,
@@ -196,52 +195,23 @@ def outrigger(p: Part) -> None:
     p.box((-0.55, 0.83, 0.236), (0.05, 0.05, 0.022), "steel", 0.005)
 
 
-#: The cab's glass from its brow to its sill: half width, foot, crown and how far in the crown starts.
-CAB = ((-0.11, 0.2, 0.18, 0.336, 0.7), (-0.03, 0.182, 0.175, 0.308, 0.69), (0.04, 0.152, 0.165, 0.252, 0.67), (0.09, 0.112, 0.155, 0.19, 0.68))
-
-
-def pane(x: float, grow: float) -> list[P3]:
-    half, z0, z1, crown = fair(CAB, x)
-    return section(x, half + grow, z0 - grow, z1 + grow, crown=crown, keel=1, waist=0.4, corner=0.016)
-
-
-def canopy(p: Part) -> None:
-    """The wrap of glass on its own: the cabin shows through it."""
-    rows = []
-    for k in range(17):
-        ring = pane(-0.11 + 0.0125 * k, 0.0)
-        # From the port foot over the crown to the starboard one: nothing under it, and no back.
-        rows.append(ring[3:-3])
-    # The front pane drops straight to the sill.
-    rows.append([(0.0915, y, min(z, 0.158)) for _, y, z in rows[-1]])
-    p.loft(rows, "glass", closed=False, smooth=60, split=0.05)
-
-
-def well(p: Part) -> bpy.types.Object:
-    """The tool that opens the hull under the cab's glass and back into the shell behind it."""
-
-    def carve(tool: Part) -> None:
-        # Back to the bulkhead inside the shell, whose walls stand on; then forward under the glass.
-        rows = []
-        for x, half, top in ((-0.24, 0.184, 0.326), (-0.112, 0.188, 0.33), (-0.1, 0.188, 0.4), (-0.03, 0.173, 0.4), (0.04, 0.143, 0.4), (0.09, 0.106, 0.4)):
-            rows.append([(x, half, min(top, 0.255)), (x, half, 0.046), (x, -half, 0.046), (x, -half, min(top, 0.255)), (x, -half * 0.68, top), (x, half * 0.68, top)])
-        tool.loft(rows, "mech")
-
-    return p.cutter(carve)
-
-
 def bridge(p: Part) -> None:
     """A raised cab: a painted shell, a wrap of framed glass and a brow of lamps."""
     shell = [section(x, w, 0.18, z, crown=0.72, keel=1, waist=0.5, corner=0.028) for x, w, z in ((-0.275, 0.2, 0.3), (-0.25, 0.218, 0.335), (-0.105, 0.214, 0.346))]
-    p.loft(shell, "paint", bevel=0.007, angle=50, segments=3, split=0.06, plated=True, worn=0.6, cuts=[well(p)])
+    p.loft(shell, "paint", bevel=0.007, angle=50, segments=3, split=0.06, plated=True, worn=0.6)
 
+    def pane(x: float, grow: float) -> list[P3]:
+        half, z0, z1, crown = fair(((-0.11, 0.2, 0.18, 0.336, 0.7), (-0.03, 0.182, 0.175, 0.308, 0.69), (0.04, 0.152, 0.165, 0.252, 0.67), (0.09, 0.112, 0.155, 0.19, 0.68)), x)
+        return section(x, half + grow, z0 - grow, z1 + grow, crown=crown, keel=1, waist=0.4, corner=0.016)
+
+    p.loft([pane(-0.11 + 0.02 * k, 0.0) for k in range(11)], "glass", smooth=60)
     for x, w, m in ((-0.098, 0.02, "paint"), (0.018, 0.013, "slate"), (0.078, 0.016, "paint")):
         rows = [pane(x - w / 2, 0.0), pane(x - w / 2, 0.0068), pane(x + w / 2, 0.0068), pane(x + w / 2, 0.0)]
         p.loft(rows, m, bevel=0.0018, angle=40)
     for y in (-0.72, -0.25, 0.25, 0.72):
         line = []
         for k in range(8):
-            half, _, z1, crown = fair(CAB, -0.1 + k * 0.0265)
+            half, _, z1, crown = fair(((-0.11, 0.2, 0.18, 0.336, 0.7), (-0.03, 0.182, 0.175, 0.308, 0.69), (0.04, 0.152, 0.165, 0.252, 0.67), (0.09, 0.112, 0.155, 0.19, 0.68)), -0.1 + k * 0.0265)
             line.append((-0.1 + k * 0.0265, y * half * crown, z1 + 0.0015))
         p.tube(line, 0.0056, "slate", bend=0)
     # The brow, its lamps sunk in one housing.
@@ -259,7 +229,7 @@ def bridge(p: Part) -> None:
     p.lathe((-0.2, -0.12, 0.325), UP, [(0, 0.05), (0.01, 0.05)], "slate", fillet=0.002)
     for _ in p.pair():
         grille(p, -0.23, -0.125, 0.225, 0.285, 0.2145, 6)
-        p.box((-0.01, 0.17, 0.165), (0.19, 0.05, 0.04), "slate", 0.012, cuts=[well(p)])
+        p.box((-0.01, 0.17, 0.165), (0.19, 0.05, 0.04), "slate", 0.012)
 
 
 def cargo(p: Part) -> None:
@@ -285,7 +255,7 @@ def cargo(p: Part) -> None:
 
 
 def core(p: Part) -> None:
-    p.loft([section(x, w, lo, hi, crown=0.94, keel=0.8, corner=0.02) for x, w, lo, hi in ((-0.77, 0.26, -0.02, 0.16), (-0.7, 0.32, -0.05, 0.19), (-0.16, 0.33, -0.05, 0.19), (0.0, 0.24, -0.03, 0.17), (0.08, 0.14, 0.0, 0.13))], "mech", cuts=[well(p)])
+    p.loft([section(x, w, lo, hi, crown=0.94, keel=0.8, corner=0.02) for x, w, lo, hi in ((-0.77, 0.26, -0.02, 0.16), (-0.7, 0.32, -0.05, 0.19), (-0.16, 0.33, -0.05, 0.19), (0.0, 0.24, -0.03, 0.17), (0.08, 0.14, 0.0, 0.13))], "mech")
     for material, rows in (
         ("ceramic", ((-0.69, 0.2, -0.1), (-0.65, 0.255, -0.118), (-0.42, 0.27, -0.12))),
         ("ceramic", ((-0.408, 0.27, -0.12), (-0.18, 0.262, -0.12))),

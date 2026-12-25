@@ -1121,51 +1121,6 @@ export const scenarios = {
     ],
   },
 
-  'overlap-spin': {
-    description: 'Ships on top of each other, at rest and flying, beside small spinning rocks.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    stage: (layout) => ({
-      observer: layout.at(0),
-      wingmen: [layout.at(38, 14), layout.at(-34, -22)],
-      rocks: [
-        { name: 'a', material: 'rubble', size: 14, spin: 0.03, at: layout.at(120, 60) },
-        { name: 'b', material: 'ice', size: 14, spin: 0.03, at: layout.at(120, -60) },
-        { name: 'c', material: 'metal', size: 14, spin: 0.03, look: 2, at: layout.at(-120, 70) },
-        { name: 'd', material: 'crystal', size: 14, spin: 0.03, at: layout.at(-120, -80) },
-        { name: 'e', material: 'rubble', size: 22, spin: 0.02, at: layout.at(170, 0) },
-      ],
-    }),
-    steps: [
-      { action: 'wingmen', mode: 'hold', fire: false },
-      { action: 'capture', name: 'rest', delayMs: 1500 },
-      { action: 'wait', ms: 1500 },
-      { action: 'wingmen', mode: 'follow', fire: false, spread: [0.3, 0.3] },
-      { action: 'cruise', ms: 4000, radius: 300, captures: [{ atMs: 2500, name: 'fly' }] },
-    ],
-  },
-
-  'hangar-play': {
-    description: 'In play at Town Square: open the hangar, swap the engine, leave it and fly on.',
-    observerKit: 'scout',
-    stage: (layout) => {
-      const town = layoutFor(layout.profile, TOWN);
-      return openScene({ ...town, at: (along, across) => town.at(along - 420, across) });
-    },
-    steps: [
-      { action: 'wingmen', mode: 'hold', fire: false },
-      { action: 'capture', name: 'before', delayMs: 300 },
-      {
-        action: 'hangar', inPlay: true, slot: 'engine', module: 'engine-torch', settleMs: 1500,
-        swapSettleMs: 1500, tailMs: 600,
-        captures: { hero: 'hero', exploded: 'exploded', selected: 'selected', preview: 'preview', swapped: 'swapped', reassembled: 'reassembled' },
-      },
-      { action: 'leaveHangar' },
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'cruise', ms: 4000, radius: 420, captures: [{ atMs: 3000, name: 'flying' }] },
-    ],
-  },
-
   'town-square': {
     description: 'Visit Town Square: arrival, a lap of the hearth and its menu.',
     observerKit: 'scout',

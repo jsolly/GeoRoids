@@ -1,15 +1,41 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 75
+      "minutes": 20
     }
   ],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/ab.mjs\" --new . --old \"$BESIDE_DIR\" --out times --takes 7",
-  "askedAt": 1798188947158,
-  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26",
-  "beside": "76bba24130737cf8423e5c3a473e1d569290856e"
+  "port": 4490,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "150",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'bash' '/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y150/run.sh'",
+  "askedAt": 1798189002275,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y150",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y150"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26"
 }

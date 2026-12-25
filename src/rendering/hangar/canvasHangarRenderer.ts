@@ -34,11 +34,11 @@ function rgba(color: Readonly<Rgb>, alpha: number): string {
 
 /** An offscreen picture the rasterizer fills. */
 class Plate {
-  private readonly ctx: CanvasRenderingContext2D;
+  private readonly ctx: OffscreenCanvasRenderingContext2D;
   private image: ImageData | null = null;
 
   constructor() {
-    const ctx = document.createElement('canvas').getContext('2d');
+    const ctx = new OffscreenCanvas(1, 1).getContext('2d');
     if (!ctx) {
       throw new Error('The hangar twin needs a 2D canvas');
     }
@@ -54,7 +54,7 @@ class Plate {
     return this.image.data;
   }
 
-  finish(): HTMLCanvasElement {
+  finish(): OffscreenCanvas {
     if (this.image) {
       this.ctx.putImageData(this.image, 0, 0);
     }
@@ -76,7 +76,7 @@ export class CanvasHangarRenderer {
   private readonly b = { x: 0, y: 0, depth: 0 };
 
   constructor(
-    private readonly ctx: CanvasRenderingContext2D,
+    private readonly ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
     private look: HangarLook
   ) {}
 
@@ -117,11 +117,11 @@ export class CanvasHangarRenderer {
   }
 
   /** Draw once at `quality` lit pixels per canvas pixel each way: the compare cards. */
-  still(frame: HangarFrame, dpr: number, quality: number): void {
+  still(frame: HangarFrame, quality: number): void {
     const { view } = frame;
     const canvas = this.ctx.canvas;
-    canvas.width = Math.round(view.width * dpr);
-    canvas.height = Math.round(view.height * dpr);
+    canvas.width = view.width;
+    canvas.height = view.height;
     this.paint(frame, 1, canvas.width * quality, canvas.height * quality);
   }
 
@@ -141,7 +141,7 @@ export class CanvasHangarRenderer {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.imageSmoothingQuality = 'high';
     const dpr = ctx.canvas.width / view.width;
-    const blit = (picture: HTMLCanvasElement) =>
+    const blit = (picture: OffscreenCanvas) =>
       ctx.drawImage(
         picture,
         view.shakeX * dpr,
@@ -182,6 +182,8 @@ export class CanvasHangarRenderer {
         }
       }
       blit(this.bayPlate.finish());
+      ctx.fillStyle = `rgba(0, 0, 0, ${1 - frame.bay})`;
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
       const model = Float32Array.of(cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
       const names = this.set.names.filter((_, axis) => (frame.names[axis] as number) > 0.5);
       for (const shape of [this.set.pedestal, ...names]) {

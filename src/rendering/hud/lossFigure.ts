@@ -2,14 +2,12 @@ import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
 import { localHit } from '../localHit';
 import { type HudLabels, LABEL_RANK } from './hudLabels';
-import { HULL_CRITICAL } from './hudModel';
 import { HUD_INK, valueFont } from './hudStyle';
-import { ownHullPlate } from './shipTags';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
 /** How long the figures stay at the ship. */
-export const LOSS_FIGURE_MS = 1900;
+export const LOSS_FIGURE_MS = 1500;
 /** The gauge's name, as a share of its figure's height. */
 const UNIT_SHARE = 0.56;
 /** A blow taking this share of the hull draws its figure at full size. */
@@ -21,6 +19,22 @@ const PIECES = { desktop: 18, phone: 12 } as const;
 /** Each piece's turn round the hull from the one before, so they never clump. */
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
+/** Where a figure goes with a ship on every near side: the corners, then further out along each axis. */
+const FAR_SPOTS = [
+  [1, -1],
+  [-1, -1],
+  [1, 1],
+  [-1, 1],
+  [0, -2],
+  [0, 2],
+  [2, 0],
+  [-2, 0],
+  [1.6, -2],
+  [-1.6, -2],
+  [1.6, 2],
+  [-1.6, 2],
+] as const;
+
 const at = { x: 0, y: 0 };
 
 /** 0..1 how large a spill of `ore` is told. */
@@ -28,20 +42,19 @@ export function spillForce(ore: number): number {
   return Math.min(1, 0.35 + (0.65 * ore) / FULL_SPILL);
 }
 
-/** One line of the figure: what went, and from which gauge. */
-interface LossLine {
+/** One word of the line, and where it starts from the line's left end. */
+interface LossWord {
   text: string;
-  unit: string;
-  unitInk: string;
   px: number;
-  width: number;
-  lossWidth: number;
+  ink: string;
+  hot: boolean;
+  left: number;
 }
 
 /**
- * What the last blow took, told at the ship: one large red line for the hull and one for the hold,
- * stacked on the side away from the blow, each naming its gauge, while pieces of ore burst out of
- * the hold. The ship's red ring and crescent (`ShipTags`, `HudDamage`) and the falling cells of
+ * What the last blow took, told at the ship in one line: `−39 HULL −110 ORE`, small enough never to
+ * cover a ship, on the side away from the blow, while pieces of ore burst out of the hold. A critical
+ * hull's own plate (`ShipTags`) waits until the line has gone. The ship's red ring and crescent (`ShipTags`, `HudDamage`) and the falling cells of
  * the two gauges (`HudMotion`) run on the same hit.
  */
 export function drawLosses(
@@ -58,48 +71,47 @@ export function drawLosses(
   now: number
 ): void {
   const oreAge = now - localHit.oreAt;
-  const hullAge = now - localHit.hullAt;
-  const lines: LossLine[] = [];
-  const add = (age: number, amount: number, force: number, unit: string, unitInk: string) => {
-    const t = age / LOSS_FIGURE_MS;
-    if (!(t >= 0 && t < 1) || amount < 0.5) {
-      return;
-    }
-    const pop = moves ? (t < 0.09 ? 0.6 + 8 * t : 1.32 - Math.min(0.32, (t - 0.09) * 1.8)) : 1;
-    const px = (compact ? 30 : 38) * (0.55 + 0.45 * force) * pop;
-    const text = `−${Math.round(amount)}`;
-    ctx.font = valueFont(px, 900);
-    const lossWidth = ctx.measureText(text).width;
-    ctx.font = valueFont(px * UNIT_SHARE, 900);
-    const width = lossWidth + px * 0.2 + ctx.measureText(unit).width;
-    lines.push({ text, unit, unitInk, px, width, lossWidth });
-  };
+  const age = now - localHit.at();
+  const t = age / LOSS_FIGURE_MS;
+  if (!(t >= 0 && t < 1)) {
+    return;
+  }
   const hullForce = Math.min(1, localHit.hull / ship.maxHealth / FULL_HULL_BLOW);
-  add(hullAge, localHit.hull, hullForce, 'HULL', '#FFD5DC');
-  add(oreAge, localHit.ore, spillForce(localHit.ore), 'ORE', HUD_INK.cargo);
-  if (lines.length === 0) {
+  const force = Math.max(hullForce, localHit.ore > 0 ? spillForce(localHit.ore) : 0);
+  const pop = moves ? (t < 0.09 ? 0.6 + 8 * t : 1.32 - Math.min(0.32, (t - 0.09) * 1.8)) : 1;
+  const px = (compact ? 21 : 27) * (0.7 + 0.3 * force) * pop;
+  const line: LossWord[] = [];
+  let width = 0;
+  const add = (text: string, size: number, ink: string, hot: boolean, gap: number) => {
+    ctx.font = valueFont(size, 900);
+    width += line.length === 0 ? 0 : gap;
+    line.push({ text, px: size, ink, hot, left: width });
+    width += ctx.measureText(text).width;
+  };
+  for (const [lost, unit, ink] of [
+    [localHit.hull, 'HULL', '#FFD5DC'],
+    [localHit.ore, 'ORE', HUD_INK.cargo],
+  ] as const) {
+    if (lost >= 0.5) {
+      add(`−${Math.round(lost)}`, px, '#FF3B5C', true, px * 0.5);
+      add(unit, px * UNIT_SHARE, ink, false, px * 0.18);
+    }
+  }
+  if (line.length === 0) {
     return;
   }
   project(at, ship.position);
   if (moves && localHit.ore > 0 && oreAge < SCATTER_MS) {
     scatter(ctx, ringR, spillForce(localHit.ore), oreAge / SCATTER_MS, compact);
   }
-  const t = Math.min(...[oreAge, hullAge].filter((age) => age >= 0)) / LOSS_FIGURE_MS;
   const alpha = t < 0.68 ? 1 : 1 - (t - 0.68) / 0.32;
-  const width = Math.max(...lines.map((line) => line.width));
-  const height = lines.reduce((sum, line) => sum + line.px, 0);
-  const rise = 16 * t;
+  const height = px;
+  const rise = 12 * t;
   // Over or under the hull, on the side away from the blow, so the figures never sit on the rock.
   const up = Number.isNaN(bearing) || Math.sin(bearing) >= 0 ? -1 : 1;
-  const reach = ringR + 14 + height / 2;
-  // Under a critical hull hangs its own plate (`ShipTags`).
-  const { height: plateHeight, drop } = ownHullPlate(compact);
-  const under =
-    ship.health / ship.maxHealth < HULL_CRITICAL
-      ? Math.max(reach, ringR + drop + plateHeight / 2 + 4 + height / 2 + rise)
-      : reach;
+  const reach = ringR + 12 + height / 2;
   const upper = { x: at.x, y: at.y - reach - rise };
-  const lower = { x: at.x, y: at.y + under - rise };
+  const lower = { x: at.x, y: at.y + reach + 12 - rise };
   labels.request({
     id: 'own-loss',
     rank: LABEL_RANK.ownDamage,
@@ -109,6 +121,11 @@ export function drawLosses(
       ...(up < 0 ? [upper, lower] : [lower, upper]),
       { x: at.x + ringR + width / 2 + 16, y: at.y - rise },
       { x: at.x - ringR - width / 2 - 16, y: at.y - rise },
+      // In a crowd: out past the partners and the wrecks round the hull.
+      ...FAR_SPOTS.map(([dx, dy]) => ({
+        x: at.x + dx * (ringR + width / 2 + 30),
+        y: at.y + dy * (reach + height * 0.7) - rise,
+      })),
     ],
     fixed: true,
     paint: (target, x, y) => {
@@ -116,15 +133,10 @@ export function drawLosses(
       target.textAlign = 'left';
       target.textBaseline = 'middle';
       target.lineJoin = 'round';
-      let top = y - height / 2;
-      for (const line of lines) {
-        const left = x - line.width / 2;
-        const lineY = top + line.px / 2;
-        const unitX = left + line.lossWidth + line.px * 0.2;
-        const unitPx = line.px * UNIT_SHARE;
-        word(target, line.unit, unitX, lineY + line.px * 0.12, unitPx, line.unitInk, false);
-        word(target, line.text, left, lineY, line.px, '#FF3B5C', true);
-        top += line.px;
+      // The gauges' names first, so a figure's hot outline is never cut by its neighbor's keyline.
+      for (const { text, px: size, ink, hot, left } of [...line].reverse()) {
+        const drop = hot ? 0 : px * 0.12;
+        word(target, text, x - width / 2 + left, y + drop, size, ink, hot);
       }
     },
   });

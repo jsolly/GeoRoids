@@ -1,4 +1,5 @@
 import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
+import { TOWN_DECK_RADIUS } from '../../shared/furnaces';
 import { sameLoadout } from '../../shared/loadout';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
@@ -120,7 +121,7 @@ let activeRuntime: (() => void) | undefined;
 /** Every new pilot arrives round the middle of the world. */
 const TOWN_SQUARE = { x: 0, y: 0 } as const;
 /** Town Square's whole deck, for the camera to show beside a pilot who arrives there. */
-const TOWN_DECK = { ...TOWN_SQUARE, radius: 140 } as const;
+const TOWN_DECK = { ...TOWN_SQUARE, radius: TOWN_DECK_RADIUS } as const;
 
 /** How long the HUD takes to arrive with the launch's landing (`index.css`, `body[data-launch]`). */
 const HUD_ARRIVAL_MS = 1500;
@@ -345,10 +346,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         phone: phone?.read() ?? null,
       });
     };
-    const presentation = createPresentation(
-      project,
-      (previous, next) => JSON.stringify(previous) === JSON.stringify(next)
-    );
+    const presentation = createPresentation(project);
     notifyPresentation = () => {
       if (!disposed) {
         presentation.transition();

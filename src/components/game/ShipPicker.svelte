@@ -60,13 +60,12 @@
         <span class="card-foot">
           <span class="ship-text">
             <span class="ship-name">{ship.name}</span>
-            <span id={`ship-${ship.id}-job`} class="ship-job">{ship.job}</span>
+            <span class="ship-role">{ship.role}</span>
           </span>
           <RadioGroupItem
             id={`ship-${ship.id}`}
             value={ship.id}
             aria-label={ship.name}
-            aria-describedby={`ship-${ship.id}-job`}
             class="ship-radio after:hidden"
           />
         </span>
@@ -260,7 +259,7 @@
     color: #fde68a;
     text-shadow: 0 0 14px rgb(252 211 77 / 45%);
   }
-  .ship-job {
+  .ship-role {
     color: #c3cede;
     font-size: 1rem;
     font-weight: 600;
@@ -313,7 +312,7 @@
     }
   }
   @media (max-width: 1100px) {
-    .ship-job {
+    .ship-role {
       font-size: 0.88rem;
       white-space: nowrap;
     }
@@ -336,20 +335,19 @@
       padding: 4px 8px 4px 4px;
     }
     .portrait {
-      flex: 0 1 60px;
+      flex: 0 0 72px;
       height: 46px;
     }
     .card-foot {
-      flex: 1 0 auto;
+      flex: 1;
+      min-width: 0;
     }
     .ship-name {
       font-size: 1.05rem;
       letter-spacing: 0.02em;
     }
-    .ship-job {
-      font-size: 0.8rem;
-      line-height: 1.2;
-      white-space: nowrap;
+    .ship-role {
+      display: none;
     }
     .ship-card :global(.ship-radio) {
       position: absolute;

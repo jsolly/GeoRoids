@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "runner": "macos-15",
+      "minutes": 20
     }
   ],
-  "port": null,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"b\",\"launch\":0.75,\"dpr\":1.5},{\"name\":\"hb\",\"kit\":\"hauler\",\"launch\":0.9,\"dpr\":1.5}]'",
-  "askedAt": 1798177824809,
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798177893571,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes-review/glass",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes-review/glass"
     ],
     "links": [
       [
-        "/home/user/wt-p15-title",
+        "/home/user/wt-speed-draw",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "9ff6375bde34375344035fd178bcd5835c7f919f with uncommitted edits"
+  "target": "e56be839787fc084e9788109237cd31df86d7308"
 }

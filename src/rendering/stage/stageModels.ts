@@ -11,7 +11,6 @@ import {
   shipPartNames,
 } from '../hangar/hangarModel';
 import { type Coarser, coarser } from '../hangar/hero/coarser';
-import { compose, type PilotPose, posePilot } from '../hangar/hero/heroCrew';
 import type { HeroBody, HeroPart } from '../hangar/hero/heroPass';
 import { type HeroShape, joined } from '../hangar/hero/heroShape';
 import { type OcclusionGrid, occlusionGrid } from '../hangar/hero/occlusion';
@@ -70,13 +69,7 @@ export function setBody(part: HeroPart, model: Float32Array): HeroBody {
  * whole model alone, so its own grid is never worked out.
  */
 export function shipParts(ship: HangarModel, from: Coarser): readonly HeroPart[] {
-  return ship.parts.map((part) => ({
-    ...coarser(part, from),
-    seam: part.seam,
-    alone: null,
-    clear: part.clear,
-    seat: part.seat,
-  }));
+  return ship.parts.map((part) => ({ ...coarser(part, from), seam: part.seam, alone: null }));
 }
 
 /** What moves on a hull that stands on its pad, in radians round each part's own mount. */
@@ -89,8 +82,6 @@ export interface HullMoves {
   readonly guns: number;
   /** The Hauler's winch, nodding on its mount. */
   readonly winch: number;
-  /** What each pilot is doing, in the order of `SEATS`. */
-  readonly crew: readonly PilotPose[];
 }
 
 /** `model` with the part turned to port and tipped nose up round `about`, both in model space. */
@@ -133,7 +124,7 @@ export function shipBody(
   for (let k = 0; k < 3; k++) {
     raised[12 + k] = (model[12 + k] as number) + stowed * (model[8 + k] as number);
   }
-  const { dish, bells, guns, winch, crew } = moves;
+  const { dish, bells, guns, winch } = moves;
   const placed = ({ slot, side, seam }: StagePart): Float32Array => {
     switch (slot) {
       case 'gear':
@@ -155,19 +146,9 @@ export function shipBody(
         return model;
     }
   };
-  const pilots: ReturnType<typeof posePilot>[] = [];
-  const posed = (part: StagePart) => {
-    if (!part.limb) {
-      return { ...seated, model: placed(part) };
-    }
-    const { pilot, name, at, scale } = part.limb;
-    pilots[pilot] ??= posePilot(at, scale, crew[pilot] as PilotPose);
-    const { turn, toSeat } = (pilots[pilot] as ReturnType<typeof posePilot>)[name];
-    return { ...seated, model: compose(model, turn), seat: toSeat };
-  };
   return {
     parts: shipParts(ship, from),
-    poses: ship.parts.map(posed),
+    poses: ship.parts.map((part) => ({ ...seated, model: placed(part) })),
     whole: ship.whole,
   };
 }

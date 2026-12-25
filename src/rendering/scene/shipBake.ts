@@ -105,9 +105,6 @@ const PLAY_COAT: Readonly<Record<HeroMaterial, CoatName>> = {
   [HERO.light]: 'light',
   [HERO.lamp]: 'lamp',
   [HERO.hot]: 'lamp',
-  [HERO.cloth]: 'slate',
-  [HERO.visor]: 'glass',
-  [HERO.screen]: 'light',
 };
 
 /**
@@ -131,7 +128,7 @@ const BAND: Readonly<
   >
 > = {
   scout: { x: [-0.44, -0.36], y: [0, 0.3] },
-  hauler: { x: [-0.062, -0.006], y: [0.2, 0.7] },
+  hauler: { x: [-0.2, -0.125], y: [0.4, 0.72] },
 };
 
 /**
@@ -141,8 +138,6 @@ const BAND: Readonly<
 const VENTS = { x: [-0.33, 0.1], y: [0.09, 0.27] } as const;
 
 const BAKE = {
-  /** How far past its solid a hull rolled right over is drawn, model units: about two texels. */
-  overshoot: 0.01,
   /** Grooves, pipes and bolts narrower than twice this many texels sink out of the height a rolled hull is read from. */
   calm: 6,
   /** The least depth, model units, at which a groove counts as a seam. */
@@ -712,10 +707,7 @@ function mounts(parts: readonly PlayPart[]): { bells: HullMount[]; guns: HullMou
   return { bells: ends('engine', -1), guns: ends('laser', 1) };
 }
 
-/**
- * The hull's farthest planar reach at each of `HULL_ROLLS` rolls. A rolled hull's edge is found by
- * eye along the sight line (`shipLight.ts`), which overshoots the solid by up to `BAKE.overshoot`.
- */
+/** The hull's farthest planar reach at each of `HULL_ROLLS` rolls. */
 function reaches(parts: readonly PlayPart[]): Float32Array {
   const points: number[] = [];
   let level = 0;
@@ -741,7 +733,7 @@ function reaches(parts: readonly PlayPart[]): Float32Array {
       const y = (points[i + 1] as number) * cos - (points[i + 2] as number) * sin;
       most = Math.max(most, (points[i] as number) ** 2 + y * y);
     }
-    return Math.sqrt(most) + (BAKE.overshoot * Math.abs(roll)) / HULL_ROLL;
+    return Math.sqrt(most);
   });
 }
 
@@ -770,7 +762,7 @@ function lampAt(lamps: readonly HullMount[], reach: number, x: number, y: number
 /** The hull as it flies: the landing gear is folded away, a ship in play never stands. */
 function playParts({ kitId, utility, loadout }: ShipFit): PlayPart[] {
   return buildHangarModel(kitId, loadout, utility)
-    .parts.filter((part) => part.slot !== 'gear' && part.slot !== 'crew')
+    .parts.filter((part) => part.slot !== 'gear')
     .map((part) => playPart(part, kitId));
 }
 

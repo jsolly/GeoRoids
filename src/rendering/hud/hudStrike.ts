@@ -86,8 +86,8 @@ export class HudStrike {
     viewport: { width: number; height: number },
     /** Where the hull's figure stands on the pilot panel. */
     corner: { x: number; y: number },
-    /** Every crewmate and called danger on the screen: the band stands clear of them. */
-    bodies: readonly { y: number }[],
+    /** Every crewmate and called danger on the screen: the band stands clear of them, or parts round them. */
+    bodies: readonly { x: number; y: number }[],
     /** Off with the Motion switch or the system's reduced motion: it only lights and fades. */
     moves: boolean,
     now: number
@@ -108,6 +108,7 @@ export class HudStrike {
     const leaving = Math.max(0, (age - (LASTS_MS[strike.kind] - LEAVE_MS)) / LEAVE_MS);
     labels.reserve(viewport.width / 2, y, viewport.width, band);
     ctx.save();
+    this.part(ctx, bodies, viewport, y, layout.compact ? 34 : 44, band);
     if (moves) {
       const wiped = Math.min(1, age / WIPE_MS);
       this.band(ctx, strike, viewport.width, y, band * (1 - leaving ** 2), wiped, 1 - leaving, age);
@@ -118,6 +119,26 @@ export class HudStrike {
       this.words(ctx, strike, viewport, y, px, null, Number.POSITIVE_INFINITY, 0);
     }
     ctx.restore();
+  }
+
+  /** Leave a round gap in the band for each body that has flown into it, so it never hides one. */
+  private part(
+    ctx: CanvasRenderingContext2D,
+    bodies: readonly { x: number; y: number }[],
+    viewport: { width: number; height: number },
+    level: number,
+    radius: number,
+    band: number
+  ): void {
+    for (const { x, y } of bodies) {
+      if (Math.abs(y - level) < radius + band / 2) {
+        ctx.beginPath();
+        ctx.rect(0, 0, viewport.width, viewport.height);
+        ctx.moveTo(x + radius, y);
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.clip('evenodd');
+      }
+    }
   }
 
   /** A red band between two hot lines, cut on the slant, its ends out past the screen or faded. */

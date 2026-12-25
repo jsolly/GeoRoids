@@ -693,11 +693,11 @@
     --hud-cut: 6px;
     position: absolute;
     left: 50%;
-    bottom: 10px;
+    bottom: calc(var(--hud-scale, 1) * 10px);
     transform: translateX(-50%);
-    padding: 2px 8px;
+    padding: calc(var(--hud-scale, 1) * 2px) calc(var(--hud-scale, 1) * 8px);
     color: var(--foreground);
-    font: 600 11px var(--font-display);
+    font: 600 calc(var(--hud-scale, 1) * 12px) var(--font-display);
     white-space: nowrap;
     pointer-events: none;
   }

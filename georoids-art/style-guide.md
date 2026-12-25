@@ -501,7 +501,8 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 - **One strike a scare.** A hull that turns critical is called once, straight across the
   upper third, for under a second with the hull alarm, and then lives in its corner. It
   cannot come again until the hull has recovered. A partner destroyed is called once too,
-  on a smaller band with their name. With motion off both only light and fade.
+  on a smaller band with their name. Either band parts round a ship or a called danger that
+  flies into it. With motion off both only light and fade.
 - **One line a hit.** What a blow took is one line at the ship, hull then ore, small enough
   to cover no ship; the critical plate and the names of places wait for it and for a payout.
 - **Rank by size.** Hull is the largest thing on the HUD by far, then the goal, then

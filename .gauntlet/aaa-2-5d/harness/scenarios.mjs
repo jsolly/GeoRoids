@@ -471,6 +471,15 @@ export const scenarios = {
     ],
   },
 
+  'hangar-hands': {
+    description:
+      'Title hangar by hand: zoom in and out, point at a part, press it, then refit by keyboard.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [{ action: 'wait', ms: 1200 }, { action: 'hangarHands' }],
+  },
+
   'fly-cruise': {
     description: 'Free flight past rocks with two wingmen in formation.',
     observerKit: 'scout',
@@ -764,18 +773,6 @@ export const scenarios = {
     ],
   },
 
-  'steer-probe': {
-    description: 'probe', observerKit: 'hauler', pilots: 1,
-    stage: () => ({ holdField: true, observer: { x: -1700, y: -300 }, rocks: [{ name: 'cargo', material: 'rubble', size: 60, look: 1, at: { x: -2100, y: 0 } }] }),
-    steps: [
-      { action: 'flyTo', target: { x: -1560, y: 0 }, arrive: 100, brake: false, timeoutMs: 5000 },
-      { action: 'flyTo', target: { x: -1890, y: 0 }, arrive: 60, timeoutMs: 6000 },
-      { action: 'flyTo', target: { x: -1560, y: -200 }, arrive: 100, brake: false, timeoutMs: 6000 },
-      { action: 'flyTo', target: { x: -1890, y: 0 }, arrive: 60, timeoutMs: 6000 },
-      { action: 'cruise', ms: 6000, radius: 260 },
-    ],
-  },
-
   'sound-session': {
     description:
       'About four minutes for the ear: one Hauler flies, mines, is struck twice, flies on, hauls a ' +
@@ -809,7 +806,9 @@ export const scenarios = {
       { action: 'ram', rock: 'wall-2' },
       { action: 'flyTo', target: { x: -2300, y: -1300 }, arrive: 120, brake: false },
       { action: 'cruise', ms: 12_000, radius: 260 },
-      { action: 'flyTo', target: { x: -1890, y: 0 }, arrive: 60, timeoutMs: 30_000 },
+      // Straight at the cargo and short of it, so the nose is on it when the line is thrown: a
+      // phone's stick does not finish a half turn in place.
+      { action: 'flyTo', target: { x: -2100, y: 0 }, arrive: 250, timeoutMs: 30_000 },
       { action: 'tow', rock: 'cargo' },
       { action: 'deliver', furnace: TOWN, timeoutMs: 60_000 },
       { action: 'cruise', center: 'town', radius: 260, ms: 24_000 },
@@ -1038,6 +1037,34 @@ export const scenarios = {
       { action: 'cruise', ms: 6000, radius: 320, captures: [{ atMs: 5500, name: 'away' }] },
       { action: 'wingmen', mode: 'follow', fire: false },
       { action: 'cruise', ms: 5000, radius: 320, captures: [{ atMs: 4500, name: 'back' }] },
+    ],
+  },
+
+  'hud-lost': {
+    description:
+      'A partner is destroyed: Orion flies beside the observer, then its ship is lost on screen, ' +
+      'the call and the marker where it fell, and the pair flies on past the place; then Lyra far off.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    stage: (layout) => flightScene(layout, { ringRadius: 640 }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'cruise', ms: 3000, radius: 320 },
+      { action: 'wreck', pilot: 'Orion' },
+      {
+        action: 'cruise',
+        ms: 6000,
+        radius: 320,
+        captures: [
+          { atMs: 700, name: 'lost' },
+          { atMs: 2600, name: 'waiting' },
+          { atMs: 5500, name: 'after' },
+        ],
+      },
+      { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 9] },
+      { action: 'cruise', ms: 4000, radius: 320 },
+      { action: 'wreck', pilot: 'Lyra' },
+      { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 700, name: 'lost-far' }] },
     ],
   },
 

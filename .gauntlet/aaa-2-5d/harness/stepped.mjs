@@ -132,15 +132,6 @@ class SteppedPilot extends Pilot {
       await this.context.addInitScript(`window.__readGameState = ${readGameState}`);
     }
     await this.context.addInitScript(installEventLog, WATCHED_EVENTS);
-    await this.context.addInitScript(() => {
-      window.__moves = [];
-      for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'blur', 'resize', 'orientationchange']) {
-        window.addEventListener(type, (e) => {
-          const r = document.querySelector('#gameCanvas')?.getBoundingClientRect();
-          window.__moves.push([type, e.pointerId ?? null, e.clientX ?? null, e.clientY ?? null, innerWidth, devicePixelRatio, visualViewport.scale, r?.width ?? 0, r?.left ?? 0]);
-        }, { capture: true });
-      }
-    });
     this.realPage = await this.context.newPage();
     this.watchErrors(this.realPage);
     const session = await this.context.newCDPSession(this.realPage);
@@ -215,14 +206,6 @@ class SteppedPilot extends Pilot {
       })
     );
   }
-
-  async probe(kind, key, point) {
-    const page = await this.recorder.clock.track(this.realPage.evaluate(() => window.__moves.splice(0)));
-    (globalThis.__probe ??= []).push({ frame: this.recorder.clock.frame, kind, key, sent: point, page });
-  }
-  async touchMove(key, point) { await super.touchMove(key, point); await this.probe('move', key, point); }
-  async touchDown(key, point) { await super.touchDown(key, point); await this.probe('down', key, point); }
-  async touchUp(key) { await super.touchUp(key); await this.probe('up', key); }
 
   /** A tap lasts whole frames here; the page stamps each touch with the frame it lands on. */
   async tapAt(key, point, holdMs = 40) {
@@ -708,7 +691,6 @@ async function record({ name, profile, options, out }) {
   } catch (error) {
     report.clipError = error.stack ?? String(error);
   }
-  report.probe = globalThis.__probe;
   await session.close().catch((error) => log(`closing: ${error.message}`));
   await server.stop();
   report.seconds = Math.round((performance.now() - started) / 1000);

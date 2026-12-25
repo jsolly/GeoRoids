@@ -2,13 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "command-a",
+      "case": "a",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-b",
+      "case": "b",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
-  "collect": "res",
-  "command": "mkdir -p res; npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=res/results.json tests/wiki 2>&1 | tee res/log.txt",
-  "askedAt": 1798174952201,
-  "target": "02431611d66ddc878ebd011cc3ee7836097c8335"
+  "collect": "results",
+  "command": "\nmkdir -p results; export TEST_SUITE=e2e; G=src/rendering/stage/canvasStageRenderer.ts; cp $G /tmp/o.ts\ne3=\"s/  every: 0.025,/  every: 0.07,/;s/again = steady ? 1 : 0/again = steady ? 3 : 0/\"\nfor v in base again3 again3t passing medium; do case $v in base) x=\"s/zzz/z/\";; again3) x=\"$e3\";; again3t) x=\"$e3;s/  turned: 0.02,/  turned: 0.035,/\";; passing) x=\"s/pixels: 12_000, kept: 2 /pixels: 12_000, kept: 4 /\";; medium) x=\"s/imageSmoothingQuality = .high./imageSmoothingQuality = \\\"medium\\\"/\";; esac\nsed \"$x\" /tmp/o.ts > $G; echo \"$v $(diff /tmp/o.ts $G | grep -c \"^>\")\" >> results/variants.txt; npm run build > /dev/null || exit 1; cp -r dist /tmp/dist-$v; done\nfor i in 1 2; do for v in base again3 again3t passing medium; do rm -r dist; cp -r /tmp/dist-$v dist; npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"whole launch\" --reporter=json --outputFile.json=results/k$v-$i.json; done; done; exit 0",
+  "askedAt": 1798175014419,
+  "target": "dd19aa43803120b0f45d24d1868e41fa2084f201 with uncommitted edits"
 }

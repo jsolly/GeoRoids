@@ -14,7 +14,7 @@
 import { SHIP } from '../../shared/constants/gameplay';
 import { contourLockSpeed } from '../../shared/contourLock';
 import type { ShipLoadout } from '../../shared/loadout';
-import { loadoutRockDamage, loadoutTowPull } from '../../shared/loadoutStats';
+import { loadoutCruise, loadoutRockDamage, loadoutTowPull } from '../../shared/loadoutStats';
 import {
   TOW_SPRING,
   towCargoInvMass,
@@ -104,7 +104,8 @@ export function updateShipLoops(
   const alive = ship.health > 0 && !ship.exploding;
   const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
   const turn = turnRate(ship, speed);
-  const share = Math.min(1, speed / SHIP.MAX_VELOCITY);
+  const cruise = loadoutCruise(ship);
+  const share = Math.min(1, speed / cruise);
   const cable = alive ? ship.towCable : null;
   const towing = cable !== null && cargo !== undefined;
   const cargoSpeed = towing
@@ -117,7 +118,7 @@ export function updateShipLoops(
     drive: ship.loadout?.engine,
     thrusting: ship.thrusting,
     speed,
-    maxSpeed: SHIP.MAX_VELOCITY,
+    maxSpeed: cruise,
     turn: Math.abs(turn),
     load: pull,
     gripping: ship.contourLocked,
@@ -127,7 +128,7 @@ export function updateShipLoops(
   updateFlightAir(alive ? share : null, Math.abs(turn));
   updateManoeuvres(alive ? ship : null, share, turn);
   // The rail's own top speed is the hum's full pitch: a ride is far faster than free cruise.
-  const railShare = Math.min(1, speed / contourLockSpeed(SHIP.MAX_VELOCITY));
+  const railShare = Math.min(1, speed / contourLockSpeed(cruise));
   updateContourHum(alive && ship.contourLocked ? railShare : null, Math.abs(turn));
   updateTowStrain(
     towing
@@ -209,11 +210,6 @@ function cargoApproach(cargo: Cargo, pilot: Position, rocks: readonly PassingRoc
 
 const STILL: Position = { x: 0, y: 0 };
 
-/** Frames before a ram that the band steps out of the way of the blow: a quarter of a second, so a fight's kick is over before it. */
-const RAM_HUSH_FRAMES = 15;
-/** The ram under way has been made room for; the next one is not under way until the course is clear. */
-let ramHushed = false;
-
 /** 0..1 how soon the hull rams a rock on its present course; the towed rock never counts. */
 function hullApproach(ship: LocalShip, rocks: readonly PassingRock[], cargo?: Cargo): number {
   let soonest = RAM_FRAMES;
@@ -229,12 +225,6 @@ function hullApproach(ship: LocalShip, rocks: readonly PassingRock[], cargo?: Ca
     if (frames !== null) {
       soonest = Math.min(soonest, frames);
     }
-  }
-  if (soonest <= RAM_HUSH_FRAMES && !ramHushed) {
-    soundEngine.hushForRam(soonest / 60);
-    ramHushed = true;
-  } else if (soonest === RAM_FRAMES) {
-    ramHushed = false;
   }
   return 1 - soonest / RAM_FRAMES;
 }
@@ -377,10 +367,10 @@ function updateFlightAir(speed: number | null, turn: number): void {
 }
 
 /** A bank this hard (share of a full-rate turn), at this share of top speed, throws a whoosh. */
-const BANK_TURN = 0.8;
+const BANK_TURN = 0.7;
 /** Under the turn a hull holds flying a steady curve, so a circling pilot's next hard bank is heard. */
 const BANK_REARM = 0.45;
-const BANK_MIN_SPEED = 0.5;
+const BANK_MIN_SPEED = 0.3;
 /** World units beside the hull, toward the turn, that the whoosh is placed at. */
 const BANK_SIDE = 160;
 /** A brake held at least this long (ms) re-ignites the engine audibly when it lets go. */
@@ -467,9 +457,9 @@ function updateContourHum(speed: number | null, turn: number): void {
 }
 
 /** A rock passes within this gap of the hull (world units, rim to rim) to be heard. */
-const PASS_GAP = 340;
+const PASS_GAP = 420;
 /** Closing speed, as a share of the hull's top speed, at which a pass is heard at all, and at full level. */
-const PASS_MIN_SPEED = 0.4;
+const PASS_MIN_SPEED = 0.25;
 const PASS_FULL_SPEED = 1;
 /** Radius (world units) of a rock whose pass is as deep and heavy as they get. */
 const PASS_BIG_ROCK = 90;
@@ -734,9 +724,6 @@ interface EngineState {
   alive: boolean;
 }
 
-/** A Hauler's pistons under its engine: how loud they are coasting, and what thrust and a new demand add. */
-const HEFT_LEVEL = { coast: 0.012, push: 0.045, surge: 0.07, speed: 0.012 } as const;
-
 const ENGINE_ASSET: Record<ShipKitId, SfxAssetId> = {
   scout: 'engine-scout',
   hauler: 'engine-hauler',
@@ -751,7 +738,7 @@ const STOCK_VOICE = { rate: 1, cutoff: 1 } as const;
 const CHANGE = 0.02;
 const QUIET_LEVEL = 0.1;
 
-let engine: { voice: LoopVoice; heft: LoopVoice | null; kit: ShipKitId } | null = null;
+let engine: { voice: LoopVoice; kit: ShipKitId } | null = null;
 let engineTargets = { level: -1, rate: -1, cutoff: -1 };
 /**
  * What the pilot has lately asked of the engine: the throttle, the turn and the contour lock, 0..1 in
@@ -789,14 +776,15 @@ function updateEngineSound(state: EngineState): void {
     return;
   }
   if (engine && (!engine.voice.alive || engine.kit !== state.kit)) {
-    stopEngineSound();
+    engine.voice.stop();
+    engine = null;
   }
   if (!engine) {
     const voice = soundEngine.startLoop(ENGINE_ASSET[state.kit]);
     if (!voice) {
       return;
     }
-    engine = { voice, heft: null, kit: state.kit };
+    engine = { voice, kit: state.kit };
     engineTargets = { level: -1, rate: -1, cutoff: -1 };
   }
   const speed = Math.min(1, state.speed / Math.max(0.01, state.maxSpeed));
@@ -838,33 +826,18 @@ function updateEngineSound(state: EngineState): void {
   const cutoff =
     (420 + 1900 * speed + 1500 * push + 4600 * lean + 5200 * surge + 1400 * labour + 500 * hunt) *
     voice.cutoff;
-  if (state.kit === 'hauler' && engine.heft?.alive !== true) {
-    engine.heft = soundEngine.startLoop('engine-heft');
-    engineTargets.level = -1;
-  }
   if (
     differs(level, engineTargets.level) ||
     differs(rate, engineTargets.rate) ||
     differs(cutoff, engineTargets.cutoff)
   ) {
     engine.voice.set(level, rate, cutoff, push ? 0.05 : 0.18);
-    // The pistons dig in under thrust and under a heavy line, and fall away the moment the brake is on.
-    engine.heft?.set(
-      HEFT_LEVEL.coast +
-        HEFT_LEVEL.push * push * (1 + 0.4 * state.load) +
-        HEFT_LEVEL.surge * surge +
-        HEFT_LEVEL.speed * speed * push,
-      (0.62 + 0.38 * speed + 0.16 * surge) * (1 - 0.15 * labour) * voice.rate,
-      700 + 1600 * push + 2500 * surge,
-      push ? 0.07 : 0.12
-    );
     engineTargets = { level, rate, cutoff };
   }
 }
 
 function stopEngineSound(): void {
   engine?.voice.stop(0.25);
-  engine?.heft?.stop(0.25);
   engine = null;
   demanded = 0;
   surge = 0;
@@ -886,7 +859,6 @@ export function stopShipLoops(): void {
   updatePassBys(null, []);
   hushed = new WeakSet();
   hushedFor = null;
-  ramHushed = false;
   updateFlightAir(null, 0);
   updateManoeuvres(null, 0, 0);
   updateContourHum(null, 0);
@@ -906,13 +878,13 @@ const LOAD_MEMORY_MS = 260;
  * top speed, whichever is more. It counts presented time, so the rhythm holds
  * at any frame rate.
  */
-const CREAK_SECONDS = [2.6, 5.4] as const;
+const CREAK_SECONDS = [0.7, 2.6] as const;
 /**
  * A line gives in runs: after a creak the next may follow almost at once (these seconds of full
  * load), this often when it is slack and this often at its limit.
  */
 const CREAK_RUN_SECONDS = [0.12, 0.34] as const;
-const CREAK_RUN_CHANCE = [0.04, 0.22] as const;
+const CREAK_RUN_CHANCE = [0.1, 0.55] as const;
 /** How near a strike (`TowLine.closing`) the last creak may fall. */
 const CREAK_UNTIL = 0.35;
 /** Cargo slower than this share of top speed is resting on the line, not dragging. */
@@ -942,10 +914,10 @@ interface TowLine {
 
 /**
  * The tow line's voice, continuous for as long as something hangs on it: a
- * groan (`tow-strain`) whose level, pitch and brightness climb with the pull and the
- * cargo's swing and which sinks under a heavy rock, a rumble (`tow-drag`) that says how much rock is behind the
- * ship, a string struck (`tow-twang`) when the line goes taut with a jerk, and
- * now and then a creak (`tow-creak`) as it gives.
+ * strain loop whose pitch and brightness climb with the pull and the
+ * cargo's swing, a rumble (`tow-drag`) that says how much rock is behind the
+ * ship, a string struck (`tow-twang`) when the line suddenly takes a load, and
+ * a creak (`tow-creak`) every time enough of it has built up.
  */
 function updateTowStrain(line: TowLine | null): void {
   if (line === null) {
@@ -995,16 +967,16 @@ function updateTowStrain(line: TowLine | null): void {
     strain = soundEngine.startLoop('tow-strain');
     strainLevel = -1;
   }
-  // The groan is the line's stretch: a whisper when slack, full voice at its limit, and a swing leans on it too.
-  const stretch = Math.min(1, pull + 0.35 * swing);
-  const level = (0.07 + 0.6 * stretch ** 1.3) * (0.6 + 0.4 * heft) * (1 - 0.92 * closing);
+  // A steady haul is heard as clearly as a wild swing: pull and swing move the line's note and its
+  // brightness far more than its level, which leaves the smash its room.
+  const level = (0.23 + 0.1 * pull + 0.05 * swing) * (0.5 + 0.45 * heft) * (1 - 0.75 * closing);
   if (strain && differs(level, strainLevel)) {
     // The line sings up most of an octave between slack and its limit, leans up through a swing
     // and sinks under a heavy load.
     strain.set(
       level,
       (0.74 + 0.55 * pull + 0.24 * swing) * (1.08 - 0.26 * heft),
-      2400 + 5000 * pull + 2400 * swing,
+      900 + 4200 * pull + 2400 * swing,
       0.09,
       0.6 * pan
     );

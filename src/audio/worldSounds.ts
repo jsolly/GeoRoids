@@ -24,10 +24,6 @@ interface RockDestruction {
   size: number;
   /** The local pilot's own blow broke it (`AsteroidDestroyEvent.breakerId`). */
   own: boolean;
-  /** It took more than one blow: metal, or a colossal rock. */
-  tough?: boolean;
-  /** A tumbling piece of a rock that has already broken. */
-  fragment?: boolean;
   consumedBy?: 'furnace';
   /** The server broke it in a towed-cargo smash (`AsteroidDestroyEvent.cause`). */
   smash?: boolean;
@@ -97,7 +93,6 @@ export function flushFrameSounds(now: number): void {
 export function resetWorldSounds(): void {
   frameSounds.length = 0;
   frameBreaks.length = 0;
-  run = { count: 0, lastAt: Number.NEGATIVE_INFINITY };
   resetRockLoops();
   lastFrameAt = null;
   framePeriodMs = 1000 / 60;
@@ -140,42 +135,6 @@ export function playRockDestroyed(event: RockDestruction, now: number): void {
   });
 }
 
-/** A rock that goes on the first shot breaks this far under one that was worked for, dB. */
-const ONE_SHOT_DB = -4.7;
-/** Breaks of the pilot's own within this long (ms) of each other are a run. */
-const RUN_WITHIN_MS = 1100;
-/** Breaks after the first over which a run climbs to its top. */
-const RUN_LENGTH = 7;
-/** Each break of a run is this much louder than the last, dB, so the run builds. */
-const RUN_STEP_DB = 0.35;
-/** Where a crystal's chime goes on the score's chord through a run, semitones over its root. */
-const RUN_CHIME = [0, 2, 5, 7, 12] as const;
-/** Under this size a crystal chimes an octave higher. */
-const HIGH_CHIME_SIZE = 35;
-let run = { count: 0, lastAt: Number.NEGATIVE_INFINITY };
-
-/** The local pilot broke a rock: a crack, a boom and the mineral's own shatter, sized by the rock and climbing through a run. */
-function voiceOwnBreak(event: RockDestruction, intensity: number, delaySeconds: number): void {
-  const now = performance.now();
-  run = { count: now - run.lastAt < RUN_WITHIN_MS ? run.count + 1 : 0, lastAt: now };
-  const climbed = Math.min(RUN_LENGTH, run.count);
-  playCue('rock-break', {
-    at: event.at,
-    ...(event.material ? { material: event.material } : {}),
-    intensity,
-    progress: climbed / RUN_LENGTH,
-    tune:
-      rewardShift(readScoreChord(delaySeconds) ?? 'C') +
-      (RUN_CHIME[run.count % RUN_CHIME.length] ?? 0) +
-      (event.size < HIGH_CHIME_SIZE ? 12 : 0),
-    levelDb: (event.tough === true ? 0 : ONE_SHOT_DB) + RUN_STEP_DB * climbed,
-    delaySeconds,
-  });
-  noteRockBroken(event.size, delaySeconds);
-  // The band answers on the hit, as the tail under it.
-  playStinger('break', { at: event.at, delaySeconds });
-}
-
 function voiceRockDestroyed(event: RockDestruction): void {
   const { at, material, own } = event;
   const delaySeconds = framePresentationDelay();
@@ -185,21 +144,25 @@ function voiceRockDestroyed(event: RockDestruction): void {
   }
   // Square root, so an ordinary mining break still lands with most of a big one's weight.
   const intensity = Math.sqrt(Math.min(1, event.size / ROID.COLOSSAL_MIN_SIZE));
-  const mineral = material ? { material } : {};
-  // A smash is everyone's moment and carries every layer of a break, heavier, so it replaces it. Both
+  // A smash carries every layer of a break, heavier, so it replaces it. Both
   // rocks of a smash arrive in one broadcast; the cue's flam guard voices the pair once.
-  if (event.smash === true) {
-    playCue('tow-smash', { at, ...mineral, intensity, delaySeconds });
-    playStinger('smash', { at, delaySeconds });
-  } else if (event.fragment === true) {
-    playCue('fragment-pop', { at, ...mineral, delaySeconds, levelDb: own ? 0 : -6 });
-  } else if (own) {
-    voiceOwnBreak(event, intensity, delaySeconds);
-  } else {
-    playCue('wing-break', { at, ...mineral, intensity, delaySeconds });
-  }
+  // A smash is everyone's moment; a mining break is loudest for whoever landed it.
+  const front = event.smash === true || own;
+  playCue(event.smash === true ? 'tow-smash' : own ? 'rock-break' : 'wing-break', {
+    at,
+    ...(material ? { material } : {}),
+    intensity,
+    delaySeconds,
+  });
   if (event.towed === true) {
     playCue('tow-snap', { at, delaySeconds });
+  }
+  if (own && event.smash !== true) {
+    noteRockBroken(event.size, delaySeconds);
+  }
+  if (front) {
+    // The band answers on the hit, as the tail under it.
+    playStinger(event.smash === true ? 'smash' : 'break', { at, delaySeconds });
   }
 }
 
@@ -280,28 +243,6 @@ export function playPayoutLanded(source: 'rock' | 'ore' | 'field'): void {
     });
     playStinger('delivery', { delaySeconds });
   }
-}
-
-/** Where a furnace's figure is on the score's chord as it counts up, semitones over its root. */
-const COUNT_LADDER = [0, 4, 7, 12, 16, 19, 24] as const;
-
-/** A furnace's figure counted on to `share` (0..1) of its amount. */
-export function playPayoutCount(share: number): void {
-  const rung = COUNT_LADDER[Math.round(share * (COUNT_LADDER.length - 1))] ?? 0;
-  playCue('payout-count', {
-    semitones: rewardShift(readScoreChord() ?? 'C') + rung,
-    levelDb: 4 * share - 4,
-  });
-}
-
-/** A furnace's figure reached its amount and stands; `weight` is 0..1 how rich the haul is. */
-export function playPayoutStamp(weight: number): void {
-  playCue('payout-stamp', { semitones: rewardShift(readScoreChord() ?? 'C'), intensity: weight });
-}
-
-/** A furnace's figure left for the credits counter. */
-export function playPayoutFlight(): void {
-  playCue('payout-flight', { semitones: rewardShift(readScoreChord() ?? 'C') });
 }
 
 /** Town Square grew a level. */

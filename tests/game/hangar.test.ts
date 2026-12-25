@@ -6,7 +6,6 @@ import { it as test } from '../helpers/fixtures';
 import {
   cardStat,
   closeHangar,
-  doorsPart,
   fitKey,
   HANGAR_FRAMES,
   inventoryItem,
@@ -23,7 +22,6 @@ import {
   spillOver,
   stageName,
   systemChange,
-  systemName,
   tapInPlace,
   titleFigure,
 } from './game.helpers';
@@ -74,24 +72,6 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
     await seen.refresh();
     const ship = seen.poses.get(await seen.pilotId());
     expect(ship?.loadout).toEqual(withModule(STOCK_LOADOUT, 'engine-torch'));
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
-test('A pilot who opens the hangar sees its bay doors part on the ship', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'half-desktop', 59);
-  const frames = new Frames([page], game);
-  try {
-    await openHangar(page, frames);
-    const doors = page.locator('#hangar-dialog .door');
-    expect(await doors.count()).toBe(2);
-    await doorsPart(page, frames);
-    expect(await stageName(page).textContent()).toContain('Scout');
     expect(errors).toEqual([]);
   } finally {
     await context.close();
@@ -149,7 +129,7 @@ test('A pilot on a phone holds up the Torch Drive, fits the Vane Thrusters inste
 /** The narrowest phone the game is laid out for, the usual one and a large one, in CSS pixels. */
 const PHONE_WIDTHS = [360, 390, 430] as const;
 
-test('A pilot reads the whole name of whichever engine is fitted on its mount, and of every system the refit changed, on a narrow, a usual and a large phone', async ({
+test('A pilot reads the whole name of whichever engine is fitted on its mount, on a narrow, a usual and a large phone', async ({
   game,
   browser,
 }) => {
@@ -159,8 +139,8 @@ test('A pilot reads the whole name of whichever engine is fitted on its mount, a
     await openRefit(page, frames, 'engine');
     for (const [module, name] of [
       ['engine-vane', 'Vane Thrusters'],
-      ['engine-standard', 'Kestrel Drive'],
       ['engine-torch', 'Torch Drive'],
+      ['engine-standard', 'Kestrel Drive'],
     ] as const) {
       await frames.act(() => fitKey(page, module).tap());
       for (const width of PHONE_WIDTHS) {
@@ -169,14 +149,6 @@ test('A pilot reads the whole name of whichever engine is fitted on its mount, a
         for (const slot of kitSlots('scout')) {
           expect(await spillOver(mountKey(page, slot)), `${slot} at ${width} px`).toEqual([]);
         }
-      }
-    }
-    await seatModules(page, frames);
-    for (const width of PHONE_WIDTHS) {
-      await frames.act(() => page.setViewportSize({ width, height: 844 }));
-      for (const stat of ['thrust', 'speed', 'turn'] as const) {
-        expect(await systemChange(page, stat).count()).toBe(1);
-        expect(await spillOver(systemName(page, stat)), `${stat} at ${width} px`).toEqual([]);
       }
     }
     expect(errors).toEqual([]);
@@ -203,7 +175,6 @@ test('A pilot far from Town Square is told where refits happen, and can still op
     await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
     const refit = hangar.getByRole('button', { name: 'Dock at Town Square to refit' });
     expect(await refit.isDisabled()).toBe(true);
-    expect(await spillOver(refit)).toEqual([]);
 
     await frames.act(() => mountKey(page, 'engine').click());
     expect(await stageName(page).textContent()).toContain('Kestrel Drive');

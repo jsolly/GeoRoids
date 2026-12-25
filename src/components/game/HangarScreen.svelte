@@ -553,7 +553,7 @@
               {#if !slotView}
                 <section class="panel systems" aria-labelledby="hangar-systems">
                   <h2 id="hangar-systems" class="panel-label">
-                    Systems{#if refits > 0}<span class="against">against stock</span>{/if}
+                    Systems{#if refits > 0}<span class="against"> against stock</span>{/if}
                   </h2>
                   {#if !view.inPlay}
                     <div class="kit-switch" role="group" aria-label="Ship">
@@ -595,7 +595,7 @@
                     {:else if view.canRefit}
                       Open refit
                     {:else}
-                      Dock at Town Square to refit
+                      Dock<span class="in-full"> at Town Square</span> to refit
                     {/if}
                   </button>
                 </div>
@@ -921,11 +921,7 @@
   .stage-labels {
     pointer-events: none;
   }
-  /*
-   * The bay doors: they part as the camera pushes in, so the hangar opens rather than cuts. Each
-   * is painted once, on a layer of its own, and that picture slides; once clear it is not drawn at
-   * all. Painted again as the slide ended, their gradients held the page for half a second.
-   */
+  /* The bay doors: they part as the camera pushes in, so the hangar opens rather than cuts. */
   .doors {
     position: absolute;
     inset: 0;
@@ -938,9 +934,7 @@
     position: relative;
     display: grid;
     align-items: center;
-    will-change: transform;
     background:
-      linear-gradient(var(--seam), rgb(0 0 8 / 62%) 1.5rem, transparent 3.6rem),
       repeating-linear-gradient(90deg, transparent 0 11.8rem, rgb(0 0 8 / 55%) 11.8rem 12rem),
       repeating-linear-gradient(
         180deg,
@@ -949,6 +943,7 @@
         rgb(0 0 8 / 60%) 8.8rem 9rem
       ),
       linear-gradient(180deg, #243245, #141d2c 55%, #0a101c);
+    transition: transform 620ms cubic-bezier(0.62, 0, 0.18, 1);
   }
   .door b {
     padding-inline: 2.6rem;
@@ -958,12 +953,8 @@
     letter-spacing: 0.06em;
   }
   .door:first-child {
-    --seam: to left;
     justify-items: end;
     border-right: 3px solid #5eead4;
-  }
-  .door:last-child {
-    --seam: to right;
   }
   .door::after {
     content: '';
@@ -971,18 +962,13 @@
     inset-block: 0;
     width: 1.5rem;
     background: repeating-linear-gradient(-45deg, #e08a2c 0 1.1rem, #10151f 1.1rem 2.2rem);
+    box-shadow: 0 0 2rem rgb(0 0 8 / 80%);
   }
   .door:first-child::after {
     right: 0;
   }
   .door:last-child::after {
     left: 0;
-  }
-  .doors.is-open .door {
-    visibility: hidden;
-    transition:
-      transform 620ms cubic-bezier(0.62, 0, 0.18, 1),
-      visibility 0s 620ms;
   }
   .doors.is-open .door:first-child {
     transform: translateX(-102%);
@@ -1126,7 +1112,6 @@
     text-transform: uppercase;
   }
   .against {
-    margin-left: 0.6em;
     color: #5eead4;
     letter-spacing: 0.06em;
     text-transform: none;
@@ -1722,6 +1707,9 @@
       line-height: 1.15;
       white-space: normal;
     }
+    .refit-head .action .in-full {
+      display: none;
+    }
     .slots {
       gap: 0.2rem;
     }
@@ -1777,14 +1765,7 @@
     }
     .systems :global(.stat-bars) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.5rem 0.65rem;
-    }
-    /* A changed figure and its change stand together in half a phone's width, clear of the name. */
-    .systems :global(.stat .value) {
-      gap: 0.2rem;
-    }
-    .systems :global(.stat .delta) {
-      font-size: 0.74rem;
+      gap: 0.5rem 1rem;
     }
     /* An odd count gives the hull the first row, so no row is left half empty. */
     .systems :global(.stat:first-child:nth-last-child(odd)) {
@@ -1792,7 +1773,6 @@
     }
     .panel:not(.modules) :global(.stat) {
       grid-template-columns: minmax(0, 1fr) auto;
-      column-gap: 0.4rem;
       align-items: baseline;
     }
     .panel:not(.modules) :global(.stat dt) {

@@ -2,20 +2,13 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-hangar",
-      "case": "wide-hangar",
-      "runner": "macos-15",
-      "minutes": 30
-    },
-    {
-      "id": "command-phone-hangar-hands",
-      "case": "phone-hangar-hands",
-      "runner": "macos-15",
-      "minutes": 30
+      "id": "command",
+      "runner": "ubuntu-24.04",
+      "minutes": 20
     }
   ],
-  "collect": "sout",
-  "command": "P=${REMOTE_CASE%%-*}; R=; if [ \"$P\" = calm ]; then P=wide; R=--reduced-motion; fi; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles $P --scenarios ${REMOTE_CASE#*-} --settle 4 $R",
-  "askedAt": 1798180518771,
-  "target": "546f9c1cc7dc9e4742c9a978e1718b30edb306c1"
+  "collect": "results",
+  "command": "mkdir -p results; npm run check:shaders > results/s.log 2>&1; echo \"exit $?\" >> results/s.log",
+  "askedAt": 1798180549016,
+  "target": "0feaf1fae8b2cb3dbc7ba6b047330e1b4b79d9ee"
 }

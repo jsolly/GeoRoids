@@ -1,35 +1,100 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-before-58-link",
+      "case": "before-58-link",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 30
+    },
+    {
+      "id": "command-after-58-link",
+      "case": "after-58-link",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-before-58-stall",
+      "case": "before-58-stall",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-after-58-stall",
+      "case": "after-58-stall",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-before-58-slow",
+      "case": "before-58-slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-after-58-slow",
+      "case": "after-58-slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-before-36-link",
+      "case": "before-36-link",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-after-36-link",
+      "case": "after-36-link",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-before-36-stall",
+      "case": "before-36-stall",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-after-36-stall",
+      "case": "after-36-stall",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-before-36-slow",
+      "case": "before-36-slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-after-36-slow",
+      "case": "after-36-slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-honest-0",
+      "case": "honest-0",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-honest-1",
+      "case": "honest-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-honest-2",
+      "case": "honest-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'node' 'find.mjs'",
-  "askedAt": 1798189586934,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/find",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/find"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p14-hud",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "f6ee2b80130477ee75ae54bfcaac32aee83c55b0 with uncommitted edits"
+  "collect": "gout",
+  "command": "mkdir -p gout; export SERVER_LOG_LEVEL=error TEST_SUITE=server\nIFS=- read -r a b c <<< \"$REMOTE_CASE\"; t=$PWD\nv=\"npx vitest run --config config/testing/vitest.ts\"\nif [ \"$a\" = honest ]; then RV_OUT=$t/gout/h.jsonl RV_FROM=$((b*100)) RV_TO=$((b*100+100)) $v tests/server/zz-rv-honest.test.ts; exit; fi\nif [ \"$a\" = before ]; then cp tests/server/server.helpers.ts tests/server/zz-ram-sync.test.ts \"$BESIDE_DIR/tests/server/\"; cd \"$BESIDE_DIR\"; fi\nZZ_SIZE=$b ZZ_MODE=$c ZZ_FROM=1 ZZ_TO=300 ZZ_OUT=$t/gout/r.jsonl ZZ_STEPLOG=$t/gout/steps.txt $v tests/server/zz-ram-sync.test.ts",
+  "askedAt": 1798189605148,
+  "target": "39df061d1948d3880e9b60f51f27333da785116e with uncommitted edits",
+  "beside": "39df061d1948d3880e9b60f51f27333da785116e"
 }

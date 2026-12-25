@@ -42,7 +42,7 @@ import { stageModels } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/sta
 import { stageStars } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
 import { GlHangarRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/glHangarRenderer.ts'))};
 import { STOCK_LOADOUT } from ${JSON.stringify(join(ROOT, 'shared/loadout.ts'))};
-import { loadHeroMeshes } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hero/heroMeshes.ts'))};
+import { loadHeroMeshes } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hero/loadHeroMeshes.ts'))};
 import { HANGAR_LOOK } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hangarFloor.ts'))};
 
 globalThis.georoidsShaderCheck = async () => {
@@ -86,7 +86,6 @@ globalThis.georoidsShaderCheck = async () => {
       lines: 1,
       ribbonSegments: 1,
       surges: 1,
-      heaves: 1,
       particles: 1,
     }).destroy();
     // The title's menu stage builds its own programs on its own canvas.

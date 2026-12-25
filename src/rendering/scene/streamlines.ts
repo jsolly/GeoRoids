@@ -4,7 +4,7 @@
  * flying along the grain, or a Contour Lock), streamlines, light ribbons, also
  * peel off both wings and trail along the path flown: narrow where they leave the
  * hull, fullest a moment later, then tapering to nothing as they ease apart
- * and fade over a little over half a second. They leave the wing ice blue and cool to the
+ * and fade over a little over half a second. They leave the wing ice white and cool to the
  * violet of contour speed, so they never read as exhaust or as one more contour. A faster ship lays longer,
  * brighter ribbons. Beyond the wingtips the light runs down the contours themselves
  * (`railStreaks.ts`), so nothing trails across a line.
@@ -24,14 +24,7 @@ import { type SurfaceSample, sampleSurface } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import { FLOOR_LIGHT } from './floorLook';
-import {
-  CRUISE,
-  floorPace,
-  WAKE_CROSS_EVERY,
-  WAKE_SECONDS,
-  type WakePoint,
-  WakeSurge,
-} from './floorSurge';
+import { floorPace, WAKE_CROSS_EVERY, WAKE_SECONDS, type WakePoint, WakeSurge } from './floorSurge';
 import {
   pushFloorLight,
   pushRibbonCurve,
@@ -42,17 +35,13 @@ import {
 import { hexToRgb, type Rgb } from './shading';
 
 const STREAMLINE = {
-  /**
-   * A sample laid at cruise, or on the current, fades from full to nothing over this many
-   * effects-clock seconds; one laid at a drift is gone in `driftSeconds`, so a wake grows with speed.
-   */
+  /** A sample fades from full to nothing over this many effects-clock seconds. */
   lifeSeconds: 0.6,
-  driftSeconds: 0.3,
   /**
    * Ribbons per side, inner to outer: lateral offset and aft offset in hull radii,
    * how fast the ribbon drifts outward (world units per second of age), peak
    * alpha and half width (hull radii). `cruise` is how much of it shows in plain
-   * flight at `floorPace`: they are the engines' slipstream, in the pilot's own color.
+   * flight at `floorPace`: the two inmost are the engines' slipstream, in the pilot's own color.
    * Farther out the light keeps to the contours themselves (`RailStreaks`).
    */
   lanes: [
@@ -60,17 +49,25 @@ const STREAMLINE = {
       offset: 0.3,
       aft: 0.85,
       spread: 5,
-      alpha: 0.42,
-      halfWidth: 0.16,
-      cruise: 2.4,
+      alpha: 0.5,
+      halfWidth: 0.17,
+      cruise: 3.6,
     },
     {
-      offset: 0.62,
-      aft: 0.6,
-      spread: 8,
-      alpha: 0.6,
+      offset: 0.5,
+      aft: 0.7,
+      spread: 10,
+      alpha: 0.7,
+      halfWidth: 0.17,
+      cruise: 1.7,
+    },
+    {
+      offset: 1.02,
+      aft: 0.45,
+      spread: 18,
+      alpha: 1,
       halfWidth: 0.14,
-      cruise: 1.2,
+      cruise: 0.9,
     },
   ],
   /** A ribbon leaves the hull at this share of its width and reaches full width this old (s). */
@@ -78,13 +75,13 @@ const STREAMLINE = {
   fullAt: 0.07,
   /** The white-hot core shows on samples younger than this (s), at most this strong. */
   hotSeconds: 0.12,
-  hot: 0.2,
+  hot: 0.32,
   /**
    * Speed (world units per second) at which a ribbon is at full brightness and
    * width; slower ribbons dim and thin toward `slowShare`, faster ones grow to `fastShare`.
    */
   fullSpeed: 250,
-  slowShare: 0.25,
+  slowShare: 0.45,
   fastShare: 1.25,
   /** Wake ages (seconds) whose points light the contours around them. */
   lightAges: [0.2, 0.5],
@@ -121,11 +118,11 @@ const STREAMLINE = {
   /** A bend's room reaches this many path points either side of it, so lanes fade in and out. */
   easePoints: 9,
   /**
-   * Streamlines burn in a light of their own, apart from the teal rail and the exhaust: ice blue
+   * Streamlines burn in a light of their own, apart from the teal rail and the exhaust: ice white
    * off the wing, cooling to the violet of contour speed along the ribbon, with a share of the
    * pilot's color so partners' wakes stay theirs.
    */
-  young: hexToRgb('#A3B4FF'),
+  young: hexToRgb('#CBD2FF'),
   old: hexToRgb('#7B5CFF'),
   crewShare: 0.28,
   /** Share of a ribbon's life over which it has cooled. */
@@ -136,7 +133,7 @@ const STREAMLINE = {
    * its light between them), and on level ground, where nothing breaks it, sinks to `level`.
    * Ground counts as sloped from about `sloped` contour intervals to the world unit.
    */
-  ground: { drift: 78, bands: 2, gap: 0.08, level: 0.3, sloped: 0.006 },
+  ground: { drift: 52, bands: 2, gap: 0.3, level: 0.42, sloped: 0.006 },
   /** Ring capacity per pilot: enough samples for a wake's life at 240 Hz. */
   samples: 240,
   /** The most resampled points one wake carries. */
@@ -225,6 +222,8 @@ class Trail {
   young: Rgb = [1, 1, 1];
   old: Rgb = [1, 1, 1];
   hue: Rgb = [1, 1, 1];
+  /** What the floor under the wake makes of that color. */
+  cast: Rgb = [1, 1, 1];
   /** When the ride under way began to charge (infinite: none is). */
   private ridingSince = Number.POSITIVE_INFINITY;
   /** When the last ride let go, and how charged it was: its outer lanes die with the wake. */
@@ -522,10 +521,8 @@ function laneKnot(
   const look = STREAMLINE;
   const { radius, young, old, hue } = trail;
   const age = path.age(k, time);
+  const life = Math.max(0, 1 - age / look.lifeSeconds);
   const riding = path.strength[k] as number;
-  const swift = Math.max(riding, floorPace(path.speed[k] as number) / floorPace(CRUISE));
-  const lasts = look.driftSeconds + (look.lifeSeconds - look.driftSeconds) * Math.min(1, swift);
-  const life = Math.max(0, 1 - age / lasts);
   const wash = lane.cruise * floorPace(path.speed[k] as number);
   const strength = Math.max(riding, wash);
   // The slipstream wears the pilot's color; the current turns it to its own.
@@ -542,7 +539,7 @@ function laneKnot(
   );
   const taper = cap * (2 - cap);
   const grow = Math.min(1, look.birthWidth + ((1 - look.birthWidth) * age) / look.fullAt);
-  const half = lane.halfWidth * radius * grow * life ** 0.7 * (0.5 + 0.5 * pace) * taper;
+  const half = lane.halfWidth * radius * grow * life ** 0.7 * (0.75 + 0.25 * pace) * taper;
   const room = ((side > 0 ? path.roomLeft[k] : path.roomRight[k]) as number) - half;
   const reach = lane.offset * radius + lane.spread * age;
   const lateral = side * reach;
@@ -552,7 +549,7 @@ function laneKnot(
   out.y = (path.y[k] as number) + out.ny * lateral;
   out.halfWidth = half;
   out.heat = Math.max(0, 1 - age / look.hotSeconds) * strength * look.hot;
-  const cooled = Math.min(1, age / (lasts * look.coolShare));
+  const cooled = Math.min(1, age / (look.lifeSeconds * look.coolShare));
   const current = (c: 0 | 1 | 2) => {
     const flow = young[c] + (old[c] - young[c]) * cooled;
     return flow + (hue[c] - flow) * own;
@@ -595,7 +592,8 @@ export class StreamlineTrails {
     x: number,
     y: number,
     radius: number,
-    color: Readonly<Rgb>
+    color: Readonly<Rgb>,
+    floor: Readonly<Rgb>
   ): void {
     let trail = this.trails.get(id);
     if (strength === null) {
@@ -613,6 +611,7 @@ export class StreamlineTrails {
     trail.seen = this.generation;
     trail.radius = radius;
     trail.hue = [color[0], color[1], color[2]];
+    trail.cast = [floor[0], floor[1], floor[2]];
     streamlineColor(color, 0, trail.young);
     streamlineColor(color, 1, trail.old);
     trail.ride(time, strength >= STREAMLINE.chargeFrom);
@@ -730,7 +729,7 @@ export class StreamlineTrails {
         if (strength > 0.05 && newerAge < lit && age >= lit) {
           const wake = FLOOR_LIGHT.wake;
           pushFloorLight(frame, x, y, {
-            color: riding > 0.5 ? trail.old : trail.hue,
+            color: riding > 0.5 ? trail.old : trail.cast,
             reach: wake.reach,
             intensity: wake.intensity * (1 - lit / WAKE_SECONDS) * strength,
           });
@@ -768,8 +767,7 @@ export class StreamlineTrails {
     const { path } = this;
     const waves = (at: number) =>
       Math.floor((this.newest - (path.back[at] as number)) / WAKE_CROSS_EVERY);
-    // Cross waves would bend a ridden rail to a zigzag: they stand only behind free flight.
-    const cross = (path.strength[k] as number) < STREAMLINE.chargeFrom && waves(k - 1) !== waves(k);
+    const cross = waves(k - 1) !== waves(k);
     if (k % 2 === 1 && !cross) {
       return;
     }

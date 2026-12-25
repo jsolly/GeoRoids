@@ -13,7 +13,6 @@ import { clearAsteroidLatches, drawRoidsRelative } from '../entities/roid/roidRe
 import { drawSurveyProbes } from '../entities/roid/surveyProbeRenderer';
 import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
 import { drawSatellitePickups } from '../entities/satellitePickup/satellitePickupRenderer';
-import type { Ship } from '../entities/ship/Ship';
 import { drawHaulerHarpoonRelative, drawShipAtPosition } from '../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../entities/ship/shipUtils';
 import { fallingMeteors, lastMeteorLanding } from '../network/meteorField';
@@ -38,7 +37,7 @@ import { localHit } from './localHit';
 import { flightZoom, scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
-import { SceneBuilder, type SceneInputs } from './scene/sceneBuilder';
+import { SceneBuilder } from './scene/sceneBuilder';
 import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
 import { drawSurgeRings } from './surgeRingRenderer';
@@ -96,18 +95,6 @@ export function resetWorldScene(): void {
   lastSceneAt = null;
 }
 
-/** The line the floor lights for the pilot: ridden, in reach (`target`), or the nearest one. */
-function lineInFocus(ship: Ship, target: ContourLockState | null): SceneInputs['contourFocus'] {
-  if (ship.contourLock) {
-    return { height: ship.contourLock.height, hold: 'locked' };
-  }
-  if (target) {
-    return { height: target.height, hold: 'catch' };
-  }
-  const near = ship.nearestContour();
-  return near && { height: near.height, hold: 'near' };
-}
-
 /** Build and present the lit world scene (WebGL2 or the 2D twin) under the overlay. */
 function presentWorldScene(
   currPlayer: Player,
@@ -115,7 +102,7 @@ function presentWorldScene(
   loot: ReturnType<LootField['getAll']>,
   satellitePickups: ReturnType<SatellitePickupManager['getAll']>,
   allPlayers: Player[],
-  contourFocus: SceneInputs['contourFocus'],
+  navigationTarget: ContourLockState | null,
   now: number
 ): void {
   const ship = currPlayer.ship;
@@ -146,7 +133,10 @@ function presentWorldScene(
     pickups: satellitePickups,
     meteors: fallingMeteors(),
     threats: collisionCourse.threats(),
-    contourFocus,
+    contourFocus:
+      navigationTarget === null
+        ? null
+        : { height: navigationTarget.height, locked: ship.contourLock !== null },
     dtMs,
     nowMs: now,
     launchingLocal: canvasManager.isLaunchViewOn(),
@@ -318,8 +308,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     drawSpiderDanger(ctx, viewport, currShip.position, spiders, localId, navigable);
     drawHeadingCue(ctx, currShip);
   } else {
-    const focus = navigable ? lineInFocus(currShip, navigationTarget) : null;
-    presentWorldScene(currPlayer, roids, loot, satellitePickups, allPlayers, focus, now);
+    presentWorldScene(currPlayer, roids, loot, satellitePickups, allPlayers, navigationTarget, now);
     if (canvasManager.isLaunchViewOn()) {
       // Under the title launch's dive only the lit world shows; the HUD and the world's
       // overlays arrive with the landing, on play's own camera.
@@ -338,17 +327,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     }
   }
 
-  drawHud(
-    ctx,
-    hudLayoutForCanvas(viewport),
-    viewport,
-    currPlayer,
-    allPlayers,
-    roids,
-    loot,
-    satellitePickups,
-    now
-  );
+  drawHud(ctx, hudLayoutForCanvas(viewport), viewport, currPlayer, allPlayers, roids, loot, now);
   if (hudStarted > 0) {
     clientPerformance.record('hudPaintMs', performance.now() - hudStarted);
   }

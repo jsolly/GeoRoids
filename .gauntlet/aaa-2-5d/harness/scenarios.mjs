@@ -222,9 +222,6 @@ function openScene(layout) {
  */
 const RAILS = { x: 2380, y: 1000 };
 
-/** Flat ground on the default seed's terrain with its nearest contour about 70 away: past a lock's reach. */
-const NO_RAIL = { x: -650, y: -600 };
-
 /** The crew at rest on the rail band, wingmen behind and either side, all heading east. */
 function railScene(layout) {
   const spread = layout.profile.followDistance;
@@ -639,34 +636,6 @@ export const scenarios = {
           ],
           release: 'release',
         },
-      },
-    ],
-  },
-
-  'lock-refused': {
-    description:
-      'At rest just out of reach of a contour: the nearest line shows faintly, and a Contour Lock ' +
-      'press that is refused burns it once in red.',
-    observerKit: 'scout',
-    stage: (layout) => ({
-      observer: { ...NO_RAIL },
-      wingmen: [
-        { x: NO_RAIL.x - 150, y: NO_RAIL.y - layout.profile.followDistance },
-        { x: NO_RAIL.x - 150, y: NO_RAIL.y + layout.profile.followDistance },
-      ],
-      rocks: [],
-    }),
-    steps: [
-      { action: 'wingmen', mode: 'hold', fire: false },
-      { action: 'wait', ms: 900 },
-      { action: 'capture', name: 'near' },
-      {
-        action: 'lockPress',
-        ms: 1100,
-        captures: [
-          { atMs: 60, name: 'refused' },
-          { atMs: 300, name: 'refused-late' },
-        ],
       },
     ],
   },

@@ -22,6 +22,11 @@ export function loadoutThrust(host: LoadoutHost): number {
   return SHIP.THRUST * loadoutFactor(host, 'thrust');
 }
 
+/** Top speed in free cruise, in world units per frame: contours and rails add their share to it. */
+export function loadoutCruise(host: LoadoutHost): number {
+  return SHIP.MAX_VELOCITY * loadoutFactor(host, 'speed');
+}
+
 /** Turn rate in degrees per second. */
 export function loadoutTurnSpeed(host: LoadoutHost): number {
   return SHIP.TURN_SPEED * loadoutFactor(host, 'turn');

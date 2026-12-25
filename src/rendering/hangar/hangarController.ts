@@ -1,7 +1,6 @@
 /**
  * Mounts the hangar stage in a DOM host: picks the WebGL2 renderer or its
- * Canvas 2D twin, turns the model under a drag, brings the camera closer with
- * the wheel or a pinch, lifts the module under the
+ * Canvas 2D twin, turns the model under a drag, lifts the module under the
  * pointer (a hand cursor on parts, the grab cursor off them), selects one on
  * a click, voices the refit (feel.md, "Hangar exploded view"), and paints the
  * callouts on a transparent 2D layer above the stage (art canon, "HUD layer":
@@ -10,6 +9,7 @@
  */
 
 import {
+  kitSlots,
   type LoadoutSlot,
   type ShipLoadout,
   type ShipModuleId,
@@ -40,8 +40,9 @@ import {
   type StageEvent,
   type StageView,
 } from './hangarStage';
-import type { OcclusionGrid } from './hero/occlusion';
-import { stageBay, stageTurntable } from './hero/stageSet';
+import { caughtUp, programsLinked } from './hero/glProgram';
+import { type OcclusionGrid, workOutGrid } from './hero/occlusion';
+import { raiseBay, stageBay, stageTurntable } from './hero/stageSet';
 
 export const SLOT_LABEL: Readonly<Record<LoadoutSlot, string>> = {
   hull: 'Hull plating',
@@ -70,7 +71,62 @@ interface Renderer {
   setStage(set: StageSet): void;
   setParts(parts: readonly StagePart[], whole: OcclusionGrid): void;
   draw(frame: HangarFrame, dpr: number, spacing: number): void;
-  dispose?(): void;
+}
+
+interface GlStage {
+  readonly gl: WebGL2RenderingContext;
+  /** Not everything is on the GPU yet. */
+  readonly fresh: boolean;
+  readonly renderer: GlHangarRenderer;
+}
+
+/**
+ * The WebGL2 stage of the last visit, its programs, parts and grids still on the GPU: building them
+ * again froze every visit. It holds no picture while the hangar is shut.
+ */
+let resting: GlStage | null = null;
+
+/** The stage of the last visit in place of `canvas`, or a new one there; null without WebGL2. */
+function glStage(canvas: HTMLCanvasElement): GlStage | null {
+  const known = resting;
+  resting = null;
+  if (known && !known.gl.isContextLost()) {
+    const { canvas: kept } = known.gl;
+    (kept as HTMLCanvasElement).className = canvas.className;
+    canvas.replaceWith(kept as HTMLCanvasElement);
+    return known;
+  }
+  const gl = canvas.getContext('webgl2', {
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance',
+    premultipliedAlpha: true,
+    depth: true,
+  });
+  return gl && { gl, fresh: true, renderer: new GlHangarRenderer(gl, HANGAR_LOOK) };
+}
+
+/**
+ * How long one frame may go on fitting out the stage behind its closed doors: this share of the frame
+ * before it, within these ends. Short slices of a page that is slow anyway would only be a long wait.
+ */
+const FIT_SLICE = { share: 0.4, leastMs: 8, mostMs: 40 } as const;
+/** Pieces a stage with nothing on the GPU yet puts there in one frame. */
+const FIRST_FIT_PIECES = 2;
+/** Side of the picture each piece is first drawn in: enough to put it on the GPU, and no more. */
+const REHEARSAL_PX = 64;
+
+function sameSubject(a: HangarSubject, b: HangarSubject): boolean {
+  if (a.kind === 'item' || b.kind === 'item') {
+    return (
+      a.kind === 'item' && b.kind === 'item' && a.model === b.model && a.identity === b.identity
+    );
+  }
+  return (
+    a.kitId === b.kitId &&
+    a.utility === b.utility &&
+    kitSlots(a.kitId).every((slot) => a.loadout[slot] === b.loadout[slot])
+  );
 }
 
 function reducedMotion(): boolean {
@@ -83,11 +139,6 @@ function cssColor(color: Readonly<Rgb>, alpha = 1): string {
 
 /** The HUD's own face, so the stage's plates and the panels are one hand. */
 const DISPLAY_FONT = '"Chakra Petch", system-ui, sans-serif';
-/**
- * A wheel's notch in pixels, a line of one that counts in lines, how much closer a notch brings the
- * camera, and how much more a trackpad's pinch, sent as small turns with Ctrl held, counts for.
- */
-const WHEEL = { notch: 100, line: 34, step: 0.24, pinch: 5 } as const;
 /** A drag shorter than this many pixels is a click. */
 const CLICK_SLOP = 6;
 /** Each drive lights on its own note, semitones from the stock one. */
@@ -247,16 +298,41 @@ function onScreen(
   };
 }
 
+function gridOf(subject: HangarSubject) {
+  return subject.kind === 'ship' ? gridMetres(subject.kitId) : { metres: 1, spacing: 1 / 3 };
+}
+
+function turntableOf(subject: HangarSubject): ReturnType<typeof stageTurntable> {
+  return stageTurntable(
+    subject.kind === 'ship' ? subject.kitId : 'item',
+    STAGE_FLOOR_Z,
+    gridOf(subject)
+  );
+}
+
+function modelOf(subject: HangarSubject): HangarModel {
+  return subject.kind === 'ship'
+    ? buildHangarModel(subject.kitId, subject.loadout, subject.utility)
+    : buildItemModel(subject.model);
+}
+
 export class HangarStageController {
   private readonly stage = new HangarStage(reducedMotion);
   private readonly renderer: Renderer;
+  private readonly gl: GlStage | null;
   private readonly overlay: CanvasRenderingContext2D;
   private readonly scope = new AbortController();
   private frameHandle = 0;
   private subject: HangarSubject | null = null;
+  /** What is left to fit out before the doors part; each step says if this frame may go on to the next. */
+  private fitting: Iterator<boolean, void> | null = null;
+  /** What the page last asked for: a stage still being fitted out catches up with it. */
+  private readonly asked: {
+    exploded: boolean;
+    slot: LoadoutSlot | null;
+    compared: ShipModuleId | null;
+  } = { exploded: false, slot: null, compared: null };
   private dragging: { x: number; y: number; moved: number } | null = null;
-  /** Every finger or button down on the stage; two of them pinch. */
-  private readonly fingers = new Map<number, ScreenPoint>();
   private pointer: { x: number; y: number } | null = null;
   private lastFrame: HangarFrame | null = null;
   private grid = { metres: 5, spacing: 1 / 3 };
@@ -295,15 +371,9 @@ export class HangarStageController {
       throw new Error('Hangar labels need a 2D canvas');
     }
     this.overlay = overlay;
-    const gl = stageCanvas.getContext('webgl2', {
-      antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance',
-      premultipliedAlpha: true,
-      depth: true,
-    });
-    if (gl) {
-      this.renderer = new GlHangarRenderer(gl, HANGAR_LOOK);
+    this.gl = glStage(stageCanvas);
+    if (this.gl) {
+      this.renderer = this.gl.renderer;
       this.backend = 'webgl2';
     } else {
       const ctx = stageCanvas.getContext('2d');
@@ -317,8 +387,7 @@ export class HangarStageController {
     host.addEventListener('pointerdown', (event) => this.pointerDown(event), { signal });
     host.addEventListener('pointermove', (event) => this.pointerMove(event), { signal });
     host.addEventListener('pointerup', (event) => this.pointerUp(event), { signal });
-    host.addEventListener('pointercancel', (event) => this.pointerGone(event), { signal });
-    host.addEventListener('wheel', (event) => this.wheel(event), { signal, passive: false });
+    host.addEventListener('pointercancel', () => this.endDrag(), { signal });
     host.addEventListener(
       'pointerleave',
       () => {
@@ -334,35 +403,119 @@ export class HangarStageController {
   /** Show the ship (popping swapped modules in) or an inventory item. */
   show(subject: HangarSubject): void {
     const previous = this.subject;
+    if (previous && sameSubject(previous, subject)) {
+      return;
+    }
     this.subject = subject;
-    const now = this.stageTime;
-    let look = HANGAR_LOOK;
-    if (subject.kind === 'ship') {
-      this.model = buildHangarModel(subject.kitId, subject.loadout, subject.utility);
-      this.grid = gridMetres(subject.kitId);
-      if (
-        previous?.kind !== 'ship' ||
-        previous.kitId !== subject.kitId ||
-        previous.utility !== subject.utility
-      ) {
-        this.enter(previous === null);
-      }
+    if (this.shown) {
+      this.present(subject, previous);
     } else {
-      this.model = buildItemModel(subject.model);
-      look = { ...HANGAR_LOOK, identity: subject.identity };
-      this.grid = { metres: 1, spacing: 1 / 3 };
+      this.fitting = this.fitOut(subject);
+    }
+  }
+
+  private present(subject: HangarSubject, previous: HangarSubject | null): void {
+    const now = this.stageTime;
+    this.model = modelOf(subject);
+    if (
+      subject.kind === 'item' ||
+      previous?.kind !== 'ship' ||
+      previous.kitId !== subject.kitId ||
+      previous.utility !== subject.utility
+    ) {
       this.enter(previous === null);
     }
-    this.renderer.setStage({
-      ...stageTurntable(subject.kind === 'ship' ? subject.kitId : 'item', STAGE_FLOOR_Z, this.grid),
-      bay: stageBay(STAGE_FLOOR_Z),
-    });
-    this.renderer.setLook(look);
+    const look = this.dress(subject);
     this.stage.identity = look.identity;
     this.stage.glow = look.glow;
     if (this.stage.setModel(this.model, now)) {
       playCue('hangar-swap');
     }
+  }
+
+  /** Put up the turntable and bay a subject stands in, in its light. */
+  private dress(subject: HangarSubject): HangarLook {
+    this.grid = gridOf(subject);
+    this.renderer.setStage({ ...turntableOf(subject), bay: stageBay(STAGE_FLOOR_Z) });
+    const look =
+      subject.kind === 'ship' ? HANGAR_LOOK : { ...HANGAR_LOOK, identity: subject.identity };
+    this.renderer.setLook(look);
+    return look;
+  }
+
+  /**
+   * Fit out the stage a piece at a time. Each piece is drawn once behind the closed doors, which
+   * puts it on the GPU: all of them in the first picture froze the page for more than a second.
+   */
+  private *fitOut(subject: HangarSubject): Generator<boolean, void> {
+    // The first frame has the page's own layout to do.
+    yield false;
+    const model = modelOf(subject);
+    yield true;
+    const shading = workOutGrid(model.parts);
+    while (!shading.next().done) {
+      yield true;
+    }
+    // Both are kept once built, so `dress` finds them ready.
+    turntableOf(subject);
+    yield true;
+    const raising = raiseBay(STAGE_FLOOR_Z);
+    while (!raising.next().done) {
+      yield true;
+    }
+    while (this.gl && !programsLinked(this.gl.gl)) {
+      yield false;
+    }
+    this.dress(subject);
+    yield true;
+    if (!this.gl) {
+      // The Canvas 2D twin has nothing to put on the GPU.
+      return;
+    }
+    const { gl, fresh, renderer } = this.gl;
+    const { spacing } = this.grid;
+    const rehearsal = new HangarStage(() => true);
+    rehearsal.setModel(model, 0);
+    const small = rehearsal.frame(0, REHEARSAL_PX, REHEARSAL_PX);
+    for (let count = 0; count <= rehearsal.parts.length; count++) {
+      renderer.setParts(rehearsal.parts.slice(0, count), model.whole);
+      if (!fresh) {
+        renderer.draw(small, 1, spacing);
+        yield true;
+      } else if (count <= 1) {
+        // The first of each pass has its shader to build, so each has a frame of its own.
+        for (const _ of renderer.passes(small, 1, spacing)) {
+          yield* caughtUp(gl);
+        }
+        yield* caughtUp(gl);
+      } else if (count % FIRST_FIT_PIECES === 0 || count === rehearsal.parts.length) {
+        renderer.draw(small, 1, spacing);
+        yield* caughtUp(gl);
+      }
+    }
+    // The full-size pictures are made here too, and not as the doors part.
+    const width = Math.max(1, this.host.clientWidth);
+    const height = Math.max(1, this.host.clientHeight);
+    renderer.draw(rehearsal.frame(0, width, height), this.density(width, height, 0), spacing);
+    yield* caughtUp(gl);
+  }
+
+  /** One frame's worth of fitting out; the last one brings the subject on. */
+  private fit(subject: HangarSubject, frameMs: number): void {
+    const { share, leastMs, mostMs } = FIT_SLICE;
+    const end = performance.now() + Math.min(mostMs, Math.max(leastMs, frameMs * share));
+    let step = this.fitting?.next();
+    while (step?.value === true && performance.now() < end) {
+      step = this.fitting?.next();
+    }
+    if (step?.done === false) {
+      return;
+    }
+    this.fitting = null;
+    this.present(subject, null);
+    this.setExploded(this.asked.exploded);
+    this.select(this.asked.slot);
+    this.compare(this.asked.compared);
   }
 
   /** Bring a different subject onto the stage; the hangar opening gets the full shot. */
@@ -372,16 +525,26 @@ export class HangarStageController {
   }
 
   setExploded(exploded: boolean): void {
-    this.stage.setExploded(exploded, this.stageTime);
+    this.asked.exploded = exploded;
+    if (!this.fitting) {
+      this.stage.setExploded(exploded, this.stageTime);
+    }
   }
 
   /** The selected module: lit, lifted, turned toward the camera and framed. */
   select(slot: LoadoutSlot | null): void {
-    this.stage.select(slot);
+    this.asked.slot = slot;
+    if (!this.fitting) {
+      this.stage.select(slot);
+    }
   }
 
   /** Hold a module up on its mount to compare it with what is fitted, or null to put that back. */
   compare(id: ShipModuleId | null): void {
+    this.asked.compared = id;
+    if (this.fitting) {
+      return;
+    }
     const { subject } = this;
     this.stage.compare(
       subject?.kind === 'ship' && id !== null
@@ -422,69 +585,17 @@ export class HangarStageController {
     this.stage.turn(radians / 0.009, 0, this.stageTime);
   }
 
-  private local(event: MouseEvent): ScreenPoint {
+  private local(event: PointerEvent): { x: number; y: number } {
     const rect = this.host.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
   private pointerDown(event: PointerEvent): void {
-    this.fingers.set(event.pointerId, this.local(event));
+    this.dragging = { x: event.clientX, y: event.clientY, moved: 0 };
     this.host.setPointerCapture?.(event.pointerId);
-    // A second finger pinches: the drag is over, and lifting it is no tap.
-    this.dragging = this.fingers.size > 1 ? null : { x: event.clientX, y: event.clientY, moved: 0 };
-  }
-
-  /** Bring the camera `factor` times closer to, or back from, a point on the stage. */
-  private zoomAt(factor: number, at: ScreenPoint): void {
-    const { clientWidth: width, clientHeight: height } = this.host;
-    const clear = this.stage.focus ?? { x: 0, y: 0, width, height };
-    this.setHovered(null);
-    this.stage.zoom(
-      factor,
-      at.x - clear.x - clear.width / 2,
-      clear.y + clear.height / 2 - at.y,
-      height
-    );
-  }
-
-  /** A step closer or back by key or button, about the middle of the view. */
-  zoom(factor: number): void {
-    const { x, y, width, height } = this.stage.focus ?? {
-      x: 0,
-      y: 0,
-      width: this.host.clientWidth,
-      height: this.host.clientHeight,
-    };
-    this.zoomAt(factor, { x: x + width / 2, y: y + height / 2 });
-  }
-
-  private wheel(event: WheelEvent): void {
-    event.preventDefault();
-    const pixels = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL.line : 1);
-    // One notch of a mouse wheel is one step, however far its driver says it went.
-    const turned = clamp(pixels * (event.ctrlKey ? WHEEL.pinch : 1), -WHEEL.notch, WHEEL.notch);
-    this.zoomAt(Math.exp((-turned / WHEEL.notch) * WHEEL.step), this.local(event));
-  }
-
-  /** Two fingers: how far apart they are sets how close the camera is, and where they meet is held. */
-  private pinch(event: PointerEvent): void {
-    const other = [...this.fingers].find(([id]) => id !== event.pointerId)?.[1];
-    const was = this.fingers.get(event.pointerId);
-    if (!(other && was)) {
-      return;
-    }
-    const now = this.local(event);
-    const apart = (from: ScreenPoint) =>
-      Math.max(12, Math.hypot(from.x - other.x, from.y - other.y));
-    this.zoomAt(apart(now) / apart(was), { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 });
-    this.fingers.set(event.pointerId, now);
   }
 
   private pointerMove(event: PointerEvent): void {
-    if (this.fingers.size > 1) {
-      this.pinch(event);
-      return;
-    }
     this.pointer = this.local(event);
     const drag = this.dragging;
     if (!drag) {
@@ -502,15 +613,14 @@ export class HangarStageController {
     }
   }
 
-  private pointerGone(event: PointerEvent): void {
-    this.fingers.delete(event.pointerId);
+  private endDrag(): void {
     this.dragging = null;
     this.host.style.cursor = this.stage.hovered === null ? 'grab' : 'pointer';
   }
 
   private pointerUp(event: PointerEvent): void {
     const drag = this.dragging;
-    this.pointerGone(event);
+    this.endDrag();
     this.host.releasePointerCapture?.(event.pointerId);
     if (!drag || drag.moved > CLICK_SLOP || this.subject?.kind !== 'ship') {
       return;
@@ -591,6 +701,11 @@ export class HangarStageController {
     this.keepHum(page);
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
+    if (this.fitting && this.subject) {
+      this.fit(this.subject, page - this.lastFrameAt);
+      this.lastFrameAt = page;
+      return;
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const took = Math.max(0, page - this.lastFrameAt);
     const step = Math.min(PACE.stepMs, took);
@@ -898,6 +1013,13 @@ export class HangarStageController {
     this.scope.abort();
     this.hum?.stop(0.6);
     this.hum = null;
-    this.renderer.dispose?.();
+    if (this.gl && !this.gl.gl.isContextLost()) {
+      // One pixel is all the picture it needs until the next visit: the full-size ones go. Shut
+      // before its programs were linked it has drawn none, and drawing would hold the page for them.
+      if (programsLinked(this.gl.gl)) {
+        this.gl.renderer.draw(this.stage.frame(this.stageTime, 1, 1), 1, this.grid.spacing);
+      }
+      resting = { ...this.gl, fresh: this.gl.fresh && this.fitting !== null };
+    }
   }
 }

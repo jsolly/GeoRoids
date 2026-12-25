@@ -1,35 +1,33 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-desktop-title-screen",
+      "case": "desktop-title-screen",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 28
+    },
+    {
+      "id": "command-phone-title-screen",
+      "case": "phone-title-screen",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 28
+    },
+    {
+      "id": "command-desktop-title-launch-hauler",
+      "case": "desktop-title-launch-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 28
+    },
+    {
+      "id": "command-phone-title-launch-hauler",
+      "case": "phone-title-launch-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 28
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"a\",\"launch\":0.75},{\"name\":\"b\",\"launch\":1.0},{\"name\":\"ha\",\"kit\":\"hauler\",\"launch\":0.75},{\"name\":\"hb\",\"kit\":\"hauler\",\"launch\":1.0},{\"name\":\"c\",\"launch\":1.0,\"gl\":false},{\"name\":\"ci\",\"launch\":1.5,\"gl\":false},{\"name\":\"pa\",\"phone\":true,\"launch\":0.9},{\"name\":\"ph\",\"phone\":true,\"kit\":\"hauler\",\"launch\":0.9},{\"name\":\"pi\",\"phone\":true,\"kit\":\"hauler\",\"launch\":1.5}]'",
-  "askedAt": 1798177189870,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p15-title",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
+  "collect": "rec",
+  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out rec --profiles \"${REMOTE_CASE%%-*}\" --scenarios \"${REMOTE_CASE#*-}\"",
+  "askedAt": 1798177189815,
   "target": "9ff6375bde34375344035fd178bcd5835c7f919f"
 }

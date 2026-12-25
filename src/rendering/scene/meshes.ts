@@ -5,6 +5,8 @@
  * `r`, which is how drawn bounds match hit sizes.
  */
 
+import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
+import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlines';
 import {
   addDome,
@@ -19,8 +21,14 @@ import {
   type Point2,
   pillowHeightAt,
 } from './meshGeometry';
+import { buildShipModel } from './shipModels';
 
 const MESH_IDS = [
+  'scout',
+  'hauler',
+  'hauler-boost_coupling',
+  'hauler-tow_cable',
+  'hauler-resource_tap',
   'eo-landsat-7',
   'eo-terra',
   'eo-aqua',
@@ -42,18 +50,42 @@ const MESH_IDS = [
 ] as const;
 export type MeshId = (typeof MESH_IDS)[number];
 
+/** What a crew hull's mesh was built from. */
+export interface ShipFit {
+  readonly kitId: ShipKitId;
+  readonly utility: HaulerUtilityId | null;
+  readonly loadout: ShipLoadout;
+}
+
 export interface MeshEntry {
+  readonly id: string;
   /** First vertex in the atlas. */
   readonly base: number;
   readonly count: number;
-  /** Body silhouette in the same normalized units, for 2D shadows. */
+  /** Planar extent after normalization: 1, or a refitted hull's own reach at its stock hull's scale. */
+  readonly extent: number;
+  /** Body silhouette in the same normalized units, for 2D shadows and rims. */
   readonly silhouette: Float32Array;
+  /**
+   * Normalized units per source unit: a point given in the outline coordinates the
+   * model was built in (a nozzle, a gun) lands on the drawn model after this scale.
+   */
+  readonly sourceScale: number;
+  /** Set on crew hulls. */
+  readonly ship?: ShipFit;
+  /** A refitted hull's stock hull, whose scale it is drawn at (`bankedReach`). */
+  readonly stock?: MeshEntry;
 }
 
 interface MeshAtlas {
   readonly vertices: Float32Array;
   readonly entries: Readonly<Record<MeshId, MeshEntry>>;
+  /** First vertex of the room kept behind the fixed meshes for refitted hulls (`shipFits.ts`). */
+  readonly fitBase: number;
 }
+
+/** Vertices of one page: a whole number of rows in the GPU's atlas, so a page uploads alone. */
+export const ATLAS_PAGE_VERTICES = 512;
 
 const BODY: PillowOptions = { relief: 0.26, rise: 0.32, material: MESH_MATERIAL.body };
 
@@ -325,20 +357,39 @@ function spiderBodyMesh(builder: MeshBuilder, marking: SpiderMarking): Point2[] 
   return [...abdomen, ...head];
 }
 
-/** The shadow outline, scaled like the model, never reaching past the solid that casts it. */
-function fitSilhouette(body: readonly Point2[], scale: number): Float32Array {
+/** The stock fit a ship mesh stands for, or null for every other mesh. */
+function stockFit(id: MeshId): ShipFit | null {
+  if (id === 'scout' || id === 'hauler') {
+    return { kitId: id, utility: null, loadout: STOCK_LOADOUT };
+  }
+  if (id.startsWith('hauler-')) {
+    const utility = id.slice('hauler-'.length) as HaulerUtilityId;
+    return { kitId: 'hauler', utility, loadout: STOCK_LOADOUT };
+  }
+  return null;
+}
+
+/** The shadow outline in model units, never reaching past the solid model that casts it. */
+export function fitSilhouette(body: readonly Point2[], scale: number, reach: number): Float32Array {
   const silhouette: number[] = [];
   for (const [x, y] of body) {
-    const fit = scale / Math.max(1, Math.hypot(x, y) * scale);
-    silhouette.push(x * fit, y * fit);
+    const distance = Math.hypot(x, y) * scale;
+    const fit = distance > reach ? reach / distance : 1;
+    silhouette.push(x * scale * fit, y * scale * fit);
   }
   return Float32Array.from(silhouette);
 }
 
-function buildMesh(id: MeshId, seed: number): { vertices: number[]; silhouette: Float32Array } {
+function buildMesh(
+  id: MeshId,
+  seed: number
+): { vertices: number[]; silhouette: Float32Array; sourceScale: number } {
   const builder = createMeshBuilder(seed);
   let body: readonly Point2[];
-  if (id.startsWith('eo-')) {
+  const fit = stockFit(id);
+  if (fit) {
+    body = buildShipModel(builder, fit.kitId, fit.utility, fit.loadout);
+  } else if (id.startsWith('eo-')) {
     body = eoMesh(builder, id.slice('eo-'.length) as EoOutlineId);
   } else if (id === 'loot-gem' || id === 'loot-gem-dense') {
     body = gemMesh(builder, id === 'loot-gem-dense');
@@ -359,32 +410,58 @@ function buildMesh(id: MeshId, seed: number): { vertices: number[]; silhouette: 
   }
   const extent = meshPlanarExtent(builder.vertices);
   normalizeMeshExtent(builder.vertices);
-  return { vertices: builder.vertices, silhouette: fitSilhouette(body, 1 / extent) };
+  return {
+    vertices: builder.vertices,
+    silhouette: fitSilhouette(body, 1 / extent, 1),
+    sourceScale: 1 / extent,
+  };
 }
 
-function buildAtlas(): MeshAtlas {
+function buildAtlas(fitVertices: number): MeshAtlas {
   const all: number[] = [];
   const entries = {} as Record<MeshId, MeshEntry>;
   for (const [index, id] of MESH_IDS.entries()) {
-    const { vertices, silhouette } = buildMesh(id, index + 1);
+    const { vertices, silhouette, sourceScale } = buildMesh(id, index + 1);
+    const count = vertices.length / MESH_FLOATS_PER_VERTEX;
+    const ship = stockFit(id);
     entries[id] = {
+      id,
       base: all.length / MESH_FLOATS_PER_VERTEX,
-      count: vertices.length / MESH_FLOATS_PER_VERTEX,
+      count,
+      extent: meshPlanarExtent(vertices),
       silhouette,
+      sourceScale,
+      ...(ship ? { ship } : {}),
     };
     for (const value of vertices) {
       all.push(value);
     }
   }
-  return { vertices: Float32Array.from(all), entries };
+  const fitBase =
+    Math.ceil(all.length / MESH_FLOATS_PER_VERTEX / ATLAS_PAGE_VERTICES) * ATLAS_PAGE_VERTICES;
+  const vertices = new Float32Array((fitBase + fitVertices) * MESH_FLOATS_PER_VERTEX);
+  vertices.set(all);
+  return { vertices, entries, fitBase };
 }
+
+/** Refitted hulls held at once: more distinct refits than ever share a screen. */
+export const FIT_SLOTS = 16;
+/** Vertices each has room for, in whole pages. */
+export const FIT_VERTICES = 20 * ATLAS_PAGE_VERTICES;
 
 let atlas: MeshAtlas | null = null;
 
 /** The one mesh atlas both backends draw from, built on first use. */
 export function meshAtlas(): MeshAtlas {
-  atlas ??= buildAtlas();
+  atlas ??= buildAtlas(FIT_SLOTS * FIT_VERTICES);
   return atlas;
+}
+
+export function shipMeshId(kitId: ShipKitId, utility: HaulerUtilityId | null): MeshId {
+  if (kitId === 'hauler' && utility) {
+    return `hauler-${utility}`;
+  }
+  return kitId;
 }
 
 export function eoMeshId(typeId: EoOutlineId): MeshId {

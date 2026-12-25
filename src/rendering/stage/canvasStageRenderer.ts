@@ -3,7 +3,7 @@
  * The hero ships, their pads and the foundry are rasterized by the hangar's
  * software hero pass (`../hangar/hero/heroRaster.ts`) into plates a few hundred
  * pixels across and laid into the shot back to front with the rocks; the floor
- * is stroked in play's contour ink. The chosen ship is drawn on every frame, at
+ * is stroked in play's contour ink. The chosen ship is lit again every frame or two, at
  * whatever resolution the machine keeps up with; what stands far off is kept
  * and redrawn now and then, as the camera drifts round it.
  */
@@ -20,6 +20,7 @@ import { CanvasFire } from './canvasFire';
 import { type Projected, projectPoint, type StageView } from './stageCamera';
 import {
   CHANNELS,
+  FLOOR_INK,
   FLOOR_INK_FLOATS,
   floorInk,
   GRID_COLOR,
@@ -34,6 +35,7 @@ import {
 } from './stageFloor';
 import { type StageModels, type StageShips, setBody, shipBody } from './stageModels';
 import type { StageDecal, StageFrame, StageHero, StageRock, StageStreak } from './stageScene';
+import { paintShimmer } from './stageShimmer';
 import { domeAt, MOON, skyRays, stageSky } from './stageSky';
 import {
   heroCamera,
@@ -76,8 +78,8 @@ interface FloorBucket {
  * Lit pixels of the chosen ship's plate: raised or lowered to keep a frame under `flightMs` while
  * the ship flies, and `restMs` while it stands, when nothing moves but the camera's slow drift and
  * a sharp hull is worth more than a fast one. It starts at the least, so a slow machine never
- * opens on stalled frames. In flight it gets `flight` of its pixels, for speed hides the rest. All
- * through the launch a plate also serves the next frame if that comes within `every` seconds and
+ * opens on stalled frames. In flight it gets `flight` of its pixels, for speed hides the rest. A
+ * plate also serves the next frame if that comes within `every` seconds and
  * the hull has turned to the eye by less than `turned` of its radius: a machine drawing 60 frames
  * a second lights a steady hull on every other one, a slow one on each.
  */
@@ -180,6 +182,7 @@ class Plate {
     if (middle.depth < 8) {
       return false;
     }
+    let beside = false;
     const at = { x: middle.x, y: middle.y, depth: middle.depth };
     if (this.keeps(keep)) {
       this.age += 1;
@@ -200,9 +203,15 @@ class Plate {
             y0 = Math.min(y0, p.y);
             x1 = Math.max(x1, p.x);
             y1 = Math.max(y1, p.y);
+          } else {
+            beside = true;
           }
         }
       }
+    }
+    if (beside) {
+      // The lens is inside the box, as it is when it closes on the canopy: the body may be anywhere.
+      [x0, y0, x1, y1] = [0, 0, view.width, view.height];
     }
     x0 = Math.max(0, x0);
     y0 = Math.max(0, y0);
@@ -321,8 +330,8 @@ export class CanvasStageRenderer {
   private readonly cloud = scratchCanvas();
   private readonly fire: CanvasFire;
   private budget: number = BUDGET.least;
-  /** The chosen ship's last plate: the launch seconds it was lit at, and how the hull lay. */
-  private taken: { at: number; stance: readonly number[] } = { at: Number.NaN, stance: [] };
+  /** The chosen ship's last plate: whose it is, the stage's seconds it was lit at, and how the hull lay. */
+  private taken: { kit: string; at: number; stance: readonly number[] } | null = null;
   private farKit: string | null = null;
 
   constructor(
@@ -343,6 +352,7 @@ export class CanvasStageRenderer {
   setShips(ships: StageShips): void {
     this.models = { ...this.models, ships };
     this.farKit = null;
+    this.taken = null;
   }
 
   draw(frame: StageFrame, dpr: number): void {
@@ -354,18 +364,29 @@ export class CanvasStageRenderer {
     const { veil } = frame;
     if (!frame.crossed) {
       this.drawStage(frame, veil !== null);
+      if (frame.shimmer) {
+        paintShimmer(ctx, frame.shimmer, dpr);
+      }
     }
     if (veil) {
       this.drawVeil(view, veil);
     }
-    const chosen = frame.heroes.find((hero) => hero.chosen);
+    for (const fire of frame.bedFires) {
+      this.fire.paint(view, fire);
+    }
+    for (const glow of frame.bed) {
+      this.streak(view, glow);
+    }
+    const chosen = frame.heroes.find((hero) => hero.leads);
     if (chosen?.shown && (veil || frame.crossed)) {
       // The pilot's ship flies in front of the cloud, and of the play behind it.
       for (const { paint } of this.heroPlates(frame, chosen, {
         pad: false,
         ship: true,
       })) {
+        ctx.globalAlpha = chosen.opacity;
         paint();
+        ctx.globalAlpha = 1;
       }
     }
     for (const fire of frame.wakeFires) {
@@ -408,7 +429,7 @@ export class CanvasStageRenderer {
       this.dome.canvas.height = rows;
     }
     this.dome.putImageData(image, 0, 0);
-    ctx.drawImage(this.dome.canvas, 0, 0, view.width, view.height);
+    this.cover(this.dome.canvas, view);
     if (moon) {
       const half = moon.radius / MOON.disc;
       ctx.globalAlpha = ambient;
@@ -439,7 +460,14 @@ export class CanvasStageRenderer {
     this.cloud.canvas.width = columns;
     this.cloud.canvas.height = rows;
     this.cloud.putImageData(image, 0, 0);
-    this.ctx.drawImage(this.cloud.canvas, 0, 0, view.width, view.height);
+    this.cover(this.cloud.canvas, view);
+  }
+
+  /** Spread a soft picture over the whole shot; the finer smoothing would cost a slow machine a frame. */
+  private cover(picture: HTMLCanvasElement, view: StageView): void {
+    this.ctx.imageSmoothingQuality = 'low';
+    this.ctx.drawImage(picture, 0, 0, view.width, view.height);
+    this.ctx.imageSmoothingQuality = 'high';
   }
 
   /** Everything but the chosen ship's own light; the ship too, unless the veil comes between. */
@@ -533,7 +561,7 @@ export class CanvasStageRenderer {
       });
     }
     for (const hero of frame.heroes) {
-      const ship = hero.shown && !(hero.chosen && revealing);
+      const ship = hero.shown && !(hero.leads && revealing);
       out.push(...this.heroPlates(frame, hero, { pad: true, ship }));
     }
     return out;
@@ -548,7 +576,7 @@ export class CanvasStageRenderer {
     const { view } = frame;
     const model = this.models.ships[hero.kit];
     const { parts, whole } = model;
-    const ship = shipBody(model, hero.ship, hero.stowed, 'far');
+    const ship = shipBody(model, hero.ship, hero, 'far');
     const pad = setBody(this.models.pads[hero.kit], hero.pad);
     const onDeck = {
       grid: whole,
@@ -571,7 +599,7 @@ export class CanvasStageRenderer {
         centre: [0, 0, -0.42],
         half: [1.36, 1.36, 0.14],
       };
-      if (hero.chosen && this.pad.take(frame, alone, PASSING.pixels, PASSING.kept)) {
+      if (hero.leads && this.pad.take(frame, alone, PASSING.pixels, PASSING.kept)) {
         out.push({
           // The ship has lifted off it: whatever the angle, the pad lies underneath.
           depth: Number.MAX_VALUE,
@@ -593,24 +621,29 @@ export class CanvasStageRenderer {
             whole,
           }
         : ship,
-      casters: hero.chosen ? parts.length : 0,
+      casters: hero.leads ? parts.length : 0,
       ...(standing ? { standing: { ...onDeck, from: parts.length } } : {}),
       centre: standing ? [0, 0, -0.05] : hero.centre,
       half: standing ? [1.36, 1.36, 0.52 + Math.max(0, hero.centre[2])] : [1.15, 1.15, 0.6],
     };
-    const plate = hero.chosen ? this.near : this.far;
+    const plate = hero.leads ? this.near : this.far;
     const far = away || hero.lifted ? PASSING : { pixels: FAR_PIXELS / 2, kept: FAR_KEPT };
-    const lit = { at: frame.launched ?? Number.NaN, stance: hero.chosen ? stance(view, hero) : [] };
+    const lit = { kit: hero.kit, at: frame.seconds, stance: hero.leads ? stance(view, hero) : [] };
+    const { taken } = this;
+    const since = taken ? lit.at - taken.at : 0;
+    // A shot painted again on a stopped clock has changed some other way: it is lit afresh.
     const steady =
-      Math.abs(lit.at - this.taken.at) < BUDGET.every &&
-      lit.stance.every((v, i) => Math.abs(v - (this.taken.stance[i] as number)) < BUDGET.turned);
+      taken?.kit === lit.kit &&
+      since > 0 &&
+      since < BUDGET.every &&
+      lit.stance.every((v, i) => Math.abs(v - (taken.stance[i] as number)) < BUDGET.turned);
     const again = steady ? 1 : 0;
-    const kept = hero.chosen ? again : this.farKit !== hero.kit ? 0 : far.kept;
+    const kept = hero.leads ? again : this.farKit !== hero.kit ? 0 : far.kept;
     const near = this.budget * (away ? BUDGET.flight : 1);
     const started = performance.now();
-    const fresh = !hero.chosen || !plate.keeps(kept);
-    const seen = plate.take(frame, subject, hero.chosen ? near : far.pixels, kept);
-    if (hero.chosen && fresh) {
+    const fresh = !hero.leads || !plate.keeps(kept);
+    const seen = plate.take(frame, subject, hero.leads ? near : far.pixels, kept);
+    if (hero.leads && fresh) {
       this.taken = lit;
       const took = performance.now() - started;
       // No plate is drawn in no time: a browser that coarsens this clock has measured nothing.
@@ -675,8 +708,12 @@ export class CanvasStageRenderer {
       line.color[1] = styles[o + 1] as number;
       line.color[2] = styles[o + 2] as number;
       line.alpha = styles[o + 3] as number;
-      line.halfWidth = styles[o + 4] as number;
-      line.glow = styles[o + 5] as number;
+      // This twin draws a line at play's width, or past half of it lost to distance, bare.
+      const close = Math.min(1, FLOOR_INK.full / Math.max(p0.depth, p1.depth));
+      const far = close < 0.5;
+      line.alpha *= far ? close * 2 : 1;
+      line.halfWidth = far ? FLOOR_INK.finest : (styles[o + 4] as number);
+      line.glow = far ? 0 : (styles[o + 5] as number);
       floorInk(ink, (ax + bx) / 2, (ay + by) / 2, line, lit);
       if (lit.alpha < 0.01) {
         continue;
@@ -685,7 +722,7 @@ export class CanvasStageRenderer {
       if (a === 0) {
         continue;
       }
-      let key = lit.halfWidth >= CONTOUR_INK.indexHalfWidth ? 1 : 0;
+      let key = far ? 2 : lit.halfWidth >= CONTOUR_INK.indexHalfWidth ? 1 : 0;
       for (const c of CHANNELS) {
         const step = Math.round(Math.min(1, Math.max(0, lit.color[c])) * (COLOR_STEPS - 1));
         key = key * COLOR_STEPS + step;

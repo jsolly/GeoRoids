@@ -1,35 +1,21 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-before",
+      "case": "before",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-after",
+      "case": "after",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
-  "port": 4500,
-  "stackArgs": [],
-  "command": "'node' 'hangar.mjs' 'desktop'",
-  "askedAt": 1798158601119,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r8/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r8/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p16-hangar",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "1ef917fe1f3996ea3606c4c328093103cd26f49c"
+  "collect": "results",
+  "command": "\n[ $REMOTE_CASE = before ] && git checkout f26c77ac -- src\ngit diff --stat; mkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null || exit 1\nfor i in 1 2 3; do npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"whole launch\" --reporter=json --outputFile.json=results/r$i.json; done; exit 0",
+  "askedAt": 1798158726152,
+  "target": "f26c77acc3eaae97ef0026e4a3075624d179a95a with uncommitted edits"
 }

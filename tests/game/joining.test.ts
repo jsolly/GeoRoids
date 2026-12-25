@@ -245,7 +245,9 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
   const frames = new Frames([pilot.page], game, PHONE_PICTURE);
   const stage = pilot.page.locator('#title-stage');
   try {
-    await titleShipDrawn(pilot.page);
+    if (process.env['OLDWAY'] === undefined) {
+      await titleShipDrawn(pilot.page);
+    }
     const start = startScreen(pilot.page);
     await start.pilotName.fill('Juno');
     await frames.act(() => start.join.click());

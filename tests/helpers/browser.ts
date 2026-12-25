@@ -59,6 +59,11 @@ export async function newVisitor(
   await context.route('**/_vercel/speed-insights/script.js', (route) =>
     route.fulfill({ status: 200, contentType: 'text/javascript', body: '' })
   );
+  await context.route(/hero-meshes|\.bin/, async (route) => {
+    console.debug('LATE', process.env['LATE'], route.request().url());
+    await new Promise((done) => setTimeout(done, Number(process.env['LATE'])));
+    await route.continue();
+  });
   return context;
 }
 

@@ -1101,3 +1101,41 @@ score down.
 
 Harness: on the phone profile the session's tow throw misses, so it has no haul or delivery.
 Fix the scene. The critic's desktop take of `take-damage` was cut off: keep scenes short.
+
+## Rocks after their round 9 (2026-12-25)
+
+Round 9 won 8 and tied 1 of 12 and scored 7.5 again. The puffs fixed the marbled cloud, hits
+are called excellent, and gold, crystal and rubble each won their still. Two of the three
+losses and the tie are against our own approved mockup (`mockups/in-game-scout-scan-contours-2.webp`).
+The lead put them side by side. Do not touch what won: hit reactions, silhouettes, gold's
+folds, crystal's spikes, slabs shearing off.
+
+1. **Ice, first and alone.** Build it as the mockup does, not as clear blue glass:
+   - a **dark heart**: the middle of the block falls to a deep blue near 0.1, so it is darker
+     than the floor beside it, not the same;
+   - a **web of fine white-blue veins** over it that splits, joins and thins out, with two or
+     three veins inside at a second depth that shift against the outer ones as the block turns;
+   - a **broken luminous rim**, bright on the key side, ragged, never an even outline;
+   - one or two hard glints that jump from facet to facet.
+   Delete the bubbles, the straight-edged insets and the even cyan fill, code and all. Damage
+   makes ice brighter and whiter, frost and light leaking through more veins each hit, never
+   duller. Fragments carry the same heart, veins and frosted raw faces. Judge it at radius 92,
+   40 and 14, on a dark basin and on the brightest plateau.
+2. **A last stage no one can miss.** Under 25% every mineral gapes, pulses from inside about
+   twice a second, leaks dust and trembles. Intact rubble starts darker and cooler, with few
+   seams lit, so that damage lights it up: 62% and 43% must differ at a glance.
+3. **Colossal breaks.** A rock of radius 90 or more throws a burst 2 to 3 rock widths across,
+   lights nearby rocks and hulls for about 0.6 s, and leaves rolling smoke for about 1 s that
+   thins over threats and ships. Puffs get soft edges, a light side from the blast and a true
+   hot to soot run; today they still read as popcorn.
+4. **Pieces of the parent.** Large fragments are wedges: old crust on one side, bright raw
+   fracture on the other, the parent's cracks still on them.
+5. **Knocks:** on the contact frame both bodies squash *toward* the contact point and touch.
+   Replace the white disc with a flat flare along the contact plane. A hard knock leaves a scar.
+6. **Blast light keeps a mineral's hue:** gold beside breaking ice stays gold (it goes lime).
+7. **Clear the ship's surroundings:** harmless crumbs dim and shrink within 0.5 s; full rim and
+   shadow only on what can hurt. The hold before a colossal break is 30 to 60 ms (it is 83).
+
+The floor's round 10 darkens the ground in general play (ships and rocks both lose sets to
+it), so judge on `gauntlet/aaa-2-5d-p1-floor` as well when it has that commit. The name and
+health bar above the rock on a phone belong to the HUD.

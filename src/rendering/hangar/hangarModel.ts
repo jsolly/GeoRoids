@@ -18,6 +18,7 @@ import {
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import { serviceDrone } from './hero/drone';
 import { HAULER_MOUNT, HAULER_SCALE, haulerCore } from './hero/haulerHero';
+import { type CrewLimb, LIMBS, SEATS, type Seat, seatOf } from './hero/heroCrew';
 import { HERO_FLOATS, type HeroShape } from './hero/heroShape';
 import { ITEM_BUILDERS, type ItemHeroId } from './hero/items';
 import { type OcclusionGrid, occlusionGrid } from './hero/occlusion';
@@ -28,10 +29,11 @@ import { HERO, Solid, unit, type Vec3 } from './hero/solid';
 export const STAGE_FLOOR_Z = -0.3;
 
 /**
- * `core` is the fixed hull, `gear` its legs and `tool` the Hauler's bay hardware; `traffic` is
- * what goes about the bay behind the ship on its own rounds. The rest are loadout mounts.
+ * `core` is the fixed hull, `gear` its legs, `crew` its cabin and the pilots in it, `canopy` the
+ * glass over them and `tool` the Hauler's bay hardware; `traffic` is what goes about the bay behind
+ * the ship on its own rounds. The rest are loadout mounts.
  */
-type StageSlot = LoadoutSlot | 'core' | 'gear' | 'tool' | 'traffic';
+type StageSlot = LoadoutSlot | 'core' | 'gear' | 'crew' | 'canopy' | 'tool' | 'traffic';
 /** 1 port, -1 starboard, 0 on the centreline. */
 type StageSide = -1 | 0 | 1;
 
@@ -60,6 +62,17 @@ export interface StagePart extends HeroShape {
   /** The seated part's outermost points: what the camera and the key's shadow must hold. */
   readonly corners: readonly Vec3[];
   readonly glows: readonly PartGlow[];
+  /** Glass that shows what is behind it. */
+  readonly clear: boolean;
+  /** A pilot's moving part: which of the crew's (by their place in `SEATS`), what it is, and the seat it is placed in. */
+  readonly limb: {
+    readonly pilot: number;
+    readonly name: CrewLimb;
+    readonly at: Seat;
+    readonly scale: number;
+  } | null;
+  /** The way from model space into its pilot's seat, for the crew and their cabin. */
+  readonly seat: Float32Array | null;
 }
 
 export interface HangarModel {
@@ -164,7 +177,8 @@ function part(
   moduleId: ShipModuleId | null,
   mount: Mount,
   seed: number,
-  build: (s: Solid) => void
+  build: (s: Solid) => void,
+  crew: Pick<StagePart, 'limb' | 'seat'> = { limb: null, seat: null }
 ): StagePart {
   const known = finished.get(key);
   if (known) {
@@ -183,6 +197,8 @@ function part(
     axis: unit(mirror(mount.axis)),
     travel: mount.travel,
     seam: mirror(mount.at),
+    clear: slot === 'canopy',
+    ...crew,
     ...measure(shape.vertices),
   };
   finished.set(key, made);
@@ -195,6 +211,8 @@ export function mountOf(piece: StagePart | undefined): LoadoutSlot | null {
   return slot === undefined ||
     slot === 'core' ||
     slot === 'gear' ||
+    slot === 'crew' ||
+    slot === 'canopy' ||
     slot === 'tool' ||
     slot === 'traffic'
     ? null
@@ -204,10 +222,63 @@ export function mountOf(piece: StagePart | undefined): LoadoutSlot | null {
 const FIXED: Mount = { at: [0, 0, 0], axis: [0, 0, 1], travel: 0 };
 const PAIR = [1, -1] as const;
 
+/** The cabin a hull was opened for, the pilots in it at rest, and the glass over them. */
+function crewParts(kitId: ShipKitId, scale: number): StagePart[] {
+  const { cabin, canopy } = CABIN[kitId];
+  const parts: StagePart[] = cabin.map((side) =>
+    part(
+      `${kitId}:cabin:${side}`,
+      'crew',
+      side,
+      null,
+      FIXED,
+      41,
+      (s) => s.within({ scale }, () => s.cast(`${kitId}-cabin`)),
+      { limb: null, seat: seatOf(SEATS[kitId][0] as Seat, scale) }
+    )
+  );
+  for (const [pilot, seat] of SEATS[kitId].entries()) {
+    const { at, side } = seat;
+    for (const name of LIMBS) {
+      parts.push(
+        part(
+          `${kitId}:pilot ${pilot}:${name}`,
+          'crew',
+          0,
+          null,
+          FIXED,
+          43,
+          (s) =>
+            s.within(
+              {
+                at: [at[0] * scale, at[1] * scale, at[2] * scale],
+                scale: [scale, scale * side, scale],
+              },
+              () => s.cast(`crew-${name}`)
+            ),
+          { limb: { pilot, name, at: seat, scale }, seat: seatOf(seat, scale) }
+        )
+      );
+    }
+  }
+  parts.push(
+    part(`${kitId}:canopy`, 'canopy', 0, null, FIXED, 47, (s) =>
+      s.within({ scale }, () => s.cast(canopy))
+    )
+  );
+  return parts;
+}
+/** Which halves of a cabin its file is cast on: the Hauler's crew sit side by side in mirrored ones. */
+const CABIN = {
+  scout: { cabin: [0], canopy: 'scout-canopy' },
+  hauler: { cabin: [1, -1], canopy: 'hauler-canopy' },
+} as const;
+
 function scoutParts(loadout: ShipLoadout): StagePart[] {
   const parts = [
     part('scout', 'core', 0, null, FIXED, 3, scoutCore),
     part('scout:gear', 'gear', 0, null, FIXED, 3, (s) => s.cast('scout-gear')),
+    ...crewParts('scout', 1),
   ];
   const { wing, mainEngine, nacelle: pod, laser: gun, scanner: nose } = SCOUT_MOUNT;
   for (const side of PAIR) {
@@ -283,6 +354,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
     part('hauler:gear', 'gear', 0, null, FIXED, 5, (s) =>
       s.within({ scale }, () => s.cast('hauler-gear'))
     ),
+    ...crewParts('hauler', scale),
   ];
   if (utility) {
     parts.push(
@@ -353,6 +425,9 @@ export function shipPartNames(
   return [
     `${kitId}-core`,
     `${kitId}-gear`,
+    `${kitId}-cabin`,
+    `${kitId}-canopy`,
+    ...LIMBS.map((limb) => `crew-${limb}`),
     `${kitId}-${hull}`,
     engine,
     laser,
@@ -371,8 +446,10 @@ export function buildHangarModel(
   const slots: readonly StageSlot[] = kitSlots(kitId);
   const parts = kitId === 'scout' ? scoutParts(loadout) : haulerParts(loadout, utility);
   parts.sort((a, b) => slots.indexOf(a.slot) - slots.indexOf(b.slot));
-  return { parts, whole: occlusionGrid(parts) };
+  // The crew sit inside the hull: the shadow baked into them already has it over them.
+  return { parts, whole: occlusionGrid(parts.filter(({ slot }) => !INSIDE.has(slot))) };
 }
+const INSIDE: ReadonlySet<StageSlot> = new Set(['crew', 'canopy']);
 
 /**
  * One finished object on its own: centred over the deck, its farthest point

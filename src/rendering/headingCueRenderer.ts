@@ -8,7 +8,7 @@ function headingCueTipDistance(scaledShipRadius: number): number {
   return Math.max(STEERING.ARROW_DISTANCE_PX, scaledShipRadius + 32);
 }
 
-const HEADING_CUE_ALPHA = 0.4;
+const HEADING_CUE_ALPHA = 0.28;
 
 const shipScreen = { x: 0, y: 0 };
 

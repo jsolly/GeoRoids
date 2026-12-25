@@ -6,8 +6,8 @@
  * contour capture keep using the ship-centered projection plus the published
  * ship offset (`shipScreenOffset`).
  *
- * The local ship always stays inside the central 30% of the screen: the framing
- * offset is clamped to 15% of the viewport on each axis. A wide Scan view also never reaches
+ * The local ship always stays inside the central 30% of the screen: the framing offset is clamped
+ * to 12.5% of the viewport on each axis, which leaves its long hull room to swing. A wide Scan view also never reaches
  * past `VIEW_REACH`, where the server's rocks end: the speed zoom and the framing give way.
  */
 
@@ -44,7 +44,7 @@ const CAMERA_TUNING = {
   lockZoomOut: 0.09,
   zoomEaseMs: 550,
   /** The ship's framing offset never exceeds this share of the viewport per axis. */
-  centralBox: 0.15,
+  centralBox: 0.125,
   shakeFrequencyHz: 26,
   maxShakes: 8,
 } as const;

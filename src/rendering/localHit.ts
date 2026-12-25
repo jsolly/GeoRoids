@@ -5,6 +5,8 @@
  */
 import type { Player } from '../entities/player/Player';
 
+/** Below this share of the hull the damage is critical: the HUD's strike and the hull alarm share it. */
+export const HULL_CRITICAL = 0.35;
 /** Blows closer together than this are one hit with one figure. */
 const MERGE_MS = 420;
 /** What the hold still passes to a furnace after the hull has left its intake, in points. */

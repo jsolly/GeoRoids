@@ -1,6 +1,5 @@
 import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import type { AsteroidMaterial } from '../../../shared-types';
-import { hexToRgba } from '../../utils/colorUtils';
 import type { DrawingContext } from '../drawingContext';
 import { HUD_INK } from './hudStyle';
 import { asteroidMapInk } from './resourceMapMark';
@@ -11,7 +10,7 @@ import { asteroidMapInk } from './resourceMapMark';
  * silhouette on both maps: a pilot is an arrow, ore is a cut gem in its mineral's color, danger is
  * a red triangle, and a furnace is a campfire (`furnaceMapMark.ts`).
  */
-const KEYLINE = 'rgba(2, 5, 14, 0.92)';
+export const MAP_KEYLINE = 'rgba(2, 5, 14, 0.92)';
 
 function tracePilotArrow(
   ctx: DrawingContext,
@@ -34,15 +33,18 @@ function tracePilotArrow(
   ctx.closePath();
 }
 
-/** The ground a pilot's mark covers: its arrow, and the pool round it. */
-export function pilotPoolRadius(size: number, pool: number): number {
-  return size * (1 + 0.75 * pool);
+/** Half the width of the dark edge round a pilot's arrow. */
+const ARROW_EDGE = 2.25;
+
+/** The ground a crewmate's arrow covers, dark edge included. */
+export function crewArrowReach(size: number): number {
+  return size + ARROW_EDGE;
 }
 
 /**
  * A pilot: a solid arrow in their callsign color pointing where they fly (`bearing` in canvas
- * radians, 0 = east, y down). A crewmate's arrow sits in a pool of their color, so a partner is
- * the first thing found on a busy chart.
+ * radians, 0 = east, y down), cut out by a broad dark edge and lit on its upper-left wing. Only your
+ * own arrow wears a white outline, so it is never taken for a crewmate's.
  */
 export function drawPilotMark(
   ctx: DrawingContext,
@@ -51,32 +53,90 @@ export function drawPilotMark(
   size: number,
   bearing: number,
   ink: string,
-  /** 0..1 how much of that pool there is. */
-  pool: number
+  you: boolean
 ): void {
   ctx.save();
-  if (pool > 0) {
-    ctx.beginPath();
-    ctx.arc(x, y, pilotPoolRadius(size, pool), 0, Math.PI * 2);
-    ctx.globalAlpha = pool;
-    ctx.fillStyle = KEYLINE;
-    ctx.fill();
-    ctx.fillStyle = hexToRgba(ink, 0.3);
-    ctx.fill();
-    ctx.strokeStyle = hexToRgba(ink, 0.75);
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
   ctx.lineJoin = 'round';
   tracePilotArrow(ctx, x, y, size, bearing);
-  ctx.strokeStyle = KEYLINE;
-  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = MAP_KEYLINE;
+  ctx.lineWidth = ARROW_EDGE * 2;
   ctx.stroke();
   ctx.fillStyle = ink;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-  ctx.lineWidth = 1;
+  if (you) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  } else {
+    // The wing turned away from the upper-left light falls into shade.
+    const cos = Math.cos(bearing);
+    const sin = Math.sin(bearing);
+    const wing = Math.sin(bearing - Math.PI / 4) < 0 ? 0.82 : -0.82;
+    ctx.beginPath();
+    ctx.moveTo(x + cos * size, y + sin * size);
+    ctx.lineTo(x + (-0.8 * cos - wing * sin) * size, y + (-0.8 * sin + wing * cos) * size);
+    ctx.lineTo(x - 0.38 * cos * size, y - 0.38 * sin * size);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(0, 0, 24, 0.34)';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** A downed pilot: the medic's cross on a dark disc, `size` to the disc's rim. */
+export function drawRescueMark(
+  ctx: DrawingContext,
+  x: number,
+  y: number,
+  size: number,
+  ink: string
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(20, 10, 2, 0.94)';
+  ctx.fill();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.75;
+  ctx.stroke();
+  const arm = size * 0.56;
+  const half = size * 0.2;
+  ctx.fillStyle = ink;
+  ctx.fillRect(x - arm, y - half, arm * 2, half * 2);
+  ctx.fillRect(x - half, y - arm, half * 2, arm * 2);
+  ctx.restore();
+}
+
+/** Where a pilot's ship was destroyed: a heavy red cross in a broken ring of their color, `size` to the ring. */
+export function drawFallenMark(
+  ctx: DrawingContext,
+  x: number,
+  y: number,
+  size: number,
+  ink: string
+): void {
+  ctx.save();
+  ctx.beginPath();
+  for (let quarter = 0; quarter < 4; quarter += 1) {
+    const from = quarter * (Math.PI / 2) + 0.28;
+    ctx.moveTo(x + Math.cos(from) * size, y + Math.sin(from) * size);
+    ctx.arc(x, y, size, from, from + Math.PI / 2 - 0.56);
+  }
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = Math.max(1.75, size * 0.16);
+  ctx.stroke();
+  const arm = size * 0.5;
+  ctx.beginPath();
+  ctx.moveTo(x - arm, y - arm);
+  ctx.lineTo(x + arm, y + arm);
+  ctx.moveTo(x + arm, y - arm);
+  ctx.lineTo(x - arm, y + arm);
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = MAP_KEYLINE;
+  ctx.lineWidth = size * 0.52;
+  ctx.stroke();
+  ctx.strokeStyle = HUD_INK.danger;
+  ctx.lineWidth = size * 0.34;
   ctx.stroke();
   ctx.restore();
 }
@@ -110,7 +170,7 @@ export function drawGemMark(
     }
   }
   ctx.closePath();
-  ctx.strokeStyle = KEYLINE;
+  ctx.strokeStyle = MAP_KEYLINE;
   ctx.lineWidth = 3;
   ctx.stroke();
   ctx.fillStyle = ink;
@@ -149,7 +209,7 @@ export function drawThreatMark(
   ctx.lineTo(x + size * 0.95, y + size * 0.7);
   ctx.lineTo(x - size * 0.95, y + size * 0.7);
   ctx.closePath();
-  ctx.strokeStyle = KEYLINE;
+  ctx.strokeStyle = MAP_KEYLINE;
   ctx.lineWidth = 3;
   ctx.stroke();
   ctx.fillStyle = ink;
@@ -167,7 +227,7 @@ export function drawThreatMark(
 /** Fill the current path in `ink` on the shared keyline. */
 function fillCut(ctx: DrawingContext, ink: string): void {
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = KEYLINE;
+  ctx.strokeStyle = MAP_KEYLINE;
   ctx.lineWidth = 3;
   ctx.stroke();
   ctx.fillStyle = ink;
@@ -224,7 +284,7 @@ export function drawFoundationGlyph(ctx: DrawingContext, x: number, y: number, s
   ctx.save();
   ctx.beginPath();
   ctx.arc(x, y, size, 0, Math.PI * 2);
-  ctx.fillStyle = KEYLINE;
+  ctx.fillStyle = MAP_KEYLINE;
   ctx.fill();
   ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
   ctx.lineWidth = 2;
@@ -246,7 +306,7 @@ export function drawCourtGlyph(ctx: DrawingContext, x: number, y: number, size: 
     ctx.moveTo(x + Math.cos(from) * size, y + Math.sin(from) * size);
     ctx.arc(x, y, size, from, from + Math.PI / 2 - 0.6);
   }
-  ctx.strokeStyle = KEYLINE;
+  ctx.strokeStyle = MAP_KEYLINE;
   ctx.lineWidth = 6;
   ctx.stroke();
   ctx.strokeStyle = '#E2E8F0';

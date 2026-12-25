@@ -12,7 +12,6 @@
 import { type Rgb, SHADING_GLSL } from '../../scene/shading';
 import { STAGE_FLOOR_Z } from '../hangarModel';
 import { linkProgram, made } from './glProgram';
-import { CREW_AT_THE_CONTROLS } from './heroCabin';
 import {
   type DeckState,
   HERO_LIGHT,
@@ -111,7 +110,7 @@ uniform mat3 u_toShade; // hero space to shading axes
 uniform vec3 u_eye;
 uniform vec3 u_identity;
 uniform vec3 u_seam;
-uniform vec4 u_deck;
+uniform vec3 u_deck;
 uniform vec4 u_mood; // key, fill, rim, mirrored surroundings
 uniform vec4 u_under; // rgb, warm lamps
 uniform vec4 u_warm; // unit direction to the warm light, how hard it catches edges
@@ -131,7 +130,6 @@ uniform float u_out;
 uniform float u_highlight;
 uniform float u_flash;
 uniform float u_reflect;
-uniform vec2 u_mirror; // how much of a mirrored model shows in the deck, and how fast it fades below it
 uniform float u_fog;
 uniform float u_shadowed;
 centroid in vec3 v_normal;
@@ -168,6 +166,10 @@ float keyLight(vec3 p, vec3 n) {
 ${SHADOW_TAPS.map(([x, y]) => `  lit += texture(u_shadow, uvz + vec3(${f(x / SHADOW_SIZE)}, ${f(y / SHADOW_SIZE)}, 0.0));`).join('\n')}
   return lit / ${f(SHADOW_TAPS.length)};
 }
+vec3 unitOr0(vec3 v) {
+  float long_ = length(v);
+  return long_ > 0.0 ? v / long_ : vec3(0.0);
+}
 void main() {
   // A mirrored model shows only through the deck: where the sight line meets its plane.
   float mirrored = 0.0;
@@ -178,7 +180,7 @@ void main() {
     if (depth < 0.0 || length(through) > ${f(PEDESTAL.radius)}) {
       discard;
     }
-    mirrored = u_mirror.x * exp(-depth * u_mirror.y);
+    mirrored = 0.3 * exp(-depth * 3.4);
   }
   vec3 world = v_world;
   if (u_reflect > 0.5) {
@@ -194,6 +196,13 @@ void main() {
   vec3 inward = (cross(py, face) * dFdx(v_edge) + cross(face, px) * dFdy(v_edge)) / max(1e-20, dot(face, face));
   float grows = length(inward);
   inward = grows > 0.1 ? inward / grows : vec3(0.0);
+  // The ways along and across the plate, found alike.
+  vec3 runAlong = vec3(0.0);
+  vec3 runAcross = vec3(0.0);
+  if (v_plate.x > 0.0) {
+    runAlong = unitOr0(cross(py, face) * dFdx(v_spot.x) + cross(face, px) * dFdy(v_spot.x));
+    runAcross = unitOr0(cross(py, face) * dFdx(v_spot.y) + cross(face, px) * dFdy(v_spot.y));
+  }
   vec3 n = normalize(v_normal);
   vec3 nx = dFdx(n);
   vec3 ny = dFdy(n);
@@ -228,7 +237,7 @@ void main() {
       inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w, curve,
       mix(shaded, 1.0, u_lampShadow), open, u_identity,
       u_glow * (1.0 + 0.4 * min(u_highlight, 1.0)), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_keyColor, u_rimFrom, u_contact,
-      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake, v_spot, v_plate);
+      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake, v_spot, v_plate, runAlong, runAcross);
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
     color = bayFog(color, v_world.xy);
@@ -285,12 +294,6 @@ export interface StandingModel {
 }
 
 /** How a body is lit and shown this frame. */
-/** How much of a model a polished deck shows, and how fast that fades with the depth below it. */
-interface DeckMirror {
-  readonly share: number;
-  readonly fade: number;
-}
-
 export interface HeroShow {
   readonly identity: Readonly<Rgb>;
   /** Engine throat heat, 1 at idle. */
@@ -309,8 +312,8 @@ export interface HeroShow {
   readonly unshadowed?: boolean;
   /** The set round a turntable: no cast shadow, fading into the dark. */
   readonly fog?: boolean;
-  /** Draw it mirrored in the deck, this clear. */
-  readonly mirror?: DeckMirror;
+  /** Draw it mirrored in the deck. */
+  readonly mirror?: boolean;
 }
 
 export class HeroPass {
@@ -330,8 +333,6 @@ export class HeroPass {
       'u_model',
       'u_shake',
       'u_reflect',
-      'u_mirror',
-      'u_crew',
       'u_shadow',
       'u_whole',
       'u_alone',
@@ -455,11 +456,6 @@ export class HeroPass {
     return known;
   }
 
-  /** Whether the mesh of `part` is on the GPU. */
-  holds({ vertices }: HeroPart): boolean {
-    return this.meshes.has(vertices);
-  }
-
   /** Free every mesh and grid but these parts' and `wholes`. */
   keepOnly(parts: readonly HeroPart[], wholes: readonly (OcclusionGrid | null)[]): void {
     const gl = this.gl;
@@ -533,10 +529,31 @@ export class HeroPass {
       const pose = body.poses[index];
       if (pose) {
         gl.uniformMatrix4fv(at.u_model, false, pose.model);
-        this.drawMesh(part);
+        this.drawFronts(part, mirror);
       }
     }
     gl.colorMask(true, true, true, true);
+  }
+
+  /**
+   * Draw a shape without the backs of its closed parts. They never show, but one ties for depth
+   * with its neighbour along an outline and would catch the light behind the ship there: a string
+   * of bright dots. A mirrored model turns the other way about.
+   */
+  private drawFronts(shape: HeroShape, mirror: boolean): void {
+    const gl = this.gl;
+    const { vao, count } = this.mesh(shape);
+    const closed = Math.min(count, shape.closedFrom ?? count);
+    gl.bindVertexArray(vao);
+    if (closed > 0) {
+      gl.drawElements(gl.TRIANGLES, closed, gl.UNSIGNED_INT, 0);
+    }
+    if (closed < count) {
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(mirror ? gl.FRONT : gl.BACK);
+      gl.drawElements(gl.TRIANGLES, count - closed, gl.UNSIGNED_INT, closed * 4);
+      gl.disable(gl.CULL_FACE);
+    }
   }
 
   /** Light `body`, shadowed by whatever `castShadow` last drew. */
@@ -557,8 +574,7 @@ export class HeroPass {
     gl.uniform3f(at.u_eye, ...camera.eye);
     gl.uniform1f(at.u_perPixel, camera.perPixel);
     gl.uniform3f(at.u_identity, ...show.identity);
-    gl.uniform4f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength, deck.wear ?? 0);
-    gl.uniform4fv(at.u_crew, mood.crew ?? CREW_AT_THE_CONTROLS);
+    gl.uniform3f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength);
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
@@ -572,8 +588,7 @@ export class HeroPass {
     gl.uniform4f(at.u_haze, ...mood.haze, mood.hazeShare);
     gl.uniform1f(at.u_alpha, show.alpha);
     gl.uniform1f(at.u_glow, show.glow);
-    gl.uniform1f(at.u_reflect, show.mirror ? 1 : 0);
-    gl.uniform2f(at.u_mirror, show.mirror?.share ?? 0, show.mirror?.fade ?? 0);
+    gl.uniform1f(at.u_reflect, show.mirror === true ? 1 : 0);
     gl.uniform1f(at.u_fog, show.fog === true ? 1 : 0);
     gl.uniform1f(at.u_shadowed, show.fog === true || show.unshadowed === true ? 0 : 1);
     const { standing } = show;
@@ -597,7 +612,7 @@ export class HeroPass {
       gl.uniform1f(at.u_out, pose.out);
       gl.uniform1f(at.u_highlight, pose.highlight);
       gl.uniform1f(at.u_flash, pose.flash);
-      this.drawMesh(part);
+      this.drawFronts(part, show.mirror === true);
     }
   }
 

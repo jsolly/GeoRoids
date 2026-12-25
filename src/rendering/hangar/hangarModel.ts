@@ -324,7 +324,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         'laser',
         side,
         loadout.laser,
-        { at: seat(gun), axis: [0.25, 0, 1], travel: 0.34 },
+        { at: seat(gun), axis: [0.3, 0.1, 1], travel: 0.5 },
         23,
         (s) => s.within({ at: seat(gun), scale: scale * 1.45 }, () => s.cast(loadout.laser))
       )
@@ -371,13 +371,7 @@ export function buildHangarModel(
   const slots: readonly StageSlot[] = kitSlots(kitId);
   const parts = kitId === 'scout' ? scoutParts(loadout) : haulerParts(loadout, utility);
   parts.sort((a, b) => slots.indexOf(a.slot) - slots.indexOf(b.slot));
-  return {
-    parts,
-    /** Worked out when first asked for: the stage does it in steps, ahead of its first picture. */
-    get whole() {
-      return occlusionGrid(parts);
-    },
-  };
+  return { parts, whole: occlusionGrid(parts) };
 }
 
 /**

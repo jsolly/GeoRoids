@@ -79,7 +79,7 @@ function lettering(s: Solid): void {
       material
     );
   };
-  line('GR-07', -0.262, 0.36, 0.036);
+  line('GR-07', -0.252, 0.36, 0.042, stencil);
   line('SURVEY CORPS', 0.03, 0.3, 0.0085, stencil);
   line('RESCUE', 0.05, 0.72, 0.0085, amber);
 }
@@ -95,6 +95,6 @@ export function scoutWing(s: Solid, id: ShipModuleId): void {
   if (id === 'frame-standard') {
     stencilText(s, '07', [-0.168, 0.315, 0.0752], [-0.61, 0.79, 0], [0, 0.022, 1], 0.044, stencil);
   } else if (id === 'frame-bastion') {
-    stencilText(s, '07', [-0.13, 0.285, 0.1326], [-0.3, 0.95, 0], [0, 0, 1], 0.045, slate);
+    stencilText(s, '07', [-0.13, 0.285, 0.1326], [-0.3, 0.95, 0], [0, 0, 1], 0.045, stencil);
   }
 }

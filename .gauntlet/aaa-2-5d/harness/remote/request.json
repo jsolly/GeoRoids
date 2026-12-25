@@ -8,26 +8,20 @@
       "minutes": 50
     },
     {
-      "id": "command-desktop-hud-downed",
-      "case": "desktop-hud-downed",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
       "id": "command-desktop-hud-lost",
       "case": "desktop-hud-lost",
       "runner": "ubuntu-24.04-arm",
       "minutes": 50
     },
     {
-      "id": "command-phone-hud-haul",
-      "case": "phone-hud-haul",
+      "id": "command-phone-hud-spill-crew",
+      "case": "phone-hud-spill-crew",
       "runner": "ubuntu-24.04-arm",
       "minutes": 50
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
-  "askedAt": 1798176765533,
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --reduced-motion",
+  "askedAt": 1798176777556,
   "target": "e51fb86a827a11370e82d184bf6eadb5f2e9fb6b with uncommitted edits"
 }

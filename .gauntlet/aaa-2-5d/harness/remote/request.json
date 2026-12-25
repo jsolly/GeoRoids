@@ -1,33 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-desktop-title-screen",
-      "case": "desktop-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 28
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 28
-    },
-    {
-      "id": "command-desktop-title-launch-hauler",
-      "case": "desktop-title-launch-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 28
-    },
-    {
-      "id": "command-phone-title-launch-hauler",
-      "case": "phone-title-launch-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 28
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "rec",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out rec --profiles \"${REMOTE_CASE%%-*}\" --scenarios \"${REMOTE_CASE#*-}\"",
-  "askedAt": 1798179261646,
+  "port": 4490,
+  "stackArgs": [],
+  "command": "'node' 'pace.mjs'",
+  "askedAt": 1798179342039,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/pace",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/pace"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
   "target": "798629cb3ab5e4af725cb2a807d545cac439d0b6"
 }

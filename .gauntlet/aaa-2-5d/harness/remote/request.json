@@ -1,35 +1,57 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-multiplayer",
+      "case": "multiplayer",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-radar",
+      "case": "radar",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-universe-map",
+      "case": "universe-map",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-tools",
+      "case": "tools",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "port": 4460,
-  "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798191009455,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-ships-r13/play-src",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/crit-ships-r13/play-src"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p2-ships",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "ece7d2b587d2415cc9030e3e644103f1e8c819bb"
+  "collect": "results",
+  "command": "mkdir -p results; set -o pipefail; case $REMOTE_CASE in server-*) TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --shard=${REMOTE_CASE#server-}/3 2>&1 | tee results/t.log;; wiki) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/wiki 2>&1 | tee results/t.log;; *) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/$REMOTE_CASE.test.ts 2>&1 | tee results/t.log;; esac",
+  "askedAt": 1798191005387,
+  "target": "f6ee2b80130477ee75ae54bfcaac32aee83c55b0 with uncommitted edits"
 }

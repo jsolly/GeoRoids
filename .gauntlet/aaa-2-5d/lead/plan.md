@@ -1180,3 +1180,52 @@ there the hero models are yours again; the ships take your result.
 Still yours from your own list: no empty card pictures on opening. The long first frames
 belong to the freezes job. Its critic never saw reduced motion, pressing a part on the ship
 or keyboard use: record all three.
+
+## The floor after its round 9 (2026-12-25)
+
+Round 9 won all 12 sets and scored 8.5. The relief, the two weights of line, the light from
+ships, rocks and blasts, and the instant light on a lock are the best in any set: keep them.
+Two things are missing: the ground never *moves*, and it is too bright for what flies over it.
+
+1. **Black dots, first and in a commit of their own.** The critic reports rows of near-black
+   single-pixel dots and dashes on straight edges across plateaus and lines, live on a Mac at
+   phone size: `critic-p1r9/live3/out/phone/frames/` in the lead's scratchpad, frames
+   `p3-ride1a`, `p2-ride1b`, `p-shoot11`. The lead looked and could not find them, so prove or
+   refute it: count isolated dark pixels on smooth ground over a flight on a Mac. If real, look
+   at the shared edges of contour patches first (corners that do not meet), fix the geometry,
+   and do not hide it with an overlap. Then guard it with a scenario or a harness check.
+2. **The ground takes the force.** On a lock the ridden line plucks: it and its 3 or 4
+   neighbours bow a few pixels and spring back within about 250 ms, one bright ripple crosses
+   the terraces, and sparks burst at the hull. Riding presses a moving bow wave into the
+   neighbouring lines. On release the line whips back. A large rock's break sends the same
+   ripple through the relief. At rest, slow light travels along the major contours. With
+   reduced motion only brightness changes. Do it in the shader from a short list of pulses:
+   no patch is rebuilt, and no more than +1 ms on desktop and 0 on a phone.
+3. **Darker ground, same relief.** Ships and rocks lose sets to our own mockups because the
+   ground competes with them. Whole-frame luminance, middle / 75th / 90th, and pixels over 0.25:
+
+   | Picture | Middle | 75th | 90th | Over 0.25 |
+   | --- | --- | --- | --- | --- |
+   | In-game mockups, typical | 0.034 | 0.07 | 0.15 | 4 to 6% |
+   | Round 9 cruise, desktop | 0.125 | 0.19 | 0.28 | 13 to 15% |
+   | Round 9 cruise, phone | 0.145 | 0.23 | 0.36 | 18 to 24% |
+   | Target, cruise | 0.06 to 0.08 | 0.13 or less | 0.22 or less | 8% desktop, 10% phone |
+
+   Take it out of the plateau *fill*, not out of the lines, the lips or the shadowed steps, and
+   raise saturation a little as it darkens. Round 6 was marked down for a dim flat sheet at
+   about 0.09, so relief contrast must rise as the fill falls: every cruise frame keeps one
+   clear lit form and one deep basin. Plateaus stay under about 0.25; a ridden lock may be
+   brighter. Measure away from hulls: ships carry their own dark pool from their round 12.
+   Judge with that branch (`gauntlet/aaa-2-5d-p2-ships`, 0b1cedaa) merged in.
+4. **One loud line at a time.** While a lock or a threat is live, every other line drops back.
+   The local rail stays the pilot's teal to white; red means only danger. Pink is Lyra's.
+5. **The wake hugs the contours** instead of crossing them as straight parallel stripes, and its
+   core stops short of flat white, so the relief shows through.
+6. **Town Square.** Next to `mockups/town-square-spokes-lit.webp` its arms are thin bare bars:
+   armoured, tapering sleeves with clamps, teal lamps on the docks, a deeper round well, deck
+   plates that differ in tone, a soft shadow that steps down the terraces, and warm light
+   exchanged with the ground. The ridden rail stays visible where it passes the deck.
+7. **Debug-looking marks:** the thin dashed bank-shot lines and stray ticks become lit objects or
+   go. The striped green critter waits for the creatures wave.
+
+Out of scope: the HUD covering the top and bottom of the phone (told to the HUD).

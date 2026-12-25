@@ -2735,11 +2735,17 @@ function towStrainLoop(): Stereo {
   const rng = new Rng(14200);
   const bus = stereo(render);
   // The line is bowed by its own load: one long note that never lets go, its grip slipping now and then.
+  // Most of it cries between 600 Hz and 3 kHz, over the band's bass and kick, where a phone plays it too.
   const slip = grain(render, 0.047, rng);
   const mouth = (t: number) =>
     300 +
     110 * Math.sin((2 * Math.PI * t) / seconds) +
     50 * Math.sin((2 * Math.PI * 3 * t) / seconds);
+  const cries = [
+    { over: 1, q: 3, drive: 3, spread: 0.5, gain: 0.42 },
+    { over: 2.9, q: 6, drive: 4, spread: 0.9, gain: 0.62 },
+    { over: 5.6, q: 7, drive: 3, spread: 1, gain: 0.4 },
+  ];
   for (const [k, hz] of [73.5, 98, 146.75].entries()) {
     const bow = oscillator(
       render,
@@ -2748,13 +2754,23 @@ function towStrainLoop(): Stereo {
       'saw',
       rng.next()
     );
-    const body = Float32Array.from(bow);
-    filter(body, 'bandpass', mouth, 3);
-    filter(bow, 'bandpass', (t) => 2.9 * mouth(t), 5);
-    const level = (t: number) => 0.7 + 0.3 * slip(t + 0.05 * k);
-    mixStereo(bus, widen(saturate(shape(body, level), 3), 0.5, 14204 + k), 0, 0.6 - 0.1 * k);
-    mixStereo(bus, widen(saturate(shape(bow, level), 2), 0.9, 14208 + k), 0, 0.3);
+    for (const [n, { over, q, drive, spread, gain }] of cries.entries()) {
+      const cry = Float32Array.from(bow);
+      filter(cry, 'bandpass', (t) => over * mouth(t), q);
+      shape(cry, (t) => 0.7 - 0.2 * n + (0.3 + 0.2 * n) * slip(t + 0.05 * k));
+      mixStereo(
+        bus,
+        widen(saturate(cry, drive), spread, 14204 + 4 * n + k),
+        0,
+        gain * (1 - 0.15 * k)
+      );
+    }
   }
+  // Dry strands letting go one at a time: the grit that says steel.
+  const strands = crackle(render, 70, rng);
+  filter(strands, 'bandpass', 3100, 1.1);
+  shape(strands, (t) => 0.25 + 0.75 * slip(t + 0.02));
+  mixStereo(bus, widen(strands, 1, 14218), 0, 1.3);
   // The wire over it: beating pairs of modes, off any chord the score plays.
   for (const [k, hz] of [687, 1129].entries()) {
     const wire = sum(render, [
@@ -2762,7 +2778,7 @@ function towStrainLoop(): Stereo {
       [oscillator(render, hz + 1.5 + k, 'triangle', rng.next()), 0.5],
     ]);
     shape(wire, (t) => 0.55 + 0.45 * slip(t + 0.013 * k));
-    place(bus, wire, 0, 0.1 / (1 + k * 0.6), k === 0 ? -0.5 : 0.5);
+    place(bus, wire, 0, 0.14 / (1 + k * 0.6), k === 0 ? -0.5 : 0.5);
   }
   // The strain sits over the sub, so a towed rock's smash owns the low end.
   filter(bus.left, 'highpass', 110, 0.7, 0, 2);

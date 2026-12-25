@@ -76,7 +76,7 @@ import { planBoundPlayback } from './spatialAudio';
 const SECTION_LEVEL: Record<ScoreSection, number> = {
   explore: 0.34,
   home: 0.36,
-  work: 0.5,
+  work: 0.45,
   danger: 0.6,
 };
 /** Quieter sections let a louder one in at once, and wait for its bar line on the way down. */

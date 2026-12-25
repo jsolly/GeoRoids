@@ -28,6 +28,9 @@ const REPEAT_DUCK = 0.35;
 /** The deeper one a towed rock's smash lands in, dB. It opens for the time left to the blow, with this much to spare, s. */
 const SMASH_HUSH_DB = 14;
 const SMASH_HUSH_SPARE = 0.12;
+/** The one a ram lands in: under a fight's band, and never the hole a smash gets. */
+const RAM_HUSH_DB = 9;
+const RAM_HUSH_SPARE = 0.08;
 const SMASH_CHOKES = ['tow-latch', 'tow-creak', 'tow-twang', 'pass-by', 'bank-whoosh'] as const;
 
 /** One cue as heard: every layer's source behind one level, muffle and pan. */
@@ -341,9 +344,9 @@ class SoundEngine {
     getRunningMixer()?.duckBeds(SMASH_HUSH_DB, seconds + SMASH_HUSH_SPARE);
   }
 
-  /** The hull is about to strike a rock: the band steps down, so the blow is as clear in a fight as in open space. */
-  hushForRam(): void {
-    getRunningMixer()?.duckBeds(HUSH_DB, HUSH_HOLD_SECONDS);
+  /** The hull strikes a rock in `seconds`: the band steps down, so the blow is as clear in a fight as in open space. */
+  hushForRam(seconds: number): void {
+    getRunningMixer()?.duckBeds(RAM_HUSH_DB, seconds + RAM_HUSH_SPARE);
   }
 
   /** Keep the world's sounds back while the title's launch flies in; they return behind its landing. */

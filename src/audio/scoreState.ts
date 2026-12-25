@@ -290,7 +290,7 @@ const HAUL_SHARE = 0.6;
  * and plays on a little after.
  */
 export function setTowLoad(load: number | null, heft = 0, now = performance.now()): void {
-  strain = load === null ? 0 : (HAUL_SHARE + (1 - HAUL_SHARE) * load) * (0.35 + 0.65 * heft);
+  strain = load === null ? 0 : (HAUL_SHARE + (1 - HAUL_SHARE) * load) * (0.6 + 0.4 * heft);
   if (load === null) {
     if (towLoad !== null) {
       haulUntil = now + barsToMs(RELEASE_BARS);

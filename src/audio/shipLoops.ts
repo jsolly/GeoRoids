@@ -209,8 +209,8 @@ function cargoApproach(cargo: Cargo, pilot: Position, rocks: readonly PassingRoc
 
 const STILL: Position = { x: 0, y: 0 };
 
-/** Frames before a ram that the band steps out of the way of the blow: about 100 ms. */
-const RAM_HUSH_FRAMES = 6;
+/** Frames before a ram that the band steps out of the way of the blow: a quarter of a second, so a fight's kick is over before it. */
+const RAM_HUSH_FRAMES = 15;
 /** The ram under way has been made room for; the next one is not under way until the course is clear. */
 let ramHushed = false;
 
@@ -231,7 +231,7 @@ function hullApproach(ship: LocalShip, rocks: readonly PassingRock[], cargo?: Ca
     }
   }
   if (soonest <= RAM_HUSH_FRAMES && !ramHushed) {
-    soundEngine.hushForRam();
+    soundEngine.hushForRam(soonest / 60);
     ramHushed = true;
   } else if (soonest === RAM_FRAMES) {
     ramHushed = false;
@@ -906,7 +906,7 @@ const LOAD_MEMORY_MS = 260;
  * top speed, whichever is more. It counts presented time, so the rhythm holds
  * at any frame rate.
  */
-const CREAK_SECONDS = [2.2, 5] as const;
+const CREAK_SECONDS = [2.6, 5.4] as const;
 /**
  * A line gives in runs: after a creak the next may follow almost at once (these seconds of full
  * load), this often when it is slack and this often at its limit.
@@ -997,14 +997,14 @@ function updateTowStrain(line: TowLine | null): void {
   }
   // The groan is the line's stretch: a whisper when slack, full voice at its limit, and a swing leans on it too.
   const stretch = Math.min(1, pull + 0.35 * swing);
-  const level = (0.04 + 0.29 * stretch) * (0.55 + 0.45 * heft) * (1 - 0.75 * closing);
+  const level = (0.07 + 0.7 * stretch ** 1.3) * (0.6 + 0.4 * heft) * (1 - 0.75 * closing);
   if (strain && differs(level, strainLevel)) {
     // The line sings up most of an octave between slack and its limit, leans up through a swing
     // and sinks under a heavy load.
     strain.set(
       level,
       (0.74 + 0.55 * pull + 0.24 * swing) * (1.08 - 0.26 * heft),
-      900 + 4200 * pull + 2400 * swing,
+      2400 + 5000 * pull + 2400 * swing,
       0.09,
       0.6 * pan
     );

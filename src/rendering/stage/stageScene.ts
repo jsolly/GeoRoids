@@ -241,7 +241,7 @@ export interface StageFrame {
   /** What the landing blows out from under the chosen ship: over the cloud and play, never over the hull. */
   readonly bed: readonly StageStreak[];
   readonly bedFires: readonly StageFire[];
-  /** Burning gas and smoke among the models, and the plumes of the chosen ship's own engines. */
+  /** Fire and smoke among the models, and the plumes of the chosen ship's own engines. */
   readonly fires: readonly StageFire[];
   readonly wakeFires: readonly StageFire[];
   /** The air over the pad while the engines burn at it. */

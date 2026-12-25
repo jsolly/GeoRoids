@@ -84,6 +84,9 @@ older than its requirements file.
   both ships as they are fitted (`shipPartNames`) and lets the rest follow after
   its first picture; the hangar asks for all of them. Keep the folder under 3 MB,
   and look at what a change does to one ship's own files as well.
+- While the ships load, the title shows a still of its own hero shot
+  (`src/rendering/stage/stills/`). After a change to the title's ships, pads or
+  view, take them again with `npm run title:stills` and look at them.
 - The output feeds the renderer's own mesh format, so the WebGL2 renderer and
   the Canvas 2D twin draw the same facets and drawn bounds still match hit
   sizes.

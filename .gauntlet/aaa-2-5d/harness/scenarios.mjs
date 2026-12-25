@@ -1150,7 +1150,7 @@ export const scenarios = {
     observerKit: 'scout',
     stage: (layout) => {
       const town = layoutFor(layout.profile, TOWN);
-      return openScene({ ...town, at: (along, across) => town.at(along - 420, across) });
+      return openScene({ ...town, at: (along, across) => town.at(along - 260, across) });
     },
     steps: [
       { action: 'wingmen', mode: 'hold', fire: false },

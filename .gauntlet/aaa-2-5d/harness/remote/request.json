@@ -7,8 +7,9 @@
       "minutes": 75
     }
   ],
-  "collect": "results",
-  "command": "cd .gauntlet/aaa-2-5d/harness; node stack.mjs start --checkout ../../.. --client-port 4470 --live-minutes 400 || exit 1; i=0; i=$((i+1)); CAPTURE_QUERY='' node capture.mjs --client-port 4470 --out ../../../results/landscape$i --profiles landscape --scenarios title-launch-hauler,hud-spawn-field,mine-damage,contour-lock,hud-dodge,hud-rescue,hud-haul,hangar-play --max-clip-s 40; i=$((i+1)); CAPTURE_QUERY='&worldRenderer=canvas2d' node capture.mjs --client-port 4470 --out ../../../results/desktop$i --profiles desktop --scenarios title-screen,title-launch-hauler,hud-spawn-field,mine-damage,contour-lock,hud-dodge,hud-rescue,hud-haul,hangar-play --max-clip-s 40; node stack.mjs stop --client-port 4470; exit 0",
-  "askedAt": 1798192363471,
-  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/title3.mjs\" --new . --old \"$BESIDE_DIR\" --out times --takes 5",
+  "askedAt": 1798192388880,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26",
+  "beside": "76bba24130737cf8423e5c3a473e1d569290856e"
 }

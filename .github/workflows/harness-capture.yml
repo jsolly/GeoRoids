@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"command-desktop-hud-lost","runner":"ubuntu-24.04-arm","minutes":80},{"id":"command-desktop-hud-spawn-field","runner":"ubuntu-24.04-arm","minutes":80}]
+        job: [{"id":"command-universe-map","runner":"ubuntu-24.04","minutes":55},{"id":"command-multiplayer","runner":"ubuntu-24.04","minutes":55},{"id":"command-radar","runner":"ubuntu-24.04","minutes":55}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

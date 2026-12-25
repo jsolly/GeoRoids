@@ -2,8 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
+      "id": "command-phone-deliver",
+      "case": "phone-deliver",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-tow",
+      "case": "phone-tow",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
@@ -12,22 +18,10 @@
       "case": "phone-fly-cruise",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
-    },
-    {
-      "id": "command-wide-contour-lock",
-      "case": "wide-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-contour-lock",
-      "case": "phone-contour-lock",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --pilots 1 --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798177731298,
-  "target": "402734d801e0eee1a7dba04718306f87173e0810"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798177809351,
+  "target": "b4d897b8fc02e6157d59b43dce2d346ae3bd40e8"
 }

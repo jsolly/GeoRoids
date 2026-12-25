@@ -86,7 +86,6 @@ globalThis.georoidsShaderCheck = async () => {
       lines: 1,
       ribbonSegments: 1,
       surges: 1,
-      heaves: 1,
       particles: 1,
     }).destroy();
     // The title's menu stage builds its own programs on its own canvas.

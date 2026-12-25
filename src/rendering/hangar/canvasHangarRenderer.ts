@@ -62,6 +62,9 @@ class Plate {
   }
 }
 
+/** A card's picture is small and stands on no lit deck, so it takes more of the bay's fill and rim. */
+const CARD_LIGHT = { fill: 2.1, rim: 1.5 } as const;
+
 export class CanvasHangarRenderer {
   private readonly raster = new HeroRaster();
   private readonly plate = new Plate();
@@ -122,7 +125,9 @@ export class CanvasHangarRenderer {
     const canvas = this.ctx.canvas;
     canvas.width = view.width;
     canvas.height = view.height;
-    this.paint(frame, 1, canvas.width * quality, canvas.height * quality);
+    const { mood } = frame;
+    const lit = { ...mood, fill: mood.fill * CARD_LIGHT.fill, rim: mood.rim * CARD_LIGHT.rim };
+    this.paint({ ...frame, mood: lit }, 1, canvas.width * quality, canvas.height * quality);
   }
 
   private paint(frame: HangarFrame, spacing: number, width: number, height: number): void {

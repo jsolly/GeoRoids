@@ -23,15 +23,6 @@ const STEAL_FADE_SECONDS = 0.03;
 const HUSH_DB = 9;
 const HUSH_HOLD_SECONDS = 0.16;
 const HUSH_SPARES_SECONDS = 0.12;
-/** The share of a cue's duck, and of the gap before a break, that a quick repeat takes (`duckRestSeconds`). */
-const REPEAT_DUCK = 0.35;
-/** The deeper one a towed rock's smash lands in, dB. It opens for the time left to the blow, with this much to spare, s. */
-const SMASH_HUSH_DB = 14;
-const SMASH_HUSH_SPARE = 0.12;
-/** The one a ram lands in: under a fight's band, and never the hole a smash gets. */
-const RAM_HUSH_DB = 9;
-const RAM_HUSH_SPARE = 0.08;
-const SMASH_CHOKES = ['tow-latch', 'tow-creak', 'tow-twang', 'pass-by', 'bank-whoosh'] as const;
 
 /** One cue as heard: every layer's source behind one level, muffle and pan. */
 interface Voice {
@@ -205,13 +196,8 @@ class SoundEngine {
     if (!this.makeRoom(cue, spec)) {
       return false;
     }
-    const duckShare = this.duckShare(cue, spec, now);
     this.lastPlay.set(cue, now);
     this.choke(spec.chokes ?? []);
-    if (spec.duckRestSeconds !== undefined) {
-      // One of a run cuts the tail of the one before it, so each stands clear; two at once both sound.
-      this.choke([cue], now - HUSH_SPARES_SECONDS);
-    }
     const sway = (Math.random() * (spec.swayMs ?? 0)) / 1000;
     const startAt =
       now + Math.min(MAX_DELAY_SECONDS, Math.max(0, options.delaySeconds ?? 0) + sway);
@@ -266,13 +252,12 @@ class SoundEngine {
       const source = context.createBufferSource();
       source.buffer = buffer;
       // Each layer draws its own pitch, so a crack, a body and a tail never repeat as one shape.
-      const semitones = layer.tuned?.(options)
-        ? (options.tune ?? 0)
-        : (options.semitones ??
-          (Math.random() * 2 - 1) * spec.pitchJitter +
-            rise +
-            lerp(layer.sizePitch, size) +
-            lerp(layer.wearPitch, wear));
+      const semitones =
+        options.semitones ??
+        (Math.random() * 2 - 1) * spec.pitchJitter +
+          rise +
+          lerp(layer.sizePitch, size) +
+          lerp(layer.wearPitch, wear);
       source.playbackRate.value = 2 ** (semitones / 12);
       const level = layer.gainDb + lerp(layer.sizeGainDb, size) + lerp(layer.wearGainDb, wear);
       if (level === 0) {
@@ -297,11 +282,7 @@ class SoundEngine {
     }
     this.voices.push(voice);
     if (spec.duck && plan.volumeScale > 0.4) {
-      mixer.duckBeds(
-        spec.duck[0] * plan.volumeScale * duckShare,
-        spec.duck[1] * duckShare,
-        startAt
-      );
+      mixer.duckBeds(spec.duck[0] * plan.volumeScale, spec.duck[1], startAt);
     }
     if (spec.muffle) {
       mixer.muffle(spec.muffle[0], spec.muffle[1]);
@@ -318,7 +299,7 @@ class SoundEngine {
   /**
    * The pilot's bolt is about to break a rock: the tails of the shots and chips before it are cut
    * and every bed steps down, so the break lands in a gap. Only voices older than
-   * `HUSH_SPARES_SECONDS` go; a point-blank shot is still heard. In a run of breaks the band only nods.
+   * `HUSH_SPARES_SECONDS` go; a point-blank shot is still heard.
    */
   hushForBreak(): void {
     const mixer = getRunningMixer();
@@ -326,27 +307,11 @@ class SoundEngine {
       return;
     }
     const { currentTime } = mixer.context;
-    const share = this.duckShare('rock-break', CUES['rock-break'], currentTime);
     this.choke(
-      ['rock-break', ...CUES['rock-break'].chokes.filter((cue) => cue !== 'rock-stress')],
+      CUES['rock-break'].chokes.filter((cue) => cue !== 'rock-stress'),
       currentTime - HUSH_SPARES_SECONDS
     );
-    mixer.duckBeds(HUSH_DB * share, HUSH_HOLD_SECONDS);
-  }
-
-  /**
-   * The cargo is about to strike, `seconds` from now: the score, its bass, the rumble of the tow and
-   * the tails of its creaks are gone until it does, so the smash is a door opening rather than one
-   * more thing on the pile.
-   */
-  hushForSmash(seconds: number): void {
-    this.choke(SMASH_CHOKES);
-    getRunningMixer()?.duckBeds(SMASH_HUSH_DB, seconds + SMASH_HUSH_SPARE);
-  }
-
-  /** The hull strikes a rock in `seconds`: the band steps down, so the blow is as clear in a fight as in open space. */
-  hushForRam(seconds: number): void {
-    getRunningMixer()?.duckBeds(RAM_HUSH_DB, seconds + RAM_HUSH_SPARE);
+    mixer.duckBeds(HUSH_DB, HUSH_HOLD_SECONDS);
   }
 
   /** Keep the world's sounds back while the title's launch flies in; they return behind its landing. */
@@ -386,12 +351,6 @@ class SoundEngine {
     }
     this.lastPlay.clear();
     this.lastVariant.clear();
-  }
-
-  /** How much of its duck a cue takes now: all of it, or `REPEAT_DUCK` on the heels of its last play. */
-  private duckShare(cue: CueId, spec: CueSpec, now: number): number {
-    const last = this.lastPlay.get(cue);
-    return last !== undefined && now - last < (spec.duckRestSeconds ?? 0) ? REPEAT_DUCK : 1;
   }
 
   private pickVariant(id: SfxAssetId, count: number): number {

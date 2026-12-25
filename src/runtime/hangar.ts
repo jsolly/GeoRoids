@@ -5,6 +5,7 @@
  * docked at Town Square, where the server accepts a `setLoadout`.
  */
 
+import { GAME, SATELLITE_PICKUP } from '../../shared/constants/gameplay';
 import { cargoCapacity } from '../../shared/economy';
 import { SATELLITE_PROFILES, type SatelliteTypeId } from '../../shared/eoSatellites';
 import { canEquipUtility } from '../../shared/equipment';
@@ -114,6 +115,7 @@ export interface HangarView {
   readonly pending: boolean;
   readonly loadout: ShipLoadout;
   readonly utility: HaulerUtilityId | null;
+  /** The ship as fitted, against the hull as it was built. */
   readonly systems: readonly HangarStatRow[];
   readonly slots: readonly HangarSlotView[];
   readonly equipment: readonly HangarItemView[];
@@ -300,7 +302,7 @@ function readSatellites(player: Player | null): HangarItemView[] {
         steps: [
           player ? 'Look for a lilac glow in the field.' : 'Launch, then look for a lilac glow.',
           'Fly close: it joins your ship by itself.',
-          'It orbits you and marks ore for the crew.',
+          `It orbits you for ${SATELLITE_PICKUP.LIFETIME_FRAMES / GAME.FPS} s and marks ore within ${SATELLITE_PICKUP.SCAN_RANGE} m for the crew.`,
         ],
       },
     })
@@ -401,7 +403,7 @@ export function readHangarView(): HangarView {
     pending: pending !== null,
     loadout,
     utility: kitId === 'hauler' && player ? haulerUtilityOf(player.ship) : null,
-    systems: freezeRows(hangarStatRows(kitId, loadout, loadout, null)),
+    systems: freezeRows(hangarStatRows(kitId, STOCK_LOADOUT, loadout, null)),
     slots: Object.freeze(slots),
     equipment: Object.freeze(readEquipment(kitId, loadout, player)),
     satellites: Object.freeze(readSatellites(player)),

@@ -1,4 +1,4 @@
-import { DAMAGE, GAME } from '../../shared/constants/gameplay';
+import { GAME } from '../../shared/constants/gameplay';
 import { consumeTickAccumulator, GAME_TICK_MS } from '../../shared/gameClock';
 import { isTowCableUtility } from '../../shared/shipUtilities';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
@@ -58,6 +58,8 @@ import { noteCrewHaul } from '../rendering/hud/crewHaul';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
 import { HUD_INK } from '../rendering/hud/hudStyle';
 import { noteCrewChip, noteLocalChip } from '../rendering/hud/rockTarget';
+import { cutRocksAhead } from '../rendering/scene/rockEffects';
+import { isGameOverlayOpen } from '../runtime/overlayState';
 import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
@@ -338,9 +340,6 @@ export class GameController {
           at: roid.position,
           ...(roid.material ? { material: roid.material } : {}),
           size: roid.r,
-          own: event.breakerId === this.networkManager.getLocalPlayerId(),
-          tough: roid.maxHealth > DAMAGE.LASER_HIT,
-          fragment: roid.fragment !== undefined,
           ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
           ...(event.cause === 'smash' ? { smash: true } : {}),
           ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),
@@ -666,10 +665,17 @@ export class GameController {
       playersToRender.filter((player) => player !== currPlayer),
       this.currRoidBelt.getRoids()
     );
-    // Under the title's launch, play paints one frame (its renderer warms up) and then none
-    // until the launch's cloud opens on it.
+    // The hangar stands over the whole screen, and has the frame to itself.
+    if (isGameOverlayOpen('hangar')) {
+      return;
+    }
+    // Under the title's launch, play cuts the rocks the ship lands among a few a frame, paints
+    // one frame (its renderer warms up) and then none until the launch's cloud opens on it.
     if (isPlayCovered()) {
-      if (this.paintedUnderLaunch) {
+      const view = canvasManager.getViewportSize();
+      const reach = Math.hypot(view.width, view.height) / 2 / canvasManager.getPlayfieldScale();
+      const cut = cutRocksAhead(this.currRoidBelt.getRoids(), currPlayer.ship.position, reach);
+      if (!cut || this.paintedUnderLaunch) {
         return;
       }
       this.paintedUnderLaunch = true;

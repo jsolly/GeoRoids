@@ -1,22 +1,15 @@
 /**
  * The Canvas 2D twin's fire: `plumeAt` and `puffAt` worked out once into small
- * pictures, for a few heats and moments each, then laid where the WebGL2
+ * pictures, for a few moments and lights each, then laid where the WebGL2
  * renderer would shade its quads. Fire is added to what is behind it; smoke
  * covers it.
  */
 
 import type { Rgb } from '../scene/shading';
 import { type Projected, projectPoint, type StageView } from './stageCamera';
-import {
-  PLUME_BOX,
-  plumeAt,
-  puffAt,
-  puffCover,
-  type StageFire,
-  type StagePlume,
-} from './stageFire';
+import { PLUME_BOX, plumeAt, puffAt, type StageFire, type StagePlume } from './stageFire';
 
-const PUFF = { size: 56, reach: 1.55, heats: 14, seeds: 5 } as const;
+const PUFF = { size: 56, reach: 1.55, seeds: 5 } as const;
 const PLUME = {
   width: 128,
   height: 32,
@@ -74,8 +67,8 @@ export class CanvasFire {
 
   paint(view: StageView, fire: StageFire): void {
     const a = projectPoint(view, ...fire.a, this.p0);
-    const b = projectPoint(view, ...(fire.kind === 'plume' ? fire.b : fire.a), this.p1);
-    if (a.depth <= 1 || b.depth <= 1) {
+    const b = projectPoint(view, ...(fire.kind === 'puff' ? fire.from : fire.b), this.p1);
+    if (a.depth <= 1 || (b.depth <= 1 && fire.kind === 'plume')) {
       return;
     }
     const radius = (fire.radius * view.focalPx) / a.depth;
@@ -88,25 +81,17 @@ export class CanvasFire {
     }
     const { ctx } = this;
     const half = radius * PUFF.reach;
-    const box = [a.x - half, a.y - half, half * 2, half * 2] as const;
+    // The picture is lit from its right: turned until that side faces the light.
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+    ctx.globalAlpha = Math.min(1, fire.cover);
     const seed = Math.floor(fire.seed * 7.3) % PUFF.seeds;
-    const cover = puffCover(fire.cover, fire.heat);
-    if (cover > 0.01) {
-      ctx.globalAlpha = Math.min(1, cover);
-      ctx.drawImage(this.smoke(seed, fire.lit), ...box);
-      ctx.globalAlpha = 1;
-    }
-    const heat = Math.min(PUFF.heats, Math.round(fire.heat * PUFF.heats));
-    if (heat > 0) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(this.burning(seed, heat), ...box);
-      ctx.globalCompositeOperation = 'source-over';
-    }
+    ctx.drawImage(this.smoke(seed, fire.lit), -half, -half, half * 2, half * 2);
+    ctx.restore();
   }
 
-  /** In strips, each as wide as the plume stands at its depth: one that blows at the lens widens. */
   private plume(fire: StagePlume, a: Projected, b: Projected, radius: number): void {
-    const { ctx } = this;
     const [from, to] = [fire.a, fire.b];
     const world = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
     const long = Math.max(2, Math.round((world / fire.radius) * 0.5) * 2);
@@ -127,11 +112,24 @@ export class CanvasFire {
         )
       )
     );
+    this.lay(made, a, b, radius, long, Math.min(1, fire.heat));
+  }
+
+  /** A flame's picture between two points, in strips, each as wide as the flame stands at its depth. */
+  private lay(
+    made: Picture,
+    a: Projected,
+    b: Projected,
+    radius: number,
+    long: number,
+    strength: number
+  ): void {
+    const { ctx } = this;
     ctx.save();
     ctx.translate(a.x, a.y);
     ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = Math.min(1, fire.heat);
+    ctx.globalAlpha = strength;
     const length = Math.hypot(b.x - a.x, b.y - a.y);
     const before = PLUME_BOX.before / long;
     // Share of the plume's own length to share of its length on screen.
@@ -145,10 +143,10 @@ export class CanvasFire {
       const half = (PLUME_BOX.across * radius * a.depth) / depth;
       ctx.drawImage(
         made,
-        u0 * PLUME.width,
+        u0 * made.width,
         0,
-        PLUME.width / strips,
-        PLUME.height,
+        made.width / strips,
+        made.height,
         x0,
         -half,
         x1 - x0,
@@ -158,29 +156,18 @@ export class CanvasFire {
     ctx.restore();
   }
 
-  private burning(seed: number, heat: number): Picture {
-    return this.kept(`fire ${seed} ${heat}`, () =>
-      picture(PUFF.size, PUFF.size, (u, v, out) =>
-        glowing(this.puff(u, v, heat / PUFF.heats, seed).fire, out)
-      )
-    );
-  }
-
   private smoke(seed: number, lit: Readonly<Rgb>): Picture {
     const steps = lit.map((value) => Math.min(LIT_STEPS, Math.round(value * LIT_STEPS)));
     return this.kept(`smoke ${seed} ${steps.join()}`, () =>
       picture(PUFF.size, PUFF.size, (u, v, out) => {
-        const { dense, shade } = this.puff(u, v, 0, seed);
+        const [x, y] = [(u * 2 - 1) * PUFF.reach, (1 - v * 2) * PUFF.reach];
+        const { dense, shade } = puffAt(x, y, [1, 0], seed + 0.4, 0);
         for (const k of [0, 1, 2] as const) {
           out[k] = Math.min(1, ((steps[k] as number) / LIT_STEPS) * shade);
         }
         return dense;
       })
     );
-  }
-
-  private puff(u: number, v: number, heat: number, seed: number) {
-    return puffAt((u * 2 - 1) * PUFF.reach, (1 - v * 2) * PUFF.reach, heat, seed + 0.4, 0);
   }
 
   private kept(key: string, make: () => Picture): Picture {

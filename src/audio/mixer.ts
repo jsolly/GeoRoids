@@ -3,11 +3,11 @@
  *
  *   world beds (loops) ─ beds ─ carve ────────────────────────┐
  *   world effects ──────── sfx ────────────────────────────────┤
- *   air past the hull ──── air ──────────────────────────────── width ─┤
- *   score ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ─ width ┤
- *   stingers ─────────────────────── accents ──────────────────── width ┴─ muffle ─┐
+ *   air past the hull ──── air ────────────────────────────────┤
+ *   score stems ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ┤
+ *   stingers ─────────────────────── accents ──────────────────┴─ muffle ─┐
  *   the pilot's own hull hits ─ focus ────────────────────────────────────┤
- *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
+ *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ width ─ limiter ─ trim ─ true-peak clip ─ speakers
  *
  * On phones and tablets `weight` also feeds `limiter` through a bass
  * harmonics path (see `SPEAKER_SPLIT_HZ`) and `handsetVoice` lifts the
@@ -52,7 +52,7 @@
  * so effects keep their clicks at a millisecond or more of attack.
  *
  * There is no glue compressor: a Web Audio compressor adds automatic makeup
- * gain, which lifted the quiet bed of open space by several dB and squeezed the
+ * gain, which lifted the quiet cruise bed by several dB and squeezed the
  * distance between cruising and a smash. The limiter is a safety, not a
  * level: the cue ladder (`cues.ts`) is staged so only a smash's first
  * milliseconds reach it. When every break drove it 15 dB deep, it held each
@@ -122,13 +122,13 @@ const SIDECHAIN_SMOOTH_HZ = 3;
 const WEIGHT_HZ = 90;
 const WEIGHT_DB = 4;
 /**
- * Stereo width: whatever differs between the two channels of the score, its accents and the air of flying
- * is raised by this share over `WIDTH_HZ`, so the pads and the rooms spread round the pilot. The world's effects
- * never pass it: a hit belongs where it lands, and its attack and its sub in the middle of
- * their own place. Their tails carry the width they were rendered with.
+ * Stereo width: everything over `WIDTH_HZ` that differs between the two
+ * channels (panned events, pads, debris, whooshes) is raised by this share, so
+ * the mix spreads round the pilot while the kick, the subs and whatever plays
+ * in the middle stay exactly as they were.
  */
 const WIDTH_HZ = 220;
-const WIDTH = 0.9;
+const WIDTH = 0.6;
 /**
  * Phone and tablet speakers roll off under about 150 Hz, so an impact's sub
  * drop and the score's kick would vanish on them. On a coarse-pointer device
@@ -192,7 +192,7 @@ export interface Mixer {
   settleScore(settled: boolean): void;
   /** Pull the whole score and the world's loops down under a big moment, then let them breathe back. */
   duckBeds(depthDb: number, holdSeconds: number, at?: number): void;
-  /** Pull only the band down while a stinger speaks, from `at` (context time). */
+  /** Pull only the looping layers down while a stinger speaks, from `at` (context time). */
   duckLayers(depthDb: number, holdSeconds: number, at?: number): void;
   /**
    * Take the score's low end away as a payoff nears: 0 breathes freely, 1
@@ -464,7 +464,7 @@ export function createMixer(context: AudioContext): Mixer {
   weight.frequency.value = WEIGHT_HZ;
   weight.gain.value = WEIGHT_DB;
   master.connect(weight);
-  weight.connect(limiter);
+  const width = widen(context, weight, limiter);
   const speaker = hasSmallSpeakers() ? speakerHarmonics(context, weight, limiter) : [];
   limiter.connect(trim);
   trim.connect(clip);
@@ -475,9 +475,6 @@ export function createMixer(context: AudioContext): Mixer {
   muffleFilter.frequency.value = MUFFLE_OPEN_HZ;
   muffleFilter.Q.value = 0.7;
   muffleFilter.connect(master);
-
-  const spread = context.createGain();
-  const width = widen(context, spread, muffleFilter);
 
   const sfx = context.createGain();
   sfx.gain.value = SFX_GAIN;
@@ -501,7 +498,7 @@ export function createMixer(context: AudioContext): Mixer {
   const layers = context.createGain();
   const accents = context.createGain();
   accents.gain.value = MUSIC_GAIN;
-  accents.connect(spread);
+  accents.connect(muffleFilter);
   const beds = context.createGain();
   const bedsDuck = context.createGain();
   const bedsCarve = carve(context, BEDS_CARVE_DB);
@@ -520,7 +517,7 @@ export function createMixer(context: AudioContext): Mixer {
   const voiced = small
     ? [
         ...handsetVoice(context, heldSfx, muffleFilter),
-        ...handsetVoice(context, heldAir, spread),
+        ...handsetVoice(context, heldAir, muffleFilter),
         ...handsetVoice(context, focus, master),
       ]
     : [];
@@ -528,7 +525,7 @@ export function createMixer(context: AudioContext): Mixer {
   air.connect(heldAir);
   if (!small) {
     heldSfx.connect(muffleFilter);
-    heldAir.connect(spread);
+    heldAir.connect(muffleFilter);
     focus.connect(master);
   }
   ui.connect(master);
@@ -552,7 +549,7 @@ export function createMixer(context: AudioContext): Mixer {
   settled.connect(settledTone);
   settledTone.connect(musicSide);
   musicSide.connect(musicCarve);
-  musicCarve.connect(spread);
+  musicCarve.connect(muffleFilter);
   const keyed = sidechain(context, [heldSfx, focus], musicSide, lows);
 
   const musicState = { until: 0, depth: 0 };

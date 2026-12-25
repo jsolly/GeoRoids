@@ -25,14 +25,11 @@ import {
   rockBody,
   shardBody,
   type Turn,
-  turnAbout,
-  turnBoth,
   turned,
   type Vec3,
-  wedgeBody,
 } from './rockBodies';
 import {
-  listsHold,
+  LISTS_HOLD,
   ROCK_CELLS_GLSL,
   ROCK_FORM_TEXELS,
   ROCK_LIST,
@@ -44,17 +41,11 @@ import { glslFloat } from './shading';
 
 /** A plane nearer edge-on than this counts as this steep. */
 const STEEPEST = 0.004;
-/** One nearer edge-on than this may be the outline even where it stands clear of the pixel. */
-const STEEP = 0.12;
 /** No point of any body lies this far from its centre: a block no listed plane ends, ends here. */
 const BODY_REACH = 1.2;
 /** Past this share of the turn a row's cells hold for they may be written again, a few a frame. */
-const EARLY_TURN = 0.8;
+const EARLY_TURN = 0.6;
 const EARLY_LISTS = 2;
-/** A rolling rock's cells are written for the pose this share of that turn ahead, so they hold for nearly twice as long. */
-const LEAD = 0.9;
-/** A pose this far (radians) from the last one written was no roll, and says nothing of where the rock turns next. */
-const ROLL = 0.2;
 /** Damage stages: chunks lost. */
 const ROCK_WEAR_STAGES = [0.26, 0.56, 0.8] as const;
 
@@ -93,23 +84,6 @@ export function posed(body: RockBody, turn: Readonly<Turn>): RockForm {
     facing[i] = front ? 1 : 0;
   }
   return { body, turn: [...turn] as Turn, slopes, facing };
-}
-
-/** The angle between two turns, radians. */
-function angleBetween(a: Readonly<Turn>, b: Readonly<Turn>): number {
-  const cos = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
-  return 2 * Math.acos(Math.min(1, cos));
-}
-
-/** Where a body that rolled from `before` to `now` is once it has rolled `angle` farther. */
-function rolledOn(before: Readonly<Turn>, now: Readonly<Turn>, angle: number): Readonly<Turn> {
-  const rolled = angleBetween(before, now);
-  if (rolled < 1e-4 || rolled > ROLL) {
-    return now;
-  }
-  const [x, y, z, w] = turnBoth(now, [-before[0], -before[1], -before[2], before[3]]);
-  const way = Math.hypot(x, y, z) * (w < 0 ? -1 : 1);
-  return turnBoth(turnAbout([x / way, y / way, z / way], angle), now);
 }
 
 /** What one block or bite spans at a point: from its highest far plane to its lowest near one. */
@@ -196,9 +170,8 @@ function outlineRadius(form: RockForm, cos: number, sin: number) {
   return reach;
 }
 
-/** Distinct shapes of broken piece per mineral: big wedges first, then splinters. */
-export const ROCK_SHARD_VARIANTS = 10;
-export const ROCK_WEDGE_VARIANTS = 4;
+/** Distinct splinter shapes per mineral. */
+export const ROCK_SHARD_VARIANTS = 8;
 const FORM_SLOTS = 512;
 /** Struck directions are kept to this many steps each way, so a fight never recuts a rock per hit. */
 const STRUCK_STEPS = 6;
@@ -219,11 +192,6 @@ class RockForms {
   private readonly changes = new Float64Array(FORM_SLOTS);
   /** How far each row may turn before its cells must be written again. */
   private readonly holds = new Float64Array(FORM_SLOTS);
-  /** How far it should be able to, by the size it is drawn at. */
-  private readonly wanted = new Float64Array(FORM_SLOTS).fill(listsHold(0));
-  /** How each row's body was turned when its cells were last written, and the turn they are written for. */
-  private readonly written: Readonly<Turn>[] = new Array(FORM_SLOTS).fill(NO_TURN);
-  private readonly listed: Readonly<Turn>[] = new Array(FORM_SLOTS).fill(NO_TURN);
   /** Intact cuts of the rocks in play, so damage works on the rock that was there. */
   private readonly cuts = new Map<number, RockCut>();
   private clock = 0;
@@ -274,34 +242,26 @@ class RockForms {
     return this.slot(-1000 - seed, () => mirrorBody(seed, offsets));
   }
 
-  /** The row of one of a mineral's broken pieces, which may turn any way without a call to `face`. */
+  /** The row of one of a mineral's splinter shapes, which may turn any way without a call to `face`. */
   shard(mineral: number, variant: number): number {
-    const key = -2 - (mineral * ROCK_SHARD_VARIANTS + variant);
-    const cut = variant < ROCK_WEDGE_VARIANTS ? wedgeBody : shardBody;
-    return this.slot(key, () => cut(9001 - key, mineral));
+    const key = -2 - (mineral * ROCK_SHARD_VARIANTS + (variant % ROCK_SHARD_VARIANTS));
+    return this.slot(key, () => shardBody(9001 - key, mineral));
   }
 
-  /** The body in row `slot` is drawn turned this way at radius `size`: write its cells again once it has turned past them. */
-  face(slot: number, turn: Readonly<Turn>, size: number): void {
+  /** The body in row `slot` is drawn turned this way: write its cells again once it has turned past them. */
+  face(slot: number, turn: Readonly<Turn>): void {
     const form = this.form(slot);
-    this.wanted[slot] = listsHold(size);
+    const q = form.turn;
+    const cos = Math.abs(q[0] * turn[0] + q[1] * turn[1] + q[2] * turn[2] + q[3] * turn[3]);
+    const off = 2 * Math.acos(Math.min(1, cos));
     const holds = this.holds[slot] as number;
-    if (holds === Number.POSITIVE_INFINITY) {
-      return;
-    }
-    const written = this.written[slot] as Readonly<Turn>;
-    const listed = this.listed[slot] as Readonly<Turn>;
-    if (angleBetween(listed, turn) < holds) {
-      const span = holds + angleBetween(written, listed);
-      if (angleBetween(written, turn) < span * EARLY_TURN || this.early <= 0) {
-        if (angleBetween(form.turn, turn) >= listsHold(size)) {
-          this.forms[slot] = posed(form.body, turn);
-        }
+    if (off < holds) {
+      if (off < holds * EARLY_TURN || this.early <= 0) {
         return;
       }
       this.early -= 1;
     }
-    this.write(slot, posed(form.body, turn), rolledOn(written, turn, holds * LEAD));
+    this.write(slot, posed(form.body, turn));
   }
 
   /**
@@ -330,20 +290,12 @@ class RockForms {
     return form;
   }
 
-  /** What is in use of the texture row the shader reads form `slot` from, good until the next call. */
+  /** The texture row the shader reads form `slot` from, good until the next call. */
   row(slot: number): Float32Array {
-    const { body } = this.form(slot);
-    const written = this.written[slot] as Readonly<Turn>;
-    const wanted = this.wanted[slot] as number;
-    this.texels.set(body.rows);
-    let { holds, texels } = writeCells(body, this.listed[slot] as Turn, wanted, this.texels);
-    if (holds < angleBetween(written, this.listed[slot] as Turn)) {
-      // Too crowded there for cells that reach back to how it is drawn now.
-      this.listed[slot] = written;
-      ({ holds, texels } = writeCells(body, written, wanted, this.texels));
-    }
-    this.holds[slot] = holds;
-    return this.texels.subarray(0, texels * 4);
+    const form = this.form(slot);
+    this.texels.set(form.body.rows);
+    this.holds[slot] = writeCells(form.body, form.turn, this.texels);
+    return this.texels;
   }
 
   /** Whether row `slot` changed after `version`. */
@@ -360,7 +312,7 @@ class RockForms {
       if (previous !== -1) {
         this.slotOf.delete(previous);
       }
-      this.write(slot, posed(cut(), NO_TURN), NO_TURN);
+      this.write(slot, posed(cut(), NO_TURN));
       this.keys[slot] = key;
       this.slotOf.set(key, slot);
     }
@@ -378,12 +330,9 @@ class RockForms {
     return oldest;
   }
 
-  private write(slot: number, form: RockForm, listed: Readonly<Turn>): void {
+  private write(slot: number, form: RockForm): void {
     this.forms[slot] = form;
-    this.written[slot] = form.turn;
-    this.listed[slot] = listed;
-    // Until its cells are written; the Canvas renderer never writes them.
-    this.holds[slot] = this.wanted[slot] as number;
+    this.holds[slot] = LISTS_HOLD;
     this.version += 1;
     this.changes[slot] = this.version;
   }
@@ -486,17 +435,6 @@ bool rockCut(inout RockSpan span, vec4 side, float h, int row) {
 float rockRimOf(RockSpan span) {
   return (span.topH - span.lowH) / max(rockApart(span.top, span.low), 0.05);
 }
-// Cut the span down and keep 'own', how far inside its block's outline the pixel lies. Past a corner
-// the last pair of planes alone would read too near: every pair met on the way bounds it as well (the
-// flattest come first), and the farthest stands. A wall seen nearly edge-on bounds it even where it
-// cuts nothing, high over its foot.
-void rockBound(inout RockSpan span, inout float own, vec4 side, float h, int row) {
-  if (rockCut(span, side, h, row)) {
-    own = min(own, rockRimOf(span));
-  } else if (abs(side.w) < ${glslFloat(STEEP)}) {
-    own = min(own, side.w > 0.0 ? (h - span.lowH) / rockApart(side, span.low) : (span.topH - h) / rockApart(side, span.top));
-  }
-}
 RockHit rockShape(int form, vec2 p) {
   RockHit hit = RockHit(vec4(0.0, 0.0, 0.0, 1.0), -1e6, -1e6, -1e6, -1, -1);
   float best = -1e6;
@@ -513,7 +451,11 @@ RockHit rockShape(int form, vec2 p) {
     vec4 q = i == ${ROCK_LIST.end} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
     if (q.w < ${glslFloat(BLOCK_HEADER)}) {
       vec4 side = rockSide(q);
-      rockBound(span, own, side, rockHeight(q, side), i);
+      // Past a corner of the outline the last pair of planes alone would read too near: every
+      // pair met on the way bounds it as well (the flattest come first), and the farthest stands.
+      if (rockCut(span, side, rockHeight(q, side), i)) {
+        own = min(own, rockRimOf(span));
+      }
       continue;
     }
     if (header >= 0) {
@@ -574,7 +516,7 @@ float rockOutline(int form, vec2 p, float enough) {
     vec4 q = i == ${ROCK_LIST.end} ? vec4(${glslFloat(BLOCK_HEADER)}) : rockRow(form, i);
     if (q.w < ${glslFloat(BLOCK_HEADER)}) {
       vec4 side = rockSide(q);
-      rockBound(span, own, side, rockHeight(q, side), i);
+      if (rockCut(span, side, rockHeight(q, side), i)) { own = min(own, rockRimOf(span)); }
       continue;
     }
     if (block) { outline = max(outline, own); }
@@ -616,7 +558,6 @@ RockSeams rockEdges(int form, vec2 p, RockHit hit, vec3 shares) {
   vec3 way = rockOut(hit.side);
   vec4 under = hit.side;
   float underH = -1e6;
-  float lip = -1e6;     // how far inside its edge a point of a bite's wall lies
   float off = -1e6;     // how far off the patch of this block or bite is
   vec4 foot = hit.side; // and its side there
   int list = rockLook(form, p);
@@ -639,10 +580,10 @@ RockSeams rockEdges(int form, vec2 p, RockHit hit, vec3 shares) {
       rockCut(span, side, h, i);
       vec3 apart = rockOut(side) - way;
       float gap = (hit.height - h) * inversesqrt(max(dot(apart, apart), 0.0004));
-      if (!mine || torn) {
+      if (!mine) {
         if (front && gap > off) { off = gap; if (!bite) { foot = side; } }
         if (bite && !front) { off = max(off, -gap); }
-      } else if (front && i != hit.row) {
+      } else if (front && i != hit.row && !torn) {
         // A ridge with the next face of its own block.
         other = side;
         d = abs(gap);
@@ -650,17 +591,20 @@ RockSeams rockEdges(int form, vec2 p, RockHit hit, vec3 shares) {
       }
     } else {
       if (header >= 0) {
-        if (torn) {
-          // The wall of a bite runs on from block to block: it ends where the last of them does.
-          if (!bite && -off > lip) { lip = -off; under = foot; }
-        } else if (bite) {
+        if (bite) {
           // The lip of a bite, from outside it.
-          if (off > 0.0) {
+          if (!torn && off > 0.0) {
             other = span.low;
             d = off;
             valley = 0.0;
           }
-        } else if (header != hit.block) {
+        } else if (header == hit.block) {
+          if (torn) {
+            other = span.top;
+            d = abs(span.topH - hit.height) / max(rockApart(other, hit.side), 0.02);
+            valley = 0.0;
+          }
+        } else {
           float rim = rockRimOf(span);
           // Another block: they meet in a valley where it comes up through this one, or it stands
           // over this face, past its foot.
@@ -675,7 +619,7 @@ RockSeams rockEdges(int form, vec2 p, RockHit hit, vec3 shares) {
       span = rockSpan();
       off = -1e6;
     }
-    if (last && (torn || underH > -1e5)) { other = under; d = torn ? max(lip, 0.0) : hit.own; valley = 0.0; }
+    if (last && underH > -1e5) { other = under; d = torn ? 1e6 : hit.own; valley = 0.0; }
     if (valley >= 0.0 && d < ${glslFloat(SEAM_REACH)}) {
       float past = rockTag(other);
       float pair = fract((tag + past) * 7.31 + tag * past * 53.7);

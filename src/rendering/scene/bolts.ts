@@ -28,7 +28,7 @@ const LANCE_TINT = 1.8;
 /** Segments a lance is built of, and the share of its length that rounds off its head. */
 const LANCE = { segments: 9, nose: 0.16 } as const;
 /** A bolt lights the hulls and rocks it passes, in the pilot's colour: how far, world units, and how brightly. */
-const LIGHT = { reach: 95, intensity: 0.6 } as const;
+const LIGHT = { reach: 95, intensity: 0.9 } as const;
 /** The solid heart of a bolt, which also hides what it passes over. */
 const CORE = {
   color: hexToRgb('#FFFBEF'),

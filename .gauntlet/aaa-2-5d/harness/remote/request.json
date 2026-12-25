@@ -4,31 +4,32 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 25
     }
   ],
-  "port": 4480,
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "75",
-    "--loss",
-    "0.02"
-  ],
-  "command": "'node' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s/sync-run.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/sync-bad2' '--world-renderer' 'webgl2'",
-  "askedAt": 1798161901221,
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'both.sh' 'bisect'",
+  "askedAt": 1798161948287,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/bsmoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/jsmoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/lookf",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/osmoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/same"
     ],
     "links": [
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/bad",
+        "/home/user/wt-join-r5",
         "."
       ],
       [
-        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -37,5 +38,5 @@
       ]
     ]
   },
-  "target": "cd076c162b6b00cda6540ef23815fa3fe5bcd74c with uncommitted edits"
+  "target": "6e8b219238b03c8c5dc2bf39f1b0071c708e7e1a"
 }

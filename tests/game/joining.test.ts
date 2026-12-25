@@ -242,7 +242,7 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
 }) => {
   const context = await newVisitor(browser, 'desktop');
   const { promise: arrives, resolve: arrive } = Promise.withResolvers<void>();
-  await context.route('**/scout-core*', async (route) => {
+  await context.route('**/*.bin', async (route) => {
     await arrives;
     await route.continue();
   });

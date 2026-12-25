@@ -2,21 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-head",
-      "case": "head",
-      "runner": "macos-15",
-      "minutes": 40
-    },
-    {
-      "id": "command-base",
-      "case": "base",
-      "runner": "macos-15",
+      "id": "command-wide-hud-spawn-field",
+      "case": "wide-hud-spawn-field",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; D=$PWD; if [ \"$REMOTE_CASE\" = base ]; then D=$BESIDE_DIR; fi; for i in 1 2 3; do node \"$HARNESS_DIR/stack.mjs\" start --checkout \"$D\" --client-port 4320 --netem --delay 150 --jitter 30 --loss 0.02; code=0; node \"$HARNESS_DIR/sync.mjs\" --client-port 4320 --out \"$PWD/results/$i\" > results/$i.log 2>&1 || code=$?; echo \"RUN $i exit $code\" | tee -a results/exits.txt; tail -30 results/$i.log; node \"$HARNESS_DIR/stack.mjs\" stop --client-port 4320 || true; done",
-  "askedAt": 1798160944918,
-  "target": "39df061d1948d3880e9b60f51f27333da785116e",
-  "beside": "3275ea8db8c7ebaa0089813a98d4ae417b677bca"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles wide --scenarios hud-spawn-field --settle 4 --dpr 2 --clip-seconds 9",
+  "askedAt": 1798161256698,
+  "target": "af873e560a70e8af965bb83cda69bb861e26e647"
 }

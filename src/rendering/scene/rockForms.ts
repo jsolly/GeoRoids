@@ -27,6 +27,7 @@ import {
   type Turn,
   turned,
   type Vec3,
+  wedgeBody,
 } from './rockBodies';
 import {
   listsHold,
@@ -172,8 +173,9 @@ function outlineRadius(form: RockForm, cos: number, sin: number) {
   return reach;
 }
 
-/** Distinct splinter shapes per mineral. */
-export const ROCK_SHARD_VARIANTS = 8;
+/** Distinct shapes of broken piece per mineral: big wedges first, then splinters. */
+export const ROCK_SHARD_VARIANTS = 10;
+export const ROCK_WEDGE_VARIANTS = 4;
 const FORM_SLOTS = 512;
 /** Struck directions are kept to this many steps each way, so a fight never recuts a rock per hit. */
 const STRUCK_STEPS = 6;
@@ -228,23 +230,6 @@ class RockForms {
     }
   }
 
-  /**
-   * Cut rocks before anything draws them, until `until` (a `performance.now()` time); true once
-   * none is left. The title's launch spends its covered frames on the rocks it lands among.
-   */
-  cutUntil(rocks: Iterable<{ seed: number; mineral: number }>, until: number): boolean {
-    for (const { seed, mineral } of rocks) {
-      if (this.cuts.has(seed * 8 + mineral)) {
-        continue;
-      }
-      if (performance.now() >= until) {
-        return false;
-      }
-      this.cut(seed, mineral);
-    }
-    return true;
-  }
-
   private cut(seed: number, mineral: number): RockCut {
     const rock = seed * 8 + mineral;
     let cut = this.cuts.get(rock);
@@ -263,10 +248,11 @@ class RockForms {
     return this.slot(-1000 - seed, () => mirrorBody(seed, offsets));
   }
 
-  /** The row of one of a mineral's splinter shapes, which may turn any way without a call to `face`. */
+  /** The row of one of a mineral's broken pieces, which may turn any way without a call to `face`. */
   shard(mineral: number, variant: number): number {
-    const key = -2 - (mineral * ROCK_SHARD_VARIANTS + (variant % ROCK_SHARD_VARIANTS));
-    return this.slot(key, () => shardBody(9001 - key, mineral));
+    const key = -2 - (mineral * ROCK_SHARD_VARIANTS + variant);
+    const cut = variant < ROCK_WEDGE_VARIANTS ? wedgeBody : shardBody;
+    return this.slot(key, () => cut(9001 - key, mineral));
   }
 
   /** The body in row `slot` is drawn turned this way at radius `size`: write its cells again once it has turned past them. */

@@ -1,7 +1,7 @@
+import { SHIP } from '../../shared/constants/gameplay';
 import { CONTOUR_BRIDGE } from '../../shared/contourBridge';
 import { contourLockVelocity } from '../../shared/contourLock';
 import { sampleGradient, sampleHeight } from '../../shared/heightfield';
-import { loadoutCruise } from '../../shared/loadoutStats';
 import { getTerrainField } from '../../shared/terrainField';
 import { WORLD } from '../../shared/world';
 import type { ContourBridge, ContourLockState, Position } from '../../shared-types';
@@ -61,7 +61,7 @@ export class CooperativeContourBridges {
       const velocity = contourLockVelocity(
         actor.position,
         transit.target,
-        loadoutCruise(actor) * CONTOUR_BRIDGE.draftMultiplier
+        SHIP.MAX_VELOCITY * CONTOUR_BRIDGE.draftMultiplier
       );
       actor.velocity = velocity ?? { x: 0, y: 0 };
       actor.angle = Math.atan2(-actor.velocity.y, actor.velocity.x);

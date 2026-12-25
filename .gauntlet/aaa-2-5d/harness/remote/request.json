@@ -2,20 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-a",
-      "case": "a",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-b",
-      "case": "b",
+      "id": "command-p",
+      "case": "p",
       "runner": "ubuntu-24.04-arm",
       "minutes": 30
     }
   ],
   "collect": "results",
-  "command": "\nmkdir -p results; export TEST_SUITE=e2e; G=src/rendering/stage/canvasStageRenderer.ts; cp $G /tmp/o.ts\nfor v in 0.025-0.02 0.045-0.02 0.07-0.02 0.045-0.035 9-9; do sed -e \"s/  every: 0.025,/  every: ${v%-*},/\" -e \"s/  turned: 0.02,/  turned: ${v#*-},/\" /tmp/o.ts > $G; echo \"$v $(grep -c \"  every: ${v%-*},\\|  turned: ${v#*-},\" $G)\" >> results/variants.txt; npm run build > /dev/null || exit 1; cp -r dist /tmp/dist-$v; done\nfor i in 1 2; do for v in 0.025-0.02 0.045-0.02 0.07-0.02 0.045-0.035 9-9; do rm -r dist; cp -r /tmp/dist-$v dist; npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"whole launch\" --reporter=json --outputFile.json=results/e$v-$i.json; done; done; exit 0",
-  "askedAt": 1798174466621,
+  "command": "\nexport TEST_SUITE=e2e; echo cz1vcGVuKCd0ZXN0cy9nYW1lL2pvaW5pbmcudGVzdC50cycpLnJlYWQoKQpoZWFkPXNbOnMuaW5kZXgoInRlc3QoIildCmJvZHk9IiIidGVzdCgnc2hvdHMnLCBhc3luYyAoeyBnYW1lLCBicm93c2VyIH0pID0+IHsKICBjb25zdCBwaWxvdCA9IGF3YWl0IG9wZW5HYW1lKGJyb3dzZXIsIGdhbWUsICdwaG9uZScsIDMpOwogIGNvbnN0IGZyYW1lcyA9IG5ldyBGcmFtZXMoW3BpbG90LnBhZ2VdLCBnYW1lKTsKICBjb25zdCBzaG90ID0gKG46IHN0cmluZykgPT4gcGlsb3QucGFnZS5zY3JlZW5zaG90KHsgcGF0aDogYCR7cHJvY2Vzcy5lbnYuU0hPVFN9LyR7bn0ucG5nYCB9KTsKICB0cnkgewogICAgY29uc3Qgc3RhcnQgPSBzdGFydFNjcmVlbihwaWxvdC5wYWdlKTsKICAgIGF3YWl0IHN0YXJ0LnBpbG90TmFtZS5maWxsKCdKdW5vJyk7CiAgICBhd2FpdCBmcmFtZXMucGxheSgyMCk7IGF3YWl0IHNob3QoJzAwMCcpOwogICAgYXdhaXQgZnJhbWVzLmFjdCgoKSA9PiBzdGFydC5qb2luLmNsaWNrKCkpOwogICAgYXdhaXQgcGxheWZpZWxkKHBpbG90LnBhZ2UpLndhaXRGb3IoeyBzdGF0ZTogJ3Zpc2libGUnIH0pOwogICAgZm9yIChsZXQgaSA9IDE7IGkgPD0gOTsgaSsrKSB7IGF3YWl0IGZyYW1lcy5wbGF5KDMwKTsgYXdhaXQgc2hvdChTdHJpbmcoaSAqIDMwKS5wYWRTdGFydCgzLCAnMCcpKTsgfQogIH0gZmluYWxseSB7IGF3YWl0IHBpbG90LmNvbnRleHQuY2xvc2UoKTsgfQp9LCAxMTBfMDAwKTsKIiIiCm9wZW4oJ3Rlc3RzL2dhbWUvenpzaG90LnRlc3QudHMnLCd3Jykud3JpdGUoaGVhZCtib2R5KQo= | base64 -d > /tmp/mk.py; python3 /tmp/mk.py\nfor v in long new old; do [ $v = old ] && sed -i \"s/launchScale: LAUNCH_SCALE_STEP,/launchScale: 1,/\" src/rendering/stage/titleStage.ts; [ $v = new ] && sed -i \"s/  every: 0.07,/  every: 0.025,/\" src/rendering/stage/canvasStageRenderer.ts; [ $v = long ] && sed -i \"s/  every: 0.025,/  every: 0.07,/\" src/rendering/stage/canvasStageRenderer.ts; npm run build >/dev/null || exit 1; mkdir -p results/$v; SHOTS=$PWD/results/$v npx vitest run --config config/testing/vitest.ts tests/game/zzshot.test.ts 2>&1 | tail -20; done; exit 0",
+  "askedAt": 1798174502552,
   "target": "dd19aa43803120b0f45d24d1868e41fa2084f201 with uncommitted edits"
 }

@@ -224,11 +224,11 @@ function clampInto(
 
 /**
  * Where a payout from `source` may stand, best first: over the fire, or under it when your ship is
- * on its upper side, then beside, over and under your own hull, then out past the crew on either side.
+ * on its upper side, then beside, over and under your own hull.
  */
 function payoutSpots(
   source: { x: number; y: number },
-  hulls: readonly HudHull[],
+  own: HudHull | undefined,
   across: number,
   up: number,
   down: number,
@@ -236,7 +236,6 @@ function payoutSpots(
 ): { x: number; y: number }[] {
   const over = { x: source.x, y: source.y - lift };
   const under = { x: source.x, y: source.y + lift };
-  const own = hulls[0];
   if (own === undefined) {
     return [over, under];
   }
@@ -248,8 +247,6 @@ function payoutSpots(
     { x: beside, y: source.y },
     { x: source.x, y: own.y - own.r - HULL_GAP - down },
     { x: source.x, y: own.y + own.r + HULL_GAP + up },
-    { x: Math.max(...hulls.map((hull) => hull.x + hull.r)) + HULL_GAP + across, y: own.y },
-    { x: Math.min(...hulls.map((hull) => hull.x - hull.r)) - HULL_GAP - across, y: own.y },
   ];
 }
 
@@ -651,7 +648,7 @@ export class HudFx {
     const up = big * 0.5 + (beat.furnace && tier.word !== null ? big * 0.2 + stampPx(compact) : 0);
     const down = big * 0.5 + (beat.furnace ? captionPx(tier, compact) * 1.35 : 0);
     project(p0, beat.origin);
-    const spots = payoutSpots(p0, hulls, across, up, down, compact ? LIFT.phone : LIFT.desktop);
+    const spots = payoutSpots(p0, hulls[0], across, up, down, compact ? LIFT.phone : LIFT.desktop);
     for (const spot of spots) {
       clampInto(spot, safe, across, up, down);
     }

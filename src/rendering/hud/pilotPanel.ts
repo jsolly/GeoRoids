@@ -9,7 +9,6 @@ import { HULL_CRITICAL, hullInk } from './hudModel';
 import type { HudMotion } from './hudMotion';
 import {
   chevron,
-  drawHullPlate,
   drawValue,
   formatRange,
   HUD_INK,
@@ -35,11 +34,8 @@ interface PanelMetrics {
   oreH: number;
   orePx: number;
   creditsPx: number;
-  /** The words that name the hold and the credits. */
-  wordPx: number;
   towPx: number;
   segments: number;
-  oreSegments: number;
 }
 
 const DESKTOP: PanelMetrics = {
@@ -54,10 +50,8 @@ const DESKTOP: PanelMetrics = {
   oreH: 11,
   orePx: 20,
   creditsPx: 18,
-  wordPx: 14,
   towPx: 16,
   segments: 10,
-  oreSegments: 6,
 };
 
 const PHONE: PanelMetrics = {
@@ -72,10 +66,8 @@ const PHONE: PanelMetrics = {
   oreH: 8,
   orePx: 15.5,
   creditsPx: 14.5,
-  wordPx: 11.5,
   towPx: 13,
   segments: 8,
-  oreSegments: 5,
 };
 
 /** What a blow on its way would take blinks this often: three times a second at the very most. */
@@ -95,7 +87,7 @@ export function pilotPanelAnchors(
   out.counterPx = m.creditsPx;
   out.points.x = rect.x + m.iconX;
   out.points.y = rect.y + m.rowYs.credits;
-  out.ore.x = rect.x + m.barX + (rect.width - m.barX) * 0.46;
+  out.ore.x = rect.x + m.barX + (rect.width - m.barX) * 0.36;
   out.ore.y = rect.y + m.rowYs.ore;
 }
 
@@ -103,12 +95,6 @@ export function pilotPanelAnchors(
 export function pilotPanelFold(compact: boolean, open: number): number {
   const rows = (compact ? PHONE : DESKTOP).rowYs;
   return (rows.tow - rows.credits) * (1 - open);
-}
-
-/** Where the ore gauge starts after its word. */
-function oreWordRoom(ctx: CanvasRenderingContext2D, m: PanelMetrics): number {
-  ctx.font = valueFont(m.wordPx, 700);
-  return ctx.measureText('ORE').width + 7;
 }
 
 /** Credits that are not moving step back, so the hull is what the panel says first. */
@@ -166,8 +152,8 @@ function creditFlare(
 /**
  * The pilot panel: your hull first and largest, your hold, your credits, and the tow while there is
  * one. What a called blow would take blinks at the end of the bar it would come off. Once the hull
- * is critical its figure takes the same red plate here as on the ship itself (`ShipTags`), in the
- * place it always has. The tool's charge is on its own key.
+ * is critical its figure stands on the ship itself (`ShipTags`) and the bar takes the whole row, so
+ * the number is only ever in one place. The tool's charge is on its own key.
  */
 export function drawPilotPanel(
   ctx: CanvasRenderingContext2D,
@@ -178,8 +164,7 @@ export function drawPilotPanel(
   /** The soonest called blow, if any. */
   crash: CollisionThreat | undefined,
   compact: boolean,
-  now: number,
-  clear: number
+  now: number
 ): void {
   const m = compact ? PHONE : DESKTOP;
   const { x, y, width: w } = rect;
@@ -197,7 +182,6 @@ export function drawPilotPanel(
     cut: m.cut,
     flipped: true,
     now,
-    clear,
     // A payout landing sweeps gold light across the slab; a hit shows on the bar it came off.
     sweep: fx.landedSweep(now),
     sweepInk: HUD_INK.points,
@@ -208,22 +192,12 @@ export function drawPilotPanel(
   const hullY = y + rowYs.hull;
   const shielded = pilot.shield > 0;
   kitGlyph(ctx, pilot.kitId, iconX, hullY, m.icon, shielded ? HUD_INK.shield : pilot.color);
-  ctx.font = valueFont(m.hullPx, 800);
-  // The room of a whole hull's figure, so the gauge never changes length as it drains.
-  const figureRoom = ctx.measureText(String(pilot.maxHealth)).width;
-  const hullRight = right - figureRoom - m.pad * 0.7;
+  let hullRight = right;
   if (hull >= HULL_CRITICAL) {
+    ctx.font = valueFont(m.hullPx, 800);
+    // The room of a whole hull's figure, so the gauge never changes length as it drains.
+    hullRight -= ctx.measureText(String(pilot.maxHealth)).width + m.pad * 0.7;
     drawValue(ctx, String(pilot.health), right, hullY + 1, m.hullPx, HUD_INK.text, 'right', 800);
-  } else {
-    drawHullPlate(
-      ctx,
-      right - figureRoom / 2,
-      hullY,
-      figureRoom,
-      m.hullPx * 0.94,
-      String(pilot.health),
-      m.hullPx * 0.88
-    );
   }
   const hullFlash = motion.hitFlash(now);
   segmentedBar(
@@ -255,20 +229,20 @@ export function drawPilotPanel(
   const full = pilot.cargo >= pilot.cargoCapacity;
   const spill = motion.spillFlash(now);
   const spilling = motion.oreTrail() > pilot.cargo / pilot.cargoCapacity;
+  ctx.font = valueFont(m.hullPx, 800);
+  const oreRight = right - ctx.measureText(String(pilot.maxHealth)).width - m.pad * 0.7;
   crateIcon(ctx, iconX, oreY, m.icon * 0.72, HUD_INK.cargo);
-  const oreX = barX + oreWordRoom(ctx, m);
-  drawValue(ctx, 'ORE', barX, oreY + 0.5, m.wordPx, HUD_INK.label, 'left', 700);
   const pulse = fx.orePulse(now);
   segmentedBar(
     ctx,
-    oreX,
+    barX,
     oreY - m.oreH / 2,
-    hullRight - oreX,
+    oreRight - barX,
     m.oreH,
     pilot.cargo / pilot.cargoCapacity,
     HUD_INK.cargo,
     {
-      segments: m.oreSegments,
+      segments: m.segments,
       flash: Math.max(0.7 * pulse, spill),
       trail: motion.oreTrail(),
       bite: bite(crash?.stakes.ore ?? 0, pilot.cargoCapacity),
@@ -281,9 +255,9 @@ export function drawPilotPanel(
     ctx.strokeStyle = fx.orePulseColor();
     ctx.lineWidth = 2;
     ctx.strokeRect(
-      oreX - 2 - grow,
+      barX - 2 - grow,
       oreY - m.oreH / 2 - 2 - grow,
-      hullRight - oreX + 4 + grow * 2,
+      oreRight - barX + 4 + grow * 2,
       m.oreH + 4 + grow * 2
     );
     ctx.globalAlpha = 1;
@@ -321,11 +295,6 @@ export function drawPilotPanel(
     'left',
     700
   );
-  const digits = ctx.measureText(text).width;
-  ctx.font = valueFont(m.wordPx, 700);
-  if (barX + digits + 8 + ctx.measureText('CREDITS').width <= right) {
-    drawValue(ctx, 'CREDITS', right, creditsY + 0.5, m.wordPx, HUD_INK.label, 'right', 700);
-  }
 
   ctx.globalAlpha = Math.max(0, motion.towRow() * 2 - 1);
   if (pilot.tow) {

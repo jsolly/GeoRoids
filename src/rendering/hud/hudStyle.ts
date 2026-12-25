@@ -121,20 +121,7 @@ function cachedGradient(
   return gradient;
 }
 
-/** What a slab's glass keeps of its body while something the pilot must see is behind it. */
-const CLEAR_GLASS = 0.2;
-
-/** The strength of a slab's body at `clear`, 0 (solid) to 1 (a danger or a goal behind it). */
-export function glassAlpha(clear: number): number {
-  return 1 - (1 - CLEAR_GLASS) * Math.max(0, Math.min(1, clear));
-}
-
 interface PanelOptions {
-  /**
-   * 0..1 how clear the body goes for a danger or a goal behind it (`seeThrough.ts`). Its edges and
-   * everything written on it stay.
-   */
-  clear?: number;
   /** Identity color of the lower-right rim. */
   rim: string;
   cut?: number;
@@ -155,8 +142,8 @@ const GLINT_SHARE = 0.32;
 
 /**
  * Paints one lit HUD slab: drop shadow, a body lit from the upper left, a bright bevel on the lit
- * edges, and a rim on the shaded edges. It is solid until a danger or a goal passes behind it; a
- * crewmate behind one is marked at its edge (`edgeMarkers.ts`).
+ * edges, and a rim on the shaded edges. It is always solid: whatever flies behind it is out of
+ * sight, and `edgeMarkers.ts` or `threatMarks.ts` marks it at the slab's edge.
  */
 export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options: PanelOptions) {
   const { x, y, width: w, height: h } = rect;
@@ -168,7 +155,6 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
   ctx.save();
   // A slab sliding in or out fades as one piece.
   const presence = ctx.globalAlpha;
-  ctx.globalAlpha = presence * glassAlpha(options.clear ?? 0);
   // Short shadow down and right, away from the key light.
   chamferPath(ctx, x + 3, y + 4, w, h, cut, flipped);
   ctx.fillStyle = 'rgba(0, 0, 6, 0.42)';

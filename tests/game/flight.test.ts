@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 import { playfield } from '../../scripts/ci-browser-sanity-controls';
+import { CONTOUR_LOCK } from '../../shared/contourLock';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
@@ -19,8 +20,10 @@ const HALF_SECOND = 30;
 const DRAWN_IN_FRAMES = 20;
 /** The most the line turns between two reports, in radians. */
 const LINE_BEND = 0.05;
-/** Longer than a cruising pilot takes to come within reach of a contour line from this start. */
-const NEXT_LINE_FRAMES = 600;
+/** Open sky a little short of a contour line the ship heads for. */
+const SHORT_OF_A_LINE = { x: 700, y: 300 };
+/** Two seconds of cruise: more than the ship needs to reach that line. */
+const TWO_SECONDS = 120;
 /** Two thirds of a second without a repaint: a busy machine, or a long screenshot. */
 const STALL_FRAMES = 40;
 /** Three seconds without one: longer than the page makes up, so it drops steps it never flew. */
@@ -142,7 +145,7 @@ test('A pilot whose page hangs for three seconds flies on in step with the world
   }
 });
 
-test('A desktop pilot sees on the action bar when a contour is in reach, catches it with Shift with their nose down the line at once, and lets it go again', async ({
+test('A desktop pilot sees on the action bar that a contour is coming into reach, catches it with one early press of Shift, turns once onto the line without swinging back, and lets it go again', async ({
   game,
   browser,
 }) => {
@@ -157,26 +160,44 @@ test('A desktop pilot sees on the action bar when a contour is in reach, catches
   try {
     await frames.act(() => joinAs(pilot.page, 'Pilot'));
     await playfield(pilot.page).focus();
-    let flown = 0;
-    while (!(await lock.isEnabled()) && flown < NEXT_LINE_FRAMES) {
-      await frames.play(1);
-      flown += 1;
-    }
-    expect(await shown()).toEqual({ reads: 'LockShift', ready: true, held: false });
+    await frames.act(() => pilot.page.keyboard.press('KeyD'));
+    // Clear sky: no rock stands by the line.
+    game.leaveBouldersAt();
+    game.place(await pilot.seen.pilotId(), SHORT_OF_A_LINE);
+    await frames.until(
+      async () => !(await lock.isEnabled()),
+      'the button says no line is near',
+      HALF_SECOND
+    );
+    await frames.until(() => lock.isEnabled(), 'the button offers the line ahead', TWO_SECONDS);
+    expect(await shown()).toEqual({ reads: 'LOCKSHIFT', ready: true, held: false });
 
-    // The button turns on the frame that catches the line.
+    // The line is still ahead: the press holds until the ship gets to it, and nothing is refused.
     await frames.act(() => pilot.page.keyboard.press('Shift'));
     await frames.play(1);
-    expect(await shown()).toEqual({ reads: 'LockShift', ready: true, held: true });
+    expect((await shown()).held).toBe(false);
+    await frames.until(
+      async () => (await shown()).held,
+      'the held press catches the line',
+      CONTOUR_LOCK.pressHoldFrames
+    );
+    expect(await shown()).toEqual({ reads: 'LOCKSHIFT', ready: true, held: true });
 
-    // The line draws the hull in from the side, but the nose already points along it: from the
-    // first frame on it turns only as the line does.
+    // The line draws the hull in from the side while the nose banks onto the way the ride goes:
+    // one turn, which it never takes back faster than the line itself bends, and by the time the
+    // hull is on the line it turns only as the line does.
     const caughtAt = (await reportedHeadings(pilot.page)).length - 1;
     await frames.play(DRAWN_IN_FRAMES);
-    // The first step is the turn onto the line itself.
-    const [, ...steps] = headingSteps((await reportedHeadings(pilot.page)).slice(caughtAt));
-    expect(steps.length).toBeGreaterThan(0);
-    expect(Math.max(...steps.map(Math.abs))).toBeLessThan(LINE_BEND);
+    const steps = headingSteps((await reportedHeadings(pilot.page)).slice(caughtAt));
+    const settled = steps.slice(-steps.length / 4);
+    expect(settled.length).toBeGreaterThan(0);
+    const turned = steps.reduce((sum, step) => sum + step, 0);
+    // The line crosses the ship's course, so the short way onto it is less than half a turn.
+    expect(Math.abs(turned)).toBeGreaterThan(LINE_BEND);
+    expect(Math.abs(turned)).toBeLessThan(Math.PI);
+    const way = Math.sign(turned);
+    expect(Math.min(...steps.map((step) => step * way))).toBeGreaterThan(-LINE_BEND);
+    expect(Math.max(...settled.map(Math.abs))).toBeLessThan(LINE_BEND);
 
     await frames.act(() => pilot.page.keyboard.press('Shift'));
     await frames.play(1);
@@ -187,11 +208,8 @@ test('A desktop pilot sees on the action bar when a contour is in reach, catches
   }
 });
 
-/** Open sky a little short of a contour line, and a boulder the ship noses into beside that line. */
-const SHORT_OF_A_LINE = { x: 700, y: 300 };
+/** A boulder the ship noses into beside that line. */
 const BOULDER_BY_THE_LINE = { x: 810, y: 300 };
-/** Two seconds of cruise: more than the ship needs to reach the boulder, or the line without it. */
-const TWO_SECONDS = 120;
 /** On that line, and a boulder just touching the hull there with the line running clear of it. */
 const ON_THE_LINE = { x: 795, y: 300 };
 const BOULDER_ASTERN = { x: 740.2, y: 354.8 };

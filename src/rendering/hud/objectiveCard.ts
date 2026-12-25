@@ -219,8 +219,7 @@ export class ObjectiveCard {
     slot: HudRect,
     objective: HudObjective,
     compact: boolean,
-    now: number,
-    clear: number
+    now: number
   ): void {
     const rect = this.place(ctx, slot, compact);
     const m = compact ? PHONE : DESKTOP;
@@ -228,7 +227,6 @@ export class ObjectiveCard {
     paintPanel(ctx, rect, {
       rim: ACCENT,
       now,
-      clear,
       cut: compact ? 7 : 10,
     });
     ctx.beginPath();

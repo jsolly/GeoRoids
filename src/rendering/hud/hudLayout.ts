@@ -110,10 +110,9 @@ const DESKTOP = {
   radarPlate: 10,
   gap: 8,
   eventHeight: 32,
-  /** The action keys, two by two in the bottom left corner (`ActionControls.svelte`), in pixels. */
-  dock: { width: 196, height: 124 },
-  /** The same on a screen with room for larger ones. */
-  largeDock: { width: 224, height: 140, fromWidth: 1360, fromHeight: 860 },
+  /** The action keys, in two rows in the bottom left corner (`ActionControls.svelte`), in pixels. */
+  dockWidth: 270,
+  dockHeight: 96,
   promptHalfWidth: 150,
 } as const;
 
@@ -150,7 +149,7 @@ const PHONE = {
 /** The mineral key: one row a mineral, standing left of the radar, or over an upright phone's. */
 const MINERAL_KEY = { width: 92, height: 74, gap: 18 } as const;
 /** What the radar's north tab and its bezel take above its rim. */
-export const RADAR_CROWN = 20;
+const RADAR_CROWN = 20;
 
 /** The page's context prompt ("Enter"): one touch target tall, over the bottom controls. */
 const PROMPT_HEIGHT = 44;
@@ -262,12 +261,7 @@ export function computeHudLayout(
       y: miniMap.y - RADAR_CROWN - DESKTOP.gap - DESKTOP.eventHeight,
       width: size,
     };
-    const { largeDock } = DESKTOP;
-    const keys =
-      viewport.width >= largeDock.fromWidth && viewport.height >= largeDock.fromHeight
-        ? largeDock
-        : DESKTOP.dock;
-    const dock = { width: keys.width / scale, height: keys.height / scale };
+    const dock = { width: DESKTOP.dockWidth / scale, height: DESKTOP.dockHeight / scale };
     const controls = {
       x: 0,
       y: units.height - 16 / scale - dock.height,

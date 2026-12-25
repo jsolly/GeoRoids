@@ -113,8 +113,8 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Movement values',
       paragraphs: [
-        `With stock parts, both kits share thrust ${SHIP.THRUST}, maximum velocity ${SHIP.MAX_VELOCITY}, and turn rate ${SHIP.TURN_SPEED} degrees per second, regardless of cargo or saved hull mass; an engine or hull fitted in the Hangar can change thrust and turn rate. Terrain still affects flight. The simulation runs at ${GAME.FPS} frames per second.`,
-        `Shift, a desktop right-click, or the Contour Lock button catches the nearest visible contour within ${CONTOUR_LOCK.captureRadius} world units. Desktop A/D/S keys, the scroll wheel, and mobile flicks can catch an adjacent line within ${CONTOUR_LOCK.hopRadius} world units or reverse along the current line. Locked travel follows its curves at ${CONTOUR_LOCK.speedMultiplier} times maximum contour cruise. Tap the same control again to release. Ordinary steering is ignored while locked; damage, the wall, asteroid contact even while protected, a shove above cruise speed, opening a menu or map, death, and furnace travel also release it, while lasers pass through invulnerable hulls without releasing it. There is no charge or cooldown.`,
+        `With stock parts, both kits share thrust ${SHIP.THRUST}, maximum velocity ${SHIP.MAX_VELOCITY}, and turn rate ${SHIP.TURN_SPEED} degrees per second, regardless of cargo or saved hull mass; an engine or hull fitted in the Hangar can change thrust, maximum velocity and turn rate. Terrain still affects flight. The simulation runs at ${GAME.FPS} frames per second.`,
+        `Shift, a desktop right-click, or the Contour Lock button catches the nearest visible contour within ${CONTOUR_LOCK.captureRadius} world units. The line it would catch glows softly before you press; a press up to ${(CONTOUR_LOCK.pressHoldFrames / GAME.FPS).toFixed(1)} seconds early holds until the ship reaches it. Desktop A/D/S keys, the scroll wheel, and mobile flicks can catch an adjacent line within ${CONTOUR_LOCK.hopRadius} world units or reverse along the current line. Locked travel follows its curves at ${CONTOUR_LOCK.speedMultiplier} times maximum contour cruise. Tap the same control again to release. Ordinary steering is ignored while locked; damage, the wall, asteroid contact even while protected, a shove above cruise speed, opening a menu or map, death, and furnace travel also release it, while lasers pass through invulnerable hulls without releasing it. There is no charge or cooldown.`,
       ],
     },
     {
@@ -265,7 +265,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Lifecycle and health values',
       paragraphs: [
-        `Explosion duration is ${frameValue(SHIP.EXPLODE_DURATION_FRAMES)}; respawn delay is ${frameValue(SHIP.RESPAWN_DELAY_FRAMES)}. New pilots arrive, and every ship respawns, on a ring ${TOWN_SPAWN_RADIUS} units from the center of Town Square, at a place clear of other ships and rocks when there is one. Carried points are lost on death; banked points survive.`,
+        `Explosion duration is ${frameValue(SHIP.EXPLODE_DURATION_FRAMES)}; respawn delay is ${frameValue(SHIP.RESPAWN_DELAY_FRAMES)}. New pilots arrive, and every ship respawns, on a ring ${TOWN_SPAWN_RADIUS} units from the center of Town Square, at a place clear of other ships, and of rocks as they drift by, when there is one. Carried points are lost on death; banked points survive.`,
         `Health regeneration restores ${SHIP.HEALTH_REGEN_FRACTION_PER_SECOND * 100}% of current max health per second after a ${SHIP.HEALTH_REGEN_DELAY} second delay (${calculateHealthRegenDelayFrames()} frames).`,
       ],
     },
@@ -280,7 +280,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Display and HUD values',
       paragraphs: [
-        `The shared simulation runs at ${GAME.FPS} frames per second. The local minimap reaches ${WORLD.minimapRadius} units, tightening as far as 500 while the whole crew is close. Lit hearths appear there after the crew reveals them; dark furnace foundations inside that radar stay marked. Fire trails appear on that radar and on the full-screen universe map only after a furnace is lit, and they turn at right angles back to ${TOWN_HEARTH.name}. The universe map also shows the shared exploration chart and other discovered assets across the ${WORLD.radius.toLocaleString('en-US')}-unit world. M or the on-screen Map button opens the overview; M, Escape, or Close returns to flight. Touch chrome hides those keyboard badges. The local minimap shows every rock in range as a dot in its mineral's color and each pilot as an arrow in their crew color (teal for you); the universe map uses each pilot's hull silhouette.`,
+        `The shared simulation runs at ${GAME.FPS} frames per second. The local minimap uses a ${WORLD.minimapRadius}-unit radar radius. Lit hearths appear there after the crew reveals them; dark furnace foundations inside that radar stay marked. Fire trails appear on that radar and on the full-screen universe map only after a furnace is lit, and they turn at right angles back to ${TOWN_HEARTH.name}. The universe map also shows the shared exploration chart and other discovered assets across the ${WORLD.radius.toLocaleString('en-US')}-unit world. M or the on-screen Map button opens the overview; M, Escape, or Close returns to flight. Touch chrome hides those keyboard badges. The local minimap shows each pilot as an arrow in their crew color (teal for you); the universe map uses each pilot's hull silhouette.`,
       ],
     },
     {

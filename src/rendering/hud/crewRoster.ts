@@ -1,5 +1,5 @@
 import type { HudLayout } from './hudLayout';
-import { crewHullInk, HULL_FAILING, HULL_WORN, type HudCrewMember } from './hudModel';
+import { crewHullInk, HULL_CRITICAL, HULL_WORN, type HudCrewMember } from './hudModel';
 import {
   chevron,
   drawValue,
@@ -20,7 +20,7 @@ const GONE_MS = 20_000;
 /**
  * The roster's rows: your partners. A partner never just disappears from it: one who is down,
  * respawning or cut off keeps their row, and the row says which. Nor do rows trade places as the
- * crew moves: the ones with room are whoever needs help and then the nearest, but each stands
+ * crew moves: the ones with room are whoever needs a rescue and then the nearest, but each stands
  * where it joined, so a glance always finds the same partner in the same place.
  */
 export class CrewRows {
@@ -63,7 +63,6 @@ export class CrewRows {
       (a, b) =>
         Number(a.gone) - Number(b.gone) ||
         Number(b.rescue !== null) - Number(a.rescue !== null) ||
-        Number(failing(b)) - Number(failing(a)) ||
         a.distance - b.distance
     );
     const shown = new Set(urgent.slice(0, room));
@@ -105,16 +104,14 @@ type RowLook = (typeof ROW)['desktop' | 'phone'];
 /**
  * The crew roster: your partners, and nothing at all while you fly alone. Every row says who, in
  * their callsign color, how far and which way, and what is left of their hull. A partner in trouble
- * keeps the same places: the hull's figure joins its bar in amber, a partner about to go down has
- * their whole row beat red, and a downed one's takes the medic's cross and its bar turns into the
- * time left to reach them.
+ * keeps the same dark plate and the same places: the hull's figure joins its bar in amber, and a
+ * downed partner's row takes the medic's cross and its bar turns into the time left to reach them.
  */
 export function drawCrewRoster(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
   rows: readonly HudCrewMember[],
-  now: number,
-  clear: number
+  now: number
 ): void {
   const { roster, compact } = layout;
   if (rows.length === 0) {
@@ -125,13 +122,8 @@ export function drawCrewRoster(
   const rect = { x: roster.x, y: roster.y, width: roster.width, height };
   ctx.save();
   paintPanel(ctx, rect, {
-    rim: visible.some((member) => member.downed)
-      ? RESCUE_INK
-      : visible.some(failing)
-        ? HUD_INK.danger
-        : HUD_INK.teammate,
+    rim: visible.some((member) => member.downed) ? RESCUE_INK : HUD_INK.teammate,
     now,
-    clear,
     cut: compact ? 10 : CUT,
   });
   visible.forEach((member, index) => {
@@ -139,11 +131,6 @@ export function drawCrewRoster(
     drawRow(ctx, member, rect, y, roster.rowHeight, compact ? ROW.phone : ROW.desktop, now);
   });
   ctx.restore();
-}
-
-/** Still flying, but one more blow from going down. */
-function failing(member: HudCrewMember): boolean {
-  return !(member.dead || member.gone || member.downed) && member.health < HULL_FAILING;
 }
 
 function drawRow(
@@ -157,31 +144,18 @@ function drawRow(
 ): void {
   const { rescue } = member;
   const away = member.dead || member.gone;
-  const dying = failing(member);
-  const trouble = rescue !== null || dying;
-  const beat = 0.5 + 0.5 * Math.sin(now / 200);
+  const failing = !away && rescue === null && member.health < HULL_CRITICAL;
+  const trouble = rescue !== null || failing;
   const lineY = y + look.line;
   const subY = y + look.sub;
   const left = rect.x + look.pad + 3;
   const right = rect.x + rect.width - look.pad;
 
+  // The tab in the pilot's color marks the row as theirs; in trouble it is broad, amber and beats.
+  ctx.fillStyle = trouble ? RESCUE_INK : member.color;
+  ctx.globalAlpha = trouble ? 0.7 + 0.3 * Math.sin(now / 200) : 0.85;
   // It starts under the cut corner.
   const top = Math.max(y + 2, rect.y + look.tab);
-  if (dying) {
-    // The whole row beats red, clear of the panel's edges.
-    ctx.fillStyle = HUD_INK.danger;
-    ctx.globalAlpha = 0.24 + 0.34 * beat;
-    ctx.beginPath();
-    ctx.moveTo(rect.x + 2, top);
-    ctx.lineTo(rect.x + 2 + top - y, y + 1);
-    ctx.lineTo(rect.x + rect.width - 2, y + 1);
-    ctx.lineTo(rect.x + rect.width - 2, y + height - 1);
-    ctx.lineTo(rect.x + 2, y + height - 1);
-    ctx.fill();
-  }
-  // The tab in the pilot's color marks the row as theirs; in trouble it is broad and beats.
-  ctx.fillStyle = dying ? HUD_INK.danger : trouble ? RESCUE_INK : member.color;
-  ctx.globalAlpha = trouble ? 0.7 + 0.3 * beat : 0.85;
   ctx.fillRect(rect.x + 2, top, trouble ? 5 : 2.5, y + height - 2 - top);
   ctx.globalAlpha = 1;
 
@@ -257,6 +231,6 @@ function drawRow(
     member.health,
     crewHullInk(member.health),
     hurt ? `${Math.ceil(member.health * 100)}%` : null,
-    dying ? BRIGHT : HUD_INK.warning
+    failing ? BRIGHT : HUD_INK.warning
   );
 }

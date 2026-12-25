@@ -78,8 +78,7 @@ export function drawEventChip(
   /** Its plate (`eventChipRect`). */
   rect: HudRect | null,
   slideIn: number,
-  now: number,
-  clear: number
+  now: number
 ): void {
   if (!event || !rect) {
     return;
@@ -90,7 +89,7 @@ export function drawEventChip(
   ctx.save();
   ctx.globalAlpha = 1 - (1 - slideIn) ** 3;
   const beat = event.active ? 0.5 + 0.5 * Math.sin(now / 260) : 0;
-  paintPanel(ctx, rect, { rim: EVENT_INK, cut: height * 0.3, clear });
+  paintPanel(ctx, rect, { rim: EVENT_INK, cut: height * 0.3 });
   eventIcon(ctx, event.icon, x + look.pad + look.icon, cy, look.icon * (1 + 0.1 * beat), EVENT_INK);
   if (look.name > 0) {
     const nameX = x + look.pad + look.icon * 2 + 6;

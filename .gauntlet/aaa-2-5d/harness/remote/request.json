@@ -4,29 +4,25 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 30
+      "minutes": 15
     }
   ],
-  "port": 4310,
-  "stackArgs": [
-    "--mode",
-    "dev"
-  ],
-  "command": "'bash' 'bounds.sh'",
-  "askedAt": 1798160366266,
+  "port": 4490,
+  "stackArgs": [],
+  "command": "'node' 'play.mjs' 'phone'",
+  "askedAt": 1798160371267,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r12/probe",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-title-r10/play",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r12/probe",
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r12/probe/out"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-title-r10/play"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/wt-p15-title",
         "."
       ],
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/p2r12/hh/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -35,5 +31,5 @@
       ]
     ]
   },
-  "target": "1a1a92cb67681a4ca579c5d4bb8d41c8f6d9a01d"
+  "target": "0aac59bcc3cbb8465dcb8fdb9d7216bd0dc33b4a"
 }

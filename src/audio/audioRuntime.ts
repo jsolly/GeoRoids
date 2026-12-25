@@ -31,6 +31,9 @@ let clockSample: { time: number; observedAt: number } | undefined;
 let clockProgress: 'not-observed' | 'advancing' | 'stalled' = 'not-observed';
 let contextRestarts = 0;
 let lastRestartReason: 'stalled-clock' | null = null;
+/** The browser has let the game play once: until then it holds every sound for the first touch. */
+let unlocked = false;
+const unlockListeners = new Set<() => void>();
 const sfxSessions = new Set<AudioSession>();
 const musicSessions = new Set<AudioSession>();
 const sfxStopHooks = new Set<() => void>();
@@ -230,6 +233,12 @@ function resumeFromGesture(event: Event): void {
 }
 
 function onContextStateChange(): void {
+  if (context?.state === 'running' && !unlocked) {
+    unlocked = true;
+    for (const listener of unlockListeners) {
+      listener();
+    }
+  }
   if (context?.state !== 'running') {
     stopClockMonitor();
     stopSources();
@@ -420,6 +429,17 @@ function muteSfxKeepSession(): void {
   }
 }
 
+/** Whether the sound the player has on is still held back until the first touch, click or key. */
+export function soundAwaitsTouch(): boolean {
+  return !unlocked && typeof AudioContext !== 'undefined' && (soundIsOn() || musicIsOn());
+}
+
+/** Told once, when the browser lets the first sound out. */
+export function subscribeSoundUnlocked(listener: () => void): () => void {
+  unlockListeners.add(listener);
+  return () => unlockListeners.delete(listener);
+}
+
 /** Stop beds without tearing down a live Sound Effects session. */
 export function muteMusicKeepSession(): void {
   stopMusicSources();
@@ -468,6 +488,7 @@ export function disposeAudioRuntime(): void {
   document.removeEventListener('touchend', resumeFromGesture, true);
   document.removeEventListener('keydown', resumeFromGesture, true);
   listenersInstalled = false;
+  unlocked = false;
   const previous = context;
   previous?.removeEventListener('statechange', onContextStateChange);
   mixer?.dispose();

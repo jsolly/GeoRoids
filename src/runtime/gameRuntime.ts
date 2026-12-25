@@ -1,9 +1,15 @@
 import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
-import { sameLoadout } from '../../shared/loadout';
+import { TOWN_DECK_RADIUS } from '../../shared/furnaces';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../shared-types';
-import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
+import {
+  activateAudio,
+  disposeAudioRuntime,
+  setSound,
+  soundAwaitsTouch,
+  subscribeSoundUnlocked,
+} from '../audio/audioRuntime';
 import { mountMenuSounds } from '../audio/menuSounds';
 import {
   cancelLaunchMusic,
@@ -38,8 +44,11 @@ import {
 } from '../input/touchControls';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { readStoredResumeName } from '../network/services/resumeCredential';
+import { prepareTerrain } from '../physics/terrain/terrainSession';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
 import { crewCallsigns } from '../rendering/crewCallsigns';
+import { warmHud } from '../rendering/hud/hudWarmUp';
+import { hullScale } from '../rendering/scene/shipScene';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
@@ -108,6 +117,11 @@ interface GameRuntimeHosts {
 
 let activeRuntime: (() => void) | undefined;
 
+/** Every new pilot arrives round the middle of the world. */
+const TOWN_SQUARE = { x: 0, y: 0 } as const;
+/** Town Square's whole deck, for the camera to show beside a pilot who arrives there. */
+const TOWN_DECK = { ...TOWN_SQUARE, radius: TOWN_DECK_RADIUS } as const;
+
 /** How long the HUD takes to arrive with the launch's landing (`index.css`, `body[data-launch]`). */
 const HUD_ARRIVAL_MS = 1500;
 
@@ -125,6 +139,7 @@ function readLaunchArrival(): StageArrival | null {
     scale: view.scale,
     anchorX: view.x / window.innerWidth,
     anchorY: view.y / window.innerHeight,
+    hull: hullScale(ship),
   };
 }
 
@@ -195,36 +210,29 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(() => clientPerformance.observeServerRelease(undefined));
     cleanup.push(mountPerformanceMetrics());
     cleanup.push(mountNetworkStatus());
+    // The ship cards show each hull as it is fitted, lit as the stage lights it.
+    let portraits: Readonly<Partial<Record<ShipKitId, string>>> = Object.freeze({});
     const titleStage = mountTitleStage(
       hosts.titleCanvas,
       getSelectedShipKitId(),
       preferredOrStockLoadout(),
-      cameraMotionAllowed()
+      cameraMotionAllowed(),
+      (urls) => {
+        portraits = Object.freeze(urls);
+        notifyPresentation();
+      }
     );
     cleanup.push(() => titleStage.dispose());
-    // The ship cards show each hull as it is fitted, lit as the stage lights it.
-    let portraits: Readonly<Partial<Record<ShipKitId, string>>> = Object.freeze({});
-    const paintPortraits = () =>
-      titleStage.portraits((kit, url) => {
-        portraits = Object.freeze({ ...portraits, [kit]: url });
-        notifyPresentation();
-      });
-    paintPortraits();
-    let portrayed = preferredOrStockLoadout();
-    /** Put a refit made since on the title's ships and cards, before the title shows again. */
-    const refitTitle = () => {
-      const loadout = preferredOrStockLoadout();
-      if (!sameLoadout(portrayed, loadout)) {
-        portrayed = loadout;
-        titleStage.refit(loadout);
-        paintPortraits();
-      }
-    };
     cleanup.push(() => canvasManager.destroy());
     canvasManager.initialize(hosts.canvas, hosts.placeChrome, hosts.worldCanvas ?? null);
     const controller = GameController.getInstance();
     cleanup.push(() => controller.detachRuntime());
     controller.attachRuntime();
+    prepareTerrain(TOWN_SQUARE);
+    const hud = canvasManager.getContext();
+    if (hud) {
+      warmHud(hud);
+    }
 
     const fallbackName = generatePilotNickname();
     const initialName = readStoredResumeName() ?? '';
@@ -297,6 +305,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           }),
           portraits,
           pilotsOnline,
+          soundWaits: soundAwaitsTouch(),
         }),
         inPlay: isPlayViewOn(),
         crew: readCrewRescue(),
@@ -345,6 +354,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       )
     );
     cleanup.push(
+      subscribeSoundUnlocked(notifyPresentation),
       subscribeNetworkStatus(notifyPresentation),
       subscribeFieldHints(notifyPresentation)
     );
@@ -354,7 +364,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         soundEngine.settleScore(next !== null);
         titleStage.setCovered(next === 'hangar');
         if (previous === 'hangar' && !isPlayViewOn()) {
-          refitTitle();
+          titleStage.refit(preferredOrStockLoadout());
         }
         if (previous === 'universe-map' && next !== 'universe-map') {
           for (const map of mapControllers) {
@@ -383,6 +393,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       () => {
         setLaunchArrival('flying');
         soundEngine.holdWorld(true);
+        canvasManager.camera.arriveBeside(TOWN_DECK);
         titleStage.arrive(readLaunchArrival, {
           steer: (view) => canvasManager.setLaunchView(view),
           landed: (flown) => {
@@ -414,7 +425,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
         setLaunchArrival(null);
         soundEngine.holdWorld(false);
-        refitTitle();
+        titleStage.refit(preferredOrStockLoadout());
         titleStage.resume(getSelectedShipKitId());
         presentation.transition();
       },
@@ -479,6 +490,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           presentation.transition();
         }
         presentation.sample(now);
+        titleStage.playPainted();
       },
       reportFailure(error) {
         logger.error(

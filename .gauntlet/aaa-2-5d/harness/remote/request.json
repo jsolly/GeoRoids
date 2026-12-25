@@ -2,14 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-hangar-hands",
-      "case": "phone-hangar-hands",
-      "runner": "macos-15",
-      "minutes": 30
+      "id": "command",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798189397676,
-  "target": "546f9c1cc7dc9e4742c9a978e1718b30edb306c1"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/title-times.mjs\" --builds \"r8=$BESIDE_DIR,new=.\" --takes 2 --loads idle --headed 0 --cpu 1 --shots 1 --out times",
+  "askedAt": 1798189410963,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26 with uncommitted edits",
+  "beside": "357ed668ec4f411d80b36d22b19ed21d713afe26"
 }

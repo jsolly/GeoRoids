@@ -1136,19 +1136,8 @@ export const actions = {
     await captureIf(ctx, 'close-up');
     await sleep(settle);
     await closer(step.notches ?? 7, -1);
-    // Find a part under the pointer: the stage shows a hand over one. A phone's stage frames the
-    // ship lower and smaller, so its taps have spots of their own.
-    const phoneSpots = [
-      [0.44, 0.5],
-      [0.32, 0.5],
-      [0.56, 0.5],
-      [0.44, 0.42],
-      [0.44, 0.58],
-      [0.56, 0.58],
-      [0.2, 0.5],
-      [0.08, 0.58],
-    ];
-    const deskSpots = [
+    // Find a part under the pointer: the stage shows a hand over one.
+    const spots = [
       [0.42, 0.36],
       [0.45, 0.4],
       [0.48, 0.44],
@@ -1161,8 +1150,7 @@ export const actions = {
       [0.36, 0.52],
       [0.6, 0.5],
       [0.66, 0.56],
-    ].map(([x, y]) => [x + 0.02, y]);
-    const spots = (observer.touch ? phoneSpots : deskSpots).map(([x, y]) => at(x, y));
+    ].map(([x, y]) => (observer.touch ? at(x * 1.6 - 0.42, y) : at(x + 0.02, y)));
     let part = null;
     for (const spot of spots) {
       if (observer.touch) {

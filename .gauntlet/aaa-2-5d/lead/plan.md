@@ -1370,3 +1370,40 @@ in, or in the next one.
 
 **Rule for every piece:** no blurred shadow or backdrop blur on an element that first appears in play.
 Each new one costs a 200 to 500 ms freeze while the browser builds its shader.
+
+## Rocks after their round 10 (2026-12-25)
+
+8 won and 1 tied of 12, 7.9 (7.5 before). Hits, gold, crystal, scale, two breaks and the smash win: leave
+them. Two losses are against our own mockup, one against CYGNI's explosion. The lead's frames are
+`lead-look/k11/dmg.jpg` and `lead-look/k11/lost.jpg` in the lead's scratchpad.
+
+1. **The last stage keeps its body.** At 69% rubble is the best rock we have: dark mass, lit side, fire
+   at the wound. At 7% it is an even orange net, and ice an even white one: light, shade and
+   planes are gone exactly when the pilot stares at it. The lead asked for a stage "no one can miss",
+   and more cracks everywhere was the wrong answer. Instead:
+   - Cracks grow **out from where the bolts struck**, never evenly. Two to four deep, wide fissures
+     with walls and hot light down inside; thin hairlines elsewhere; at least half of every face whole.
+   - Light sits in the depth of a fissure and spills only onto its edges. Facet shading, the shadow
+     side and the rim stay the strongest thing at every health.
+   - In the last two hits the rock opens into **two to four slabs with real gaps**, shifting and
+     trembling against each other, and the break then parts along those same lines.
+   - *Check:* at 10% health, in greyscale, each mineral shows a light side, a dark side and three planes.
+2. **Ice and rubble against the mockup** (`mockups/in-game-scout-scan-contours-2.webp`):
+   - Ice is a slab with thick white seams and a black lower half. Make the body rounder and chunkier,
+     vary vein width from hair to thread with few thick ones, let the lit top fall off gradually, and
+     lift the shadow side to a deep blue that still shows its planes. Rim the whole outline, uneven.
+   - Rubble's seams are blotches and its lower third is lost in its own black halo. Thin, connected
+     seams; a faint cool light under the shadow side; a halo no darker than the ground's own shade.
+3. **Fragments die like their parent.** Now a glowing chunk becomes dull crumbs within four frames.
+   Crumbs keep the lit faces and color, then cool, shrink and scatter over 300 to 500 ms.
+4. **What can hurt looks it.** The judge lost 25 hull to a piece that looked like harmless debris. A
+   dangerous fragment has a heavy outline and hot rim; chips are smaller, dimmer and soon gone.
+5. **Explosion depth, metal and rubble first.** CYGNI's fire has a white core, rolling lobes lit from
+   inside, soot with fire behind it, long smoking trails and embers that linger, for about 2 s. Ours is
+   a few round orange puffs. Give the puffs self-shadow and inner light, add trails to the largest
+   chunks, cast light on neighbors and hulls. Never white over the pilot's ship for more than 0.1 s.
+6. **Small rocks get simpler:** under about radius 25, no inner edge lines, three value shapes and a rim.
+   Big crystals get a deep violet shadow side and moving glints; one read as a paper cut-out.
+7. **Ice on bright ground:** a darker outer edge and near-white key rim. The floor's round 10 is
+   darker (402734d8): merge `gauntlet/aaa-2-5d-p1-floor` into a throwaway to judge there.
+8. **Freezes:** the rocks' line in "Freezes handed to each piece" above.

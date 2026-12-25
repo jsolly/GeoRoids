@@ -51,7 +51,7 @@ interface Coat {
 const COATS: Readonly<Record<string, Coat>> = {
   crew: { color: [0, 0, 0], crew: 1, gloss: 0.6, metal: 0 },
   cream: { color: [0.7, 0.66, 0.58], crew: 0, gloss: 0.4, metal: 0 },
-  white: { color: [0.95, 0.96, 0.97], crew: 0, gloss: 0.4, metal: 0 },
+  white: { color: [0.8, 0.81, 0.83], crew: 0, gloss: 0.4, metal: 0 },
   amber: { color: [0.92, 0.45, 0.05], crew: 0, gloss: 0.5, metal: 0 },
   steel: { color: [0.42, 0.45, 0.52], crew: 0, gloss: 1, metal: 1 },
   copper: { color: [0.6, 0.29, 0.14], crew: 0, gloss: 1, metal: 1 },

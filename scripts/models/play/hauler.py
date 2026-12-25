@@ -89,7 +89,7 @@ def vane(p: Part) -> None:
 def _gun(p: Part, half: float, tip: float) -> None:
     y = 0.375
     slab(p, clipped(0.2, y - half - 0.02, 0.38, y + half + 0.02, 0.02), 0.04, level(0.2), "gunmetal", 0.025)
-    tube(p, ((0.34, half), (tip, half)), (y, 0.12), "steel")
+    tube(p, ((0.34, half), (tip, half)), (y, 0.12), "gunmetal")
     p.guns.append(Mount(tip, y, 0.12, half))
 
 

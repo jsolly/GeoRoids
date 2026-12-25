@@ -45,10 +45,10 @@ export const SHIP_LIGHT = {
    * spine. This is what gives a ship its one lit side and one dark side, whatever its plates do.
    */
   dome: 0.35,
-  ridge: 1,
+  ridge: 1.3,
   ridgeWidth: 0.2,
   /** Light the hull loses, per unit, from the side the key strikes to the far one. */
-  crossFade: 0.85,
+  crossFade: 1,
   /** The pilot's enamel: how far their colour is pushed from grey, and its value. */
   vivid: 1.5,
   enamel: 0.74,
@@ -65,12 +65,12 @@ export const SHIP_LIGHT = {
    */
   fill: [0.3, 0.5, 1] as Rgb,
   fillCrew: 0.55,
-  fillGain: 0.36,
+  fillGain: 0.31,
   fillBase: 0.07,
   fillWrap: 0.3,
   /** The clear coat: a broad sheen, and the key's reflection drawn out along the hull as one hot line. */
   sheen: 0.16,
-  streak: 1.5,
+  streak: 0.9,
   streakAlong: 0.5,
   streakAcross: 0.1,
   /** How bright polished metal mirrors its surroundings: a dark floor, the sky, the key's quarter. */
@@ -82,7 +82,7 @@ export const SHIP_LIGHT = {
    * The canopy is the brightest block of the ship, whatever its heading: a lit cabin shows through the
    * whole pane, a little less of it on the side away from the key, under the sky's hard-edged reflection.
    */
-  cabin: [0.8, 1.12, 1.25] as Rgb,
+  cabin: [0.68, 1.02, 1.18] as Rgb,
   cabinShade: 0.45,
   /** What of it still burns with the engines idle. */
   cabinIdle: 0.75,
@@ -141,8 +141,8 @@ export const SHIP_LIGHT = {
    * The world's own fires (a furnace, a rock bursting) on the hull: how strongly its paint and any
    * part take them, and how far each face leans outward for it, so only the near side does.
    */
-  burstBase: 1.7,
-  burstWash: 0.13,
+  burstBase: 1.5,
+  burstWash: 0.09,
   burstLean: 1.2,
   /**
    * How much of such a light's own hue crew paint refuses: under a furnace's amber it brightens in
@@ -191,7 +191,7 @@ export const PILOT_MARKS = {
   own: 5,
   amber: [0.95, 0.5, 0.07] as Rgb,
   pale: [0.62, 0.6, 0.54] as Rgb,
-  box: { scout: [-0.55, 0.5, -0.12, 0.65], hauler: [0.315, 0.47, 0.51, 0.75] } as Readonly<
+  box: { scout: [-0.57, 0.47, -0.08, 0.69], hauler: [0.315, 0.47, 0.51, 0.75] } as Readonly<
     Record<ShipKitId, readonly [x0: number, y0: number, x1: number, y1: number]>
   >,
   ownBox: { scout: [-0.66, 0.61, -0.1, 0.76], hauler: [0.27, 0.44, 0.54, 0.78] } as Readonly<

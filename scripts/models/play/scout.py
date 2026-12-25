@@ -49,10 +49,9 @@ def core(p: Part) -> None:
         "glass",
         smooth=True,
     )
-    # Behind it the ship's number, then the dark radiator with one rib.
+    # Behind it the ship's number, then the dark radiator.
     number(p, "7", (-0.14, 0), 0.23, level(0.268), "white")
-    slab(p, clipped(-0.46, -0.12, -0.28, 0.12, 0.03), 0.1, level(0.262), "black", 0.02)
-    slab(p, rect(-0.4, -0.1, -0.34, 0.1), 0.2, level(0.285), "steel", 0.02)
+    slab(p, clipped(-0.47, -0.13, -0.29, 0.13, 0.03), 0.1, level(0.262), "black", 0.02)
     # A cream nose, thick enough to hold the dish, and the engine's collar behind the body.
     body(p, [Station(0.57, 0.13, 0.0, 0.14), Station(0.73, 0.095, 0.0, 0.11)], CHINED, "cream")
     body(p, [Station(-0.63, 0.16, 0.0, 0.19), Station(-0.49, 0.2, 0.0, 0.21)], CHINED, "slate")
@@ -71,7 +70,7 @@ def survey(p: Part) -> None:
         lambda s: _wing(
             s,
             [(0.12, 0.28), (-0.3, 0.76), (-0.62, 0.76), (-0.52, 0.28)],
-            [(-0.02, 0.48), (-0.17, 0.65), (-0.57, 0.65), (-0.535, 0.48)],
+            [(0.0, 0.46), (-0.2, 0.69), (-0.58, 0.69), (-0.53, 0.46)],
             [(-0.22, 0.74), (-0.36, 0.86), (-0.7, 0.86), (-0.64, 0.74)],
         )
     )
@@ -136,7 +135,7 @@ def vane(p: Part) -> None:
 def _gun(p: Part, half: float, x: float, tip: float) -> None:
     y = 0.31
     slab(p, clipped(-0.02, y - half - 0.02, 0.2, y + half + 0.02, 0.02), 0.04, level(0.17), "gunmetal", 0.025)
-    tube(p, ((0.16, half), (x, half)), (y, 0.1), "steel")
+    tube(p, ((0.16, half), (x, half)), (y, 0.1), "gunmetal")
     p.guns.append(Mount(tip, y, 0.1, half))
 
 

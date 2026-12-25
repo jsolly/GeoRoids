@@ -157,8 +157,8 @@ const ENGINE_TRAIL = {
   /** How much of that shows in the flame's width: the rest is length, or a hard-working jet is a ball. */
   flareWidth: 0.25,
   /** What a burning tail throws on the rocks and hulls it passes: how far behind, reach per hull radius, strength. */
-  wakeBehind: 2.7,
-  wakeReach: 5.2,
+  wakeBehind: 3.4,
+  wakeReach: 4.8,
   wakeLight: 0.9,
   /** Sample life at idle and at full thrust, seconds. */
   minLife: 0.2,

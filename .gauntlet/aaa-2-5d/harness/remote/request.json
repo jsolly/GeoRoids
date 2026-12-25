@@ -7,24 +7,18 @@
       "minutes": 20
     }
   ],
-  "port": 4490,
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "75",
-    "--loss",
-    "0.02"
-  ],
-  "command": "'bash' '/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y75/run.sh'",
-  "askedAt": 1798189002282,
+  "port": 4480,
+  "stackArgs": [],
+  "command": "'bash' 'go.sh' 'phone' 'b' 'hud-downed' 'hud-haul' 'hud-rescue' 'hud-busy'",
+  "askedAt": 1798189051089,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y75",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/sweep",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y75"
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/sweep"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/wt-speed-draw",
         "."
       ],
       [
@@ -37,5 +31,5 @@
       ]
     ]
   },
-  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26"
+  "target": "1111df55737b916e23fecc73bdafadbc8d5305c4 with uncommitted edits"
 }

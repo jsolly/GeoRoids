@@ -199,6 +199,12 @@ export class GlHangarRenderer {
 
   /** Show these parts; `whole` is their contact shadow with everything seated. */
   setParts(parts: readonly StagePart[], whole: OcclusionGrid): void {
+    this.rehearse(parts, whole);
+    this.release();
+  }
+
+  /** Stand these parts alone on the stage, to put them on the GPU beside all it holds already. */
+  rehearse(parts: readonly StagePart[], whole: OcclusionGrid): void {
     this.parts = parts;
     this.mirrored = parts.map((part) => ({
       ...coarser(part, 'far'),
@@ -206,7 +212,11 @@ export class GlHangarRenderer {
       alone: null,
     }));
     this.whole = whole;
-    this.release();
+  }
+
+  /** Whether `part` is on the GPU. */
+  holds(part: StagePart): boolean {
+    return this.pass.holds(part);
   }
 
   /** Free what nothing on the stage uses any more. */

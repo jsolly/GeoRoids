@@ -9,10 +9,10 @@
  */
 
 import {
-  kitSlots,
   type LoadoutSlot,
   type ShipLoadout,
   type ShipModuleId,
+  sameLoadout,
   shipModule,
   withModule,
 } from '../../../shared/loadout';
@@ -111,8 +111,8 @@ function glStage(canvas: HTMLCanvasElement): GlStage | null {
  * before it, within these ends. Short slices of a page that is slow anyway would only be a long wait.
  */
 const FIT_SLICE = { share: 0.4, leastMs: 8, mostMs: 40 } as const;
-/** Pieces a stage with nothing on the GPU yet puts there in one frame. */
-const FIRST_FIT_PIECES = 2;
+/** Pieces put on the GPU in one frame. */
+const FIT_PIECES = 2;
 /** Side of the picture each piece is first drawn in: enough to put it on the GPU, and no more. */
 const REHEARSAL_PX = 64;
 
@@ -122,11 +122,7 @@ function sameSubject(a: HangarSubject, b: HangarSubject): boolean {
       a.kind === 'item' && b.kind === 'item' && a.model === b.model && a.identity === b.identity
     );
   }
-  return (
-    a.kitId === b.kitId &&
-    a.utility === b.utility &&
-    kitSlots(a.kitId).every((slot) => a.loadout[slot] === b.loadout[slot])
-  );
+  return a.kitId === b.kitId && a.utility === b.utility && sameLoadout(a.loadout, b.loadout);
 }
 
 function reducedMotion(): boolean {
@@ -477,22 +473,25 @@ export class HangarStageController {
     const rehearsal = new HangarStage(() => true);
     rehearsal.setModel(model, 0);
     const small = rehearsal.frame(0, REHEARSAL_PX, REHEARSAL_PX);
-    for (let count = 0; count <= rehearsal.parts.length; count++) {
-      renderer.setParts(rehearsal.parts.slice(0, count), model.whole);
-      if (!fresh) {
-        renderer.draw(small, 1, spacing);
-        yield true;
-      } else if (count <= 1) {
-        // The first of each pass has its shader to build, so each has a frame of its own.
+    // What the last visit left on the GPU needs no rehearsal.
+    const pieces = rehearsal.parts.filter((part) => fresh || !renderer.holds(part));
+    if (fresh) {
+      // The first of each pass has its shader to build, so each has a frame of its own: on the bare
+      // stage, and with one piece on it.
+      for (const first of [[], pieces.splice(0, 1)]) {
+        renderer.rehearse(first, model.whole);
         for (const _ of renderer.passes(small, 1, spacing)) {
           yield* caughtUp(gl);
         }
         yield* caughtUp(gl);
-      } else if (count % FIRST_FIT_PIECES === 0 || count === rehearsal.parts.length) {
-        renderer.draw(small, 1, spacing);
-        yield* caughtUp(gl);
       }
     }
+    while (pieces.length > 0) {
+      renderer.rehearse(pieces.splice(0, FIT_PIECES), model.whole);
+      renderer.draw(small, 1, spacing);
+      yield* caughtUp(gl);
+    }
+    renderer.setParts(rehearsal.parts, model.whole);
     // The full-size pictures are made here too, and not as the doors part.
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);

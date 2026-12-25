@@ -1,35 +1,33 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 30
+      "id": "command-wide-carve-scout",
+      "case": "wide-carve-scout",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-carve-hauler",
+      "case": "wide-carve-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-carve-scout",
+      "case": "phone-carve-scout",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-carve-hauler",
+      "case": "phone-carve-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'desktop' 'new1' 'new2'",
-  "askedAt": 1798171473092,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/full",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/full"
-    ],
-    "links": [
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/freezes/fit-tree",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "fd609d247c784651281f4494b62edfb6fc743df1 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --pilots 1 --settle 4",
+  "askedAt": 1798171477200,
+  "target": "0b1cedaa7cb0a85bd87c90cb4df31f2fd87346f2"
 }

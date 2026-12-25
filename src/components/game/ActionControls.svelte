@@ -398,26 +398,10 @@
   .action-dock > :global(button.is-pressed),
   .action-dock > :global(button.is-active) {
     --hud-rim: #5eead4;
-    box-shadow: inset 0 0 0 2px #5eead4;
+    box-shadow:
+      inset 0 0 0 2px #5eead4,
+      inset 0 0 14px rgb(45 212 191 / 45%);
     color: #99f6e4;
-  }
-  /*
-   * A lit key's light, falling off as an inset shadow blurred by 14px does. The first blurred
-   * shadow of a session holds the page for about half a second while the browser builds its
-   * shaders, and that was the moment a pilot first caught a rail.
-   */
-  .action-dock > :global(button.is-pressed)::before,
-  .action-dock > :global(button.is-active)::before {
-    --light:
-      rgb(45 212 191 / 17.3%), rgb(45 212 191 / 7.7%) 4.5px, rgb(45 212 191 / 2.4%) 9px,
-      transparent 16px;
-    content: '';
-    position: absolute;
-    inset: 2px;
-    z-index: -1;
-    background:
-      linear-gradient(0deg, var(--light)), linear-gradient(90deg, var(--light)),
-      linear-gradient(180deg, var(--light)), linear-gradient(270deg, var(--light));
   }
   .action-dock > :global(button.is-pressed) {
     transform: translateY(1px);

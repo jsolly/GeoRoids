@@ -467,12 +467,13 @@ float rockRimOf(RockSpan span) {
 // Cut the span down and keep 'own', how far inside its block's outline the pixel lies. Past a corner
 // the last pair of planes alone would read too near: every pair met on the way bounds it as well (the
 // flattest come first), and the farthest stands. A wall seen nearly edge-on bounds it even where it
-// cuts nothing, high over its foot.
+// cuts nothing, high over its foot. Written once for both: a GPU runs every copy of it for each plane.
 void rockBound(inout RockSpan span, inout float own, vec4 side, float h, int row) {
-  if (rockCut(span, side, h, row)) {
-    own = min(own, rockRimOf(span));
-  } else if (abs(side.w) < ${glslFloat(STEEP)}) {
-    own = min(own, side.w > 0.0 ? (h - span.lowH) / rockApart(side, span.low) : (span.topH - h) / rockApart(side, span.top));
+  bool front = side.w > 0.0;
+  vec4 facing = front ? span.low : span.top;
+  float gap = front ? h - span.lowH : span.topH - h;
+  if (rockCut(span, side, h, row) || abs(side.w) < ${glslFloat(STEEP)}) {
+    own = min(own, gap / max(rockApart(side, facing), 0.05));
   }
 }
 RockHit rockShape(int form, vec2 p) {

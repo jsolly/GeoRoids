@@ -23,6 +23,7 @@ export const jobs = {
     { label: 'phone', ...P, rounds: 60, count: 4, takes: both(1, 1) },
     { label: 'retina', dpr: 2, samples: 0, rounds: 30, count: 2, takes: both(Z, Z) },
   ] },
+  lookf: { builds: ['floor'], cases: [{ label: 'town', w: 900, h: 640, dpr: 1, shots: true, frame: { at: { x: 90, y: 60 } }, takes: [['floor', 'all', 1.2]] }] },
   look: { builds: ['base', 'new'], cases: [
     { label: 'town', w: 900, h: 640, dpr: 1, shots: true, frame: { at: { x: 90, y: 60 } }, takes: [['base', 'all', 1], ['new', 'all', 1.2]] },
     { label: 'field', w: 900, h: 640, dpr: 1, shots: true, takes: [['base', 'all', 1], ['new', 'all', 1.2], ['new', 'noRock', 1.2], ['new', 'noShip', 1.2]] },

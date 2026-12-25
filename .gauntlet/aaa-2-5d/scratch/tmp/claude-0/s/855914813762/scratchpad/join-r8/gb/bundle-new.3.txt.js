@@ -16502,9 +16502,10 @@ var GlSceneRenderer = class GlSceneRenderer {
 		gl.uniform4f(pu.u_view, centerX, centerY, viewX, viewY);
 		gl.uniform1f(pu.u_time, frame.time);
 		gl.uniform1i(pu.u_low, low ? 1 : 0);
-		gl.activeTexture(gl.TEXTURE0);
+		gl.activeTexture(gl.TEXTURE1);
 		gl.bindTexture(gl.TEXTURE_2D, this.puffs);
-		gl.uniform1i(pu.u_puffs, 0);
+		gl.uniform1i(pu.u_puffs, 1);
+		gl.activeTexture(gl.TEXTURE0);
 		gl.bindVertexArray(this.particleArray);
 		gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.particleCapacity);
 	}
@@ -21798,5 +21799,4 @@ function connectWebSocket() {
 		};
 		socket.onerror = () => {
 			if (ws === socket) {
-				reportTransportFailure("Log transport socket error; retaining queued records for reconnect");
-				retireSock
+				reportTransportFailure("Log transport socket error; retaining queued record

@@ -1,15 +1,21 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import type { LoadoutSlot, ShipModuleId } from '../../../shared/loadout';
+  import {
+    kitSlots,
+    type LoadoutSlot,
+    modulesForSlot,
+    type ShipModuleId,
+  } from '../../../shared/loadout';
   import type { HaulerUtilityId, ScoutUtilityId, ShipKitId } from '../../../shared-types';
   import { playCue } from '../../audio/soundEngine';
   import {
     HangarStageController,
     type HangarSubject,
   } from '../../rendering/hangar/hangarController';
-  import { paintItemThumbnail, paintModuleThumbnail } from '../../rendering/hangar/hangarThumbnail';
-  import { loadHeroMeshes } from '../../rendering/hangar/hero/heroMeshes';
+  import type { PictureSubject } from '../../rendering/hangar/hangarPicture';
+  import { expectPictures, showPicture } from '../../rendering/hangar/hangarThumbnail';
+  import { loadHeroMeshes } from '../../rendering/hangar/hero/loadHeroMeshes';
   import { hexToRgb } from '../../rendering/scene/shading';
   import {
     HANGAR_TABS,
@@ -212,28 +218,63 @@
     };
   };
 
-  /** A compare card's lit render of its module, painted by the stage's Canvas 2D twin. */
-  function thumbnail(
-    kitId: ShipKitId,
-    id: ShipModuleId,
-    slot: LoadoutSlot
-  ): Attachment<HTMLCanvasElement> {
-    return (canvas) => {
-      if (hardware === 'ready') {
-        paintModuleThumbnail(canvas, kitId, id, slot);
-      }
-    };
+  const pictureOf = ({ model, tone }: HangarItemView): PictureSubject => ({
+    kind: 'item',
+    model,
+    identity: TONE[tone],
+  });
+
+  /** A card's or row's lit render of what it stands for. */
+  function thumbnail(shown: PictureSubject): Attachment<HTMLCanvasElement> {
+    return (canvas) => (hardware === 'ready' ? showPicture(canvas, shown) : undefined);
   }
 
-  /** An inventory row's lit render of its item. */
-  function itemThumbnail(entry: HangarItemView): Attachment<HTMLCanvasElement> {
-    const { model, tone } = entry;
-    return (canvas) => {
-      if (hardware === 'ready') {
-        paintItemThumbnail(canvas, model, TONE[tone]);
-      }
+  // Once the ship stands there, the pictures behind every mount and tab are painted ahead.
+  $effect(() => {
+    if (!view || !doorsOpen) {
+      return;
+    }
+    const { kitId, inPlay, equipment, satellites, cargo } = view;
+    const mounts = (kit: ShipKitId): PictureSubject[] =>
+      kitSlots(kit).flatMap((slot) =>
+        modulesForSlot(slot).map(({ id }) => ({ kind: 'module', kitId: kit, id, slot }))
+      );
+    return expectPictures([
+      ...mounts(kitId),
+      ...[...equipment, ...satellites, ...cargo].map(pictureOf),
+      // The other ship is one press away until the pilot launches.
+      ...(inPlay ? [] : mounts(kitId === 'scout' ? 'hauler' : 'scout')),
+    ]);
+  });
+
+  /** Whether the phone's sheet holds more below what it shows. */
+  let moreBelow = $state(false);
+  let sheet: HTMLElement | null = null;
+  const watchSheet: Attachment<HTMLElement> = (host) => {
+    sheet = host;
+    // Other panels stand in it once a mount is opened: watch those then.
+    void slotView;
+    const measure = () => {
+      moreBelow = host.scrollHeight - host.clientHeight - host.scrollTop > 12;
     };
-  }
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    for (const panel of host.querySelectorAll('.panel')) {
+      observer.observe(panel);
+    }
+    host.addEventListener('scroll', measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      host.removeEventListener('scroll', measure);
+    };
+  };
+  // Another mount's cards are read from the first one.
+  $effect(() => {
+    void selected;
+    if (sheet) {
+      sheet.scrollTop = 0;
+    }
+  });
 
   let shell = $state<HTMLDivElement | null>(null);
 
@@ -349,6 +390,13 @@
     triedId = module.id;
     // The latest choice leads, over a mouse left resting on another card.
     pointedId = null;
+  }
+
+  /** Fitting a module takes it in hand first, so the stage shows what was fitted and not what was last tried. */
+  function fit(module: HangarModuleView) {
+    triedId = module.id;
+    pointedId = null;
+    onfit(module.id);
   }
 
   function openFocus(event: Event) {
@@ -469,203 +517,217 @@
           </button>
         </div>
 
-        <div class="hangar-sheet">
-          {#if view.tab === 'ship'}
-            {#if !slotView}
-              <section class="panel systems" aria-labelledby="hangar-systems">
-                <h2 id="hangar-systems" class="panel-label">Systems</h2>
-                {#if !view.inPlay}
-                  <div class="kit-switch" role="group" aria-label="Ship">
-                    {#each ['scout', 'hauler'] as const as kit (kit)}
+        <!-- Each tab has a sheet of its own, so it starts at its first item. -->
+        {#key view.tab}
+          <div class={['hangar-sheet', moreBelow && 'has-more']} {@attach watchSheet}>
+            {#if view.tab === 'ship'}
+              {#if !slotView}
+                <section class="panel systems" aria-labelledby="hangar-systems">
+                  <h2 id="hangar-systems" class="panel-label">Systems</h2>
+                  {#if !view.inPlay}
+                    <div class="kit-switch" role="group" aria-label="Ship">
+                      {#each ['scout', 'hauler'] as const as kit (kit)}
+                        <button
+                          type="button"
+                          aria-pressed={view.kitId === kit}
+                          onclick={() => onselectship(kit)}
+                        >
+                          {kit === 'scout' ? 'Scout' : 'Hauler'}
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
+                  <HangarStatBars rows={view.systems} label={`${view.kitName} systems`} />
+                </section>
+              {/if}
+
+              <section
+                class={['panel', 'refit', exploded && 'is-open']}
+                aria-labelledby="hangar-refit"
+              >
+                <div class="refit-head">
+                  <h2 id="hangar-refit" class="sr-only">Modules</h2>
+                  <button
+                    type="button"
+                    class="action"
+                    data-hangar-action={exploded ? 'assemble' : 'explode'}
+                    aria-pressed={exploded}
+                    onclick={() => setExploded(!exploded)}
+                  >
+                    {exploded ? 'Seat modules' : 'Open refit'}
+                  </button>
+                </div>
+                <ul class="slots">
+                  {#each view.slots as slot (slot.slot)}
+                    <li>
                       <button
                         type="button"
-                        aria-pressed={view.kitId === kit}
-                        onclick={() => onselectship(kit)}
+                        class={['slot', focusSlot === slot.slot && 'is-lit']}
+                        aria-pressed={selected === slot.slot}
+                        data-hangar-slot={slot.slot}
+                        onclick={() => {
+                          playCue('hangar-select');
+                          chooseSlot(slot.slot);
+                        }}
+                        onpointerenter={() => previewSlot(slot.slot)}
+                        onpointerleave={() => previewSlot(null)}
                       >
-                        {kit === 'scout' ? 'Scout' : 'Hauler'}
+                        <span class="slot-label">{slot.label}</span>
+                        <span class="slot-module">{slot.equippedName}</span>
                       </button>
-                    {/each}
-                  </div>
-                {/if}
-                <HangarStatBars rows={view.systems} label={`${view.kitName} systems`} />
+                    </li>
+                  {/each}
+                </ul>
+                {#if view.status}<p class="status" role="status">{view.status}</p>{/if}
               </section>
-            {/if}
 
-            <section
-              class={['panel', 'refit', exploded && 'is-open']}
-              aria-labelledby="hangar-refit"
-            >
-              <div class="refit-head">
-                <h2 id="hangar-refit" class="sr-only">Modules</h2>
-                <button
-                  type="button"
-                  class="action"
-                  data-hangar-action={exploded ? 'assemble' : 'explode'}
-                  aria-pressed={exploded}
-                  onclick={() => setExploded(!exploded)}
-                >
-                  {exploded ? 'Seat modules' : 'Open refit'}
-                </button>
-              </div>
-              <ul class="slots">
-                {#each view.slots as slot (slot.slot)}
-                  <li>
-                    <button
-                      type="button"
-                      class={['slot', focusSlot === slot.slot && 'is-lit']}
-                      aria-pressed={selected === slot.slot}
-                      data-hangar-slot={slot.slot}
-                      onclick={() => {
-                        playCue('hangar-select');
-                        chooseSlot(slot.slot);
-                      }}
-                      onpointerenter={() => previewSlot(slot.slot)}
-                      onpointerleave={() => previewSlot(null)}
-                    >
-                      <span class="slot-label">{slot.label}</span>
-                      <span class="slot-module">{slot.equippedName}</span>
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-              {#if view.status}<p class="status" role="status">{view.status}</p>{/if}
-            </section>
-
-            {#if slotView}
-              <section class="panel modules" aria-labelledby="hangar-modules">
-                <h2 id="hangar-modules" class="panel-label">{slotView.label}</h2>
-                <ul class="module-cards">
-                  {#each slotView.modules as module (module.id)}
-                    <li
-                      class={[
-                        'module-card',
-                        module.equipped && 'is-equipped',
-                        ghost?.id === module.id && 'is-tried',
-                        module.compare.length > 2 && 'is-long',
-                      ]}
-                      data-hangar-card={module.id}
-                      onpointerenter={(event) => pointAt(event, module)}
-                      onpointerleave={(event) => pointAt(event, null)}
-                    >
-                      <button
-                        type="button"
-                        class="module-look"
-                        aria-label={module.equipped
-                          ? `Look at the fitted ${module.name}`
-                          : `Hold up ${module.name} to compare`}
-                        aria-pressed={ghost?.id === module.id}
-                        onclick={() => tryModule(module)}
-                        onfocus={() => tryModule(module)}
-                      ></button>
-                      <canvas
-                        class="module-render"
-                        aria-hidden="true"
-                        {@attach thumbnail(view.kitId, module.id, slotView.slot)}
-                      ></canvas>
-                      <div class="module-text">
-                        <h3 class="module-name">{module.name}</h3>
-                        <p class="module-role">{module.role}</p>
-                      </div>
-                      <div class="module-stats">
-                        <HangarStatBars
-                          rows={module.compare}
-                          compare={!module.equipped}
-                          label={module.equipped
-                            ? `${module.name} stats`
-                            : `${module.name} against ${slotView.equippedName}`}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        class="module-tag"
-                        aria-label={module.equipped
-                          ? `${module.name} is fitted`
-                          : view.canRefit
-                            ? `Fit ${module.name}`
-                            : `Dock to fit ${module.name}`}
-                        aria-pressed={module.equipped}
-                        data-hangar-module={module.id}
-                        disabled={view.pending || (!module.equipped && !view.canRefit)}
-                        onclick={() => onfit(module.id)}
+              {#if slotView}
+                <section class="panel modules" aria-labelledby="hangar-modules">
+                  <h2 id="hangar-modules" class="panel-label">{slotView.label}</h2>
+                  <ul class="module-cards">
+                    {#each slotView.modules as module (module.id)}
+                      <li
+                        class={[
+                          'module-card',
+                          module.equipped && 'is-equipped',
+                          ghost?.id === module.id && 'is-tried',
+                          module.compare.length > 2 && 'is-long',
+                          module.compare.length > 3 && 'is-full',
+                        ]}
+                        data-hangar-card={module.id}
+                        onpointerenter={(event) => pointAt(event, module)}
+                        onpointerleave={(event) => pointAt(event, null)}
                       >
-                        {module.equipped ? 'Fitted' : view.canRefit ? 'Fit' : 'Dock to fit'}
+                        <button
+                          type="button"
+                          class="module-look"
+                          aria-label={module.equipped
+                            ? `Look at the fitted ${module.name}`
+                            : `Hold up ${module.name} to compare`}
+                          aria-pressed={ghost?.id === module.id}
+                          onclick={() => tryModule(module)}
+                          onfocus={() => tryModule(module)}
+                        ></button>
+                        <canvas
+                          class="module-render"
+                          aria-hidden="true"
+                          {@attach thumbnail({
+                            kind: 'module',
+                            kitId: view.kitId,
+                            id: module.id,
+                            slot: slotView.slot,
+                          })}
+                        ></canvas>
+                        <div class="module-text">
+                          <h3 class="module-name">{module.name}</h3>
+                          <p class="module-role">{module.role}</p>
+                        </div>
+                        <div class="module-stats">
+                          <HangarStatBars
+                            rows={module.compare}
+                            compare={!module.equipped}
+                            label={module.equipped
+                              ? `${module.name} stats`
+                              : `${module.name} against ${slotView.equippedName}`}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          class="module-tag"
+                          aria-label={module.equipped
+                            ? `${module.name} is fitted`
+                            : view.canRefit
+                              ? `Fit ${module.name}`
+                              : `Dock to fit ${module.name}`}
+                          aria-pressed={module.equipped}
+                          data-hangar-module={module.id}
+                          disabled={view.pending || (!module.equipped && !view.canRefit)}
+                          onclick={() => fit(module)}
+                        >
+                          {module.equipped ? 'Fitted' : view.canRefit ? 'Fit' : 'Dock to fit'}
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
+                </section>
+              {/if}
+            {:else}
+              <section class="panel items" aria-labelledby="hangar-items">
+                <h2 id="hangar-items" class="panel-label">{TAB_LABEL[view.tab]}</h2>
+                <ul class="item-list">
+                  {#each items as entry (entry.id)}
+                    <li>
+                      <button
+                        type="button"
+                        class={['item-row', !entry.held && 'is-away']}
+                        aria-pressed={item?.id === entry.id}
+                        data-hangar-item={entry.id}
+                        onpointerenter={() => playCue('ui-hover')}
+                        onclick={() => {
+                          preview = { ...preview, [view.tab]: entry.id };
+                          playCue('ui-tick');
+                        }}
+                      >
+                        <canvas
+                          class="item-render"
+                          aria-hidden="true"
+                          {@attach thumbnail(pictureOf(entry))}
+                        ></canvas>
+                        <span class="item-text">
+                          <span class="item-name">{entry.name}</span>
+                          <span class={['item-state', entry.equipped && 'is-on']}>
+                            {entry.state}
+                          </span>
+                        </span>
                       </button>
                     </li>
                   {/each}
                 </ul>
               </section>
-            {/if}
-          {:else}
-            <section class="panel items" aria-labelledby="hangar-items">
-              <h2 id="hangar-items" class="panel-label">{TAB_LABEL[view.tab]}</h2>
-              <ul class="item-list">
-                {#each items as entry (entry.id)}
-                  <li>
+
+              {#if item}
+                <section class="panel detail" aria-labelledby="hangar-detail">
+                  <h2 id="hangar-detail" class="item-title">{item.name}</h2>
+                  <p class="item-state-line">
+                    <span class={['item-state', item.equipped && 'is-on']}>{item.state}</span>
+                  </p>
+                  <p class="item-detail">{item.detail}</p>
+                  {#if item.against}
+                    <p class="versus">Against {item.against}</p>
+                  {/if}
+                  <HangarStatBars
+                    rows={item.compare}
+                    compare={item.against !== null}
+                    label={item.against
+                      ? `${item.name} against ${item.against}`
+                      : `${item.name} stats`}
+                  />
+                  {#if item.earn}
+                    <div class="earn" data-hangar-earn>
+                      <h3 class="earn-title">{item.earn.title}</h3>
+                      <ol class="earn-steps">
+                        {#each item.earn.steps as step (step)}
+                          <li>{step}</li>
+                        {/each}
+                      </ol>
+                    </div>
+                  {/if}
+                  {#if view.tab === 'equipment' && view.inPlay}
+                    {@const toolId = item.id as HaulerUtilityId | ScoutUtilityId}
                     <button
                       type="button"
-                      class={['item-row', !entry.held && 'is-away']}
-                      aria-pressed={item?.id === entry.id}
-                      data-hangar-item={entry.id}
-                      onpointerenter={() => playCue('ui-hover')}
-                      onclick={() => {
-                        preview = { ...preview, [view.tab]: entry.id };
-                        playCue('ui-tick');
-                      }}
+                      class="action wide"
+                      disabled={!item.available}
+                      onclick={() => onequip(toolId)}
                     >
-                      <canvas class="item-render" aria-hidden="true" {@attach itemThumbnail(entry)}
-                      ></canvas>
-                      <span class="item-text">
-                        <span class="item-name">{entry.name}</span>
-                        <span class={['item-state', entry.equipped && 'is-on']}>{entry.state}</span>
-                      </span>
+                      {item.equipped ? 'Equipped' : item.available ? 'Equip' : item.state}
                     </button>
-                  </li>
-                {/each}
-              </ul>
-            </section>
-
-            {#if item}
-              <section class="panel detail" aria-labelledby="hangar-detail">
-                <h2 id="hangar-detail" class="item-title">{item.name}</h2>
-                <p class="item-state-line">
-                  <span class={['item-state', item.equipped && 'is-on']}>{item.state}</span>
-                </p>
-                <p class="item-detail">{item.detail}</p>
-                {#if item.against}
-                  <p class="versus">Against {item.against}</p>
-                {/if}
-                <HangarStatBars
-                  rows={item.compare}
-                  compare={item.against !== null}
-                  label={item.against
-                    ? `${item.name} against ${item.against}`
-                    : `${item.name} stats`}
-                />
-                {#if item.earn}
-                  <div class="earn" data-hangar-earn>
-                    <h3 class="earn-title">{item.earn.title}</h3>
-                    <ol class="earn-steps">
-                      {#each item.earn.steps as step (step)}
-                        <li>{step}</li>
-                      {/each}
-                    </ol>
-                  </div>
-                {/if}
-                {#if view.tab === 'equipment' && view.inPlay}
-                  {@const toolId = item.id as HaulerUtilityId | ScoutUtilityId}
-                  <button
-                    type="button"
-                    class="action wide"
-                    disabled={!item.available}
-                    onclick={() => onequip(toolId)}
-                  >
-                    {item.equipped ? 'Equipped' : item.available ? 'Equip' : item.state}
-                  </button>
-                {/if}
-              </section>
+                  {/if}
+                </section>
+              {/if}
             {/if}
-          {/if}
-        </div>
+          </div>
+        {/key}
       </div>
     {/if}
   </DialogContent>
@@ -926,12 +988,17 @@
     display: grid;
     justify-items: center;
     align-content: center;
-    min-width: 13rem;
+    min-width: 14rem;
+    min-height: 3.4rem;
     margin: 0;
-    padding-inline: 0.9rem;
+    padding: 0.3rem 1.3rem 0.4rem;
+    background:
+      linear-gradient(90deg, transparent, rgb(94 234 212 / 55%), transparent) bottom / 100% 1px
+        no-repeat,
+      linear-gradient(180deg, rgb(20 32 52 / 90%), rgb(6 10 22 / 92%));
     line-height: 1.05;
     text-align: center;
-    text-shadow: 0 1px 10px rgb(4 8 20 / 90%);
+    clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
   }
   .nameplate strong {
     color: #f8fafc;
@@ -1192,10 +1259,13 @@
     min-height: 8rem;
     background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 55%), transparent 75%);
   }
-  /* Four figures sit in two columns under the name, so three cards still fit the column. */
+  /* Three or four figures sit in two columns under the name, so three cards still fit the column. */
   .is-long .module-stats :global(.stat-bars) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4rem 0.8rem;
+  }
+  .is-long .module-stats :global(.stat:last-child:nth-child(odd)) {
+    grid-column: 1 / -1;
   }
   .is-long .module-stats :global(:is(.unit, .was, .was + span, dt small)) {
     display: none;
@@ -1366,7 +1436,7 @@
        * The name of what stands on the stage has a strip of its own over it. The panels take what
        * they need, to half the screen; the ship has every pixel left.
        */
-      grid-template-rows: auto auto minmax(38dvh, 1fr) fit-content(50dvh);
+      grid-template-rows: auto auto minmax(36dvh, 1fr) fit-content(50dvh);
       grid-template-areas: none;
       gap: 0.5rem;
       overflow: hidden;
@@ -1429,8 +1499,11 @@
       justify-content: space-between;
       gap: 0.75rem;
       min-width: 0;
+      min-height: 0;
       padding: 0 0.1rem 0.35rem;
       border-bottom: 1px solid rgb(148 163 184 / 22%);
+      background: none;
+      clip-path: none;
     }
     .nameplate strong {
       overflow: hidden;
@@ -1459,6 +1532,28 @@
       overflow-y: auto;
       overscroll-behavior: contain;
       padding-bottom: 0.5rem;
+    }
+    /* More to read below: the last line in view fades under an arrow instead of being cut. */
+    .hangar-sheet::after {
+      content: '⌄';
+      position: sticky;
+      z-index: 2;
+      bottom: -0.5rem;
+      flex: 0 0 auto;
+      height: 3.4rem;
+      margin-top: -4.1rem;
+      background: linear-gradient(transparent, rgb(6 10 22 / 92%) 55%, #060a16);
+      color: #5eead4;
+      font-size: 1.6rem;
+      font-weight: 700;
+      line-height: 4.1rem;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease;
+    }
+    .hangar-sheet.has-more::after {
+      opacity: 1;
     }
     .panel {
       flex: 0 0 auto;
@@ -1537,6 +1632,10 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.5rem 1rem;
     }
+    /* An odd count gives the hull the first row, so no row is left half empty. */
+    .systems :global(.stat:first-child:nth-last-child(odd)) {
+      grid-column: 1 / -1;
+    }
     .panel:not(.modules) :global(.stat) {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: baseline;
@@ -1571,25 +1670,30 @@
       gap: 0.35rem;
       padding: 0.4rem 0.45rem 0.5rem;
     }
-    .module-render,
-    .is-long .module-render {
+    .module-render {
       width: 100%;
       height: 5rem;
       min-height: 0;
     }
+    .is-long .module-render {
+      height: 2.8rem;
+    }
     /* Four figures stack in a third of a phone, so the picture and the bars give them the height. */
-    .is-long .module-stats :global(.track) {
+    .is-full .module-stats :global(.track) {
       display: none;
     }
-    .is-long .module-render {
-      height: 2.6rem;
+    .is-full .module-render {
+      height: 2.2rem;
     }
     .module-card.is-long {
       gap: 0.2rem;
     }
     .is-long .module-stats :global(.stat-bars) {
       grid-template-columns: minmax(0, 1fr);
-      gap: 0.3rem;
+      gap: 0.2rem;
+    }
+    .is-long .module-stats :global(dt) {
+      line-height: 1.15;
     }
     /* Two lines for every name, so the stats under them line up from card to card. */
     .module-name {
@@ -1636,14 +1740,14 @@
     }
   }
 
-  /* A phone on its side: the ship keeps the wider half and the sheet scrolls beside it. */
+  /* A phone on its side: the ship keeps one half and the sheet scrolls beside it. */
   @media (max-height: 520px) and (min-width: 600px) {
     .hangar,
     .hangar:has(.modules),
     .hangar[data-tab='equipment'],
     .hangar[data-tab='satellites'],
     .hangar[data-tab='cargo'] {
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
       grid-template-rows: auto auto minmax(0, 1fr);
     }
     .hangar-bar {
@@ -1665,41 +1769,97 @@
     .panel {
       padding: 0.4rem 0.5rem 0.5rem;
     }
+    /* The mounts stay up while the cards scroll beneath them. */
     .refit {
-      grid-template-columns: minmax(0, 1fr) 4rem;
+      position: sticky;
+      z-index: 3;
+      top: 0;
+      grid-template-columns: minmax(0, 1fr) 5.4rem;
       gap: 0.3rem;
+      background: linear-gradient(180deg, #17243a, #0a1020);
     }
     .refit-head .action {
-      width: 4rem;
+      width: 5.4rem;
       font-size: 0.72rem;
     }
     .slot {
       min-height: 2.75rem;
       padding-block: 0.15rem;
     }
-    /* Each module is one row: its picture, its figures and its key. */
+    /* Each module is one row, its picture, its figures and its key, so all three stand at once. */
+    .modules {
+      padding: 0.3rem 0.4rem 0.4rem;
+    }
     .module-cards {
       grid-template-columns: minmax(0, 1fr);
+      gap: 0.25rem;
     }
     .module-card,
     .module-card.is-long {
-      grid-template-columns: 4.2rem minmax(0, 1fr) 4rem;
+      grid-template-columns: 3.5rem minmax(0, 1fr) 3.7rem;
       grid-template-rows: auto auto;
       grid-template-areas: 'render text tag' 'render stats tag';
-      gap: 0.15rem 0.5rem;
-      padding: 0.3rem;
+      align-content: center;
+      gap: 0.1rem 0.5rem;
+      min-height: 4.2rem;
+      padding: 0.2rem 0.3rem;
     }
     .module-render,
     .is-long .module-render {
-      height: 3.6rem;
+      align-self: center;
+      height: 3.3rem;
+      min-height: 0;
     }
     .module-name {
       min-height: 0;
+      font-size: 0.86rem;
     }
     .module-stats :global(.stat-bars),
     .is-long .module-stats :global(.stat-bars) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.2rem 0.5rem;
+      grid-template-columns: none;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      gap: 0.4rem;
+    }
+    /* Plating moves four figures, and the third has the longest name. */
+    .is-full .module-stats :global(.stat-bars) {
+      grid-template-columns: 1fr 1fr 1.25fr 1fr;
+    }
+    .module-stats :global(.stat),
+    .module-stats :global(dd) {
+      gap: 0.1rem;
+    }
+    .is-long .module-stats :global(.stat:last-child:nth-child(odd)) {
+      grid-column: auto;
+    }
+    .module-stats :global(dt) {
+      font-size: 0.69rem;
+      letter-spacing: 0;
+      line-height: 1.15;
+      text-transform: none;
+      white-space: nowrap;
+    }
+    .module-stats :global(:is(.unit, .was, .was + span)) {
+      display: none;
+    }
+    .module-stats :global(.value),
+    .is-long .module-stats :global(.value) {
+      gap: 0.25rem;
+      line-height: 1.05;
+    }
+    .module-stats :global(.value strong),
+    .is-long .module-stats :global(.value strong) {
+      font-size: 0.95rem;
+    }
+    .module-stats :global(.delta),
+    .is-long .module-stats :global(.delta) {
+      margin-left: 0;
+      font-size: 0.72rem;
+    }
+    .module-stats :global(.track),
+    .is-full .module-stats :global(.track) {
+      display: block;
+      height: 5px;
     }
     .module-tag {
       letter-spacing: 0.04em;

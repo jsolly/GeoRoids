@@ -31,7 +31,7 @@ import { WireClient } from '../helpers/wire-client';
  * The game page's query: its Canvas 2D world renderer, the supported fallback that paints the same
  * scene on every machine, so no scenario depends on the GPU, its driver or WebGL2 support.
  */
-const GAME_QUERY = '?worldRenderer=canvas2d';
+export const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
@@ -278,13 +278,8 @@ export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<n
 }
 
 /** How far the refits have moved one of those figures from the stock ship's; nothing where they have not. */
-export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'speed' | 'turn'): Locator {
+export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'turn'): Locator {
   return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] .delta`);
-}
-
-/** The name of one of those figures, in the room it has beside its value. */
-export function systemName(page: Page, stat: 'thrust' | 'speed' | 'turn'): Locator {
-  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] dt`);
 }
 
 /** One of the chosen ship's figures on the title, as a number. */
@@ -671,4 +666,40 @@ export function toolButton(page: Page): Promise<{ tool: string; charge: number }
     tool: button.querySelector('.tool-name')?.textContent?.trim() ?? '',
     charge: Number((button as HTMLElement).style.getPropertyValue('--action-energy')),
   }));
+}
+
+type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+
+/** Where `part` is drawn on the page. */
+export async function boxOf(part: Locator): Promise<Box> {
+  const box = await part.boundingBox();
+  assert.ok(box, `${part} is not drawn`);
+  return box;
+}
+
+/** Whether no part of one box lies over the other. */
+export function apart(a: Box, b: Box): boolean {
+  return (
+    a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height
+  );
+}
+
+/** Whether `inner` lies inside `outer`, to half a pixel. */
+export function within(inner: Box, outer: Box): boolean {
+  return (
+    inner.x >= outer.x - 0.5 &&
+    inner.y >= outer.y - 0.5 &&
+    inner.x + inner.width <= outer.x + outer.width + 0.5 &&
+    inner.y + inner.height <= outer.y + outer.height + 0.5
+  );
+}
+
+/**
+ * Lets a held page's timers run, a millisecond at a time, until `part` shows: for what follows a
+ * download, which the page's own clock does not hold. The suite's hang guard is the only ceiling.
+ */
+export async function runUntilVisible(page: Page, part: Locator): Promise<void> {
+  while (!(await part.isVisible())) {
+    await page.clock.runFor(1);
+  }
 }

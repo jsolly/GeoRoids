@@ -31,12 +31,15 @@ import {
   type StageGrids,
   type StageLines,
 } from './stageFloor';
-import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
+import { FOUNDRY_HEAT } from './stageFoundry';
+import { CORE_TONE, STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import { type StageModels, type StageShips, setBody, shipBody, shipParts } from './stageModels';
 import type { StageDecal, StageFrame, StageHero, StageRockKey, StageStreak } from './stageScene';
+import { SHIMMER_GLSL, type StageShimmer } from './stageShimmer';
 import { DOME, MOON, skyRays, stageSky } from './stageSky';
 import { heroCamera, heroKey, heroModel, lampKey, toModel } from './stageSpace';
-import { type StageVeil, VEIL_GLSL } from './stageVeil';
+import { STONE_GLSL } from './stageStone';
+import { CLOUD_TILE, cloudTile, type StageVeil, VEIL_GLSL } from './stageVeil';
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -59,6 +62,7 @@ uniform mat3 u_rotation;
 uniform mat3 u_lightFrame;
 uniform mat3 u_viewFrame;
 flat out vec3 v_normal;
+flat out vec3 v_body; // the same normal in the rock's own axes
 flat out vec3 v_facing; // the same normal seen from the camera
 flat out vec2 v_seam;
 flat out float v_tone;
@@ -67,6 +71,7 @@ out vec3 v_point;
 void main() {
   gl_Position = u_viewProjection * (u_model * vec4(a_position, 1.0));
   v_normal = normalize(u_lightFrame * (u_rotation * a_normal));
+  v_body = a_normal;
   v_facing = normalize(u_viewFrame * (u_rotation * a_normal));
   v_seam = a_info.zw;
   v_tone = a_info.x;
@@ -75,19 +80,22 @@ void main() {
 }`;
 
 /**
- * Stage rocks: play's facet light, rounded off toward the rock's own outline, and play's seams
- * burning along the borders, on solids that tumble in depth.
+ * Stage rocks: play's facet light over the mineral's own broken surface (`STONE_GLSL`), rounded off
+ * toward the rock's own outline, and play's seams burning along the borders, on solids that tumble in
+ * depth.
  */
 const ROCK_FRAGMENT = `${HEADER}
 ${SHADING_GLSL}
 ${ROCK_MINERAL_GLSL}
 ${ROCK_FACE_GLSL}
 ${STAGE_RIM_GLSL}
+${STONE_GLSL}
 uniform vec3 u_look; // core glow, mineral id, radius in device pixels
 uniform float u_light;
 uniform mat3 u_rotation;
 uniform mat3 u_lightFrame;
 flat in vec3 v_normal;
+flat in vec3 v_body;
 flat in vec3 v_facing;
 flat in vec2 v_seam;
 flat in float v_tone;
@@ -97,9 +105,9 @@ out vec4 outColor;
 void main() {
   int m = int(u_look.y + 0.5);
   float px = v_border.x * u_look.z;
-  vec3 out3 = normalize(u_lightFrame * (u_rotation * v_point));
-  vec3 n = normalize(v_normal + out3 * ${glslFloat(ROCK_ROUND)});
-  vec3 lit = rockSolid(n, v_tone, stageRimEdge(v_facing.z), u_look.x, m);
+  mat3 lie = u_lightFrame * u_rotation;
+  vec3 lit = stoneLight(v_point, v_body, lie, v_normal, normalize(lie * v_point), ${glslFloat(ROCK_ROUND)}, v_tone,
+    stageRimEdge(v_facing.z), u_look.x, u_look.z, v_tone == ${glslFloat(CORE_TONE)}, m);
   // Hollows near the middle of the lump sit in its own shade.
   lit *= mix(${glslFloat(ROCK_HOLLOW)}, 1.0, smoothstep(0.55, 0.95, v_border.y));
   // A thin catch of light where two cut faces meet, and the seams that burn there.
@@ -146,8 +154,14 @@ float segmentDistance(vec2 local, float len) {
   return length(vec2(dx, local.y));
 }`;
 
+/**
+ * Floor ink is lit at a segment's ends: its lines are cut far finer than any light on the floor,
+ * and their quads lie over each other many deep toward the horizon.
+ */
 const LINE_VERTEX = `${HEADER}
 ${SEGMENT_QUAD}
+${FLOOR_LIGHT_GLSL}
+${FLOOR_INK_GLSL}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_segment;
 layout(location = 2) in float i_index;      // grid: line weight (GRID_WEIGHTS)
@@ -155,12 +169,11 @@ layout(location = 3) in vec4 i_ink;        // floor: contour ink rgb, alpha
 layout(location = 4) in vec2 i_inkWidth;   // floor: core half width, glow radius (CSS px)
 uniform vec4 u_plane; // cos, sin, scale, height
 uniform vec2 u_offset;
-uniform float u_reach;
+uniform float u_grid;      // 0 floor contours, 1 grid lines
 out vec2 v_local;
-out vec2 v_world;
 flat out float v_length;
 flat out float v_index;
-flat out vec4 v_ink;
+out vec4 v_ink;
 flat out vec2 v_inkWidth;
 void main() {
   mat2 turn = mat2(u_plane.x, u_plane.y, -u_plane.y, u_plane.x);
@@ -168,12 +181,20 @@ void main() {
   vec2 b = u_offset + turn * (i_segment.zw * u_plane.z);
   float len;
   float t;
-  if (segmentQuad(vec3(a, u_plane.w), vec3(b, u_plane.w), u_reach, a_corner, v_local, len, t)) {
-    v_world = mix(a, b, t);
+  vec2 mid = (a + b) * 0.5;
+  float depth = u_viewProjection[0].w * mid.x + u_viewProjection[1].w * mid.y + u_viewProjection[3].w;
+  float close = min(1.0, ${glslFloat(FLOOR_INK.full)} / max(1.0, depth));
+  vec2 width = vec2(max(${glslFloat(FLOOR_INK.finest)}, i_inkWidth.x * close), i_inkWidth.y * close);
+  // No farther out than its own light shows.
+  float reach = u_grid > 0.5 ? 2.0 : width.x + 1.0 + width.y * ${glslFloat(FLOOR_INK.glowReach)};
+  if (segmentQuad(vec3(a, u_plane.w), vec3(b, u_plane.w), reach, a_corner, v_local, len, t)) {
     v_length = len;
     v_index = i_index;
     v_ink = i_ink;
-    v_inkWidth = i_inkWidth;
+    v_inkWidth = width;
+    if (u_grid < 0.5 && all(lessThan(abs(gl_Position.xy), vec2(1.5 * gl_Position.w)))) {
+      v_ink.a = floorInk(mix(a, b, t), v_ink.rgb, i_ink.a) * min(1.0, i_inkWidth.x * close / width.x);
+    }
   }
 }`;
 
@@ -183,14 +204,11 @@ const gridTable = (values: readonly number[]) =>
 const LINE_FRAGMENT = `${HEADER}
 const float gridAlpha[${GRID_WEIGHTS.length}] = ${gridTable(GRID_WEIGHTS.map((weight) => weight.alpha))};
 const float gridHalfWidth[${GRID_WEIGHTS.length}] = ${gridTable(GRID_WEIGHTS.map((weight) => weight.halfWidth))};
-${FLOOR_LIGHT_GLSL}
-${FLOOR_INK_GLSL}
 ${SEGMENT_DISTANCE}
 in vec2 v_local;
-in vec2 v_world;
 flat in float v_length;
 flat in float v_index;
-flat in vec4 v_ink;
+in vec4 v_ink;
 flat in vec2 v_inkWidth;
 uniform float u_grid;      // 0 floor contours, 1 grid lines
 uniform vec4 u_gridColor;  // rgb, alpha
@@ -209,7 +227,7 @@ void main() {
     halfWidth = gridHalfWidth[weight];
   } else {
     color = v_ink.rgb;
-    alpha = floorInk(v_world, color, v_ink.a);
+    alpha = v_ink.a;
     halfWidth = v_inkWidth.x;
     if (v_inkWidth.y > 0.0) {
       glowRadius = v_inkWidth.y;
@@ -239,10 +257,11 @@ void main() {
   float radius = i_a.w * u_focal / max(1.0, (ca.w + cb.w) * 0.5);
   float len;
   float t;
-  if (segmentQuad(i_a.xyz, i_b.xyz, radius * 2.0, a_corner, v_local, len, t)) {
+  if (segmentQuad(i_a.xyz, i_b.xyz, max(radius, 0.75) * 2.0, a_corner, v_local, len, t)) {
     v_length = len;
-    v_radius = radius;
-    v_color = vec4(i_color.rgb * i_b.w, i_color.a);
+    // Never thinner than a pixel can carry, or a fast spark breaks into dots: it dims instead.
+    v_radius = max(radius, 0.75);
+    v_color = vec4(i_color.rgb * i_b.w * sqrt(radius / v_radius), i_color.a);
   }
 }`;
 
@@ -256,17 +275,18 @@ ${SEGMENT_DISTANCE}
 ${GRAIN}
 void main() {
   float q = segmentDistance(v_local, v_length) / max(v_radius, 1e-3);
-  float falloff = exp(-2.2 * q * q);
-  outColor = v_color * falloff + vec4(vec3(grain() * smoothstep(0.0, 0.02, falloff)), 0.0);
+  // A lens disc is flat, with a brighter lip; every other glow falls off softly.
+  float falloff = v_color.a < 0.0 ? (1.0 - smoothstep(0.9, 1.0, q)) * (0.6 + 0.4 * smoothstep(0.55, 0.97, q)) : exp(-2.2 * q * q);
+  outColor = vec4(v_color.rgb, max(v_color.a, 0.0)) * falloff + vec4(vec3(grain() * smoothstep(0.0, 0.02, falloff)), 0.0);
 }`;
 
 const FIRE_VERTEX = `${HEADER}
 ${SEGMENT_QUAD}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_a; // the bell or the puff's middle, world radius
-layout(location = 2) in vec4 i_b; // the plume's tip or the puff's middle, how raw it burns
+layout(location = 2) in vec4 i_b; // the plume's tip or where a puff's light is, how raw it burns
 layout(location = 3) in vec4 i_look; // heat, seed, seconds, ground height
-layout(location = 4) in vec4 i_lit; // light on the smoke, how much it hides; a plume's is negative
+layout(location = 4) in vec4 i_lit; // light on the smoke, how much it hides; -1 for a plume
 uniform float u_focal;
 uniform float u_climb; // world height a unit up the screen climbs
 out vec2 v_local;
@@ -275,6 +295,7 @@ flat out float v_radius;
 flat out vec4 v_look;
 flat out vec4 v_lit;
 flat out vec2 v_rise;
+flat out vec2 v_toward;
 /** A plume in true perspective, so one that blows at the lens widens toward it: \`v_local\` in bell radii. */
 void jet() {
   vec4 ca = u_viewProjection * vec4(i_a.xyz, 1.0);
@@ -288,7 +309,7 @@ void jet() {
   float px = length(d);
   vec2 dir = px > 1e-4 ? d / px : vec2(1.0, 0.0);
   float along = distance(i_a.xyz, i_b.xyz) / i_a.w;
-  float x = mix(-${glslFloat(PLUME_BOX.before)}, along, a_corner.x);
+  float x = mix(${glslFloat(-PLUME_BOX.before)}, along, a_corner.x);
   float y = a_corner.y * ${glslFloat(PLUME_BOX.across)};
   vec4 c = mix(ca, cb, x / along);
   c.xy += vec2(-dir.y, dir.x) * y * i_a.w * u_focal / half_;
@@ -308,6 +329,9 @@ void main() {
   float t;
   v_radius = i_a.w * u_focal / max(1.0, middle.w);
   v_rise = vec2((i_a.z - i_look.w) / i_a.w, u_climb);
+  vec4 light = u_viewProjection * vec4(i_b.xyz, 1.0);
+  vec2 way = (light.xy / max(1.0, light.w) - middle.xy / max(1.0, middle.w)) * u_viewport;
+  v_toward = way / max(length(way), i_a.w * u_focal / max(1.0, middle.w));
   segmentQuad(i_a.xyz, i_a.xyz, v_radius * 1.55, a_corner, v_local, v_length, t);
 }`;
 
@@ -318,13 +342,13 @@ flat in float v_radius;
 flat in vec4 v_look;
 flat in vec4 v_lit;
 flat in vec2 v_rise;
+flat in vec2 v_toward;
 out vec4 outColor;
 ${FIRE_GLSL}
 ${GRAIN}
 void main() {
-  outColor = v_lit.a < 0.0
-    ? plume(v_local, v_length, v_radius, v_look)
-    : puff(v_local, v_radius, v_look, v_lit, v_rise);
+  outColor = v_lit.a < 0.0 ? plume(v_local, v_length, v_radius, v_look)
+    : puff(v_local, v_radius, v_look, v_lit, v_toward, v_rise);
   outColor.rgb += grain() * smoothstep(0.0, 0.02, outColor.r + outColor.g);
 }`;
 
@@ -391,11 +415,21 @@ const VEIL_FRAGMENT = `${HEADER}
 ${VEIL_GLSL}
 in vec2 v_pixel;
 uniform vec2 u_viewport;
-uniform vec3 u_veil; // closed, torn, run
-uniform vec2 u_along;
 out vec4 outColor;
 void main() {
-  outColor = veilAt((v_pixel - u_viewport * 0.5) / max(u_viewport.x, u_viewport.y), u_veil, u_along);
+  outColor = veilAt((v_pixel - u_viewport * 0.5) / max(u_viewport.x, u_viewport.y));
+}`;
+
+const SHIMMER_FRAGMENT = `${HEADER}
+${SHIMMER_GLSL}
+uniform sampler2D u_picture; // the box as it is drawn so far, bottom row first
+uniform vec4 u_box;
+uniform vec2 u_look; // strength, seconds
+in vec2 v_uv;
+out vec4 outColor;
+void main() {
+  float slide = shimmerAt(v_uv, u_look.y) * u_look.x * u_box.w / u_box.z;
+  outColor = texture(u_picture, vec2(v_uv.x + slide, 1.0 - v_uv.y));
 }`;
 
 interface MeshBuffers {
@@ -415,10 +449,38 @@ const GLOW_FLOATS = 12;
 const MAX_GLOWS = 768;
 const FIRE_FLOATS = 16;
 const MAX_FIRES = 128;
+/** One fire and one cloud to build their pipelines with, wherever they are (`warmLaunch`). */
+const WARM_FIRE: StageFire = {
+  kind: 'plume',
+  a: [0, 0, 0],
+  b: [0, 0, 1],
+  radius: 1,
+  heat: 1,
+  seed: 0,
+  time: 0,
+  raw: 1,
+};
+const WARM_SHIMMER: StageShimmer = { x: 0, y: 0, width: 1, height: 1, strength: 0, time: 0 };
+const WARM_VEIL: StageVeil = {
+  closed: 1,
+  parted: 0,
+  along: [0, 1],
+  ship: [0, 0, 0.1],
+  eye: [0, 0, 1],
+  rays: [
+    [0, 0, -1],
+    [1, 0, 0],
+    [0, 1, 0],
+  ],
+  fire: [0, 0],
+};
+/** The pads are polished by years of boots: the ship stands on its own image, clear at its feet. */
+const PAD_MIRROR = { share: 0.62, fade: 1.9 } as const;
 /** The key light's shadow box round a hull, in hull radii. */
 const SHADOW_REACH = 1.3;
 
 export class GlStageRenderer {
+  readonly corner = 'bottom left';
   private readonly pass: HeroPass;
   private readonly rock;
   private readonly line;
@@ -428,9 +490,14 @@ export class GlStageRenderer {
   private readonly dome;
   private readonly moon;
   private readonly veil;
+  private readonly shimmer;
   private readonly domeMap: WebGLTexture;
   private readonly moonMap: WebGLTexture;
   private readonly noiseMap: WebGLTexture;
+  private readonly cloudMap: WebGLTexture;
+  /** The part of the picture the hot air bends, and its size in pixels. */
+  private readonly airMap: WebGLTexture;
+  private airSize: readonly [number, number] = [1, 1];
   private readonly rocks: ReadonlyMap<StageRockKey, MeshBuffers>;
   private readonly floor: LineBuffers;
   private readonly grids: ReadonlyMap<keyof StageGrids, LineBuffers>;
@@ -443,6 +510,7 @@ export class GlStageRenderer {
   private readonly fireData = new Float32Array(MAX_FIRES * FIRE_FLOATS);
   private readonly decalVao: WebGLVertexArrayObject;
   private readonly inkData = new Float32Array(12);
+  private warm = false;
   private readonly starData: Float32Array;
 
   constructor(
@@ -467,7 +535,6 @@ export class GlStageRenderer {
       'u_viewport',
       'u_plane',
       'u_offset',
-      'u_reach',
       'u_ink',
       'u_lights',
       'u_lightCount',
@@ -510,7 +577,17 @@ export class GlStageRenderer {
       'u_viewport',
       'u_veil',
       'u_along',
-      'u_noise',
+      'u_ship',
+      'u_eye',
+      'u_rays',
+      'u_fire',
+      'u_cloud',
+    ]);
+    this.shimmer = linkProgram(gl, SKY_VERTEX, SHIMMER_FRAGMENT, [
+      'u_box',
+      'u_viewport',
+      'u_picture',
+      'u_look',
     ]);
     const sky = stageSky();
     this.domeMap = this.picture(DOME.width, DOME.height, gl.RGB8, gl.RGB, sky.dome, gl.REPEAT);
@@ -531,6 +608,16 @@ export class GlStageRenderer {
       gl.REPEAT,
       gl.REPEAT
     );
+    this.cloudMap = this.picture(
+      CLOUD_TILE,
+      CLOUD_TILE,
+      gl.RG8,
+      gl.RG,
+      cloudTile(),
+      gl.REPEAT,
+      gl.REPEAT
+    );
+    this.airMap = this.picture(1, 1, gl.RGBA8, gl.RGBA, new Uint8Array(4), gl.CLAMP_TO_EDGE);
     this.quad = this.buffer(QUAD);
     this.rocks = new Map(
       (Object.entries(models.rocks) as [StageRockKey, StageMesh][]).map(([key, mesh]) => [
@@ -698,7 +785,7 @@ export class GlStageRenderer {
     target[o + 8] = glow.color[0];
     target[o + 9] = glow.color[1];
     target[o + 10] = glow.color[2];
-    target[o + 11] = glow.cover ?? 0;
+    target[o + 11] = glow.disc === true ? -1 : (glow.cover ?? 0);
   }
 
   draw(frame: StageFrame, dpr: number): void {
@@ -711,7 +798,7 @@ export class GlStageRenderer {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
-    const chosen = frame.heroes.find((hero) => hero.chosen);
+    const chosen = frame.heroes.find((hero) => hero.leads);
     if (chosen) {
       const { toShade } = heroCamera(view, frame.light, chosen.place, dpr);
       const light =
@@ -722,6 +809,10 @@ export class GlStageRenderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
+    if (!this.warm) {
+      this.warm = true;
+      this.warmLaunch(frame);
+    }
     gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -738,7 +829,10 @@ export class GlStageRenderer {
     if (chosen?.shown && (veil || frame.crossed)) {
       // The pilot's ship flies in front of the cloud, and of the play behind it.
       gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.drawBed(frame);
       this.drawShip(frame, chosen, dpr);
+    } else if (chosen?.shown === false) {
+      this.drawBed(frame);
     }
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
@@ -746,6 +840,29 @@ export class GlStageRenderer {
     this.drawGlowList(frame, frame.wake);
     gl.depthMask(true);
     gl.bindVertexArray(null);
+  }
+
+  /**
+   * The launch's fire and cloud are not on the menu, and a driver builds a program's pipeline at its
+   * first draw: draw one pixel of each under the first picture, not in the middle of the ignition.
+   */
+  private warmLaunch(frame: StageFrame): void {
+    const gl = this.gl;
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, 1, 1);
+    this.drawVeil(frame.view, WARM_VEIL);
+    this.drawFires(frame, [WARM_FIRE]);
+    this.drawShimmer(frame.view, WARM_SHIMMER, 1);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** What the landing throws out from under the ship. */
+  private drawBed(frame: StageFrame): void {
+    const gl = this.gl;
+    gl.disable(gl.DEPTH_TEST);
+    this.drawFires(frame, frame.bedFires);
+    this.drawGlowList(frame, frame.bed);
+    gl.enable(gl.DEPTH_TEST);
   }
 
   /** Everything but the chosen ship's own light; the ship too, unless the veil comes between. */
@@ -763,14 +880,14 @@ export class GlStageRenderer {
       this.drawPad(frame, chosen, dpr, true);
     }
     for (const hero of frame.heroes) {
-      if (!hero.chosen) {
+      if (!hero.leads) {
         this.drawPad(frame, hero, dpr, false);
       }
     }
     this.drawFoundry(frame, dpr);
     this.drawRocks(frame, dpr);
     for (const hero of frame.heroes) {
-      if (hero.shown && !(hero.chosen && frame.veil)) {
+      if (hero.shown && !(hero.leads && frame.veil)) {
         this.drawShip(frame, hero, dpr);
       }
     }
@@ -787,14 +904,44 @@ export class GlStageRenderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.drawFires(frame, frame.fires);
     this.drawGlowList(frame, frame.streaks);
+    if (frame.shimmer) {
+      this.drawShimmer(view, frame.shimmer, dpr);
+    }
     gl.depthMask(true);
+  }
+
+  /** Hot air over what is drawn so far. */
+  private drawShimmer({ width, height }: StageView, air: StageShimmer, dpr: number): void {
+    const gl = this.gl;
+    const { program, at } = this.shimmer;
+    const [wide, high] = [Math.round(air.width * dpr), Math.round(air.height * dpr)];
+    const [left, low] = [Math.round(air.x * dpr), Math.round((height - air.y - air.height) * dpr)];
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.airMap);
+    if (this.airSize[0] === wide && this.airSize[1] === high) {
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, left, low, wide, high);
+    } else {
+      gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, left, low, wide, high, 0);
+      this.airSize = [wide, high];
+    }
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.useProgram(program);
+    gl.uniform2f(at.u_viewport, width, height);
+    gl.uniform4f(at.u_box, left / dpr, height - (low + high) / dpr, wide / dpr, high / dpr);
+    gl.uniform1i(at.u_picture, 0);
+    gl.uniform2f(at.u_look, air.strength, air.time);
+    gl.bindVertexArray(this.decalVao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.enable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
   }
 
   private drawShip(frame: StageFrame, hero: StageHero, dpr: number): void {
     const camera = heroCamera(frame.view, frame.light, hero.place, dpr);
-    const body = this.ship(hero, hero.chosen ? 'near' : 'far');
+    const body = this.ship(hero, hero.leads ? 'near' : 'far');
     this.pass.layDepth(camera, body);
-    this.pass.draw(camera, { ...hero, alpha: 1, unshadowed: !hero.chosen }, body);
+    this.pass.draw(camera, { ...hero, alpha: hero.opacity, unshadowed: !hero.leads }, body);
   }
 
   /** The nebula over the whole shot, and the moon in it. */
@@ -823,7 +970,7 @@ export class GlStageRenderer {
   }
 
   /** The cloud between the stage and play, over whichever is behind it. */
-  private drawVeil({ width, height }: StageView, { closed, torn, run, along }: StageVeil): void {
+  private drawVeil({ width, height }: StageView, veil: StageVeil): void {
     const gl = this.gl;
     const { program, at } = this.veil;
     gl.disable(gl.DEPTH_TEST);
@@ -832,18 +979,22 @@ export class GlStageRenderer {
     gl.useProgram(program);
     gl.uniform2f(at.u_viewport, width, height);
     gl.uniform4f(at.u_box, 0, 0, width, height);
-    gl.uniform3f(at.u_veil, closed, torn, run);
-    gl.uniform2f(at.u_along, ...along);
+    gl.uniform2f(at.u_veil, veil.closed, veil.parted);
+    gl.uniform2f(at.u_along, ...veil.along);
+    gl.uniform3f(at.u_ship, ...veil.ship);
+    gl.uniform3f(at.u_eye, ...veil.eye);
+    gl.uniformMatrix3fv(at.u_rays, false, Float32Array.from(veil.rays.flat()));
+    gl.uniform2f(at.u_fire, ...veil.fire);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.noiseMap);
-    gl.uniform1i(at.u_noise, 0);
+    gl.bindTexture(gl.TEXTURE_2D, this.cloudMap);
+    gl.uniform1i(at.u_cloud, 0);
     gl.bindVertexArray(this.decalVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.enable(gl.DEPTH_TEST);
   }
 
   private ship(hero: StageHero, from: Coarser) {
-    return shipBody(this.models.ships[hero.kit], hero.ship, hero.stowed, from);
+    return shipBody(this.models.ships[hero.kit], hero.ship, hero, from);
   }
 
   /** A pad, and under the chosen ship its mirror image in the polished deck. */
@@ -856,16 +1007,21 @@ export class GlStageRenderer {
       ...hero,
       mood: hero.padMood,
       alpha: 1,
-      unshadowed: !hero.chosen,
+      unshadowed: !hero.leads,
       standing: { grid: whole, toModel: toModel(hero.ship) },
     };
+    if (hero.shown && !(hero.leads && frame.veil)) {
+      // The deck under the ship is never seen: lay the ship's depth first, and light only the rest.
+      this.pass.layDepth(camera, this.ship(hero, hero.leads ? 'near' : 'far'));
+    }
+    this.pass.layDepth(camera, pad);
     this.pass.draw(camera, show, pad);
     if (mirrored) {
       // The image lies below the deck: it needs a depth of its own, then the pad's comes back.
       gl.clear(gl.DEPTH_BUFFER_BIT);
       const image = this.ship(hero, 'far');
       this.pass.layDepth(camera, image, true);
-      this.pass.draw(camera, { ...hero, alpha: 1, mirror: true }, image);
+      this.pass.draw(camera, { ...hero, alpha: 1, mirror: PAD_MIRROR }, image);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       this.pass.layDepth(camera, pad);
     }
@@ -883,17 +1039,20 @@ export class GlStageRenderer {
       pitch: 0,
       scale: place.scale,
     });
+    const camera = heroCamera(frame.view, frame.light, place, dpr);
+    const body = setBody(this.models.foundry, model);
+    this.pass.layDepth(camera, body);
     this.pass.draw(
-      heroCamera(frame.view, frame.light, place, dpr),
+      camera,
       {
-        identity: GRID_COLOR,
+        identity: FOUNDRY_HEAT,
         glow,
         mood,
         deck: { spacing: 1, ringRadius: 0, ringStrength: 0 },
         alpha: 1,
         unshadowed: true,
       },
-      setBody(this.models.foundry, model)
+      body
     );
   }
 
@@ -933,11 +1092,9 @@ export class GlStageRenderer {
     gl.uniform1f(at.u_grid, 0);
     gl.uniform4f(at.u_plane, 1, 0, 1, 0);
     gl.uniform2f(at.u_offset, frame.floor.x, frame.floor.y);
-    gl.uniform1f(at.u_reach, FLOOR_INK.reach);
     gl.bindVertexArray(this.floor.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.floor.count);
     gl.uniform1f(at.u_grid, 1);
-    gl.uniform1f(at.u_reach, 2);
     for (const grid of frame.grids) {
       const lines = this.grids.get(grid.lines);
       if (lines && grid.alpha > 0.01) {
@@ -969,9 +1126,12 @@ export class GlStageRenderer {
     for (const [i, fire] of fires.entries()) {
       const o = i * FIRE_FLOATS;
       const puff = fire.kind === 'puff';
-      this.fireData.set([...fire.a, fire.radius, ...(puff ? fire.a : fire.b)], o);
+      this.fireData.set([...fire.a, fire.radius, ...(puff ? fire.from : fire.b)], o);
       this.fireData[o + 7] = puff ? 0 : fire.raw;
-      this.fireData.set([fire.heat, fire.seed, fire.time, puff ? fire.ground : 0], o + 8);
+      this.fireData.set(
+        [puff ? 0 : fire.heat, fire.seed, fire.time, puff ? fire.ground : 0],
+        o + 8
+      );
       this.fireData.set(puff ? [...fire.lit, fire.cover] : [0, 0, 0, -1], o + 12);
     }
     const gl = this.gl;
@@ -1034,6 +1194,7 @@ export class GlStageRenderer {
     gl.deleteTexture(this.domeMap);
     gl.deleteTexture(this.moonMap);
     gl.deleteTexture(this.noiseMap);
+    gl.deleteTexture(this.cloudMap);
     gl.deleteBuffer(this.quad);
     gl.deleteBuffer(this.glowBuffer);
     gl.deleteBuffer(this.fireBuffer);

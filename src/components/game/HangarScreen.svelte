@@ -595,7 +595,7 @@
                     {:else if view.canRefit}
                       Open refit
                     {:else}
-                      Dock at Town Square to refit
+                      Dock<span class="in-full"> at Town Square</span> to refit
                     {/if}
                   </button>
                 </div>
@@ -1707,6 +1707,9 @@
       line-height: 1.15;
       white-space: normal;
     }
+    .refit-head .action .in-full {
+      display: none;
+    }
     .slots {
       gap: 0.2rem;
     }
@@ -1762,14 +1765,7 @@
     }
     .systems :global(.stat-bars) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.5rem 0.75rem;
-    }
-    /* A changed figure and its change stand together in half a phone's width, clear of the name. */
-    .systems :global(.stat .value) {
-      gap: 0.25rem;
-    }
-    .systems :global(.stat .delta) {
-      font-size: 0.78rem;
+      gap: 0.5rem 1rem;
     }
     /* An odd count gives the hull the first row, so no row is left half empty. */
     .systems :global(.stat:first-child:nth-last-child(odd)) {
@@ -1777,7 +1773,6 @@
     }
     .panel:not(.modules) :global(.stat) {
       grid-template-columns: minmax(0, 1fr) auto;
-      column-gap: 0.4rem;
       align-items: baseline;
     }
     .panel:not(.modules) :global(.stat dt) {

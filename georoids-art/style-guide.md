@@ -399,9 +399,8 @@ and swings once past as the ship settles (`BOOM_SWING`); no hit is ever judged o
 pilot's color burns in every bell and lights the plating round it, the hull rocks a few
 degrees on its lift and a trim thruster puffs now and then, so a stopped ship is still a
 live one. Turning on the spot, nose and tail thrusters puff on opposite sides, and as thrust cuts
-a few pale wisps curl off the hot bells. In a hard, fast turn two dim threads of
-vapour in the pilot's color hang on the wingtips and fade there (`VAPOUR`); none is ever loose in the air
-or ahead of the hull. The
+a few pale wisps curl off the hot bells. In a hard, fast turn two white threads of vapour peel off
+the wingtips. The
 crew-colored pool under a hull stays faint. Under your own it is faintest and deep blue, fire and wake
 included (`FLOOR_LIGHT.localCast`): a dark floor, never a green one, is what a teal ship stands off. Where a partner crosses your ship, their flame and
 flash dim, so your hull is the one that reads. Two amber strobes on the wings glow low and blink
@@ -410,7 +409,7 @@ reduced motion they burn steadily. The cargo hold is
 part of the lit hull, never a flat panel over it: nine cells on the Hauler's deck that
 wear the pilot's paint while empty and light aft to fore as gold crates as the hold fills,
 pulsing while it is full. A shot is one line:
-fire runs from every barrel in to a point in the open ahead of the nose, the flash blooms there and never over the hull,
+fire runs from every barrel in to a point just ahead of the nose, the flash blooms there,
 amber round a small white heart, for about 90 ms with a blade of flame thrown on ahead, and
 the bolt leaves from it. It lights the nose plating and the floor, and kicks the drawn hull
 back, and its light falls on every hull and rock near, as a passing bolt's does in its
@@ -421,43 +420,35 @@ the floor; the Hauler's is the longer and thicker one.
 ### Crew hulls
 
 A crew hull is the highest-contrast thing in the frame: in greyscale the eye must land on it
-before any ring, name or trail. It should look built, never molded: a few large
-painted blocks standing on dark machinery. Its numbers live in `src/rendering/scene/shipLight.ts`, which both
+before any ring, name or trail. It should look built, never molded: a painted machine with
+plates, gaps and bare metal. Its numbers live in `src/rendering/scene/shipLight.ts`, which both
 renderers read.
 
-- **A model for its size.** A hull in play is 75 to 230 px long, so it has a model of its own for
-  that size (`scripts/models/play/`), baked from straight above with the modules its pilot has
-  fitted (`src/rendering/scene/shipBake.ts`). Never shrink the hangar's hero model into play: its
-  detail turns to noise. The two are the same ship by their signature blocks, which stay in the same
-  places: the Scout's dish, cream nose, canopy, swept wings with orange fins and big bell; the
-  Hauler's two booms with cream and orange tips, broad deck, cream cab, two bells and tool.
-  Change a signature block in both.
-- **The blur test.** Judge a hull at play size, never enlarged. Scaled to 100 px across, grey and blurred
-  by 4 px, its canopy, body, wings or booms and engines must still be separate blocks. Of the
-  contrast inside its outline it keeps at least what the Haulers of the
-  crew mockup keep: a spread of 0.13 of full brightness and about three fifths of what it had, level and banked.
-- **Few marks.** Three or four big planes a ship, one number, one stripe, two or three hatches. Nothing is
-  under `FINEST` (`scripts/models/play/kit.py`), 3 px on a desktop. Every refit is a block with an outline of
-  its own.
-- **Livery.** Three values (`COATS`): bright blocks (the pilot's paint over about half the hull,
-  cream, amber and glass), bare metal at the bells, guns and tools, and near-black machinery
-  between them. The Scout wears a bold crew stripe on each wing; the Hauler has bare rails and a dark hold.
-  A pilot's marking crosses each wing or boom (`PILOT_MARKS`). On your own screen your ship has twice the
-  amber at its tips instead, so a teal ship stands off a teal floor.
-- **Plates.** A block is one plane with a bevel wide enough to catch the light. No seams, scratches or
-  speckle: if a line does not help the shape at 90 pixels across, it goes.
+- **One ship on every screen.** The hull in play is the hangar's hero model
+  (`src/rendering/hangar/hero/`) seen from straight above with the modules its pilot has
+  fitted (`src/rendering/scene/shipBake.ts`). Never paint or model a second one: a better
+  hero is a better ship in play. Only what play's size asks for is done in the bake: plate edges
+  wide enough to see, fewer coats and a Scout body a third broader (`BREADTH`).
+- **Livery.** Three materials (`COATS`): the pilot's paint over about half the hull, dark
+  machinery in the gaps, bare metal at the bells and the claw. One cream block out on each wing or
+  prong, one white band a ship (`BAND`) and two or three amber marks sit on top.
+- **Plates.** Each large plate has its own slight value, a light bevel on the side toward the key
+  and a dark gap on the other. The bevel is a share of the plate's width, 2 to 3 px at desktop size
+  and never under one on a phone. No scratches, no speckle: if a line does not help the shape at 90
+  pixels across, it goes.
 - **Highlights.** All of them slide as the hull turns and banks. Enamel carries one hot line
-  along the lit shoulder of a body or boom; steel is dark with a bright streak on the key's side.
-- **Cockpit.** The one focal point: a large pane, forward, lit from within in pale cyan in a dark frame. It is
-  the brightest block of the ship at every heading, engines idle or not.
+  drawn out along the lit shoulder of every pod, body and wing; steel is dark with a bright
+  streak on the key's side. The canopy, nose and pod shoulders are the hottest points of the hull.
+- **Cockpit.** Glass: nearly black, with a hard-edged pane of mirrored sky on the key's side,
+  one hot glint and a faint warm cabin light where the sky is not in it.
 - **Value.** The hull is lit as one body with a ridge down its spine (`SHIP_LIGHT.ridge`), so at
   every heading one side is plainly lit and the other plainly dark, whatever the plating does.
   The dark side is a deep, cool
   version of the pilot's color, never black. Test: at 40 px and blurred, in the violet, gold and
   ice fields, the ship is the first thing the eye finds, with one bright side and one dark side.
 - **Rim.** No outline. A soft band 2 to 4 px wide, cold sky light with a third of the pilot's
-  color in it, glows inward from the side away from the key, and one thin warm line (`keyRim`) runs
-  unbroken along the side the key strikes.
+  color in it, glows inward from the side away from the key alone, and dies out along the edge
+  toward the light.
 - **Fire.** The bells throw amber light over the rear third of the hull, which dies
   to almost nothing when the ship coasts.
 - **Shade.** Every ship flies in a pool of shade on the floor (`shipPool.ts`): within about three hull
@@ -478,14 +469,12 @@ renderers read.
   below four fifths of a hull, and spits sparks below half.
 - **Protection.** A hull under spawn protection stays solid: the shield lives in the HUD's bubble
   round it.
-- **Crossing.** Your own ship is always on top. A hull over another drops a close, soft shadow on it
-  and wears a line in its pilot's color just inside its outline (`CROSSING_RIM`), so two ships never merge.
-  Never a black outline.
-- **Roll.** A bank must read as a roll, not as a change of brightness. The side that rises comes nearer and is
-  drawn larger, the side that drops smaller (`HULL_LOOM`), taller parts slide across lower ones and show
-  their flanks, and one bar of light sweeps over the plates from the raised tip inward (`gleam*`). The lights
-  turn 1.7 times as far as the hull; the dropped side falls to under half but never below a quarter of its lit
-  value (`dropFloor`), and wears the thin cold rim along its outline (`rimDropped`).
+- **Crossing.** Your own ship is always on top. A hull over another drops a close, dark shadow on it
+  and keeps a dark gap a couple of pixels wide round its whole outline, so two ships never merge.
+- **Roll.** The lights turn 1.7 times as far as the hull, the side that rises
+  brightens by up to half and the side that drops falls to half, but never under a quarter of its lit
+  value (`dropFloor`), and wears the thin cold rim along its outline (`rimDropped`). Taller parts slide
+  across lower ones and show their sides, on the Scout as plainly as on the Hauler.
 - **Paint.** Middle value: lit crew planes sit near 0.6 to 0.8 of full brightness, whoever flies.
   Only bevels, glass, lamps and fire go above 0.85, and they need the paint darker than
   themselves to shine.
@@ -642,9 +631,14 @@ play uses it.
   two big blocks: the Scout's flanks and outer wings, the Hauler's noses and sponsons. Amber
   marks only the tips. Machinery, intakes and seams stay dark; small patches of a second color
   never break up a painted panel.
-- **Close-up wear.** Near the camera a calm plane shows it is several panels: each has a tone and a
-  gloss of its own within an eighth of the plane's value, thin seams with grime in them, a door or a
-  row of slots here and there. Paint chips through primer to bare metal where something rubs it:
+- **Close-up plating.** Near the camera a calm plane shows it is several sheets (`heroPlates.ts`):
+  each has a tone and a gloss of its own, up to a tenth of the plane's brightness as seen; a few were
+  replaced and stand further off. Seams come in three weights, some step aside on a slant, and one
+  sheet of a pair stands proud of the other. Rows of rivets, doors with hinges and latches, vents
+  and small patches of equipment gather on some sheets while others stay quiet. All of it is
+  height, lit by the bay's own lamps, never a drawn black line.
+- **Close-up wear.** Grime runs aft from seams and vents, coolant weeps down the flanks and dust
+  lies on what faces up. Paint chips through primer to bare metal where something rubs it:
   leading edges, hatch rims, wing roots, the nose. Soot licks forward from the bells, and small
   service text names what a crew handles. All of it is shaded, not modelled, and melts into the
   plane as a pixel covers more of it, so at play size a hull is still its three or four planes.
@@ -654,6 +648,9 @@ play uses it.
 - **Inventory hardware.** Satellites, pods and tools take the same care as a hull: real instruments
   of different shapes and finishes rather than rows of equal boxes, foil creased like sheet, and the
   tell-tale part (a panel, a dish, a radar) turned so nothing hides it.
+- **Closer.** The wheel or a pinch brings the camera in, eased, toward what is under it, from the
+  whole ship down to its rivets, and never shows more bay than the whole view did. Choosing a part
+  or opening the ship steps back out. Looked down on from high up, the ship stands in a pool of light.
 - **Exploded view.** Modules leave along their mount axes in 3D. Each lets go on its own beat: the
   clamp flashes and lights the metal round it, spits a few sparks and breathes out vapour. A swap flies the
   old module off its mount first; the new one then flies in, hangs a moment and
@@ -668,14 +665,16 @@ play uses it.
   and keeps it inside the free stage the whole way, lit from the pilot's side. Each
   slot has a side and height that shows it best, and a part that reads better from
   another has its own (`hangarStage.ts`); a pilot who has turned the ship by hand
-  keeps their own angle. A
+  keeps their own angle. Pointed at, a part lifts well clear and its edges burn within a tenth
+  of a second. A
   callout fades in only when its part has settled.
 - **Engines as the payoff.** With the modules off their mounts the engine throats
   go cold. As they seat, the turntable brings the tail quarter toward the player,
   and the drive fires a one-second test burn in its own color and shape: amber for
   the Kestrel, a long blue-white jet for the Torch, a short green wash for the Vane
-  (`enginePlume.ts`, shared with flight). The bay lights drop for it, so the flame is what
-  lights the hull and the deck, and mist rolls off the turntable; the camera stands back,
+  (`enginePlume.ts`, shared with flight). The bay lights drop for it while the ship keeps her key
+  and her fill and rim come up, so she and her flame are the brightest things in the room, and
+  mist rolls off the turntable; the camera stands back,
   then pushes in as the lights come up. The ship turns home to its three-quarter view, holds
   it for a moment, and the turntable gathers speed over about a second.
 - **Sparks.** No two alike: a few long bright streaks among many short dull ones,
@@ -702,16 +701,21 @@ play uses it.
   The deck names its axes only under a whole ship; opening the refit puts the
   names out, so no lettering is left half hidden behind a module, and a name that
   a panel would cut fades out as the turntable carries it there.
-- **Cockpits.** Behind the glass sits a pilot with a visor, harness and seat, at
-  consoles with rows of switches and lit screens (`cabin()` in `heroLight.ts`),
-  drawn from one table in both renderers. No loose lights stand in for a cabin.
+- **Cockpits.** Behind clear glass sits a living pilot: a lit face in a visor that
+  carries the panel's moving reflection, arms in sleeves and gloves, a harness and a
+  seat, at consoles with rows of switches and lit screens (`cabin()` in
+  `heroCabin.ts`), drawn from one table in both renderers. The pilot blinks, looks
+  about and works the panels, turns and salutes when its ship is chosen, and takes
+  the throttle at launch. Dark parts keep a lit edge. Nothing in the cab may touch the glass, which would cut it off. No loose lights stand in for a cabin.
 - **Pedestal and names.** The pedestal is a dark plinth with one thin steel edge. Its axes are named
   beside their lines in the HUD's lettering (`stencil.ts`), never across them.
   Each callout stands against its own part, on the side that covers least of the
   ship, with a leader too short to cross anything else. The module in hand is named
   over the stage instead, so nothing is written across it. An open slot's cards
   replace the figures in the side column; no panel stands under the module.
-  Teal marks what the ship carries and violet what is on offer, everywhere.
+  The title's gold marks the choice and the act: the open tab, a part held up, **Fit** and
+  **Open refit**. Teal marks what the ship carries. Lilac is left to the satellites.
+  Figures stand on the title's block bars, ten to a bar.
 - **Title composition.** One ship is the subject: it fills the hero window, and
   the partner's ship waits behind it and to one side, under half its size and in
   shadow until pilots are flying; then its pad lights and it wakes. The foundry
@@ -719,11 +723,25 @@ play uses it.
   whose shot is too tall for the horizon, a small one stands past the partner's pad
   so its fire is in frame. Rocks hang well behind the pads, clear of the menu's
   column, cut and veined as play's rocks are, and the air dims the far ones. When
-  the ships change places they pass on the hero's side of that column. Idle exhaust is a glow inside the bells. The menu floats
+  the ships change places they pass well to the right of that column in one unbroken
+  move: where a ship faces, its paint and its light go only by how far round its pad has
+  come, it turns its nose the way it goes and swings back in, and the one leaving keeps
+  its rim light the whole way. Idle exhaust is a glow inside the bells. The menu floats
   over the stage with no panel behind it, and **Enter Universe** is in view,
   unscrolled, at every size. Nothing lies over the hero or the furnace; on an
   upright phone only the partner's tag and a small turn sign sit in the shot.
-- **Title at rest.** The pads are at work while the pilot chooses (`IDLE` in
+- **Title pads.** The decks are bare metal plates, brushed one way or the other,
+  scuffed, and burnt under the bells (`DECK_WEAR`), and the ship stands on its own
+  crisp image in them (`PAD_MIRROR`) over a hard shadow. The hangar's deck keeps its
+  fresh coat.
+- **Quiet floor.** The contour lines fade with distance from the hero, and a darker
+  pool of floor lies behind it (`FLOOR_INK.shade`), so its outline reads in a thumbnail.
+- **Title at rest.** Left alone, the lens never stands still: it swings slowly round the
+  ship, so the ship, the partner's pad, the moon and the foundry slide past each other.
+  A hand on the ship stills it, and ship and lens are home within a second of letting go. The crew
+  works the ship: the dish searches the sky, the guns track, the bells swing through
+  their stops, and the pilot looks down at the panels, over a shoulder and up at the
+  viewer (`LOOKS_ROUND`). The pads are at work while the pilot chooses (`IDLE` in
   `stageScene.ts`): steam vents, a welder's arc lights the hull and drops sparks
   on the deck, and a freighter passes far off. Every eight seconds or so something
   larger moves the whole shot: in turn, the foundry's melt flares and washes the
@@ -733,29 +751,40 @@ play uses it.
   (`stageSky.ts`): nebula in the identity colors with dark dust lanes, thickest
   over the horizon, and one great moon, lit from the upper left, whose night
   side burns with contour lines. It stays darker than the hero's lit planes.
-- **Launch.** One shot, never cut: the ship lifts, folds its legs and swings its
+- **Launch.** One shot, never cut. On the press the lens pushes in on the canopy for
+  about half a second while the panel's light sweeps the pilot's visor, then climbs over
+  the hull, no part of which may fill the lens, and swings to the tail: the ship
+  lifts, folds its legs and swings its
   engines to the lens, low behind one shoulder, while the stage dims and the
   bells redden. The dark before the hit is a third of a second, with the hull's
   edges still readable. The bells are the picture when they light. The ignition
-  burns in layers: a core past white in each bell, a gold and orange fireball,
-  and teal only once the thrust clears. It lights the whole hull, the pad and
+  is one connected body of torn, rolling fire hung on the bells (`blaze` in
+  `stageFire.ts`), with a blue throat and shock beads at each bell, white only in the
+  first burst, gold and orange along its length and red at its ragged end, with the
+  air shimmering over the pad (`stageShimmer.ts`), over smoke that rolls out along the pad; teal comes only once the
+  thrust clears. It lights the whole hull, the pad and
   the partner's ship, and throws the hull's hard shadow across the pad. The hit
   kicks the lens and drives a ring of light and a ring of dust out over the deck.
-  Exhausts are tapered, flickering plumes with shock diamonds, in true
-  perspective past the lens; sparks of several sizes and speeds bounce off the
-  deck and cool from white to red; smoke rolls out along the pad, lit by the
-  fire, and hot gas stands in front of its own smoke. The hit glows round the
+  The fire narrows over about a second to thick, hot jets, never to thin strings:
+  tapered, flickering plumes with shock diamonds, in true perspective past the lens; fine sparks of several sizes and speeds bounce off the
+  deck and cool from white to red, and hot gas stands in front of its own smoke. The hit glows round the
   bells for a few frames, but no full-screen flash or tint ever stands in for
   that light, and every gradient is dithered. The ship strains against the pad,
   then shoots away; the camera turns after it and falls in close behind, the ship
-  in the middle of the shot, through rocks, dust and nebula in cool colors, into
-  a bank of cloud with lit, torn edges whose nearest rags whip over the hull, and
-  onto play's own view. The partner's ship flies on the pilot's wing, on phones
+  in the middle of the shot, through rocks that whip past close by and catch
+  the fire's light, streaks, dust and nebula in cool colors, under a light rumble, into
+  the clouds, and onto play's own view. The clouds are three decks of lit cloud banks
+  hung over the floor at their own heights (`stageVeil.ts`): moonlit blue-white above,
+  deep blue in their own shade, amber over Town Square's fire. They slide past at their
+  own speeds, take the ship's shadow, and part from round it with torn edges, the low
+  deck first. Nothing smears, and no hole shows bare black before play is under it. The partner's ship flies on the pilot's wing, on phones
   too, and never crosses the hero; it peels away as play's world comes up. Town
-  Square's fire rises ahead of the ship as it nears, and the ship stops over its
-  spot on a retro burst, and in the flash of its last kick play's own hull takes
-  over in one cut: the hull keeps its paint to the end, and the two are never
-  drawn over each other. Touchdown is play's: a ring of light and swell runs out
+  Square's fire rises ahead of the ship as it nears, and the ship keeps
+  its speed until it stands on its bells and brakes over its spot, throwing dust out
+  round it. **One hull flies the whole way:** play's hull is baked from the same model,
+  and the stage brings its own down onto play's size, heading, place and light, then
+  lets it dissolve into play's there. No flash, cloud or cut ever covers a change of
+  ship. Touchdown is play's: a ring of light and swell runs out
   through the contours, dust rolls off the floor, the hearths near it flare and
   ring back, and the view gives once and settles (`touchDown` in
   `sceneBuilder.ts`). The landing is the pilot's alone for a beat; then the HUD

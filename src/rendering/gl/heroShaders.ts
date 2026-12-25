@@ -5,8 +5,8 @@
 
 import { BURST_LIGHT_GLSL } from '../scene/burstLights';
 import { HULL_SLOTS } from '../scene/sceneFrame';
-import { glslFloat, glslVec3, SHADING_GLSL } from '../scene/shading';
-import { HULL_LIGHT_GLSL, SHIP_LIGHT } from '../scene/shipLight';
+import { glslFloat, SHADING_GLSL } from '../scene/shading';
+import { HULL_LIGHT_GLSL } from '../scene/shipLight';
 import { HULL_REACH } from '../scene/shipPictures';
 import { SHIP_POOL, SHIP_POOL_GLSL } from '../scene/shipPool';
 import { HEADER, POST_GLSL } from './glCommon';
@@ -47,28 +47,28 @@ void main() {
   outColor = vec4(vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b)) * lit.a, lit.a);
 }`;
 
-/** Height the canopy is taken to sit at, in model units: it only has to keep its glow under it. */
-const CANOPY_HEIGHT = 0.28;
+/** Height the hull's lamps are taken to sit at, in model units: it only has to keep their glow under them. */
+const LAMP_HEIGHT = 0.07;
 
-/** The canopy's light, added to the scene for the bloom to spread. */
+/** The hull's own lamps, added to the scene for the bloom to spread. */
 export const HULL_GLOW_FRAGMENT = `${HEADER}
 in vec2 v_hull;
 uniform sampler2D u_paint;
-uniform sampler2D u_finish;
+uniform sampler2D u_light;
 uniform float u_glow;
 uniform vec2 u_roll; // cos, sin counted for the hull's depth
 out vec4 outColor;
 void main() {
-  vec2 p = vec2(v_hull.x, (v_hull.y + u_roll.y * ${glslFloat(CANOPY_HEIGHT)}) / u_roll.x);
+  vec2 p = vec2(v_hull.x, (v_hull.y + u_roll.y * ${glslFloat(LAMP_HEIGHT)}) / u_roll.x);
   vec2 uv = p * ${glslFloat(0.5 / HULL_REACH)} + 0.5;
   vec4 paint = textureLod(u_paint, uv, 2.0);
-  outColor = vec4(${glslVec3(SHIP_LIGHT.cabin)} * paint.a * textureLod(u_finish, uv, 2.0).a * u_glow, 0.0);
+  outColor = vec4(paint.rgb * paint.a * textureLod(u_light, uv, 2.0).b * u_glow, 0.0);
 }`;
 
 /**
  * The hull's shadow on the floor: its own silhouette, read from a coarse level of its
  * coverage so the edge is soft, rolled and turned with the hull and set down away from the
- * key; plus a tight contact shade straight below.
+ * key; plus a tight contact shade straight below, and round a hull over another a dark gap.
  */
 export const HULL_SHADOW_VERTEX = `${HEADER}
 uniform vec4 u_view;
@@ -85,6 +85,7 @@ void main() {
 export const HULL_SHADOW_FRAGMENT = `${HEADER}
 in vec2 v_hull;
 uniform sampler2D u_paint;
+uniform float u_gap; // strength of the gap all round it
 uniform vec4 u_cast; // offset x, y in the hull's turned axes, how far the roll narrows it, alpha
 out vec4 outColor;
 float cover(vec2 p, float level) {
@@ -100,7 +101,15 @@ void main() {
     drop += cover(dropped + o * 0.035, 4.6);
     contact += cover(below + o * 0.03, 4.0);
   }
-  outColor = vec4(0.0, 0.0, 0.0, max(drop * 0.155, contact * 0.2) * u_cast.w);
+  float gap = 0.0;
+  if (u_gap > 0.0) {
+    for (int i = 0; i < 8; i++) {
+      float turn = float(i) * 0.7853982;
+      gap = max(gap, cover(below + vec2(cos(turn), sin(turn)) * 0.07, 3.0));
+    }
+    gap = smoothstep(0.1, 0.7, gap) * u_gap;
+  }
+  outColor = vec4(0.0, 0.0, 0.0, max(gap, max(drop * 0.155, contact * 0.2) * u_cast.w));
 }`;
 
 /** The shade round every ship (`shipPool.ts`): one square a hull, each drawn where its own is the deepest. */
@@ -153,7 +162,6 @@ export const HULL_QUAD_FRAGMENT = `${HEADER}
 in vec2 v_uv;
 in vec2 v_screen;
 uniform float u_span;
-uniform vec4 u_rim; // over another hull: a line round it in its pilot's colour, and its width in canvas pixels
 uniform sampler2D u_hull;
 uniform sampler2D u_bloom;
 uniform float u_bloomGain;
@@ -173,14 +181,6 @@ void main() {
   }
   if (h.a <= 0.0) { discard; }
   vec3 c = h.rgb;
-  if (u_rim.w > 0.0) {
-    float inside = 1.0;
-    for (int i = 0; i < 8; i++) {
-      float turn = float(i) * 0.7853982;
-      inside = min(inside, tile(v_uv + (dx * cos(turn) + dy * sin(turn)) * u_rim.w).a);
-    }
-    c = mix(c, u_rim.rgb * h.a, (1.0 - inside) * 0.9);
-  }
   // Glare over the hull brightens it mostly in its own hue: a furnace's amber turns no teal lime.
   vec3 glare = texture(u_bloom, v_screen).rgb;
   float strongest = max(glare.r, max(glare.g, glare.b));

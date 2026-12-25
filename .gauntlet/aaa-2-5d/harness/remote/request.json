@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 60
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "port": 4470,
+  "port": null,
   "stackArgs": [],
-  "command": "'bash' 'both.sh'",
-  "askedAt": 1798177628503,
+  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"a\",\"launch\":0.6},{\"name\":\"b\",\"launch\":0.9,\"dpr\":1.5},{\"name\":\"ha\",\"kit\":\"hauler\",\"launch\":0.6},{\"name\":\"hb\",\"kit\":\"hauler\",\"launch\":0.9,\"dpr\":1.5},{\"name\":\"pp\",\"phone\":true,\"launch\":0.9},{\"name\":\"r\",\"t\":4}]'",
+  "askedAt": 1798177688494,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
     ],
     "links": [
       [
-        "/home/user/wt-join-r5",
+        "/home/user/wt-p15-title",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26"
+  "target": "9ff6375bde34375344035fd178bcd5835c7f919f with uncommitted edits"
 }

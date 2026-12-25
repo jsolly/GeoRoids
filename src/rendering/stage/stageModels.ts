@@ -8,6 +8,7 @@ import {
   type HangarModel,
   STAGE_FLOOR_Z,
   type StagePart,
+  shipPartNames,
 } from '../hangar/hangarModel';
 import { type Coarser, coarser } from '../hangar/hero/coarser';
 import type { HeroBody, HeroPart } from '../hangar/hero/heroPass';
@@ -38,6 +39,11 @@ export function stageShips(loadout: ShipLoadout): StageShips {
     scout: buildHangarModel('scout', loadout, null),
     hauler: buildHangarModel('hauler', loadout, null),
   };
+}
+
+/** The hero parts `stageShips` is built from: all the title has to wait for. */
+export function stagePartNames(loadout: ShipLoadout): readonly string[] {
+  return [...shipPartNames('scout', loadout, null), ...shipPartNames('hauler', loadout, null)];
 }
 
 export function stageModels(loadout: ShipLoadout): StageModels {

@@ -2,8 +2,38 @@
   "kind": "run",
   "jobs": [
     {
+      "id": "command-brakeph",
+      "case": "brakeph",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-brakels",
+      "case": "brakels",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-brakelh",
+      "case": "brakelh",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
       "id": "command-nears",
       "case": "nears",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-nearh",
+      "case": "nearh",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-lock",
+      "case": "lock",
       "runner": "ubuntu-24.04-arm",
       "minutes": 30
     },
@@ -18,10 +48,28 @@
       "case": "dockh",
       "runner": "ubuntu-24.04-arm",
       "minutes": 30
+    },
+    {
+      "id": "command-menu",
+      "case": "menu",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-wreck",
+      "case": "wreck",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-taps",
+      "case": "taps",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
   "collect": "results",
   "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts tests/game/probe.test.ts | grep -v snapshotAck",
-  "askedAt": 1798192250198,
-  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26 with uncommitted edits"
+  "askedAt": 1798192250232,
+  "target": "a56e624d268939b3497eba1886b6e61f143d47d9 with uncommitted edits"
 }

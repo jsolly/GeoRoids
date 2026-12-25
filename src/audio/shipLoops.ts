@@ -377,10 +377,10 @@ function updateFlightAir(speed: number | null, turn: number): void {
 }
 
 /** A bank this hard (share of a full-rate turn), at this share of top speed, throws a whoosh. */
-const BANK_TURN = 0.85;
+const BANK_TURN = 0.8;
 /** Under the turn a hull holds flying a steady curve, so a circling pilot's next hard bank is heard. */
 const BANK_REARM = 0.45;
-const BANK_MIN_SPEED = 0.6;
+const BANK_MIN_SPEED = 0.5;
 /** World units beside the hull, toward the turn, that the whoosh is placed at. */
 const BANK_SIDE = 160;
 /** A brake held at least this long (ms) re-ignites the engine audibly when it lets go. */
@@ -467,9 +467,9 @@ function updateContourHum(speed: number | null, turn: number): void {
 }
 
 /** A rock passes within this gap of the hull (world units, rim to rim) to be heard. */
-const PASS_GAP = 260;
+const PASS_GAP = 340;
 /** Closing speed, as a share of the hull's top speed, at which a pass is heard at all, and at full level. */
-const PASS_MIN_SPEED = 0.45;
+const PASS_MIN_SPEED = 0.4;
 const PASS_FULL_SPEED = 1;
 /** Radius (world units) of a rock whose pass is as deep and heavy as they get. */
 const PASS_BIG_ROCK = 90;

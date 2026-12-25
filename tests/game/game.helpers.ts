@@ -278,8 +278,13 @@ export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<n
 }
 
 /** How far the refits have moved one of those figures from the stock ship's; nothing where they have not. */
-export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'turn'): Locator {
+export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'speed' | 'turn'): Locator {
   return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] .delta`);
+}
+
+/** The name of one of those figures, in the room it has beside its value. */
+export function systemName(page: Page, stat: 'thrust' | 'speed' | 'turn'): Locator {
+  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] dt`);
 }
 
 /** One of the chosen ship's figures on the title, as a number. */

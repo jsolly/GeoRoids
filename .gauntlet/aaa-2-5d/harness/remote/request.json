@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "runner": "macos-15",
+      "minutes": 20
     }
   ],
-  "port": null,
+  "port": 4470,
   "stackArgs": [],
-  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"a\",\"launch\":0.75},{\"name\":\"b\",\"launch\":1.0},{\"name\":\"ha\",\"kit\":\"hauler\",\"launch\":0.75},{\"name\":\"hb\",\"kit\":\"hauler\",\"launch\":1.0},{\"name\":\"c\",\"launch\":1.0,\"gl\":false},{\"name\":\"ci\",\"launch\":1.5,\"gl\":false},{\"name\":\"pa\",\"phone\":true,\"launch\":0.9},{\"name\":\"ph\",\"phone\":true,\"kit\":\"hauler\",\"launch\":0.9},{\"name\":\"pi\",\"phone\":true,\"kit\":\"hauler\",\"launch\":1.5}]'",
-  "askedAt": 1798177312373,
+  "command": "'node' 'play.mjs' 'desktop'",
+  "askedAt": 1798177458600,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r10/play",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r10/play"
     ],
     "links": [
       [
-        "/home/user/wt-p15-title",
+        "/home/user/wt-p3-rocks",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "9ff6375bde34375344035fd178bcd5835c7f919f"
+  "target": "90650c42261cc63fb11cda6d8c3c8533d46c8520"
 }

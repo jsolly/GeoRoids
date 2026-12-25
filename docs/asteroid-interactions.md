@@ -108,9 +108,7 @@ spider, and is never saved: a checkpoint skips it, a sleeping sector drops it,
 and a saved sector holding one is rejected at load. Smaller debris, dust and
 sparks are the browser's own: every `asteroidDestroy` carries `debris` (the
 broken rock's drift, spin, size and material), and the break burst drifts with
-the rock. It also names the pilot whose shot, ram or cargo broke the rock
-(`breakerId`; absent on a furnace intake), so each page knows whose break to
-sound in front.
+the rock.
 
 ## Reflective clusters
 

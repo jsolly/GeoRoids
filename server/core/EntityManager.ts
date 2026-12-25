@@ -49,6 +49,7 @@ export interface GameEntity {
   type: 'player';
   position: Position;
   velocity: Velocity;
+  knockbackVelocityLimit?: number;
   angle: number;
   exploding: boolean;
   thrusting: boolean;
@@ -416,6 +417,7 @@ export class EntityManager {
     this.settleInTown(entity);
     entity.angle = this.rng.random() * Math.PI * 2;
     entity.velocity = { x: 0, y: 0 };
+    delete entity.knockbackVelocityLimit;
   }
 
   /**

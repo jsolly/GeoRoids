@@ -10,6 +10,7 @@ import type { ImpactEvent, Position } from '../../../shared-types';
 import { PALETTE } from '../../constants';
 import type { FallingMeteor } from '../../network/meteorField';
 import { type CollisionThreat, HEAVY_THREAT } from '../collisionCourse';
+import { bodyShade } from './floorLook';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { hashId, rollTurn } from './rockBodies';
 import { rockForms } from './rockForms';
@@ -40,7 +41,11 @@ const BODY = {
   /** Lost health in the rock's own wear: the crust is split by glowing fissures. */
   cracks: 0.75,
   spinPerSecond: 2.4,
-  light: { reach: 300, intensity: 1.5, shadow: 1.5 },
+  light: {
+    reach: 300,
+    intensity: 1.5,
+    shade: { perRadius: 1.5, past: 0, depth: 0.78 },
+  },
 } as const;
 /** The fire behind the body, in body radii; the inner ribbon is the hot core. */
 const TAILS = [
@@ -252,7 +257,7 @@ export class MeteorScene {
         color: FLAME,
         reach: BODY.light.reach,
         intensity: BODY.light.intensity,
-        shadow: METEOR.radius * BODY.light.shadow,
+        shade: bodyShade(BODY.light.shade, METEOR.radius),
       });
       this.tail(frame, x, y, ux, uy, seed);
       const flicker = Math.sin(frame.time * 31 + seed) * Math.sin(frame.time * 17 + seed * 2);
@@ -260,7 +265,7 @@ export class MeteorScene {
       const turn = rollTurn(seed, frame.time * spin + seed);
       // Cracked but whole: the outline is the size that hits.
       const form = rockForms.rock(seed, ROCK_MINERAL.slag, 0, [1, 0, 0]);
-      rockForms.face(form, turn, METEOR.radius);
+      rockForms.face(form, turn);
       pushRock(frame, x, y, METEOR.radius, turn, {
         form,
         mineral: ROCK_MINERAL.slag,

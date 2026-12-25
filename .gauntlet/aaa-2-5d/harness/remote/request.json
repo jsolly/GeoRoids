@@ -1,41 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-p",
+      "case": "p",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 30
     }
   ],
-  "port": 4490,
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "150",
-    "--loss",
-    "0.02"
-  ],
-  "command": "'bash' '/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y150/run.sh'",
-  "askedAt": 1798189617034,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y150",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/join-r8-rules/y150"
-    ],
-    "links": [
-      [
-        "/home/user/wt-join-r5",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
+  "collect": "results",
+  "command": "\nmkdir -p results; git cat-file -e 76bba24130737cf8423e5c3a473e1d569290856e || git fetch --depth 1 origin 76bba24130737cf8423e5c3a473e1d569290856e; npm run build > results/build.txt 2>&1 || exit 1; mkdir -p $HOME/l; cp -R dist $HOME/l/dist-new\ngit worktree add $HOME/l/base 76bba24130737cf8423e5c3a473e1d569290856e && ln -s $PWD/node_modules $HOME/l/base/node_modules && (cd $HOME/l/base && npm run build > /dev/null && cp -R dist $HOME/l/dist-base)\necho Ly8gbmFtZS5tanMgRElTVFMgT1VUOiBmcm9tIG9wZW5pbmcgdGhlIHRpdGxlLCBob3cgbG9uZyB1bnRpbCBhIHBpbG90J3MgbmFtZSBpcyBpbiB0aGUgZmllbGQsIGJ1aWxkIGFnYWluc3QgYnVpbGQKaW1wb3J0IHsgY3JlYXRlU2VydmVyIH0gZnJvbSAnbm9kZTpodHRwJzsKaW1wb3J0IHsgcmVhZEZpbGVTeW5jLCBleGlzdHNTeW5jLCB3cml0ZUZpbGVTeW5jIH0gZnJvbSAnbm9kZTpmcyc7CmltcG9ydCB7IGV4dG5hbWUsIGpvaW4gfSBmcm9tICdub2RlOnBhdGgnOwpjb25zdCBbZGlzdHMsIG91dF0gPSBwcm9jZXNzLmFyZ3Yuc2xpY2UoMik7CmNvbnN0IHsgbGF1bmNoQnJvd3NlciB9ID0gYXdhaXQgaW1wb3J0KGAke3Byb2Nlc3MuZW52LkhBUk5FU1NfRElSfS9icm93c2VyLm1qc2ApOwpjb25zdCB0eXBlcyA9IHsgJy5odG1sJzogJ3RleHQvaHRtbCcsICcuanMnOiAndGV4dC9qYXZhc2NyaXB0JywgJy5jc3MnOiAndGV4dC9jc3MnLCAnLnN2Zyc6ICdpbWFnZS9zdmcreG1sJywgJy5qc29uJzogJ2FwcGxpY2F0aW9uL2pzb24nLCAnLndvZmYyJzogJ2ZvbnQvd29mZjInIH07CmNvbnN0IG5hbWVzID0gZGlzdHMuc3BsaXQoJywnKTsKbmFtZXMuZm9yRWFjaCgoZCwgaSkgPT4gY3JlYXRlU2VydmVyKChxLCByKSA9PiB7IGxldCBwID0gZGVjb2RlVVJJQ29tcG9uZW50KHEudXJsLnNwbGl0KCc/JylbMF0pOyBpZiAocC5lbmRzV2l0aCgnLycpKSBwICs9ICdpbmRleC5odG1sJzsgY29uc3QgZiA9IGpvaW4oZCwgcCk7IGlmICghZXhpc3RzU3luYyhmKSkgeyByLndyaXRlSGVhZCg0MDQpOyByZXR1cm4gci5lbmQoKTsgfSByLndyaXRlSGVhZCgyMDAsIHsgJ2NvbnRlbnQtdHlwZSc6IHR5cGVzW2V4dG5hbWUoZildID8/ICdhcHBsaWNhdGlvbi9vY3RldC1zdHJlYW0nIH0pOyByLmVuZChyZWFkRmlsZVN5bmMoZikpOyB9KS5saXN0ZW4oNDYwMCArIGksICcxMjcuMC4wLjEnKSk7CmNvbnN0IHJvd3MgPSBbXTsKZm9yIChsZXQgcm91bmQgPSAwOyByb3VuZCA8IDM7IHJvdW5kKyspIGZvciAoY29uc3Qgc2xvdyBvZiBbMSwgNF0pIGZvciAoY29uc3QgW2xhYmVsLCB3LCBoLCBkcHIsIHBob25lXSBvZiBbWydkZXNrdG9wJywgMTQ0MCwgOTAwLCAxLCBmYWxzZV0sIFsncGhvbmUnLCAzOTAsIDg0NCwgMiwgdHJ1ZV1dKSBmb3IgKGNvbnN0IGkgb2YgbmFtZXMubWFwKChfLCBrKSA9PiAoayArIHJvdW5kKSAlIG5hbWVzLmxlbmd0aCkpIHsKICBjb25zdCB7IGJyb3dzZXIgfSA9IGF3YWl0IGxhdW5jaEJyb3dzZXIoe30pOwogIGNvbnN0IGN0eCA9IGF3YWl0IGJyb3dzZXIubmV3Q29udGV4dCh7IHZpZXdwb3J0OiB7IHdpZHRoOiB3LCBoZWlnaHQ6IGggfSwgZGV2aWNlU2NhbGVGYWN0b3I6IGRwciwgaXNNb2JpbGU6IHBob25lLCBoYXNUb3VjaDogcGhvbmUgfSk7CiAgY29uc3QgcGFnZSA9IGF3YWl0IGN0eC5uZXdQYWdlKCk7CiAgYXdhaXQgcGFnZS5hZGRJbml0U2NyaXB0KCgpID0+IHsKICAgIGNvbnN0IEwgPSAoZ2xvYmFsVGhpcy5MT0FEID0geyBwYWludGVkOiBudWxsLCBsb25nOiBbXSwgdHlwZWQ6IG51bGwgfSk7CiAgICBjb25zdCB0aWNrID0gKCkgPT4geyBpZiAoIUwucGFpbnRlZCAmJiBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgndGl0bGUtc3RhZ2UnKT8uZGF0YXNldC5wYWludGVkKSBMLnBhaW50ZWQgPSBNYXRoLnJvdW5kKHBlcmZvcm1hbmNlLm5vdygpKTsgcmVxdWVzdEFuaW1hdGlvbkZyYW1lKHRpY2spOyB9OwogICAgcmVxdWVzdEFuaW1hdGlvbkZyYW1lKHRpY2spOwogICAgYWRkRXZlbnRMaXN0ZW5lcignaW5wdXQnLCAoZSkgPT4geyBpZiAoZS50YXJnZXQudmFsdWUgPT09ICdXcmVuJyAmJiAhTC50eXBlZCkgTC50eXBlZCA9IE1hdGgucm91bmQocGVyZm9ybWFuY2Uubm93KCkpOyB9LCB0cnVlKTsKICAgIG5ldyBQZXJmb3JtYW5jZU9ic2VydmVyKChsKSA9PiB7IGZvciAoY29uc3QgZSBvZiBsLmdldEVudHJpZXMoKSkgTC5sb25nLnB1c2goW01hdGgucm91bmQoZS5zdGFydFRpbWUpLCBNYXRoLnJvdW5kKGUuZHVyYXRpb24pXSk7IH0pLm9ic2VydmUoeyBlbnRyeVR5cGVzOiBbJ2xvbmd0YXNrJ10gfSk7CiAgfSk7CiAgY29uc3QgY2RwID0gYXdhaXQgY3R4Lm5ld0NEUFNlc3Npb24ocGFnZSk7CiAgaWYgKHNsb3cgPiAxKSBhd2FpdCBjZHAuc2VuZCgnRW11bGF0aW9uLnNldENQVVRocm90dGxpbmdSYXRlJywgeyByYXRlOiBzbG93IH0pOwogIGxldCBlcnJvciA9IG51bGw7IGNvbnN0IHQwID0gRGF0ZS5ub3coKTsgbGV0IG5hbWVkID0gbnVsbDsKICB0cnkgewogICAgYXdhaXQgcGFnZS5nb3RvKGBodHRwOi8vMTI3LjAuMC4xOiR7NDYwMCArIGl9L2AsIHsgd2FpdFVudGlsOiAnY29tbWl0JyB9KTsKICAgIGNvbnN0IGZpZWxkID0gcGFnZS5sb2NhdG9yKCcjcGxheWVyTmFtZUlucHV0Jyk7CiAgICBhd2FpdCBmaWVsZC5jbGljayh7IHRpbWVvdXQ6IDkwMDAwIH0pOyBhd2FpdCBmaWVsZC5maWxsKCcnKTsgYXdhaXQgcGFnZS5rZXlib2FyZC50eXBlKCdXcmVuJywgeyBkZWxheTogNjAgfSk7CiAgICBuYW1lZCA9IERhdGUubm93KCkgLSB0MDsKICAgIGF3YWl0IHBhZ2Uud2FpdEZvckZ1bmN0aW9uKCgpID0+IExPQUQucGFpbnRlZCwgbnVsbCwgeyB0aW1lb3V0OiA5MDAwMCwgcG9sbGluZzogMjAwIH0pOwogICAgYXdhaXQgcGFnZS53YWl0Rm9yVGltZW91dCgzMDAwKTsKICB9IGNhdGNoIChlKSB7IGVycm9yID0gZS5tZXNzYWdlLnNsaWNlKDAsIDIwMCk7IH0KICBjb25zdCByID0gYXdhaXQgcGFnZS5ldmFsdWF0ZSgoKSA9PiBMT0FEKS5jYXRjaCgoKSA9PiBudWxsKTsKICBjb25zdCByb3cgPSB7IGxhYmVsLCBzbG93LCBidWlsZDogbmFtZXNbaV0uc3BsaXQoJy0nKS5wb3AoKSwgcm91bmQsIG5hbWVkLCB0eXBlZDogcj8udHlwZWQsIHBhaW50ZWQ6IHI/LnBhaW50ZWQsIGxvbmc6IHI/Lmxvbmcuc29ydCgoYSwgYikgPT4gYlsxXSAtIGFbMV0pLnNsaWNlKDAsIDUpLCBibG9ja2VkOiByPy5sb25nLnJlZHVjZSgocywgeCkgPT4gcyArIHhbMV0sIDApLCBlcnJvciB9OwogIHJvd3MucHVzaChyb3cpOyBjb25zb2xlLmxvZyhKU09OLnN0cmluZ2lmeShyb3cpKTsKICBhd2FpdCBicm93c2VyLmNsb3NlKCk7Cn0Kd3JpdGVGaWxlU3luYyhgJHtvdXR9L25hbWUuanNvbmAsIEpTT04uc3RyaW5naWZ5KHJvd3MpKTsgcHJvY2Vzcy5leGl0KDApOwo= | base64 -d > $HOME/l/name.mjs; HARNESS_DIR=$PWD/.gauntlet/aaa-2-5d/harness node $HOME/l/name.mjs $HOME/l/dist-base,$HOME/l/dist-new results",
+  "askedAt": 1798189627044,
   "target": "357ed668ec4f411d80b36d22b19ed21d713afe26"
 }

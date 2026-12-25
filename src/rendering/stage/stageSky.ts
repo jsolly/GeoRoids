@@ -134,6 +134,11 @@ function paintMoon(): Uint8ClampedArray<ArrayBuffer> {
 
 let painted: StageSky | null = null;
 
+/** Take the pictures a worker painted as this thread's own. */
+export function keepSky(sky: StageSky): void {
+  painted = sky;
+}
+
 /** Both pictures, painted on first use. */
 export function stageSky(): StageSky {
   painted ??= { dome: paintDome(), moon: paintMoon() };

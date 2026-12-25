@@ -611,13 +611,17 @@ export class HeroPass {
     gl.uniform4f(at.u_aloneGrid, ...(alone?.place ?? NO_GRID));
   }
 
+  programs() {
+    return [this.hero, this.depth, this.shadow];
+  }
+
   dispose(): void {
     const gl = this.gl;
     this.keepOnly([], []);
     gl.deleteTexture(this.blankGrid.texture);
     gl.deleteTexture(this.shadowMap);
     gl.deleteFramebuffer(this.shadowTarget);
-    for (const program of [this.hero, this.depth, this.shadow]) {
+    for (const program of this.programs()) {
       gl.deleteProgram(program.program);
     }
   }

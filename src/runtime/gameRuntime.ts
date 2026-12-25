@@ -1,6 +1,5 @@
 import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
 import { TOWN_DECK_RADIUS } from '../../shared/furnaces';
-import { sameLoadout } from '../../shared/loadout';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../shared-types';
@@ -211,31 +210,19 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(() => clientPerformance.observeServerRelease(undefined));
     cleanup.push(mountPerformanceMetrics());
     cleanup.push(mountNetworkStatus());
+    // The ship cards show each hull as it is fitted, lit as the stage lights it.
+    let portraits: Readonly<Partial<Record<ShipKitId, string>>> = Object.freeze({});
     const titleStage = mountTitleStage(
       hosts.titleCanvas,
       getSelectedShipKitId(),
       preferredOrStockLoadout(),
-      cameraMotionAllowed()
+      cameraMotionAllowed(),
+      (urls) => {
+        portraits = Object.freeze(urls);
+        notifyPresentation();
+      }
     );
     cleanup.push(() => titleStage.dispose());
-    // The ship cards show each hull as it is fitted, lit as the stage lights it.
-    let portraits: Readonly<Partial<Record<ShipKitId, string>>> = Object.freeze({});
-    const paintPortraits = () =>
-      titleStage.portraits((kit, url) => {
-        portraits = Object.freeze({ ...portraits, [kit]: url });
-        notifyPresentation();
-      });
-    paintPortraits();
-    let portrayed = preferredOrStockLoadout();
-    /** Put a refit made since on the title's ships and cards, before the title shows again. */
-    const refitTitle = () => {
-      const loadout = preferredOrStockLoadout();
-      if (!sameLoadout(portrayed, loadout)) {
-        portrayed = loadout;
-        titleStage.refit(loadout);
-        paintPortraits();
-      }
-    };
     cleanup.push(() => canvasManager.destroy());
     canvasManager.initialize(hosts.canvas, hosts.placeChrome, hosts.worldCanvas ?? null);
     const controller = GameController.getInstance();
@@ -377,7 +364,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         soundEngine.settleScore(next !== null);
         titleStage.setCovered(next === 'hangar');
         if (previous === 'hangar' && !isPlayViewOn()) {
-          refitTitle();
+          titleStage.refit(preferredOrStockLoadout());
         }
         if (previous === 'universe-map' && next !== 'universe-map') {
           for (const map of mapControllers) {
@@ -438,7 +425,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
         setLaunchArrival(null);
         soundEngine.holdWorld(false);
-        refitTitle();
+        titleStage.refit(preferredOrStockLoadout());
         titleStage.resume(getSelectedShipKitId());
         presentation.transition();
       },

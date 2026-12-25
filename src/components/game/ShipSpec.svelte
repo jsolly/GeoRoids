@@ -99,6 +99,7 @@
       var(--spec-gold) 0 calc(10% - 2px),
       transparent calc(10% - 2px) 10%
     );
+    filter: drop-shadow(0 0 5px rgb(252 211 77 / 55%));
     transition: clip-path 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .spec-flash {

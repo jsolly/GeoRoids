@@ -155,9 +155,8 @@ function createWorldFrame(): SceneFrame {
     rocks: 256,
     floorLines: 4096,
     lines: 4096,
-    ribbonSegments: 4096,
+    ribbonSegments: 2048,
     surges: 1024,
-    heaves: 256,
     particles: 2000,
   });
 }
@@ -1551,7 +1550,7 @@ function makeSurgeDemo(): Demo {
         };
         member.actor.velocity = { ...velocity };
         member.ship.velocity = { ...velocity };
-        member.ship.knockbackVelocityLimit = Math.hypot(velocity.x, velocity.y);
+        member.ship.placeThrown(true);
         pushes.set(actorId, (pushes.get(actorId) ?? 0) + 1);
       },
     },

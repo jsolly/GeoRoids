@@ -390,21 +390,6 @@ export const actions = {
     return { revived: !(await shown(mate, UI.downed)) };
   },
 
-  /** Destroy wingman `pilot`'s ship by one blow (stage-server.mjs), while everyone flies on. */
-  async wreck(ctx, step) {
-    const response = await fetch(`${ctx.session.serverOrigin}/harness/wreck`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pilot: step.pilot }),
-    });
-    const { error } = await response.json();
-    if (!response.ok) {
-      return { achieved: false, reason: error ?? `status ${response.status}` };
-    }
-    await captureIf(ctx, step.capture);
-    return { wrecked: step.pilot };
-  },
-
   /** Sit still in a hazard until it downs the observer. Captures: `downed`, then `waiting`. */
   async goDown(ctx, step) {
     const observer = ctx.observer;
@@ -422,19 +407,6 @@ export const actions = {
     await sleep(2500);
     await captureIf(ctx, captures.waiting);
     return downed ? { downed } : { achieved: false, reason: 'the observer was never downed' };
-  },
-
-  /** One press of Contour Lock, whatever comes of it, then timed captures counted from the press. */
-  async lockPress(ctx, step) {
-    await ctx.observer.toggleContourLock();
-    const due = scheduleCaptures(ctx, step.captures, { background: true });
-    const end = Date.now() + (step.ms ?? 1000);
-    while (Date.now() < end) {
-      await due();
-      await sleep(TICK_MS);
-    }
-    await due.settle();
-    return { locked: (await ctx.observer.state()).ship.contourLock != null };
   },
 
   /** Free flight around a centre (self start or Town Square), with timed captures. */
@@ -755,7 +727,8 @@ export const actions = {
    * Captures: aim, attach, drag. The scene leaves the hauler at rest within one throw of the
    * rock, so it turns onto the rock in place, throws once and reads the outcome; it never
    * flies to a rock, so its hull never meets one. The drag is a straight haul away from the
-   * rock, which then trails on the hauler's line. With `dragTicks` instead of `dragMs` the
+   * rock, which then trails on the hauler's line. With `shotsFirst` it first fires that many
+   * bolts across the line, which are in flight as the cable is thrown. With `dragTicks` instead of `dragMs` the
    * drag ends on the server's clock: once the page has heard `dragTicks` server ticks, or,
    * with `dragPx`, once the hull has hauled that far, whichever comes first; `guardMs` only
    * bounds a hang, and a drag it ends is not achieved.
@@ -777,6 +750,16 @@ export const actions = {
     const rock = rockById(await observer.state(), rockId);
     if (!rock) {
       return { achieved: false, reason: `the staged rock ${step.rock} is not in view` };
+    }
+    if (step.shotsFirst) {
+      // Across the line to the cargo, so the bolts are still flying when the cable goes out.
+      const { ship } = await observer.state();
+      const aside = { x: ship.x - (rock.y - ship.y) * 4, y: ship.y + (rock.x - ship.x) * 4 };
+      await observer.faceToward(aside, { tolerance: 0.06, timeoutMs: 3000 });
+      for (let shot = 0; shot < step.shotsFirst; shot++) {
+        await observer.fire(await observer.state(), aside);
+        await sleep(270);
+      }
     }
     await observer.faceToward(rock, { tolerance: 0.06, timeoutMs: 3000 });
     const before = await observer.state();
@@ -1096,147 +1079,6 @@ export const actions = {
       await captureIf(ctx, `tab-${tab}`);
     }
     return { achieved: true };
-  },
-
-  /**
-   * The title hangar worked by hand: the camera brought in close and back (wheel or pinch), a
-   * part pointed at and pressed on the ship itself, then the refit driven from the keyboard alone.
-   * Captures: `whole`, `close-up`, `pointed-at`, `pressed`, `keyed-card`, `keyed-fit`. Desktop
-   * profiles do all of it; a phone pinches and presses. Run it once more with stepped.mjs's
-   * `--reduced-motion` for the still version.
-   */
-  async hangarHands(ctx, step) {
-    const { observer } = ctx;
-    const { page } = observer;
-    const timeout = 20_000;
-    const settle = step.settleMs ?? 900;
-    await observer.press('#open-hangar');
-    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
-    await sleep(step.heroMs ?? 2200);
-    await hangarStill(page);
-    await captureIf(ctx, 'whole');
-    const box = await page.locator('.hangar-stage').boundingBox();
-    const at = (x, y) => ({ x: box.x + box.width * x, y: box.y + box.height * y });
-    const middle = observer.touch ? at(0.5, 0.5) : at(0.58, 0.48);
-    // Each notch or finger move is a beat of its own, so the picture is seen easing in.
-    const closer = async (turns, direction) => {
-      if (!observer.touch) {
-        await page.mouse.move(middle.x, middle.y);
-      }
-      for (let k = 0; k < turns; k++) {
-        if (observer.touch) {
-          const reach = (direction > 0 ? k + 1 : turns - k - 1) * 14 + 30;
-          const fingers = [
-            ['pinch-a', { x: middle.x - reach, y: middle.y }],
-            ['pinch-b', { x: middle.x + reach, y: middle.y }],
-          ];
-          for (const [key, point] of fingers) {
-            await (k === 0 ? observer.touchDown(key, point) : observer.touchMove(key, point));
-          }
-        } else {
-          await page.mouse.wheel(0, -100 * direction);
-        }
-        await sleep(110);
-      }
-      if (observer.touch) {
-        await observer.touchUp('pinch-a');
-        await observer.touchUp('pinch-b');
-      }
-      await sleep(settle);
-      await hangarStill(page);
-    };
-    await closer(step.notches ?? 7, 1);
-    await captureIf(ctx, 'close-up');
-    await sleep(settle);
-    await closer(step.notches ?? 7, -1);
-    // Find a part under the pointer: the stage shows a hand over one. A phone's stage frames the
-    // ship lower and smaller, so its taps have spots of their own.
-    const phoneSpots = [
-      [0.44, 0.5],
-      [0.32, 0.5],
-      [0.56, 0.5],
-      [0.44, 0.42],
-      [0.44, 0.58],
-      [0.56, 0.58],
-      [0.2, 0.5],
-      [0.08, 0.58],
-    ];
-    const deskSpots = [
-      [0.42, 0.36],
-      [0.45, 0.4],
-      [0.48, 0.44],
-      [0.4, 0.46],
-      [0.44, 0.5],
-      [0.52, 0.5],
-      [0.36, 0.4],
-      [0.5, 0.36],
-      [0.56, 0.42],
-      [0.36, 0.52],
-      [0.6, 0.5],
-      [0.66, 0.56],
-    ].map(([x, y]) => [x + 0.02, y]);
-    const spots = (observer.touch ? phoneSpots : deskSpots).map(([x, y]) => at(x, y));
-    let part = null;
-    for (const spot of spots) {
-      if (observer.touch) {
-        await page.touchscreen.tap(spot.x, spot.y);
-        await sleep(200);
-        if ((await page.locator('[data-hangar]').getAttribute('data-selected')) !== '') {
-          part = spot;
-          break;
-        }
-        continue;
-      }
-      await page.mouse.move(spot.x, spot.y);
-      await sleep(120);
-      if (await page.locator('.hangar-stage').evaluate((host) => host.style.cursor === 'pointer')) {
-        part = spot;
-        break;
-      }
-    }
-    if (part && !observer.touch) {
-      await sleep(settle);
-      await captureIf(ctx, 'pointed-at');
-      await page.mouse.click(part.x, part.y);
-      await page.locator('[data-hangar][data-exploded="true"]').waitFor({ timeout });
-    }
-    await sleep(settle * 2);
-    await hangarStill(page);
-    await captureIf(ctx, 'pressed');
-    if (observer.touch) {
-      return { achieved: part !== null };
-    }
-    // From here on nothing but keys: a mount, the second card, its key, and close.
-    await page.mouse.move(2, 2);
-    await page.locator('[data-hangar-slot="laser"]').focus();
-    await page.keyboard.press('Enter');
-    await page.locator('[data-hangar][data-selected="laser"]').waitFor({ timeout });
-    await sleep(settle);
-    for (let k = 0; k < 24; k++) {
-      await page.keyboard.press('Tab');
-      await sleep(90);
-      const held = await page.evaluate(
-        () =>
-          document.activeElement?.classList.contains('module-look') === true &&
-          document.activeElement.getAttribute('aria-pressed') === 'true'
-      );
-      if (held) {
-        break;
-      }
-    }
-    await sleep(settle);
-    await hangarStill(page);
-    await captureIf(ctx, 'keyed-card');
-    await page.keyboard.press('Tab');
-    await sleep(250);
-    await page.keyboard.press('Enter');
-    await sleep(settle);
-    await hangarStill(page);
-    await captureIf(ctx, 'keyed-fit');
-    await page.keyboard.press('Equal');
-    await page.keyboard.press('Equal');
-    await sleep(settle);
-    return { achieved: part !== null };
   },
 
   /**

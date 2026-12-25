@@ -1,15 +1,43 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
+      "id": "play",
       "runner": "macos-15",
-      "minutes": 60
+      "minutes": 20
     }
   ],
-  "collect": "times",
-  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --cases desktop-perf,desktop-floor-belt",
-  "askedAt": 1798191665378,
-  "target": "35e8fc19097f18abf21b6b5386f5a9b38f16c541 with uncommitted edits",
-  "beside": "35e8fc19097f18abf21b6b5386f5a9b38f16c541"
+  "port": 4320,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "150",
+    "--jitter",
+    "30",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798191727555,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/ram-sync/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/ram-sync/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-physics",
+        "."
+      ],
+      [
+        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "8a6014f5d15fa1d9a723167f0de1d58cc2abfc32"
 }

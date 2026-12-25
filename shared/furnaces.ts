@@ -13,22 +13,6 @@ export const TOWN_HEARTH = {
   radius: 85,
 } as const;
 
-/** Reach of Town Square's octagonal deck, to its corners, in world units. */
-export const TOWN_DECK_RADIUS = TOWN_HEARTH.radius * 1.6;
-/** One module of a docking arm, in world units. */
-export const DOCK_ARM = { width: 34, length: 85 } as const;
-
-/**
- * Town Square's docking arms at a settlement level, which adds arms and lengthens them: how many
- * stand evenly round the deck, the first due east, and of how many modules each.
- */
-export function townDockArms(level: number): { readonly count: number; readonly modules: number } {
-  return {
-    count: Math.min(12, 2 + level * 2),
-    modules: 1 + Math.min(2, Math.floor(Math.max(0, level) / 3)),
-  };
-}
-
 /** Always-lit hearths. Furnace lots start dark and join this set when built. */
 export const FURNACES = [TOWN_HEARTH] satisfies {
   id: string;

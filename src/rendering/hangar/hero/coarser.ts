@@ -139,7 +139,7 @@ function folded({ vertices, index, marks = 0 }: HeroShape, cell: number): HeroSh
   return { vertices: out, index: Uint32Array.from(kept) };
 }
 
-/** Cell sizes in model units: the title's chosen hull, and one across the stage or lying in a polished deck. */
+/** Cell sizes in model units: what is fitted to the title's chosen hull, and a ship across the stage or lying in a polished deck. */
 const COARSER = { near: 0.004, far: 0.014 } as const;
 export type Coarser = keyof typeof COARSER;
 

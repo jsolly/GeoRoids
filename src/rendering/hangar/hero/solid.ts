@@ -81,12 +81,6 @@ export const HERO = {
   floor: 22,
   /** Gilded mirror: a still, deep gold. */
   gold: 23,
-  /** A pressure suit's cloth, and dark padding below a tone of 0.2. */
-  cloth: 24,
-  /** A helmet's dark mirror: it shows the cabin's screens. */
-  visor: 25,
-  /** A lit display: its tone says what it shows. */
-  screen: 26,
 } as const;
 export type HeroMaterial = (typeof HERO)[keyof typeof HERO];
 
@@ -376,10 +370,8 @@ export class Solid {
         return least;
       };
       const plate = plateOf(sides, n);
-      // A light told how bright its core is keeps to it, as a built part's does.
-      const bake = face.material === HERO.light && face.tones ? 1 : UNBAKED;
       const lay = (p: Vec3, normal: Vec3, tone: number): number =>
-        this.corners.push(...p, ...normal, tone, inset(p), bake, 0, ...plate(p), this.worn) /
+        this.corners.push(...p, ...normal, tone, inset(p), UNBAKED, 0, ...plate(p), this.worn) /
           HERO_FLOATS -
         1;
       const spot = (i: number) => placed[face.at[i % face.at.length] as number] as Vec3;

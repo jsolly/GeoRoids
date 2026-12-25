@@ -246,7 +246,7 @@ void main() {
     color = bayFog(color, v_world.xy);
   }
   vec3 lit_ = color;
-  if (u_seated > 0.5) { int m = int(v_tone + 0.001); color = m == 3 ? (gl_FrontFacing ? vec3(1.0,0.0,1.0) : vec3(1.0,1.0,0.0)) : m == 25 ? vec3(0.0, fract(gl_FragCoord.z * 4000.0), gl_FrontFacing ? 0.0 : 1.0) : color; }
+  if (u_seated > 0.5) { int m = int(v_tone + 0.001); if (m == 3 && !gl_FrontFacing) discard; color = m == 3 ? vec3(1.0,0.0,1.0) : gl_FrontFacing ? vec3(float(m == 25), 0.5, float(m == 18)) : vec3(1.0, 1.0, float(m==25)); }
   color = mix(color, u_haze.rgb, u_haze.a);
   float alpha = u_alpha * (u_reflect > 0.5 ? mirrored : 1.0);
   if (u_clear > 0.5) {

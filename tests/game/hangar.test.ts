@@ -175,6 +175,7 @@ test('A pilot far from Town Square is told where refits happen, and can still op
     await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
     const refit = hangar.getByRole('button', { name: 'Dock at Town Square to refit' });
     expect(await refit.isDisabled()).toBe(true);
+    expect(await spillOver(refit)).toEqual([]);
 
     await frames.act(() => mountKey(page, 'engine').click());
     expect(await stageName(page).textContent()).toContain('Kestrel Drive');

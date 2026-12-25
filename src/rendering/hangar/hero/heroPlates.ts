@@ -27,6 +27,14 @@ const PLATES = {
   /** Half a seam's width, and how much of it is left at each cut: a plate's first cut is its joint. */
   seamHalf: 0.00085,
   weights: [1, 0.72, 0.5, 0.42],
+  /** How dark a joint lies; a finer seam is a crease, not a line. */
+  seamDark: 0.66,
+  /** The dark at the foot of what is fitted, in the ring round a fastener, and down a socket. */
+  footDark: 0.34,
+  ringDark: 0.3,
+  socketDark: 0.7,
+  /** How much of a fastener's head is rubbed bare. */
+  rubbed: 0.6,
   /** A sheet's rim rolls over within this far of its seam where it stands proud, leaning this much. */
   rim: 0.0024,
   rimLean: 0.62,
@@ -158,7 +166,7 @@ function raised(
     }
   }
   out.rim = Math.min(out.rim, Math.abs(off));
-  out.dark = Math.max(out.dark, inked(off, 0.0005, pixel) * 0.6);
+  out.dark = Math.max(out.dark, inked(off, 0.0005, pixel) * PLATES.footDark);
   return off;
 }
 
@@ -170,8 +178,8 @@ function fastener(x: number, y: number, radius: number, pixel: number, foldX = 1
     out.leanX += x * lean * foldX;
     out.leanY += y * lean * foldY;
   }
-  out.bare = Math.max(out.bare, inked(off, radius * 0.7, pixel));
-  out.dark = Math.max(out.dark, inked(off - radius * 1.12, radius * 0.3, pixel) * 0.42);
+  out.bare = Math.max(out.bare, inked(off, radius * 0.7, pixel) * PLATES.rubbed);
+  out.dark = Math.max(out.dark, inked(off - radius * 1.12, radius * 0.3, pixel) * PLATES.ringDark);
 }
 
 /**
@@ -253,7 +261,7 @@ export function plated(
   const half = P.seamHalf * weight;
   const thin = way === 0 ? pixelX : pixelY;
   const wide = Math.max(pixelX, pixelY);
-  out.dark = inked(beside, half, thin) * (0.2 + 0.8 * weight);
+  out.dark = inked(beside, half, thin) * P.seamDark * weight;
   // One sheet of the two stands proud: its rim rolls over, and the lower one lies in its shade.
   const proud = pick < 0.5 ? -beside : beside;
   const lean = (amount: number) => {
@@ -364,7 +372,7 @@ export function plated(
         }
       } else if (kind < 0.52) {
         const off = raised(a, b, 0.0036, 0.0036, 0.0036, 0.0012, -1, pixelX, pixelY);
-        out.dark = Math.max(out.dark, inked(off + 0.0036, 0.0016, wide));
+        out.dark = Math.max(out.dark, inked(off + 0.0036, 0.0016, wide) * P.socketDark);
       } else if (kind < 0.68) {
         const slot = outside(a, Math.abs(b) - 0.0021, 0.0046, 0.0009, 0.0009);
         out.dark = Math.max(out.dark, 1 - smooth(-pixelY * 0.5, pixelY * 0.7, slot));
@@ -407,7 +415,7 @@ float raised(inout Plated made, vec2 at, vec2 half_, float round_, float roll, f
     made.lean += fold * (d.x > d.y ? vec2(sign(at.x) * lean, 0.0) : vec2(0.0, sign(at.y) * lean));
   }
   made.rim = min(made.rim, abs(off));
-  made.dark = max(made.dark, inked(off, 0.0005, pixel) * 0.6);
+  made.dark = max(made.dark, inked(off, 0.0005, pixel) * ${g(P.footDark)});
   return off;
 }
 void fastener(inout Plated made, vec2 at, float radius, float pixel, vec2 fold) {
@@ -415,8 +423,8 @@ void fastener(inout Plated made, vec2 at, float radius, float pixel, vec2 fold) 
   if (off < radius) {
     made.lean += fold * at * ${g(P.rivetLean)} * held(radius, pixel) / radius;
   }
-  made.bare = max(made.bare, inked(off, radius * 0.7, pixel));
-  made.dark = max(made.dark, inked(off - radius * 1.12, radius * 0.3, pixel) * 0.42);
+  made.bare = max(made.bare, inked(off, radius * 0.7, pixel) * ${g(P.rubbed)});
+  made.dark = max(made.dark, inked(off - radius * 1.12, radius * 0.3, pixel) * ${g(P.ringDark)});
 }
 /** at: along and across the plate; plate: its length and width, and how worn it is; aft: how far a step each way goes aft; span: how much of the plate one pixel covers each way. */
 Plated plated(vec2 at, vec3 plate_, vec2 aft, float pixel, vec2 span) {
@@ -475,7 +483,7 @@ Plated plated(vec2 at, vec3 plate_, vec2 aft, float pixel, vec2 span) {
   }
   float thin = span[way];
   float wide = max(span.x, span.y);
-  made.dark = inked(beside, ${g(P.seamHalf)} * weight, thin) * (0.2 + 0.8 * weight);
+  made.dark = inked(beside, ${g(P.seamHalf)} * weight, thin) * ${g(P.seamDark)} * weight;
   float proud = pick < 0.5 ? -beside : beside;
   vec2 wayward = way == 0 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
   if (proud > 0.0 && proud < ${g(P.rim)}) {
@@ -545,7 +553,7 @@ Plated plated(vec2 at, vec3 plate_, vec2 aft, float pixel, vec2 span) {
         }
       } else if (kind < 0.52) {
         float off = raised(made, a, vec2(0.0036), 0.0036, 0.0012, -1.0, span, vec2(1.0));
-        made.dark = max(made.dark, inked(off + 0.0036, 0.0016, wide));
+        made.dark = max(made.dark, inked(off + 0.0036, 0.0016, wide) * ${g(P.socketDark)});
       } else if (kind < 0.68) {
         float slot = outside(vec2(a.x, abs(a.y) - 0.0021), vec2(0.0046, 0.0009), 0.0009);
         made.dark = max(made.dark, 1.0 - smoothstep(-span.y * 0.5, span.y * 0.7, slot));

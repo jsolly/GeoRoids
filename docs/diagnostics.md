@@ -168,12 +168,12 @@ is the authoritative simulation tick counter. Rejected snapshots record the base
 while preserving the last accepted state and requesting resynchronization.
 
 Copied playfield diagnostics include an `input` object: `pointerHeading`,
-`touchFire`, `steerPointerHeld`, and `liveTouches`. A finger that steers does so
-every simulation step until it lifts, moving or still, so `steerPointerHeld: true`
-with `pointerHeading: null` means the finger rests on the ship, or a caught
-contour, a cargo stop or an open menu holds the steering. `steerPointerHeld: false`
-with a finger in `liveTouches` means the page lost focus, the phone was turned
-under it, or the other finger of a two-finger press lifted: it steers once it moves.
+`touchFire`, `steerPointerHeld`, and `liveTouches`. Automatic cruise with a
+frozen heading, `movementLocked: false`, and later fire-only taps is a dropped
+playfield finger, not a locked ship. A reserved steer id that has left the
+live touch list stays dead until the next pointerdown, so putting the finger
+back near the last heading reclaims steering instead of only firing. A second
+finger that is still down keeps firing.
 
 For rendering investigations, copied diagnostics also include the terrain seed,
 ship angle, device pixel ratio, canvas CSS/backing dimensions, and active graphics

@@ -99,10 +99,6 @@ export class ToolFlightManager {
         );
         if (pilot.harpoonTargetId != null && pilot.harpoonTargetId !== '') {
           cargo.add(pilot.harpoonTargetId);
-          const rock = this.inputs.rocks.getAsteroid(pilot.harpoonTargetId);
-          if (rock) {
-            this.inputs.rocks.taken(rock);
-          }
         }
       }
     }

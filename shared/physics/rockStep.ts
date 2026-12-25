@@ -3,7 +3,7 @@ import { tickAsteroidBoost } from '../asteroidBoost';
 import { stepAsteroidMotionInto } from '../asteroidMotion';
 import { stepContourAsteroid } from '../contourAsteroid';
 import type { FurnaceField } from '../furnaceField';
-import { coasts, regainExcessMotion, shedExcessMotion } from './body';
+import { regainExcessMotion, shedExcessMotion } from './body';
 import { settleFragment, unsettleFragment } from './fragments';
 
 /** The parts of a rock free drift moves. */
@@ -48,11 +48,6 @@ export function stepRockMotion(rock: SteppedRock, size: number, furnaces?: Furna
  * would be softer than the one the pilot felt.
  */
 export function driftRock(rock: DriftingRock, ticks: number): void {
-  if (!rock.fragment && coasts(rock)) {
-    rock.position.x += rock.velocity.x * ticks;
-    rock.position.y += rock.velocity.y * ticks;
-    return;
-  }
   for (let tick = 0; tick < ticks; tick++) {
     rock.position.x += rock.velocity.x;
     rock.position.y += rock.velocity.y;
@@ -69,28 +64,4 @@ export function driftRock(rock: DriftingRock, ticks: number): void {
     rock.position.x -= rock.velocity.x;
     rock.position.y -= rock.velocity.y;
   }
-}
-
-export function restingRock(): DriftingRock {
-  return { position: { x: 0, y: 0 }, velocity: { x: 0, y: 0 }, angularVelocity: 0 };
-}
-
-/**
- * Give `rock` what a blow changed `ticks` ago: `struck` is how the blow left it then and `unstruck`
- * how it came to it. The change has been carrying the rock off ever since, on top of anything else
- * that has turned it. Both are carried on, and `rock` moves by the difference.
- */
-export function carryBlow(
-  rock: DriftingRock,
-  unstruck: DriftingRock,
-  struck: DriftingRock,
-  ticks: number
-): void {
-  driftRock(unstruck, ticks);
-  driftRock(struck, ticks);
-  rock.position.x += struck.position.x - unstruck.position.x;
-  rock.position.y += struck.position.y - unstruck.position.y;
-  rock.velocity.x += struck.velocity.x - unstruck.velocity.x;
-  rock.velocity.y += struck.velocity.y - unstruck.velocity.y;
-  rock.angularVelocity += struck.angularVelocity - unstruck.angularVelocity;
 }

@@ -1,35 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 20
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh' 'phone' 'b' 'hud-downed' 'hud-haul' 'hud-rescue' 'hud-busy'",
-  "askedAt": 1798189051089,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/sweep",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/sweep"
-    ],
-    "links": [
-      [
-        "/home/user/wt-speed-draw",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && (npx vitest run --config config/testing/vitest.ts tests/game/hangar.test.ts -t \"bay doors\" > results/out.txt; grep -v version results/out.txt | tail -40 > results/tail.txt; rm results/out.txt)",
+  "askedAt": 1798189051500,
   "target": "1111df55737b916e23fecc73bdafadbc8d5305c4 with uncommitted edits"
 }

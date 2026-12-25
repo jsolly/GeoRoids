@@ -2,26 +2,32 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
-      "runner": "macos-15",
-      "minutes": 60
+      "id": "command-phone-hud-downed",
+      "case": "phone-hud-downed",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     },
     {
-      "id": "command-wide-sound-session",
-      "case": "wide-sound-session",
-      "runner": "macos-15",
-      "minutes": 60
+      "id": "command-desktop-hud-downed",
+      "case": "desktop-hud-downed",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     },
     {
-      "id": "command-phone-sound-session",
-      "case": "phone-sound-session",
-      "runner": "macos-15",
-      "minutes": 60
+      "id": "command-desktop-hud-lost",
+      "case": "desktop-hud-lost",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
+    },
+    {
+      "id": "command-phone-hud-haul",
+      "case": "phone-hud-haul",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 50
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798176742482,
-  "target": "b4d897b8fc02e6157d59b43dce2d346ae3bd40e8"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
+  "askedAt": 1798176765533,
+  "target": "e51fb86a827a11370e82d184bf6eadb5f2e9fb6b with uncommitted edits"
 }

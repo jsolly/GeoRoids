@@ -112,11 +112,11 @@
   .wordmark::before {
     content: '';
     position: absolute;
-    inset: -38% -9%;
+    inset: -46% -14%;
     background:
-      radial-gradient(38% 50% at 24% 44%, rgb(45 212 191 / 20%), transparent),
-      radial-gradient(40% 52% at 78% 58%, rgb(249 115 22 / 24%), transparent),
-      radial-gradient(50% 44% at 50% 56%, rgb(0 0 0 / 62%), transparent);
+      radial-gradient(24% 44% at 25% 46%, rgb(45 212 191 / 20%), transparent),
+      radial-gradient(26% 44% at 73% 54%, rgb(249 115 22 / 26%), transparent),
+      radial-gradient(50% 46% at 50% 52%, rgb(0 0 0 / 62%), transparent);
     pointer-events: none;
   }
   .wordmark svg {

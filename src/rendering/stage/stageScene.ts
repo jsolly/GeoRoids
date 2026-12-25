@@ -1305,7 +1305,7 @@ const SPAN: Readonly<Record<ShipKitId, number>> = { scout: 2.05, hauler: 2.6 };
  * phone's is narrow, so there the ship takes all of it, and short on a small one, where the
  * partner's ship stays under the title. `index.css` lays the title's still out by the same figures.
  */
-const FILL = { wide: [1.02, 1.45], compact: [0.98, 1.25] } as const;
+const FILL = { wide: [1.02, 1.45], compact: [0.98, 1.1] } as const;
 
 /** Hero framing: the chosen ship fills the window the menu leaves for it. */
 function heroPose(viewport: StageViewport, focus: Vec3, kit: ShipKitId): StagePose {

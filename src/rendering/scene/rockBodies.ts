@@ -1151,6 +1151,47 @@ export function shardBody(seed: number, mineral: number): RockBody {
   } else {
     cut.boulder([0, 0, 0], 0.72, 8);
   }
+  return single(cut);
+}
+
+/**
+ * A big piece of a broken rock: a wedge of it, with the old crust of its mineral on the outside and
+ * raw torn faces where it came away from the rest.
+ */
+export function wedgeBody(seed: number, mineral: number): RockBody {
+  let salt = 0;
+  const cut = new BodyCutter(() => rockHash(seed, salt++));
+  // The heart of the rock lies behind it, at -x: the crust bulges to +x.
+  const long = mineral === ROCK_MINERAL.ice || mineral === ROCK_MINERAL.crystal;
+  const block =
+    mineral === ROCK_MINERAL.rubble
+      ? cut.boulder([0.05, 0, 0], 0.88, 12)
+      : cut.box([0, 0, 0], AXES, long ? [0.66, 0.92, 0.5] : [0.7, 0.72, 0.6], 0.16);
+  for (let k = 0; k < WEDGE_BEVELS && mineral !== ROCK_MINERAL.rubble; k++) {
+    const angle = ((k + cut.random()) / WEDGE_BEVELS) * TAU;
+    block.faces.push(
+      cut.face([cut.between(0.5, 1.1), Math.cos(angle), Math.sin(angle)], cut.between(0.62, 0.78))
+    );
+  }
+  const turn = cut.random() * TAU;
+  for (let k = 0; k < WEDGE_TEARS; k++) {
+    const angle = turn + (k / WEDGE_TEARS) * TAU + cut.between(-0.4, 0.4);
+    const open = cut.between(0.5, 1.1);
+    block.faces.push(
+      cut.face(
+        [-1, Math.cos(angle) * open, Math.sin(angle) * open],
+        cut.between(0.16, 0.34),
+        ROCK_BITE_TAG + cut.random() * 0.99
+      )
+    );
+  }
+  return single(cut);
+}
+
+const WEDGE_BEVELS = 4;
+const WEDGE_TEARS = 3;
+
+function single(cut: BodyCutter): RockBody {
   const [block] = cut.blocks as [Block];
   return rows([], [{ axis: block.axis, faces: chopped(block, cut.random, cut.long) }]);
 }

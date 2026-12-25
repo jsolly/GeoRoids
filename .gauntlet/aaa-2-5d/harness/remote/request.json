@@ -3,12 +3,13 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "ubuntu-24.04",
-      "minutes": 28
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts tests/game/hangar.test.ts 2>&1 | tail -80 | tee results/t.log",
-  "askedAt": 1798177189805,
-  "target": "9ff6375bde34375344035fd178bcd5835c7f919f"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times --takes 8 --cases phone-perf,desktop-perf",
+  "askedAt": 1798177194900,
+  "target": "90033e22f07a80782c9578cbca94020f71230b2c",
+  "beside": "e3aaa6601d78cafa0e157d26de6859a58382f123"
 }

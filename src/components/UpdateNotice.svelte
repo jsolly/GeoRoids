@@ -205,11 +205,7 @@
   }}
 >
   {#if available}
-    <aside
-      bind:this={notice}
-      class={['update-notice', { 'is-in-flight': activeGame }]}
-      aria-label="Website update"
-    >
+    <aside bind:this={notice} class="update-notice" aria-label="Website update">
       <p hidden={deferred}>{noticeText}</p>
       {#if failure && !deferred}<p>{failure}</p>{/if}
       <div class="flex flex-wrap gap-2">
@@ -286,12 +282,8 @@
   p {
     margin: 0;
   }
-  /* Over the ship's own keys (`ActionControls.svelte`). */
-  .update-notice.is-in-flight {
-    bottom: calc(max(20px, env(safe-area-inset-bottom)) + 144px);
-  }
   @media (max-width: 640px) {
-    .update-notice:not(.is-in-flight) {
+    .update-notice {
       bottom: max(8rem, calc(env(safe-area-inset-bottom) + 7rem));
     }
   }

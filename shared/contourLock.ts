@@ -30,11 +30,6 @@ export const CONTOUR_LOCK = {
   hopRadius: 64,
   railTolerance: 6,
   acquisitionMs: 800,
-  /**
-   * A press with no line in reach yet holds this many 60 Hz frames for one the ship is flying onto.
-   * The pilot's client holds it; what the server hears is the ordinary lock it ends in.
-   */
-  pressHoldFrames: 18,
   speedMultiplier: 1.2,
   // A locked rail remains usable through shallow bends; ordinary terrain boost
   // thresholds describe speed bonuses, not whether a contour exists.
@@ -97,6 +92,17 @@ function contourDirection(
     x: (-slopeY * tangent + slopeX * normal) / magnitude,
     y: (slopeX * tangent + slopeY * normal) / magnitude,
   };
+}
+
+/**
+ * The way a ridden rail runs at `position`, as an angle (radians, y up); null on flat ground. A
+ * hull drawn onto its rail slides in sideways while its nose already points down the line.
+ */
+export function contourRailHeading(position: Position, state: ContourLockState): number | null {
+  const { slopeX, slopeY } = sampleSurface(getTerrainField(), position.x, position.y, surface);
+  return Math.hypot(slopeX, slopeY) <= CONTOUR_LOCK.minimumGradient
+    ? null
+    : Math.atan2(-slopeX * state.direction, -slopeY * state.direction);
 }
 
 /**

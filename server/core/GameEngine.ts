@@ -323,6 +323,7 @@ export class GameEngine {
     this.townArrivals = new TownArrivals({
       actors: () => this.entityManager.getAllEntities(),
       rocks: () => this.asteroidManager.spatialIndex(),
+      level: () => this.settlementLedger.current().level,
     });
     this.entityManager = new EntityManager(
       this.rngService,

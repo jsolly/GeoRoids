@@ -424,19 +424,6 @@ export const actions = {
     return downed ? { downed } : { achieved: false, reason: 'the observer was never downed' };
   },
 
-  /** One press of Contour Lock, whatever comes of it, then timed captures counted from the press. */
-  async lockPress(ctx, step) {
-    await ctx.observer.toggleContourLock();
-    const due = scheduleCaptures(ctx, step.captures, { background: true });
-    const end = Date.now() + (step.ms ?? 1000);
-    while (Date.now() < end) {
-      await due();
-      await sleep(TICK_MS);
-    }
-    await due.settle();
-    return { locked: (await ctx.observer.state()).ship.contourLock != null };
-  },
-
   /** Free flight around a centre (self start or Town Square), with timed captures. */
   async cruise(ctx, step) {
     const observer = ctx.observer;
@@ -1149,19 +1136,8 @@ export const actions = {
     await captureIf(ctx, 'close-up');
     await sleep(settle);
     await closer(step.notches ?? 7, -1);
-    // Find a part under the pointer: the stage shows a hand over one. A phone's stage frames the
-    // ship lower and smaller, so its taps have spots of their own.
-    const phoneSpots = [
-      [0.44, 0.5],
-      [0.32, 0.5],
-      [0.56, 0.5],
-      [0.44, 0.42],
-      [0.44, 0.58],
-      [0.56, 0.58],
-      [0.2, 0.5],
-      [0.08, 0.58],
-    ];
-    const deskSpots = [
+    // Find a part under the pointer: the stage shows a hand over one.
+    const spots = [
       [0.42, 0.36],
       [0.45, 0.4],
       [0.48, 0.44],
@@ -1174,8 +1150,7 @@ export const actions = {
       [0.36, 0.52],
       [0.6, 0.5],
       [0.66, 0.56],
-    ].map(([x, y]) => [x + 0.02, y]);
-    const spots = (observer.touch ? phoneSpots : deskSpots).map(([x, y]) => at(x, y));
+    ].map(([x, y]) => (observer.touch ? at(x * 1.6 - 0.42, y) : at(x + 0.02, y)));
     let part = null;
     for (const spot of spots) {
       if (observer.touch) {
@@ -1245,6 +1220,15 @@ export const actions = {
    * screen's own data attributes (data-backend, -exploded, -selected, -loadout, -snaps) and on
    * the stage standing still (data-motion).
    */
+  async leaveHangar(ctx) {
+    await ctx.observer.press('#hangar-close');
+    for (const [name, ms] of [['leaving-a', 60], ['leaving-b', 250], ['left', 1200]]) {
+      await sleep(ms);
+      await captureIf(ctx, name);
+    }
+    return { achieved: true };
+  },
+
   async hangar(ctx, step) {
     const { observer } = ctx;
     const { page } = observer;
@@ -1253,10 +1237,10 @@ export const actions = {
     const slot = step.slot ?? 'engine';
     const timeout = 20_000;
     const root = page.locator('[data-hangar]');
-    if (step.sound !== undefined && ctx.session.options.sound) {
+    if (step.sound !== undefined && !step.inPlay && ctx.session.options.sound) {
       await observer.setPreference(UI.soundToggle, step.sound);
     }
-    await observer.press('#open-hangar');
+    await observer.press(step.inPlay ? (observer.touch ? '#hangar-chip' : '#hangar-dock') : '#open-hangar');
     await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
     await sleep(step.heroMs ?? 2200);
     await hangarStill(page);

@@ -224,8 +224,6 @@ class Pilot {
   private toolSequence = 0;
   id = '';
   resumeToken = '';
-  /** Whether this pilot's page acknowledges what it hears itself (`PredictingClient.acknowledge`). */
-  pageAcknowledges = false;
 
   /**
    * `broadcast` sends every pilot the frame the server's periodic broadcast would send now and
@@ -267,7 +265,7 @@ class Pilot {
         message: this.wire.mark() - 1,
         state: result.state,
       });
-      if (!this.pageAcknowledges && this.wire.ws.readyState === WebSocket.OPEN) {
+      if (this.wire.ws.readyState === WebSocket.OPEN) {
         this.send('snapshotAck', { sequence: result.metadata.sequence });
       }
       return;
@@ -857,7 +855,7 @@ export function framesAfter(pilot: Pilot, afterTick: number): AppliedFrame[] {
 }
 
 /** Moves pilots to `spots` with the named test hook, so a scene does not wait on flying there. */
-function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>): void {
+export function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>): void {
   for (const [pilot, spot] of spots) {
     if (!engine.playerMotion.placeActorForTesting(pilot.id, spot, engine.getServerTime())) {
       throw new Error(`${pilot.id} could not be placed`);
@@ -2002,14 +2000,6 @@ export class PredictingClient {
   }
 
   /**
-   * From now on the server hears that a frame was applied only once this page has heard the frame
-   * and its word has crossed the connection, held up and lost with its poses, as a real page's is.
-   */
-  acknowledge(): void {
-    this.pilot.pageAcknowledges = true;
-  }
-
-  /**
    * The page falls behind, as on a loaded machine: from now on it paints once every `every`
    * frames, and flies the steps it owes, a second of them at most, each time it does. Flying them
    * takes it `takes` frames, spread evenly, each pose leaving as its step is flown; a page that
@@ -2030,15 +2020,7 @@ export class PredictingClient {
       const frame = frames.get(this.read + index);
       if (frame) {
         const seen = structuredClone(frame.state);
-        this.inbox.push({
-          due,
-          arrive: () => {
-            this.receive(frame.tick, seen);
-            if (this.pilot.pageAcknowledges) {
-              this.send('snapshotAck', { sequence: frame.sequence });
-            }
-          },
-        });
+        this.inbox.push({ due, arrive: () => this.receive(frame.tick, seen) });
       } else if (type === 'shotAcknowledged') {
         this.inbox.push({
           due,
@@ -2258,77 +2240,6 @@ export async function flyTogether(
       client.hear();
     }
     afterFrame(frame);
-  }
-}
-
-/** A rock as one browser drew it on one frame, stamped with the tick it drew it at. */
-interface DrawnPose {
-  frame: number;
-  tick: number;
-  at: Position;
-  speed: number;
-}
-
-/** Everywhere one browser drew rock `id`, frame by frame. */
-export class DrawnRock {
-  private readonly poses: DrawnPose[] = [];
-
-  constructor(
-    readonly client: PredictingClient,
-    private readonly id: string
-  ) {}
-
-  /** Notes where the browser drew the rock on `frame`, once it has heard of it. */
-  record(frame: number): void {
-    const roid = this.client.roid(this.id);
-    if (roid) {
-      this.poses.push({
-        frame,
-        tick: this.client.drawnTick(roid),
-        at: { ...roid.position },
-        speed: Math.hypot(roid.velocity.x, roid.velocity.y),
-      });
-    }
-  }
-
-  /** Where the browser drew the rock at whole server `tick`, between the two frames about it. */
-  at(tick: number): Position | undefined {
-    const next = this.poses.findIndex((pose) => pose.tick >= tick);
-    const [a, b] = [this.poses[next - 1], this.poses[next]];
-    if (!(a && b)) {
-      return undefined;
-    }
-    const part = (tick - a.tick) / (b.tick - a.tick);
-    return { x: a.at.x + (b.at.x - a.at.x) * part, y: a.at.y + (b.at.y - a.at.y) * part };
-  }
-
-  /** The first frame the browser drew the rock over a pixel from where it first drew it. */
-  firstMoved(): number {
-    const first = this.poses[0];
-    const moved = this.poses.find(({ at }) => first && gap(at, first.at) > 1);
-    if (!moved) {
-      throw new Error(`${this.client.pilot.name} never drew ${this.id} move`);
-    }
-    return moved.frame;
-  }
-
-  /** The furthest the drawn rock ever moved in one frame past what its own speed explains. */
-  furthestLeap(): number {
-    return Math.max(
-      ...this.poses.slice(1).map(({ at, speed }, index) => {
-        const last = this.poses[index];
-        return last ? gap(at, last.at) - Math.max(speed, last.speed) : 0;
-      })
-    );
-  }
-
-  /** The last frame this browser drew the rock over `px` from where `other` drew it at that tick. */
-  lastApart(other: DrawnRock, px: number): number {
-    const apart = this.poses.filter(({ tick }) => {
-      const [mine, theirs] = [this.at(Math.floor(tick)), other.at(Math.floor(tick))];
-      return mine && theirs && gap(mine, theirs) > px;
-    });
-    return apart.at(-1)?.frame ?? 0;
   }
 }
 

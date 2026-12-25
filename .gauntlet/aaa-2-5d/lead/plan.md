@@ -1367,6 +1367,8 @@ in, or in the next one.
 - **Sound:** `scoreShelf.ts` holds the page 65 to 135 ms per phrase it decodes in play. Decode ahead,
   one part a frame, or during the title.
 - **Hangar:** opening costs 70 to 230 ms of page layout, mostly the dialog's scroll lock.
+  Once in six visits the bay doors were redrawn as their slide ended, and their eight-stop gradient
+  cost 0.6 s. Draw the doors once and slide the picture. Add a scenario that the doors do part.
 
 **Rule for every piece:** no blurred shadow or backdrop blur on an element that first appears in play.
 Each new one costs a 200 to 500 ms freeze while the browser builds its shader.

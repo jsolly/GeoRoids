@@ -28,7 +28,8 @@ import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipeP
 import { playLocalHaptic } from '../fx/haptics';
 import { resetDesktopMouse } from '../input/mouse';
 import { updateMovementLock } from '../input/movementLock';
-import { tickTouchControls } from '../input/touchControls';
+import { controlSources } from '../input/controlSources';
+import { readTouchControlDiagnostics, tickTouchControls } from '../input/touchControls';
 import { advanceMeteors } from '../network/meteorField';
 import { resolveLocalShipContacts } from '../network/prediction/localShipContacts';
 import type { MotionReport } from '../network/prediction/motionDiagnostics';
@@ -561,6 +562,23 @@ export class GameController {
       resetDesktopMouse(currPlayer);
     }
     tickTouchControls(currPlayer);
+    const probed = currPlayer.ship;
+    (globalThis as unknown as { __probe: unknown }).__probe = {
+      nose: probed.angle,
+      heading: controlSources.pointerHeading,
+      offset: { ...canvasManager.shipScreenOffset() },
+      locked: probed.contourLocked,
+      hover: probed.cargoHover,
+      cargo: currPlayer.cargo,
+      moveLock: probed.movementLocked,
+      health: probed.health,
+      exploding: probed.exploding,
+      speed: Math.hypot(probed.velocity.x, probed.velocity.y),
+      pos: { ...probed.position },
+      charging: (probed as unknown as { weaponChargeStartedAt: number | null }).weaponChargeStartedAt !== null,
+      brake: controlSources.brakeHeld,
+      diag: readTouchControlDiagnostics(),
+    };
     const network = this.networkManager;
     network.netClock.advanceFrame();
     advanceMeteors(network.netClock.predictionTick());

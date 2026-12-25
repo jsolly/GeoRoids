@@ -2,20 +2,26 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-fly-hauler",
-      "case": "phone-fly-hauler",
+      "id": "command-nears",
+      "case": "nears",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "minutes": 30
     },
     {
-      "id": "command-phone-fly-turns",
-      "case": "phone-fly-turns",
+      "id": "command-docks",
+      "case": "docks",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "minutes": 30
+    },
+    {
+      "id": "command-dockh",
+      "case": "dockh",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798192250251,
-  "target": "a56e624d268939b3497eba1886b6e61f143d47d9"
+  "collect": "results",
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts tests/game/probe.test.ts | grep -v snapshotAck",
+  "askedAt": 1798192250198,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26 with uncommitted edits"
 }

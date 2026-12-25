@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { Browser, Locator, Page } from 'playwright';
+import type { Browser, CDPSession, Locator, Page } from 'playwright';
 import { WebSocket } from 'ws';
 import {
   playfield,
@@ -161,6 +161,65 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
     await session.detach();
   }
   return map;
+}
+
+/** How far, in radians, `page`'s ship last reported its nose from the way to a point of the page. */
+export async function noseOff(page: Page, point: { x: number; y: number }): Promise<number> {
+  const nose = (await reportedHeadings(page)).at(-1);
+  assert(nose !== undefined, 'The page has reported no heading');
+  const field = await boxOf(playfield(page));
+  // A braked ship stands in the middle of the playfield; headings count up from east, anticlockwise.
+  const bearing = Math.atan2(
+    field.y + field.height / 2 - point.y,
+    point.x - field.x - field.width / 2
+  );
+  return Math.abs(headingChange(nose, bearing));
+}
+
+/** Fingers held on a phone's screen, each down until it is lifted, whatever the others do. */
+export class Fingers {
+  private readonly down = new Map<string, { x: number; y: number; id: number }>();
+  private pressed = 0;
+
+  private constructor(
+    private readonly session: CDPSession,
+    private readonly frames: Frames
+  ) {}
+
+  static async on(page: Page, frames: Frames): Promise<Fingers> {
+    return new Fingers(await page.context().newCDPSession(page), frames);
+  }
+
+  /** Puts `finger` down at a point of the page, where it stays. */
+  async press(finger: string, point: { x: number; y: number }): Promise<void> {
+    this.down.set(finger, { ...point, id: ++this.pressed });
+    await this.send('touchStart', [...this.down.values()]);
+  }
+
+  /** Puts `finger` down on the middle of a control. */
+  async hold(finger: string, control: Locator): Promise<void> {
+    const box = await boxOf(control);
+    await this.press(finger, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  }
+
+  async lift(finger: string): Promise<void> {
+    const point = this.down.get(finger);
+    assert(point, `The ${finger} is not on the screen`);
+    this.down.delete(finger);
+    await this.send('touchEnd', [point]);
+  }
+
+  /** Presses a control and lifts at once, with the other fingers still down. */
+  async tap(finger: string, control: Locator): Promise<void> {
+    await this.hold(finger, control);
+    await this.lift(finger);
+  }
+
+  private send(type: 'touchStart' | 'touchEnd', touchPoints: { x: number; y: number }[]) {
+    return this.frames.act(() =>
+      this.session.send('Input.dispatchTouchEvent', { type, touchPoints })
+    );
+  }
 }
 
 /** Every goal of the crew's build order beside the open map, each as its name and count. */

@@ -130,10 +130,12 @@ export function togglePlayerContourLock(player: Player): boolean {
   return active;
 }
 
-/** Locking and releasing both discard steering that predates the new flight mode. */
+/**
+ * Locking and releasing both discard steering that predates the new flight mode. A finger still down
+ * on the playfield steers again once the ship is off the line (`steer` in `touchControls.ts`).
+ */
 function dropSteering(player: Player): void {
   controlSources.pointerHeading = null;
-  controlSources.steeringEpoch++;
   const pressed = getPressedKeysForPlayer(player);
   for (const code of TURN_KEYS) {
     pressed.delete(code);
@@ -145,12 +147,12 @@ function dropSteering(player: Player): void {
 const CARGO_RELEASE_TURN = (20 * Math.PI) / 180;
 
 function pointerSteersAway(player: Player): boolean {
-  const heading = controlSources.pointerHeading;
-  if (heading === null) {
-    return false;
-  }
-  const delta = heading - player.ship.angle;
-  return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) > CARGO_RELEASE_TURN;
+  return turnsAwayFrom(player.ship.angle, controlSources.pointerHeading);
+}
+
+/** Whether a pointer heading is a deliberate turn from `from`. */
+export function turnsAwayFrom(from: number, heading: number | null): boolean {
+  return heading !== null && Math.abs(steeringTurn(from, heading, Math.PI)) > CARGO_RELEASE_TURN;
 }
 
 const cargoHoverSessions = new WeakMap<Player, { furnaceId: string; released: boolean }>();

@@ -179,6 +179,17 @@
     display: inline-block;
     height: 12px;
   }
+  @media (max-height: 700px) and (min-width: 761px) {
+    .ship-spec {
+      gap: 7px;
+    }
+    .spec-stats {
+      gap: 6px;
+    }
+    .spec-value {
+      font-size: 1.25rem;
+    }
+  }
   /* Phones, upright or on their side: the four figures in two columns. */
   @media (max-width: 760px), (max-height: 520px) {
     .spec-line {

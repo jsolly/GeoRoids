@@ -4,21 +4,21 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 25
     }
   ],
-  "port": 4450,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone'",
-  "askedAt": 1798179552131,
+  "command": "'bash' 'go.sh' 'desktop' 'fix' 'hud-eight' 'hud-dodge' 'hud-downed' 'hud-haul' 'hud-rescue' 'hud-spill' 'hud-distress' 'hud-lost' 'take-damage' 'satellite'",
+  "askedAt": 1798179690023,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-floor-r10/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/sweep",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-floor-r10/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/sweep"
     ],
     "links": [
       [
-        "/home/user/wt-p1-floor",
+        "/home/user/wt-speed-draw",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "402734d801e0eee1a7dba04718306f87173e0810"
+  "target": "e56be839787fc084e9788109237cd31df86d7308 with uncommitted edits"
 }

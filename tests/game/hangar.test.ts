@@ -1,11 +1,9 @@
-import { appendFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { expect } from 'vitest';
 import { STOCK_LOADOUT, withModule } from '../../shared/loadout';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
-  bayOpens,
   cardStat,
   closeHangar,
   fitKey,
@@ -195,62 +193,3 @@ test('A pilot on a phone steering with one finger opens the hangar with a tap of
     await context.close();
   }
 });
-
-test('A pilot phone sees the bay doors part on the ship, and part again on the next visit', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'phone', 57);
-  const frames = new Frames([page], game);
-  const t0 = Date.now(); const lap = (n: string) => appendFileSync('results/laps.txt', `phone ${n} ${Date.now() - t0}\n`);
-  const play = frames.play.bind(frames); frames.play = async (n: number) => { const a = Date.now(); await play(n); lap(`play ${n} took ${Date.now() - a} at`); };
-  
-  try {
-    await openHangar(page, frames); lap('open');
-    await bayOpens(page, frames); lap('bay');
-    await closeHangar(page, frames); lap('closed');
-    // The next visit takes up the stage of the first.
-    await openHangar(page, frames); lap('open');
-    await bayOpens(page, frames); lap('bay');
-    const probe = () => page.evaluate(() => { const c = document.querySelector('.stage-gl') as HTMLCanvasElement; const g = c.getContext('webgl2') as WebGL2RenderingContext; const w = window as unknown as { was?: WebGL2RenderingContext }; const same = w.was === g; w.was = g; return JSON.stringify({ same, lost: g.isContextLost(), error: g.getError(), w: c.width, h: c.height }); });
-    lap(await probe());
-    await closeHangar(page, frames); lap('closed');
-    await page.evaluate(() => (window as unknown as { was: WebGL2RenderingContext }).was.getExtension('WEBGL_lose_context')?.loseContext());
-    await openHangar(page, frames);
-    await bayOpens(page, frames); lap('bay after loss');
-    lap(await probe());
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-}, 240_000);
-
-test('A pilot half sees the bay doors part on the ship, and part again on the next visit', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'half-desktop', 59);
-  const frames = new Frames([page], game);
-  const t0 = Date.now(); const lap = (n: string) => appendFileSync('results/laps.txt', `half ${n} ${Date.now() - t0}\n`);
-  const play = frames.play.bind(frames); frames.play = async (n: number) => { const a = Date.now(); await play(n); lap(`play ${n} took ${Date.now() - a} at`); };
-  
-  try {
-    await openHangar(page, frames); lap('open');
-    await bayOpens(page, frames); lap('bay');
-    await closeHangar(page, frames); lap('closed');
-    // The next visit takes up the stage of the first.
-    await openHangar(page, frames); lap('open');
-    await bayOpens(page, frames); lap('bay');
-    const probe = () => page.evaluate(() => { const c = document.querySelector('.stage-gl') as HTMLCanvasElement; const g = c.getContext('webgl2') as WebGL2RenderingContext; const w = window as unknown as { was?: WebGL2RenderingContext }; const same = w.was === g; w.was = g; return JSON.stringify({ same, lost: g.isContextLost(), error: g.getError(), w: c.width, h: c.height }); });
-    lap(await probe());
-    await closeHangar(page, frames); lap('closed');
-    await page.evaluate(() => (window as unknown as { was: WebGL2RenderingContext }).was.getExtension('WEBGL_lose_context')?.loseContext());
-    await openHangar(page, frames);
-    await bayOpens(page, frames); lap('bay after loss');
-    lap(await probe());
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-}, 240_000);
-

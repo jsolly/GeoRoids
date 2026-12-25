@@ -330,6 +330,7 @@ export class CanvasStageRenderer {
   private readonly dome = scratchCanvas();
   private readonly moon = scratchCanvas();
   private readonly cloud = scratchCanvas();
+  private readonly air = scratchCanvas();
   private readonly fire: CanvasFire;
   private budget: number = BUDGET.least;
   /** The chosen ship's last plate: the launch seconds it was lit at, and how the hull lay. */
@@ -367,7 +368,7 @@ export class CanvasStageRenderer {
     if (!frame.crossed) {
       this.drawStage(frame, veil !== null);
       if (frame.shimmer) {
-        paintShimmer(ctx, frame.shimmer, dpr);
+        paintShimmer(ctx, frame.shimmer, dpr, this.air);
       }
     }
     if (veil) {

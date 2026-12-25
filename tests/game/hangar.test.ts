@@ -6,6 +6,7 @@ import { it as test } from '../helpers/fixtures';
 import {
   cardStat,
   closeHangar,
+  doorsPart,
   fitKey,
   HANGAR_FRAMES,
   inventoryItem,
@@ -73,6 +74,24 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
     await seen.refresh();
     const ship = seen.poses.get(await seen.pilotId());
     expect(ship?.loadout).toEqual(withModule(STOCK_LOADOUT, 'engine-torch'));
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot who opens the hangar sees its bay doors part on the ship', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'half-desktop', 59);
+  const frames = new Frames([page], game);
+  try {
+    await openHangar(page, frames);
+    const doors = page.locator('#hangar-dialog .door');
+    expect(await doors.count()).toBe(2);
+    await doorsPart(page, frames);
+    expect(await stageName(page).textContent()).toContain('Scout');
     expect(errors).toEqual([]);
   } finally {
     await context.close();

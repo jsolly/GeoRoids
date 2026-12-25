@@ -189,6 +189,25 @@ export async function openHangar(page: Page, frames: Frames): Promise<void> {
   await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
 }
 
+/** Plays the opened hangar until both its bay doors have parted, which they do once the ship stands behind them. */
+export async function doorsPart(page: Page, frames: Frames): Promise<void> {
+  const doors = page.locator('#hangar-dialog .door');
+  let hung = false;
+  const ceiling = setTimeout(() => {
+    hung = true;
+  }, HANG_GUARD_MS);
+  try {
+    while ((await doors.filter({ visible: true }).count()) > 0) {
+      if (hung) {
+        throw new Error('Timed out: the bay doors part');
+      }
+      await frames.play(1);
+    }
+  } finally {
+    clearTimeout(ceiling);
+  }
+}
+
 /** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
 export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
   await openHangar(page, frames);

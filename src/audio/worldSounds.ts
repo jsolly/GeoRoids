@@ -4,7 +4,6 @@
 import { ROID } from '../../shared/constants/gameplay';
 import { IMPACT } from '../../shared/physics/impact';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
-import { HULL_CRITICAL } from '../rendering/localHit';
 import { getRunningMixer } from './audioRuntime';
 import { holdBandForDelivery, playStinger, resumeScoreAfterDeath } from './music';
 import {
@@ -185,8 +184,8 @@ function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
   }
 }
 
-/** Shares of health at which the hull alarm sounds once, as the hull falls past them: the first lands with the HUD's strike. */
-const HULL_ALARM_LINES = [HULL_CRITICAL, 0.2] as const;
+/** Shares of health at which the hull alarm sounds once, as the hull falls past them. */
+const HULL_ALARM_LINES = [0.4, 0.2] as const;
 /**
  * The lowest warning line the hull has fallen past since it was last above
  * the first; a hit on a repaired or respawned hull re-arms every line.

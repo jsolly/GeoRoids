@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04-arm",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
-  "port": 4486,
+  "port": null,
   "stackArgs": [],
-  "command": "'node' 'shots.mjs'",
-  "askedAt": 1798178846293,
+  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"b\",\"launch\":0.6,\"dpr\":1.5},{\"name\":\"b2\",\"launch\":1,\"dpr\":1.5},{\"name\":\"hb\",\"kit\":\"hauler\",\"launch\":0.9,\"dpr\":1.5}]'",
+  "askedAt": 1798178924758,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
     ],
     "links": [
       [
-        "/home/user/wt-p14-hud",
+        "/home/user/wt-p15-title",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "a390012cb95e49e3eb22678ba5a57f3e0fda92a5"
+  "target": "9ff6375bde34375344035fd178bcd5835c7f919f with uncommitted edits"
 }

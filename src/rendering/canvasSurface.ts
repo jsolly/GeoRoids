@@ -35,8 +35,6 @@ export interface PlayfieldGeometry {
   readonly noticeX: number;
   readonly noticeY: number;
   /** The radar tip's top edge. */
-  /** Screen pixels per HUD unit, which the page's own keys grow by as well. */
-  readonly hudScale: number;
   readonly tipY: number;
   readonly mapX: number;
   /** The radar's top and size, so desktop can make the radar itself the map control. */
@@ -302,7 +300,6 @@ class CanvasManager {
       mobileControlsTop: (hud.topClusterBottom + 10) * scale,
       noticeX: hud.notice.centerX * scale,
       noticeY: hud.notice.y * scale,
-      hudScale: scale,
       tipY: hud.tipY * scale,
       mapX: miniMap.x * scale,
       radarY: miniMap.y * scale,

@@ -95,8 +95,8 @@ older than its requirements file.
 
 ## Sound analysis
 
-The sound venv is for judging, not for making sounds: the game's sounds are
-rendered by `scripts/sounds/` in TypeScript, from code and a few recorded drum hits ([recorded drums](sounds.md#recorded-drums)). The judging harness
+The sound venv is for judging, not for making sounds: the game's sounds stay
+synthesized by `scripts/sounds/` in TypeScript. The judging harness
 (`.gauntlet/aaa-2-5d/harness/`, removed when the overhaul lands) logs when each
 sound starts from the page itself (`<clip>.cues.json` beside each clip), and
 its `onsets.mjs` cross-checks a clip with librosa onsets. Use scipy and
@@ -117,5 +117,4 @@ spectrogram.
   facet shading, with unclear licences; Blender scripts give exact low-poly
   control.
 - **Recorded sample packs:** the CC0 pack tested was no better than our
-  synthesized effects, and the others are unreachable or not CC0. Single drum hits are the
-  exception: a struck skin and a real cymbal beat every synthesized one we tried.
+  synthesized sounds, and the others are unreachable or not CC0.

@@ -23,7 +23,7 @@ import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headli
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { GLINT_WINK_GLSL, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
-import { PUFF_ACROSS, PUFF_DOWN, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
+import { PUFF_ACROSS, PUFF_DOWN, PUFF_FLUNG, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
@@ -326,7 +326,7 @@ void main() {
 const ROCK_ROW = `layout(location = 0) in vec4 i_a; // x, y, size, lift
 layout(location = 1) in vec4 i_b; // form row, seed, flash, alpha
 layout(location = 2) in vec4 i_c; // hit x, y, z (view axes), squash
-layout(location = 3) in vec4 i_d; // mineral, core glow, damage, heat
+layout(location = 3) in vec4 i_d; // mineral, core glow, damage, heat (under zero: dim litter)
 layout(location = 4) in vec4 i_e; // struck x, y, z (first blow, body axes), scorch
 layout(location = 5) in vec4 i_f; // turn, body to view
 // A point of the rock's view to the world. Pressed flatter along the blow: only ever inward.
@@ -354,7 +354,8 @@ out vec2 v_local;
 void main() {
   v_form = int(i_b.x + 0.5);
   v_turn = i_f;
-  v_alpha = i_b.w * mix(${glslFloat(ROCK_SHADOW.small)}, 1.0, smoothstep(${glslFloat(ROCK_SHADOW.smallFrom)}, ${glslFloat(ROCK_SHADOW.smallTo)}, i_a.z));
+  v_alpha = i_b.w * mix(${glslFloat(ROCK_SHADOW.small)}, 1.0, smoothstep(${glslFloat(ROCK_SHADOW.smallFrom)}, ${glslFloat(ROCK_SHADOW.smallTo)}, i_a.z))
+    * step(0.0, i_d.w); // litter casts none
   v_cast = u_shadowDir * (i_a.w + ${glslFloat(ROCK_SHADOW.reach)});
   // As long as the two discs the shadow fills, one near the foot and one cast, and no wider.
   float far = length(v_cast);
@@ -451,7 +452,8 @@ void main() {
                        v_e.xyz, v_world, v_a.z);
   float cover = lit.a;
   if (cover <= 0.0) { discard; }
-  vec3 light = lit.rgb;
+  // Heat under zero is litter gone cold: it only dims.
+  vec3 light = lit.rgb * (1.0 + min(v_d.w, 0.0));
   // A half-covered pixel of a rim brighter than white must still read as half.
   light *= mix(1.0 / max(1.0, max(light.r, max(light.g, light.b))), 1.0, cover);
   outColor = vec4(light * cover, cover) * v_b.w;
@@ -638,6 +640,12 @@ void main() {
   } else {
     float spin = p_d.w * 6.2831853 + age * (fract(p_d.w * 7.0) - 0.5) * 1.5;
     axis = vec2(cos(spin), sin(spin));
+    if (low && length(p_a.zw) > ${glslFloat(PUFF_FLUNG.from)}) {
+      // A puff flung out of a burst is drawn out along its way while it flies, and rounds as it stops.
+      axis = normalize(p_a.zw);
+      float flung = clamp((length(velocity) - ${glslFloat(PUFF_FLUNG.from)}) / ${glslFloat(PUFF_FLUNG.full)}, 0.0, 1.0);
+      extent = size * vec2(1.0 + ${glslFloat(PUFF_FLUNG.longer)} * flung, 1.0 - ${glslFloat(PUFF_FLUNG.thinner)} * flung);
+    }
   }
   vec2 side = vec2(-axis.y, axis.x);
   v_axis = axis;

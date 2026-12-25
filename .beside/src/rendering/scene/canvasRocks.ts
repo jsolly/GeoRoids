@@ -1,0 +1,554 @@
+/**
+ * Rocks in the Canvas 2D twin: the faces a turned body shows (`rockFacets`)
+ * filled with the light the WebGL2 shader gives them, then the seams that burn
+ * along their edges, the cracks and bites of damage, the rim, the crystal's
+ * core, a hit's flash and scorch, and the shadows. The per-pixel grain, veils
+ * and pits are the shader's alone.
+ */
+
+import { burstLightOn } from './burstLights';
+import { colorStyle, type SceneCanvasContext } from './canvasStyle';
+import {
+  ROCK_BITE_TAG,
+  ROCK_MATRIX_TAG,
+  rockHash,
+  type Turn,
+  turned,
+  unturned,
+  type Vec3,
+} from './rockBodies';
+import { rockCrackPoint, rockCrackSegments, rockFault, rockFaultSpread } from './rockCracks';
+import { ROCK_EDGE, type RockFacet, rockFacets } from './rockFacets';
+import { posed, type RockForm, rockForms } from './rockForms';
+import { rockFaceLight, rockFootShade, rockRim, rockSeam, rockTowardKey } from './rockLight';
+import {
+  ROCK_LIGHT,
+  ROCK_MINERAL,
+  ROCK_SHADOW,
+  rockRimWidth,
+  rockShadowDepth,
+  rockSurface,
+} from './rockMinerals';
+import { ROCK_ROW, type SceneFrame } from './sceneFrame';
+import { KEY_LIGHT, type Rgb, SHADING } from './shading';
+
+const L = ROCK_LIGHT;
+
+/** The row being painted, unpacked. */
+interface PlacedRock {
+  x: number;
+  y: number;
+  size: number;
+  lift: number;
+  alpha: number;
+  /** Where the last blow landed, in view axes, and its unit direction from the centre. */
+  hit: Vec3;
+  blowX: number;
+  blowY: number;
+  squash: number;
+  mineral: number;
+  seed: number;
+  damage: number;
+  heat: number;
+  turn: Turn;
+  /** Body direction damage spreads from. */
+  fault: Readonly<Vec3>;
+}
+
+const rock: PlacedRock = {
+  x: 0,
+  y: 0,
+  size: 1,
+  lift: 0,
+  alpha: 1,
+  hit: [1, 0, 0],
+  blowX: 1,
+  blowY: 0,
+  squash: 0,
+  mineral: 0,
+  seed: 0,
+  damage: 0,
+  heat: 0,
+  turn: [0, 0, 0, 1],
+  fault: [1, 0, 0],
+};
+const color: Rgb = [0, 0, 0];
+const burst: Rgb = [0, 0, 0];
+const seam = { burn: 0, hair: 0 };
+const BLACK: Readonly<Rgb> = [0, 0, 0];
+/** Rocks over this radius (device pixels) show the smaller facets their faces are chipped into. */
+const CHIPPED_FROM = 18;
+const CHIP_CONTRAST = 0.75;
+
+function read(d: Float32Array, o: number): void {
+  const at = (k: number): number => d[o + k] as number;
+  rock.x = at(0);
+  rock.y = at(1);
+  rock.size = at(2);
+  rock.lift = at(3);
+  rock.seed = at(5);
+  rock.alpha = at(7);
+  rock.hit = [at(8), at(9), at(10)];
+  const reach = Math.max(Math.hypot(at(8), at(9)), 1e-3);
+  rock.blowX = at(8) / reach;
+  rock.blowY = at(9) / reach;
+  rock.squash = at(11);
+  rock.mineral = at(12);
+  rock.damage = at(14);
+  rock.heat = Math.min(1, Math.max(0, at(15)));
+  const struck: Vec3 = [at(16), at(17), at(18)];
+  rock.fault = rockFault(rock.seed, Math.hypot(...struck) > 0 ? struck : undefined);
+  rock.turn = [at(20), at(21), at(22), at(23)];
+}
+
+/** The faces of the rock just read, as it is turned this very frame. */
+const drawn = new Map<number, RockForm>();
+/** Faces cut for a turn this near (cosine of half of it) are drawn again. */
+const SAME_TURN = Math.cos(0.012 / 2);
+
+function facetsOf(slot: number): readonly RockFacet[] {
+  const { body } = rockForms.form(slot);
+  let form = drawn.get(slot);
+  const q = rock.turn;
+  if (
+    form?.body !== body ||
+    Math.abs(
+      form.turn[0] * q[0] + form.turn[1] * q[1] + form.turn[2] * q[2] + form.turn[3] * q[3]
+    ) < SAME_TURN
+  ) {
+    form = posed(body, q);
+    drawn.set(slot, form);
+  }
+  return rockFacets(form);
+}
+
+function worldX(lx: number, ly: number): number {
+  const along = (lx * rock.blowX + ly * rock.blowY) * rock.squash;
+  return rock.x + (lx - rock.blowX * along) * rock.size;
+}
+
+function worldY(lx: number, ly: number): number {
+  const along = (lx * rock.blowX + ly * rock.blowY) * rock.squash;
+  return rock.y + (ly - rock.blowY * along) * rock.size;
+}
+
+/** Add one polygon (corners in view axes, unit radius) to the current path, offset by (dx, dy) world units. */
+function trace(ctx: SceneCanvasContext, at: readonly number[], dx: number, dy: number): void {
+  for (let k = 0; k < at.length; k += 2) {
+    const x = worldX(at[k] as number, at[k + 1] as number) + dx;
+    const y = worldY(at[k] as number, at[k + 1] as number) + dy;
+    if (k === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  }
+  ctx.closePath();
+}
+
+/** A light style: `c` scaled by `gain` and the rock's alpha, for additive strokes and fills. */
+function light(c: Readonly<Rgb>, gain: number): string {
+  const k = gain * rock.alpha;
+  return colorStyle(c[0] * k, c[1] * k, c[2] * k);
+}
+
+/** Brightness steps the edges of a rock are stroked in: one path a step, however many edges it has. */
+const EDGE_STEPS = [0.2, 0.5, 1] as const;
+
+/** Edges of one kind waiting to be stroked, grouped by `EDGE_STEPS`; each step shines at its mean. */
+class EdgeBatch {
+  private readonly steps = [0, ...EDGE_STEPS].map(() => ({ at: [] as number[], total: 0 }));
+
+  add(gain: number, ax: number, ay: number, bx: number, by: number): void {
+    const step = this.steps[EDGE_STEPS.filter((from) => gain >= from).length];
+    if (gain > 0 && step) {
+      step.at.push(worldX(ax, ay), worldY(ax, ay), worldX(bx, by), worldY(bx, by));
+      step.total += gain;
+    }
+  }
+
+  /** Stroke every step with each `[share of its gain, width]`, then empty the batch. */
+  stroke(
+    ctx: SceneCanvasContext,
+    c: Readonly<Rgb>,
+    passes: readonly (readonly [number, number])[]
+  ): void {
+    for (const step of this.steps) {
+      const { at } = step;
+      if (at.length === 0) {
+        continue;
+      }
+      ctx.beginPath();
+      for (let k = 0; k < at.length; k += 4) {
+        ctx.moveTo(at[k] as number, at[k + 1] as number);
+        ctx.lineTo(at[k + 2] as number, at[k + 3] as number);
+      }
+      const gain = step.total / (at.length / 4);
+      for (const [share, width] of passes) {
+        ctx.strokeStyle = light(c, gain * share);
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+      at.length = 0;
+      step.total = 0;
+    }
+  }
+}
+
+export class CanvasRocks {
+  private readonly rims = new EdgeBatch();
+  private readonly burns = new EdgeBatch();
+  private readonly hairs = new EdgeBatch();
+
+  /** The soft contact shadow round each foot and the outline cast along (sx, sy). */
+  paintShadows(ctx: SceneCanvasContext, frame: SceneFrame, sx: number, sy: number): void {
+    const d = frame.rocks;
+    for (let i = 0; i < frame.rockCount; i++) {
+      const o = i * ROCK_ROW;
+      read(d, o);
+      const depth = rock.alpha * rockShadowDepth(rock.size);
+      const reach = (rock.lift + ROCK_SHADOW.reach) * rock.size;
+      const cx = rock.x + sx * reach * 0.3;
+      const cy = rock.y + sy * reach * 0.3;
+      const spread = ROCK_SHADOW.spread * rock.size;
+      const contact = ctx.createRadialGradient(cx, cy, 0, cx, cy, spread);
+      contact.addColorStop(0, colorStyle(0, 0, 0, ROCK_SHADOW.contact * depth));
+      contact.addColorStop(ROCK_SHADOW.core, colorStyle(0, 0, 0, ROCK_SHADOW.contact * depth));
+      contact.addColorStop(1, colorStyle(0, 0, 0, 0));
+      ctx.fillStyle = contact;
+      ctx.beginPath();
+      ctx.arc(cx, cy, spread, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * depth);
+      ctx.beginPath();
+      for (const { points } of facetsOf(d[o + 4] as number)) {
+        trace(ctx, points, sx * reach, sy * reach);
+      }
+      ctx.fill();
+    }
+  }
+
+  paint(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
+    const d = frame.rocks;
+    for (let i = 0; i < frame.rockCount; i++) {
+      const o = i * ROCK_ROW;
+      read(d, o);
+      const facets = facetsOf(d[o + 4] as number);
+      const flash = d[o + 6] as number;
+      const a = rock.alpha;
+      ctx.globalCompositeOperation = 'source-over';
+      for (const facet of facets) {
+        this.lightFacet(frame, facet, flash);
+        ctx.fillStyle = colorStyle(color[0] * a, color[1] * a, color[2] * a, a);
+        ctx.beginPath();
+        trace(ctx, facet.points, 0, 0);
+        ctx.fill();
+        // Its own color over its edge, so the floor never shows through the joins.
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = pixel * 0.6;
+        ctx.stroke();
+        if (rock.size / pixel > CHIPPED_FROM) {
+          this.chip(ctx, facet);
+        }
+      }
+      ctx.save();
+      ctx.beginPath();
+      for (const { points } of facets) {
+        trace(ctx, points, 0, 0);
+      }
+      ctx.clip();
+      this.round(ctx);
+      ctx.globalCompositeOperation = 'lighter';
+      this.strokeSeams(ctx, facets, pixel);
+      this.strokeCracks(ctx, pixel);
+      this.spot(
+        ctx,
+        0,
+        0,
+        Math.sqrt(0.07) * 1.6,
+        rockSurface(rock.mineral).veinColor,
+        (d[o + 13] as number) * 0.5 * (1 - 0.85 * rock.damage)
+      );
+      const [pitX, pitY] = rock.hit;
+      const scorch = d[o + 19] as number;
+      if (scorch > 0) {
+        const reach = Math.sqrt(L.scorchSize) * 1.6;
+        const { veinColor } = rockSurface(rock.mineral);
+        this.spot(ctx, pitX, pitY, reach, veinColor, scorch * scorch * L.scorchGain * 0.6);
+      }
+      if (flash > 0) {
+        const wide = Math.max(1, rock.size / L.spotFullSize);
+        const bloom = (Math.sqrt(L.spotBloom) * 1.6) / wide;
+        this.spot(ctx, pitX, pitY, bloom, SHADING.flashColor, flash * 0.8);
+        this.spot(
+          ctx,
+          pitX,
+          pitY,
+          (Math.sqrt(L.spotCore) * 1.6) / wide,
+          [1, 0.95, 0.86],
+          flash * L.spotGain
+        );
+      }
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Break a big face into wedges round an off-centre point, each a shade lighter or darker than it. */
+  private chip(ctx: SceneCanvasContext, facet: RockFacet): void {
+    const { points, row } = facet;
+    const count = points.length / 2;
+    let cx = 0;
+    let cy = 0;
+    let share = 0;
+    for (let k = 0; k < count; k++) {
+      const weight = 0.25 + rockHash(rock.seed + row, 300 + k);
+      cx += (points[k * 2] as number) * weight;
+      cy += (points[k * 2 + 1] as number) * weight;
+      share += weight;
+    }
+    cx /= share;
+    cy /= share;
+    for (let k = 0; k < count; k++) {
+      const next = (k + 1) % count;
+      const tone = rockHash(rock.seed + row, 340 + k) - 0.55;
+      const c = tone > 0 ? rockSurface(rock.mineral).lit : BLACK;
+      const alpha = Math.abs(tone) * CHIP_CONTRAST * rock.alpha;
+      ctx.fillStyle = colorStyle(c[0] * alpha, c[1] * alpha, c[2] * alpha, alpha);
+      ctx.beginPath();
+      trace(
+        ctx,
+        [
+          cx,
+          cy,
+          points[k * 2] as number,
+          points[k * 2 + 1] as number,
+          points[next * 2] as number,
+          points[next * 2 + 1] as number,
+        ],
+        0,
+        0
+      );
+      ctx.fill();
+    }
+  }
+
+  /** One mass, not a plate: lit toward the key, falling dark across to the far side. */
+  private round(ctx: SceneCanvasContext): void {
+    const flat = Math.hypot(KEY_LIGHT[0], KEY_LIGHT[1]);
+    const dx = (KEY_LIGHT[0] / flat) * rock.size;
+    const dy = (KEY_LIGHT[1] / flat) * rock.size;
+    const { lit } = rockSurface(rock.mineral);
+    const across = ctx.createLinearGradient(rock.x + dx, rock.y + dy, rock.x - dx, rock.y - dy);
+    const a = 0.3 * rock.alpha;
+    across.addColorStop(0, colorStyle(lit[0] * a, lit[1] * a, lit[2] * a, a));
+    across.addColorStop(0.4, colorStyle(0, 0, 0, 0));
+    across.addColorStop(1, colorStyle(0, 0, 0, 0.5 * rock.alpha));
+    ctx.fillStyle = across;
+    ctx.fillRect(rock.x - rock.size, rock.y - rock.size, rock.size * 2, rock.size * 2);
+  }
+
+  /** The color of one whole facet, as the shader lights its middle. */
+  private lightFacet(frame: SceneFrame, face: RockFacet, flash: number): void {
+    const surface = rockSurface(rock.mineral);
+    const length = Math.hypot(face.gx, face.gy, 1);
+    const nx = -face.gx / length;
+    const ny = -face.gy / length;
+    const nz = 1 / length;
+    const { x: cx, y: cy } = face;
+    const height = face.gx * cx + face.gy * cy + face.c;
+    const bite = face.tag >= ROCK_BITE_TAG;
+    const tone = face.tag - Math.floor(face.tag);
+    rockFaceLight(rock.mineral, nx, ny, nz, tone, color);
+    if (!bite && face.tag >= ROCK_MATRIX_TAG) {
+      for (const c of [0, 1, 2] as const) {
+        color[c] = surface.deep[c] * (0.7 + 0.8 * tone) + color[c] * 0.12;
+      }
+    }
+    // The floor throws a little of the mineral's own light back on the faces turned from the key.
+    const back = 0.25 + 1.1 * Math.max(0, -rockTowardKey(nx, ny));
+    for (const c of [0, 1, 2] as const) {
+      color[c] += surface.fill[c] * back;
+    }
+    const shade =
+      rockFootShade(height) * (1 - L.damageDim * rock.damage) * (1 - surface.grit * 0.5);
+    const depth = Math.hypot(cx, cy, height);
+    const deep = bite ? Math.min(1, Math.max(0, (0.86 - depth) / 0.44)) * L.biteGlow * 0.6 : 0;
+    burstLightOn(
+      frame.burstLights,
+      frame.burstLightCount,
+      worldX(cx, cy),
+      worldY(cx, cy),
+      nx,
+      ny,
+      nz,
+      burst
+    );
+    // The blow lights the faces near it that turn its way.
+    const dx = rock.hit[0] * L.spillOut - cx;
+    const dy = rock.hit[1] * L.spillOut - cy;
+    const dz = rock.hit[2] + L.spillHeight - height;
+    const far = Math.hypot(dx, dy, dz);
+    const facing = Math.max(0, (-face.gx * dx - face.gy * dy + dz) / (length * far));
+    const spill =
+      flash * L.spillGain * facing * Math.exp(-(far * far) / (L.spillReach * L.spillReach));
+    let before = 0;
+    for (const c of [0, 1, 2] as const) {
+      const own = Math.min(1.2, bite ? surface.deep[c] * 0.8 + color[c] * 0.3 : color[c] * shade);
+      const blaze = SHADING.flashColor[c] + (surface.identity[c] - SHADING.flashColor[c]) * 0.75;
+      const self = (own + surface.veinColor[c] * deep) * (1 + L.heatLift * rock.heat);
+      before = Math.max(before, self);
+      color[c] =
+        self +
+        (blaze * spill + burst[c] * (surface.lit[c] * 0.88 + 0.12) * L.burstGain) *
+          (1 + L.heatLift * rock.heat);
+    }
+    // Thrown light fills a face up to its cap in its own hue, as the shader does.
+    const peak = Math.max(color[0], color[1], color[2]);
+    const most = Math.min(L.thrownPeak, before * L.thrownLift + L.thrownFloor);
+    const kept = Math.min(1, Math.max(before, most) / Math.max(peak, 1e-4));
+    for (const c of [0, 1, 2] as const) {
+      color[c] *= kept;
+    }
+  }
+
+  /** The burning seams, the faint ones, and the rim along the outline. */
+  private strokeSeams(ctx: SceneCanvasContext, facets: readonly RockFacet[], pixel: number): void {
+    const surface = rockSurface(rock.mineral);
+    const sizePx = rock.size / pixel;
+    const fine = Math.min(
+      1,
+      Math.max(0, (sizePx - L.hairFromPixels) / (L.hairFullPixels - L.hairFromPixels))
+    );
+    const rimWide = rockRimWidth(sizePx) * pixel;
+    for (const { points, across, tag, gx, gy, c } of facets) {
+      const count = across.length;
+      for (let k = 0; k < count; k++) {
+        const other = across[k] as number;
+        // Each inner seam belongs to two faces; the one with the lower tag strokes it.
+        if (other === ROCK_EDGE.hidden || (other >= 0 && other < tag)) {
+          continue;
+        }
+        const ax = points[k * 2] as number;
+        const ay = points[k * 2 + 1] as number;
+        const bx = points[((k + 1) % count) * 2] as number;
+        const by = points[((k + 1) % count) * 2 + 1] as number;
+        const mx = (ax + bx) / 2;
+        const my = (ay + by) / 2;
+        if (other === ROCK_EDGE.outline) {
+          const r = Math.hypot(mx, my) || 1;
+          this.rims.add(rockRim(rock.mineral, mx / r, my / r), ax, ay, bx, by);
+          continue;
+        }
+        const wear = rock.damage * this.spreadAt(mx, my, gx * mx + gy * my + c);
+        const valley = other === ROCK_EDGE.valley;
+        rockSeam(rock.mineral, tag, valley ? 0.5 : other, valley, wear + rock.heat, seam);
+        if (rock.mineral === ROCK_MINERAL.crystal) {
+          // A crystal's light goes out as it fails.
+          seam.burn *= 1 - 0.7 * Math.min(1, wear);
+          seam.hair *= 1 - 0.7 * Math.min(1, wear);
+        }
+        if (seam.burn > 0) {
+          this.burns.add(seam.burn * (1 + L.heatVein * rock.heat) * 0.8, ax, ay, bx, by);
+        } else {
+          this.hairs.add(seam.hair * fine * 0.5, ax, ay, bx, by);
+        }
+      }
+    }
+    const width = Math.max(pixel, surface.veinWidth * (0.8 + 0.4 * rock.damage) * rock.size);
+    this.rims.stroke(ctx, surface.identity, [
+      [0.08, rimWide * 5],
+      [0.14, rimWide * 2.6],
+      [0.5, rimWide],
+    ]);
+    this.burns.stroke(ctx, surface.veinColor, [
+      [0.2, width * L.veinGlow],
+      [1, width],
+    ]);
+    this.hairs.stroke(ctx, surface.veinColor, [[1, pixel]]);
+  }
+
+  /** How far damage has spread to view point (x, y, z). */
+  private spreadAt(x: number, y: number, z: number): number {
+    return rockFaultSpread(rock.fault, unturned(rock.turn, x, y, z), rock.damage);
+  }
+
+  private strokeCracks(ctx: SceneCanvasContext, pixel: number): void {
+    if (rock.damage <= 0 && rock.heat <= 0) {
+      return;
+    }
+    const surface = rockSurface(rock.mineral);
+    const hot = surface.veinColor;
+    const gold = rock.mineral === ROCK_MINERAL.metal;
+    // Gold and crystal part in dark gaps; gold's have white-hot lips.
+    const gaps = gold || rock.mineral === ROCK_MINERAL.crystal;
+    const segments = rockCrackSegments(rock.seed, surface.crackShare);
+    for (let i = 0; i < segments.length; i += 4) {
+      const at = (k: number): number => segments[i + k] as number;
+      for (const end of [1, -1] as const) {
+        const from = rockCrackPoint(at(0), at(1), end);
+        const spread = rockFaultSpread(rock.fault, from, rock.damage);
+        const open = Math.min(1, rock.damage * spread * 1.1 + rock.heat);
+        const [ax, ay, az] = turned(rock.turn, ...from);
+        const [bx, by, bz] = turned(rock.turn, ...rockCrackPoint(at(2), at(3), end));
+        if (open <= 0.05 || az < 0 || bz < 0) {
+          continue;
+        }
+        ctx.beginPath();
+        ctx.moveTo(worldX(ax, ay), worldY(ax, ay));
+        ctx.lineTo(worldX(bx, by), worldY(bx, by));
+        const width = Math.max(pixel, surface.crackWidth * (0.15 + 0.85 * open) * rock.size);
+        if (!gaps) {
+          this.strokeLight(ctx, hot, L.crackGain * open * 0.8, width);
+          continue;
+        }
+        if (gold) {
+          this.strokeLight(ctx, [1.5, 0.95, 0.5], open * 0.5, width * 1.5);
+        }
+        const shut = Math.min(1, open * 1.7) * rock.alpha;
+        const dark = (c: 0 | 1 | 2): number => surface.deep[c] * 0.12 * shut;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = colorStyle(dark(0), dark(1), dark(2), shut);
+        ctx.lineWidth = width;
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter';
+      }
+    }
+  }
+
+  private strokeLight(
+    ctx: SceneCanvasContext,
+    c: Readonly<Rgb>,
+    gain: number,
+    width: number
+  ): void {
+    ctx.strokeStyle = light(c, gain);
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  /** A soft round light at view point (lx, ly), `reach` radii wide. */
+  private spot(
+    ctx: SceneCanvasContext,
+    lx: number,
+    ly: number,
+    reach: number,
+    c: Readonly<Rgb>,
+    gain: number
+  ): void {
+    if (gain <= 0) {
+      return;
+    }
+    const x = worldX(lx, ly);
+    const y = worldY(lx, ly);
+    const radius = reach * rock.size;
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    glow.addColorStop(0, light(c, gain));
+    glow.addColorStop(0.4, light(c, gain * 0.45));
+    glow.addColorStop(1, light(c, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}

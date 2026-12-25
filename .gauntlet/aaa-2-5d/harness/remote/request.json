@@ -2,20 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-phone-sound-session",
-      "case": "phone-sound-session",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 90
-    },
-    {
-      "id": "command-wide-sound-session",
-      "case": "wide-sound-session",
-      "runner": "macos-15",
-      "minutes": 90
+      "minutes": 60
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798171383397,
-  "target": "96736a3ad6fabf12d1a7ac8b66d15cf2d9948f60 with uncommitted edits"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/frame-times.mjs\" --new . --old \"$BESIDE_DIR\" --out times",
+  "askedAt": 1798171401213,
+  "target": "d777b62f7927ab33e07fe6026e87b99c8cc1d38d with uncommitted edits",
+  "beside": "8be5b3cece60e7b68d21da3be94f370298435a4a"
 }

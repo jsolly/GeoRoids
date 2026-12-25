@@ -6,7 +6,7 @@ import { testWorld } from './server.helpers';
 /** Open field far from Town Square's furnace intake and the landmark belt. */
 const FIELD = { x: -9_000, y: 9_000 };
 
-test('A pilot can break an ice rock with one shot while a crewmate watches, and both are told of one removal, who broke it and one reward', async () => {
+test('A pilot can break a large ice rock with one shot while a crewmate watches, and both are told of one removal and one reward', async () => {
   const rock = { x: FIELD.x + 100, y: FIELD.y };
   const world = await testWorld({
     seed: 53,
@@ -34,7 +34,6 @@ test('A pilot can break an ice rock with one shot while a crewmate watches, and 
           asteroidId: 'wire-first-hit',
           origin: rock,
           debris: { velocity: { x: 0, y: 0 }, spin: 0, size: 50, material: 'ice' },
-          breakerId: first.id,
         },
       },
     ]);

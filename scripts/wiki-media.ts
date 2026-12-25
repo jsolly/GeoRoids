@@ -167,7 +167,7 @@ function createWorldFrame(): SceneFrame {
     rocks: 256,
     floorLines: 4096,
     lines: 4096,
-    ribbonSegments: 4096,
+    ribbonSegments: 2048,
     surges: 1024,
     particles: 2000,
   });
@@ -243,6 +243,7 @@ function renderHull(
     angle: -angle,
     bank: 0,
     sway: 0,
+    radius,
     reach: radius,
     spread: 0,
     identity: hexToRgb(color),
@@ -256,6 +257,7 @@ function renderHull(
     cargo: 0,
     cargoLamp: 0,
     glow: 1,
+    beacon: 0.4,
     mark: -1,
   };
   pushHull(world, row);
@@ -1588,7 +1590,7 @@ function makeSurgeDemo(): Demo {
         };
         member.actor.velocity = { ...velocity };
         member.ship.velocity = { ...velocity };
-        member.ship.placeThrown(true);
+        member.ship.knockbackVelocityLimit = Math.hypot(velocity.x, velocity.y);
         pushes.set(actorId, (pushes.get(actorId) ?? 0) + 1);
       },
     },

@@ -1,23 +1,21 @@
-/** Lets the media generator import what Vite serves as a URL (`file.bin?url`): the file itself, as a data URL. */
+/**
+ * Lets Node load the game's packed hero parts, which Vite imports as a URL (`*.bin?url`): here
+ * the URL holds the file's bytes. Preloaded, because modules load before the first one runs.
+ */
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 registerHooks({
-  resolve(specifier, context, next) {
-    if (!specifier.endsWith('?url')) {
-      return next(specifier, context);
+  load(url, context, nextLoad) {
+    if (!url.endsWith('.bin?url')) {
+      return nextLoad(url, context);
     }
-    return { url: new URL(specifier, context.parentURL).href, shortCircuit: true };
-  },
-  load(url, context, next) {
-    if (!url.endsWith('?url')) {
-      return next(url, context);
-    }
-    const bytes = readFileSync(new URL(url)).toString('base64');
+    const packed = readFileSync(fileURLToPath(url.slice(0, url.indexOf('?')))).toString('base64');
     return {
       format: 'module',
-      source: `export default 'data:application/octet-stream;base64,${bytes}';`,
       shortCircuit: true,
+      source: `export default ${JSON.stringify(`data:application/octet-stream;base64,${packed}`)};`,
     };
   },
 });

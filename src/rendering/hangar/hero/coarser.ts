@@ -139,7 +139,7 @@ function folded({ vertices, index, marks = 0 }: HeroShape, cell: number): HeroSh
   return { vertices: out, index: Uint32Array.from(kept) };
 }
 
-/** Cell sizes in model units: the title's chosen hull, and one across the stage or lying in a polished deck. */
+/** Cell sizes in model units: what is fitted to the title's chosen hull, and a ship across the stage or lying in a polished deck. */
 const COARSER = { near: 0.004, far: 0.014 } as const;
 export type Coarser = keyof typeof COARSER;
 
@@ -156,29 +156,4 @@ export function coarser(shape: HeroShape, from: Coarser): HeroShape {
     known[from].set(shape.index, made);
   }
   return made;
-}
-
-/** What `coarser` has worked out for one shape. */
-export type Folds = Readonly<Partial<Record<Coarser, HeroShape>>>;
-
-/** What `shape` has been folded to so far, for a worker to hand to the page. */
-export function foldsOf(shape: HeroShape): Folds {
-  const folds: Partial<Record<Coarser, HeroShape>> = {};
-  for (const from of ['near', 'far'] as const) {
-    const made = known[from].get(shape.index);
-    if (made) {
-      folds[from] = made;
-    }
-  }
-  return folds;
-}
-
-/** Take a worker's folds of `shape` as this thread's own. */
-export function keepFolds(shape: HeroShape, folds: Folds): void {
-  for (const from of ['near', 'far'] as const) {
-    const made = folds[from];
-    if (made) {
-      known[from].set(shape.index, made);
-    }
-  }
 }

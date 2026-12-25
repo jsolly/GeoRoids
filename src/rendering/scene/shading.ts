@@ -16,8 +16,6 @@ function normalize3(x: number, y: number, z: number): Rgb {
 
 /** Direction toward the one world-fixed key light, upper left, about 35° above the plane. */
 export const KEY_LIGHT: Readonly<Rgb> = normalize3(-0.55, -0.62, 0.58);
-/** Share of the vignette a body escapes; the floor under it takes it whole. */
-export const VIGNETTE_BODY_SHARE = 0.92;
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/u;
 /** Rim lights silhouette faces turned toward the lower right, away from the key. */
 export const RIM_DIRECTION = (() => {
@@ -184,24 +182,7 @@ const MATERIAL_LOOK = {
   glassGlow: 0.25,
   emissiveGain: 1.6,
   emissiveLift: 0.45,
-  metalTint: [0.7, 0.75, 0.83] as Rgb,
-  metalMix: 0.62,
-  metalGloss: 1.15,
-  emberColor: [1, 0.42, 0.1] as Rgb,
-  emberGain: 1.5,
-  emberGloss: 0.6,
-  /** A plate gap: a deep shade of the body's own color, with no shine to give its depth away. */
-  seamShade: 0.2,
 } as const;
-
-/** The gloss a material brings of its own, by id; the others take the instance's. */
-const MATERIAL_GLOSS: Readonly<Record<number, number>> = {
-  1: MATERIAL_LOOK.panelGloss,
-  2: MATERIAL_LOOK.glassGloss,
-  4: MATERIAL_LOOK.metalGloss,
-  5: MATERIAL_LOOK.emberGloss,
-  6: 0,
-};
 
 export interface ResolvedSurface {
   base: Rgb;
@@ -235,21 +216,13 @@ export function resolveSurface(
     } else if (material === 3) {
       out.base[c] = 0;
       out.emissive[c] = (id * MATERIAL_LOOK.emissiveGain + MATERIAL_LOOK.emissiveLift) * glow;
-    } else if (material === 4) {
-      out.base[c] = (id + (MATERIAL_LOOK.metalTint[c] - id) * MATERIAL_LOOK.metalMix) * tone;
-      out.emissive[c] = 0;
-    } else if (material === 5) {
-      out.base[c] = MATERIAL_LOOK.emberColor[c] * 0.12;
-      out.emissive[c] = MATERIAL_LOOK.emberColor[c] * MATERIAL_LOOK.emberGain * glow;
-    } else if (material === 6) {
-      out.base[c] = id * albedo * MATERIAL_LOOK.seamShade;
-      out.emissive[c] = 0;
     } else {
       out.base[c] = id * albedo * tone;
       out.emissive[c] = 0;
     }
   }
-  out.gloss = MATERIAL_GLOSS[material] ?? gloss;
+  out.gloss =
+    material === 1 ? MATERIAL_LOOK.panelGloss : material === 2 ? MATERIAL_LOOK.glassGloss : gloss;
   return out;
 }
 
@@ -269,16 +242,6 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 3.0) {
     base = vec3(0.0);
     emissive = (identity * ${glslFloat(MATERIAL_LOOK.emissiveGain)} + ${glslFloat(MATERIAL_LOOK.emissiveLift)}) * glow;
-  } else if (material == 4.0) {
-    base = mix(identity, ${glslVec3(MATERIAL_LOOK.metalTint)}, ${glslFloat(MATERIAL_LOOK.metalMix)}) * tone;
-    surfaceGloss = ${glslFloat(MATERIAL_LOOK.metalGloss)};
-  } else if (material == 5.0) {
-    base = ${glslVec3(MATERIAL_LOOK.emberColor)} * 0.12;
-    surfaceGloss = ${glslFloat(MATERIAL_LOOK.emberGloss)};
-    emissive = ${glslVec3(MATERIAL_LOOK.emberColor)} * ${glslFloat(MATERIAL_LOOK.emberGain)} * glow;
-  } else if (material == 6.0) {
-    base = identity * albedo * ${glslFloat(MATERIAL_LOOK.seamShade)};
-    surfaceGloss = 0.0;
   } else {
     base = identity * albedo * tone;
   }

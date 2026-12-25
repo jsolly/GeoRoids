@@ -6,7 +6,7 @@
  * reads the same bytes, so the two skies are one.
  */
 
-import { valueNoise } from '../hangar/hero/heroLight';
+import { valueNoise } from '../hangar/hero/heroNoise';
 import { hexToRgb, type Rgb } from '../scene/shading';
 import type { StageView } from './stageCamera';
 
@@ -133,11 +133,6 @@ function paintMoon(): Uint8ClampedArray<ArrayBuffer> {
 }
 
 let painted: StageSky | null = null;
-
-/** Take the pictures a worker painted as this thread's own. */
-export function keepSky(sky: StageSky): void {
-  painted = sky;
-}
 
 /** Both pictures, painted on first use. */
 export function stageSky(): StageSky {

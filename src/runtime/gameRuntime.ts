@@ -1,5 +1,5 @@
 import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
-import { TOWN_DECK_RADIUS } from '../../shared/furnaces';
+import { sameLoadout } from '../../shared/loadout';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../shared-types';
@@ -120,7 +120,7 @@ let activeRuntime: (() => void) | undefined;
 /** Every new pilot arrives round the middle of the world. */
 const TOWN_SQUARE = { x: 0, y: 0 } as const;
 /** Town Square's whole deck, for the camera to show beside a pilot who arrives there. */
-const TOWN_DECK = { ...TOWN_SQUARE, radius: TOWN_DECK_RADIUS } as const;
+const TOWN_DECK = { ...TOWN_SQUARE, radius: 140 } as const;
 
 /** How long the HUD takes to arrive with the launch's landing (`index.css`, `body[data-launch]`). */
 const HUD_ARRIVAL_MS = 1500;
@@ -210,19 +210,31 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(() => clientPerformance.observeServerRelease(undefined));
     cleanup.push(mountPerformanceMetrics());
     cleanup.push(mountNetworkStatus());
-    // The ship cards show each hull as it is fitted, lit as the stage lights it.
-    let portraits: Readonly<Partial<Record<ShipKitId, string>>> = Object.freeze({});
     const titleStage = mountTitleStage(
       hosts.titleCanvas,
       getSelectedShipKitId(),
       preferredOrStockLoadout(),
-      cameraMotionAllowed(),
-      (urls) => {
-        portraits = Object.freeze(urls);
-        notifyPresentation();
-      }
+      cameraMotionAllowed()
     );
     cleanup.push(() => titleStage.dispose());
+    // The ship cards show each hull as it is fitted, lit as the stage lights it.
+    let portraits: Readonly<Partial<Record<ShipKitId, string>>> = Object.freeze({});
+    const paintPortraits = () =>
+      titleStage.portraits((kit, url) => {
+        portraits = Object.freeze({ ...portraits, [kit]: url });
+        notifyPresentation();
+      });
+    paintPortraits();
+    let portrayed = preferredOrStockLoadout();
+    /** Put a refit made since on the title's ships and cards, before the title shows again. */
+    const refitTitle = () => {
+      const loadout = preferredOrStockLoadout();
+      if (!sameLoadout(portrayed, loadout)) {
+        portrayed = loadout;
+        titleStage.refit(loadout);
+        paintPortraits();
+      }
+    };
     cleanup.push(() => canvasManager.destroy());
     canvasManager.initialize(hosts.canvas, hosts.placeChrome, hosts.worldCanvas ?? null);
     const controller = GameController.getInstance();
@@ -364,7 +376,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         soundEngine.settleScore(next !== null);
         titleStage.setCovered(next === 'hangar');
         if (previous === 'hangar' && !isPlayViewOn()) {
-          titleStage.refit(preferredOrStockLoadout());
+          refitTitle();
         }
         if (previous === 'universe-map' && next !== 'universe-map') {
           for (const map of mapControllers) {
@@ -425,7 +437,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
         setLaunchArrival(null);
         soundEngine.holdWorld(false);
-        titleStage.refit(preferredOrStockLoadout());
+        refitTitle();
         titleStage.resume(getSelectedShipKitId());
         presentation.transition();
       },

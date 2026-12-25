@@ -40,8 +40,8 @@ import {
 } from './sceneFrame';
 import { type CrewRole, hexToRgb, type Rgb } from './shading';
 import { requestShip, type ShipHull, shipHull } from './shipHulls';
-import { BEACONS, PILOT_MARKS } from './shipLight';
-import { HULL_DEPTH, HULL_LOOM, HULL_ROLL, type HullMount, type ShipFit } from './shipPictures';
+import { BEACONS } from './shipLight';
+import { HULL_DEPTH, HULL_ROLL, type HullMount, type ShipFit } from './shipPictures';
 
 /**
  * A deploying hull's facets start `spread` hull radii out along their centroid
@@ -157,9 +157,9 @@ const ENGINE_TRAIL = {
   /** How much of that shows in the flame's width: the rest is length, or a hard-working jet is a ball. */
   flareWidth: 0.25,
   /** What a burning tail throws on the rocks and hulls it passes: how far behind, reach per hull radius, strength. */
-  wakeBehind: 3.4,
-  wakeReach: 4.8,
-  wakeLight: 0.9,
+  wakeBehind: 2.7,
+  wakeReach: 4.2,
+  wakeLight: 0.62,
   /** Sample life at idle and at full thrust, seconds. */
   minLife: 0.2,
   maxLife: 0.5,
@@ -265,7 +265,7 @@ const ENGINE_TRAIL = {
    */
   floorBehind: 1.45,
   floorReach: 2.7,
-  floorLight: 1.15,
+  floorLight: 0.95,
   floorWarmth: 0.3,
   /** Engine level easing: spooling up is quick, winding down lingers. */
   riseMs: 70,
@@ -311,7 +311,7 @@ interface KitWeight {
 }
 const KIT_WEIGHT: Readonly<Record<ShipKitId, KitWeight>> = {
   scout: {
-    bore: [0.21, 0.085, 0.085],
+    bore: [0.21, 0.095, 0.095],
     reach: [1.12, 0.62, 0.62],
     exhaust: 6.4,
     smoke: 0,
@@ -319,12 +319,12 @@ const KIT_WEIGHT: Readonly<Record<ShipKitId, KitWeight>> = {
     wobble: 0.15,
     recoil: 0.24,
     recoilMs: 65,
-    focus: 0.44,
+    focus: 0.16,
     flash: 0.72,
     tongue: 0.13,
   },
   hauler: {
-    bore: [0.185, 0.185],
+    bore: [0.215, 0.215],
     reach: [1, 1],
     exhaust: 5.4,
     smoke: 13,
@@ -332,7 +332,7 @@ const KIT_WEIGHT: Readonly<Record<ShipKitId, KitWeight>> = {
     wobble: 0.5,
     recoil: 0.2,
     recoilMs: 115,
-    focus: 0.42,
+    focus: 0.18,
     flash: 0.62,
     tongue: 0.12,
   },
@@ -355,14 +355,10 @@ const MUZZLE = {
   freshRadii: 3,
   /** The flash on the floor under the nose: its reach per hull radius and its strength. */
   floorReach: 3.8,
-  floorLight: 1.1,
-  /**
-   * Its light on every hull and rock around: how far ahead of the flash it stands, so the hull that
-   * fired is not bleached by it, its reach per hull radius, and its strength.
-   */
-  lightAhead: 0.8,
-  lightReach: 6,
-  light: 1.4,
+  floorLight: 0.85,
+  /** Its light on every hull and rock around: reach per hull radius, and strength. */
+  lightReach: 5,
+  light: 1.1,
 } as const;
 const MUZZLE_FLASH: Readonly<Rgb> = [1, 0.95, 0.82];
 /** The burning powder round the white heart of a flash: the same amber as the bells' heat. */
@@ -380,23 +376,17 @@ const YIELD_DEPTH = 0.7;
 /** Share of the contour-speed violet an engine at full bonus speed takes on. */
 const BOOST_TINT_MAX = 0.2;
 
-/**
- * Wingtip vapour: where in the roll it starts and is full, the tips in model units, and its threads.
- * A thread hangs on its tip for as long as it shows and fades as one piece, so none is ever left
- * loose in the air; it is dim gas in the pilot's colour, `pale` of it white.
- */
+/** Wingtip vapour: where in the roll it starts and is full, the tips in model units, and its threads. */
 const VAPOUR = {
   from: 0.5,
   full: 0.85,
-  tip: { scout: [-0.68, 0.83], hauler: [-0.46, 0.86] } as Readonly<
+  tip: { scout: [-0.5, 0.7], hauler: [-0.3, 0.84] } as Readonly<
     Record<ShipKitId, readonly [x: number, y: number]>
   >,
-  life: 0.3,
-  halfWidth: 0.05,
-  alpha: 0.42,
-  pale: 0.25,
-  /** Time constant of a thread coming and going. */
-  fadeMs: 70,
+  life: 0.42,
+  halfWidth: 0.065,
+  alpha: 0.95,
+  color: [0.8, 0.94, 1] as Rgb,
   shocks: 0,
   wobble: 0,
 } as const;
@@ -478,9 +468,8 @@ interface ShipPose {
   recoil: number;
   muzzle: number;
   trails: NozzleTrail[];
-  /** The vapour off each wingtip, port first, and 0..1 how much of it shows. */
+  /** The vapour off each wingtip, port first. */
   vapour: NozzleTrail[];
-  vapourLevel: number;
   /** What the renderers are handed; the twin keeps its lit picture against it. */
   row: HullRow | null;
   shots: WeakSet<object>;
@@ -614,6 +603,12 @@ function reachAt({ bake }: ShipHull, bank: number): number {
   const step = Math.min(bake.reach.length - 2, Math.max(0, Math.floor(at)));
   const from = bake.reach[step] as number;
   return from + ((bake.reach[step + 1] as number) - from) * (at - step);
+}
+
+/** World units to one unit of the model that `ship`'s hull is baked from, flying level; null while none is ready. */
+export function hullScale(ship: Ship): number | null {
+  const hull = shipHull(fitOf(ship));
+  return hull && ship.r / reachAt(hull, 0);
 }
 
 /** Per-ship presentation memory and the emitters for hulls, engines and trails. */
@@ -855,9 +850,9 @@ export class ShipScene {
       damage: lost,
       cargo: input.cargo ?? 0,
       cargoLamp: cargoLamp(input.cargo ?? 0, nowMs) * ignition,
-      glow: pose.engine * ignition,
+      glow: (0.45 + 0.55 * pose.engine) * ignition,
       beacon: strobeAt(frame.time, pose.phase, still) * ignition,
-      mark: isLocal ? PILOT_MARKS.own : input.mark,
+      mark: input.mark,
     };
     pose.row = pose.row ? Object.assign(pose.row, row) : row;
     pushHull(frame, pose.row);
@@ -928,7 +923,6 @@ export class ShipScene {
         muzzle: 0,
         trails: KIT_WEIGHT[ship.kitId].bore.map((_, nozzle) => createTrail(nozzle)),
         vapour: [createTrail(0), createTrail(0)],
-        vapourLevel: 0,
         row: null,
         shots,
         seen: true,
@@ -1076,11 +1070,10 @@ export class ShipScene {
   /** Place a point of the hull's model on the drawn, banked hull. Leaves the world position in `corner`. */
   private placeOnHull(stand: HullStand, { x, y, z }: Pick<HullMount, 'x' | 'y' | 'z'>): void {
     const across = y * Math.cos(stand.bank) - z * HULL_DEPTH * Math.sin(stand.bank);
-    const size = stand.scale * (1 + HULL_LOOM * Math.sin(stand.bank) * across);
     const cos = Math.cos(stand.angle);
     const sin = Math.sin(stand.angle);
-    this.corner[0] = stand.x + (cos * x - sin * across) * size;
-    this.corner[1] = stand.y + (sin * x + cos * across) * size;
+    this.corner[0] = stand.x + (cos * x - sin * across) * stand.scale;
+    this.corner[1] = stand.y + (sin * x + cos * across) * stand.scale;
   }
 
   /** Where a shot is born: ahead of the nose, in line with the hull. Leaves it in `corner`. */
@@ -1113,15 +1106,7 @@ export class ShipScene {
     this.placeFocus(row);
     const [fx, fy] = this.corner;
     // The flash lights every hull and rock near it, the ship that fired included, in the shot's colour.
-    const ahead = MUZZLE.lightAhead * ship.r;
-    pushBurstLight(
-      frame,
-      fx + forwardX * ahead,
-      fy + forwardY * ahead,
-      MUZZLE.lightReach * ship.r,
-      MUZZLE.light * level,
-      color
-    );
+    pushBurstLight(frame, fx, fy, MUZZLE.lightReach * ship.r, MUZZLE.light * level, color);
     for (const gun of row.hull.bake.guns) {
       this.placeOnHull(row, gun);
       const dx = fx - this.corner[0];
@@ -1595,7 +1580,7 @@ export class ShipScene {
     }
   }
 
-  /** Two dim threads off the wingtips while the hull lies over in a hard, fast turn. */
+  /** Two white threads off the wingtips while the hull lies over in a hard, fast turn. */
   private vapour(
     frame: SceneFrame,
     ship: Ship,
@@ -1605,30 +1590,12 @@ export class ShipScene {
     ignition: number
   ): void {
     const lean = Math.abs(pose.bank) / SHIP_BANK.maxRadians;
-    const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
-    const pace = speed / CRUISE_SPEED;
-    // A hull that spins faster than it flies would throw its threads round ahead of itself.
-    const swing = Math.abs(pose.turnRate) * ship.r;
-    const onward = Math.max(0, Math.min(1, (speed * GAME.FPS) / Math.max(1, swing) - 1));
+    const pace = Math.hypot(ship.velocity.x, ship.velocity.y) / CRUISE_SPEED;
     const strength =
       Math.max(0, Math.min(1, (lean - VAPOUR.from) / (VAPOUR.full - VAPOUR.from))) *
       Math.min(1, pace) *
-      onward *
       ignition;
-    pose.vapourLevel = easeToward(pose.vapourLevel, strength, dtMs, VAPOUR.fadeMs);
-    if (pose.vapourLevel < 0.02) {
-      for (const trail of pose.vapour) {
-        trail.count = 0;
-        trail.idle = true;
-      }
-      return;
-    }
-    const running = dtMs > 0;
-    const tint = this.tint;
-    for (const c of CHANNELS) {
-      const hue = row.identity[c] + (1 - row.identity[c]) * VAPOUR.pale;
-      tint[c] = hue * pose.vapourLevel;
-    }
+    const running = dtMs > 0 && strength > 0;
     const tip = VAPOUR.tip[ship.kitId];
     for (const [i, trail] of pose.vapour.entries()) {
       this.placeOnHull(row, { x: tip[0], y: i ? tip[1] : -tip[1], z: 0 });
@@ -1646,13 +1613,13 @@ export class ShipScene {
           frame.time,
           VAPOUR.life,
           VAPOUR.halfWidth * ship.r,
-          VAPOUR.alpha,
+          VAPOUR.alpha * strength,
           jumped || trail.idle,
           0
         );
       }
-      trail.idle = false;
-      this.ribbon(frame, trail, tint, ship.r, true, VAPOUR, 0);
+      trail.idle = !running;
+      this.ribbon(frame, trail, VAPOUR.color, ship.r, running, VAPOUR, 0);
     }
   }
 

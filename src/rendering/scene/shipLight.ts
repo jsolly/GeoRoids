@@ -23,7 +23,6 @@ import {
   HAULER_DECK,
   HULL_DEPTH,
   HULL_HIGH,
-  HULL_LOOM,
   HULL_LOW,
   HULL_MAP,
   HULL_REACH,
@@ -45,10 +44,10 @@ export const SHIP_LIGHT = {
    * spine. This is what gives a ship its one lit side and one dark side, whatever its plates do.
    */
   dome: 0.35,
-  ridge: 1.3,
+  ridge: 1,
   ridgeWidth: 0.2,
   /** Light the hull loses, per unit, from the side the key strikes to the far one. */
-  crossFade: 1,
+  crossFade: 0.5,
   /** The pilot's enamel: how far their colour is pushed from grey, and its value. */
   vivid: 1.5,
   enamel: 0.74,
@@ -65,12 +64,12 @@ export const SHIP_LIGHT = {
    */
   fill: [0.3, 0.5, 1] as Rgb,
   fillCrew: 0.55,
-  fillGain: 0.31,
+  fillGain: 0.36,
   fillBase: 0.07,
   fillWrap: 0.3,
   /** The clear coat: a broad sheen, and the key's reflection drawn out along the hull as one hot line. */
   sheen: 0.16,
-  streak: 0.9,
+  streak: 1.5,
   streakAlong: 0.5,
   streakAcross: 0.1,
   /** How bright polished metal mirrors its surroundings: a dark floor, the sky, the key's quarter. */
@@ -78,15 +77,9 @@ export const SHIP_LIGHT = {
   mirrorFloor: 0.03,
   mirrorSky: [0.14, 0.2, 0.32] as Rgb,
   mirrorKey: [1.1, 1.08, 1.02] as Rgb,
-  /**
-   * The canopy is the brightest block of the ship, whatever its heading: a lit cabin shows through the
-   * whole pane, a little less of it on the side away from the key, under the sky's hard-edged reflection.
-   */
-  cabin: [0.68, 1.02, 1.18] as Rgb,
-  cabinShade: 0.45,
-  /** What of it still burns with the engines idle. */
-  cabinIdle: 0.75,
-  glassSky: [0.5, 0.52, 0.5] as Rgb,
+  /** Canopy glass: the light deep in it, the sky in its hard-edged reflection, and the glint there. */
+  glassDeep: [0.03, 0.09, 0.16] as Rgb,
+  glassSky: [0.62, 0.86, 1.05] as Rgb,
   glassGlint: 1.6,
   /**
    * One bar of light that crosses the canopy from side to side as the hull rolls, so a snap into a
@@ -96,35 +89,24 @@ export const SHIP_LIGHT = {
   sweepSlant: 0.4,
   sweepWidth: 0.026,
   sweepGain: 1.5,
-  /**
-   * The same bar over the plates, broader: it comes in from the tip a roll raises and stops part of
-   * the way to the spine at the deepest one. Where it starts, how far it runs, its lean along the
-   * hull, its half width, and its strength.
-   */
-  gleamFrom: 0.95,
-  gleamRun: 0.62,
-  gleamSlant: 0.25,
-  gleamWidth: 0.13,
-  gleamGain: 0.75,
+  /** The lit cabin behind the glass, seen where the sky is not in it. */
+  cabin: [0.5, 0.26, 0.08] as Rgb,
   /** The one rim, on the side away from the key: cold sky light with a share of the pilot's colour. */
   rim: [0.56, 0.82, 1] as Rgb,
   rimCrew: 0.35,
   rimGain: 0.8,
-  /** The edge the key strikes: one thin unbroken line, whatever block it runs along. */
-  keyRim: [1, 0.96, 0.86] as Rgb,
-  keyRimGain: 0.36,
   /** How far the rim reaches in from the outline, and never under `rimPixels` drawn pixels. */
   rimWidth: 0.085,
   rimPixels: 3,
   /** The same rim along the side that drops in a roll, against the other: that wing keeps its outline. */
   rimDropped: 0.85,
-  /** Strength of the light the cabin gives the air over it. */
-  lamp: 0.5,
+  /** Strength of the hull's own running lights. */
+  lamp: 1.5,
   /** How much further than the hull the lights turn as it rolls. */
   rollTurn: 1.7,
   /** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
-  rollLift: 4,
-  rollFloor: 0.42,
+  rollLift: 3.4,
+  rollFloor: 0.5,
   rollCeiling: 1.6,
   /** The share of its paint the dropped side always keeps: a quarter of what full light makes of it. */
   dropFloor: 0.26,
@@ -135,14 +117,14 @@ export const SHIP_LIGHT = {
   bellGain: 1.7,
   bellWash: 0.3,
   muzzle: [1, 0.86, 0.6] as Rgb,
-  muzzleGain: 1.5,
-  muzzleWash: 0.1,
+  muzzleGain: 3.6,
+  muzzleWash: 0.26,
   /**
    * The world's own fires (a furnace, a rock bursting) on the hull: how strongly its paint and any
    * part take them, and how far each face leans outward for it, so only the near side does.
    */
-  burstBase: 1.5,
-  burstWash: 0.09,
+  burstBase: 3,
+  burstWash: 0.34,
   burstLean: 1.2,
   /**
    * How much of such a light's own hue crew paint refuses: under a furnace's amber it brightens in
@@ -159,7 +141,7 @@ export const SHIP_LIGHT = {
 
 /** Where the kit's two strobes sit (model x, and y out to each side), their size and strength. */
 export const BEACONS = {
-  at: { scout: [-0.5, 0.8], hauler: [0.65, 0.61] } as Readonly<
+  at: { scout: [-0.34, 0.72], hauler: [0.02, 0.8] } as Readonly<
     Record<ShipKitId, readonly [x: number, y: number]>
   >,
   radius: 0.06,
@@ -177,32 +159,17 @@ const CRATE = { color: [0.94, 0.62, 0.12] as Rgb, glow: 0.3 } as const;
 const CARGO = { ...HAULER_DECK, along: 3, across: 3 } as const;
 
 /**
- * Each pilot's own marking on both wings or booms, their colour on a pale block and pale on a block of
- * their colour, so two wingmen are two ships and not one ship twice. Boxes are model units: x along
- * the hull, y out from the spine.
+ * Each pilot's own marking, in their colour across the cream block of both wings or noses
+ * (`CREAM_BLOCK` in `shipBake.ts`), so two wingmen are two ships and not one ship twice. Boxes are
+ * model units: x along the hull, y out from the spine.
  */
 export const PILOT_MARKS = {
-  /** Plain, a bar, a half block, a slash, two bars: each one shape big enough to read. */
+  /** Plain cream, a bar, a half block, a slash, two bars: each one shape big enough to read. */
   count: 5,
-  /**
-   * On this screen the pilot's own ship has instead the block next to its orange tips filled in the
-   * same amber: twice the warm colour to stand off their teal floor.
-   */
-  own: 5,
-  amber: [0.95, 0.5, 0.07] as Rgb,
-  pale: [0.62, 0.6, 0.54] as Rgb,
-  box: { scout: [-0.57, 0.47, -0.08, 0.69], hauler: [0.315, 0.47, 0.51, 0.75] } as Readonly<
-    Record<ShipKitId, readonly [x0: number, y0: number, x1: number, y1: number]>
-  >,
-  ownBox: { scout: [-0.66, 0.61, -0.1, 0.76], hauler: [0.27, 0.44, 0.54, 0.78] } as Readonly<
+  box: { scout: [-0.62, 0.42, -0.3, 0.7], hauler: [0.42, 0.44, 0.66, 0.72] } as Readonly<
     Record<ShipKitId, readonly [x0: number, y0: number, x1: number, y1: number]>
   >,
 } as const;
-
-/** Where `mark` stands on a kit's hull. */
-export function markBox(kitId: ShipKitId, mark: number) {
-  return PILOT_MARKS[mark === PILOT_MARKS.own ? 'ownBox' : 'box'][kitId];
-}
 
 /**
  * Battle damage is local, so a ship on its last legs still wears its pilot's colour. The last blow
@@ -217,7 +184,7 @@ const WOUND = {
   growth: 0.13,
   plate: 0.42,
   seats: [
-    [-0.1, 0.12, 0.4],
+    [-0.34, 0.12, 0.4],
     [-0.42, -0.6, 0.6],
     [0.3, 0.6, 0.78],
   ],
@@ -243,13 +210,13 @@ const VIEW_HALVINGS = 4;
  * Points this far (model units) under the edge above them are a side. It carries that edge's paint
  * down, a little darker, and faces out and only so far up.
  */
-const HULL_SIDE = { from: 0.05, to: 0.09, dark: 0.3, up: 0.45, inside: 0.03 } as const;
+const HULL_SIDE = { from: 0.015, to: 0.05, dark: 0.3, up: 0.45, inside: 0.03 } as const;
 /**
  * The Hauler's bay tool hangs on a boom that turns about `pivot` (model x, ahead of the bridge) and
  * trails through a turn: `HullRow.sway` is how far across its tip has swung. Beyond `clear` from
  * the spine nothing moves: the prongs begin at `fixed`.
  */
-const BOOM = { pivot: 0.5, tip: 0.85, clear: 0.24, fixed: 0.32 } as const;
+const BOOM = { pivot: 0.34, tip: 0.79, clear: 0.3, fixed: 0.42 } as const;
 
 /**
  * The coverage at which a rolled hull ends. The pictures carry every height a little past the
@@ -319,7 +286,6 @@ function pilotMark(u: number, v: number, mark: number): 0 | 1 {
     v > 0.52,
     slant > 0.02 && slant < 0.34,
     (u > 0.18 && u < 0.4) || (u > 0.62 && u < 0.84),
-    true,
   ][mark];
   return lit === true ? 1 : 0;
 }
@@ -531,20 +497,16 @@ export class HullLight {
   }
 
   /**
-   * The model point seen at (drawnX, drawn) of the turned but still rolled hull, into `out`, and how
+   * The model point seen at (x, drawn) of the turned but still rolled hull, into `out`, and how
    * far it lies on a part's side rather than its top, 0 to 1; -1 when the sight line misses.
    */
-  private seen(drawnX: number, drawn: number, out: Rgb): number {
+  private seen(x: number, drawn: number, out: Rgb): number {
     const { bank, sway } = this.row as HullRow;
-    // The point as it would stand had its side come no nearer (`HULL_LOOM`).
-    const loom = HULL_LOOM * Math.sin(bank);
-    const flat = (2 * drawn) / (1 + Math.sqrt(Math.max(0, 1 + 4 * loom * drawn)));
-    const x = drawnX / (1 + loom * flat);
     const across =
-      flat -
+      drawn -
       sway *
         clamp((x - BOOM.pivot) / (BOOM.tip - BOOM.pivot)) *
-        (1 - smooth(BOOM.clear, BOOM.fixed, Math.abs(flat)));
+        (1 - smooth(BOOM.clear, BOOM.fixed, Math.abs(drawn)));
     out[0] = x;
     out[1] = across;
     if (Math.abs(bank) < LEVEL_ROLL) {
@@ -669,6 +631,7 @@ export class HullLight {
     let gloss = (finish[1] as number) * FINISH_RANGE;
     const metal = finish[2] as number;
     const glass = (finish[3] as number) * (1 - side);
+    let lamp = (light[2] as number) * L.lamp * row.glow * (1 - side);
     const open = light[3] as number;
     const tx = (relief[0] as number) * 2 - 1;
     const ty = (relief[1] as number) * 2 - 1;
@@ -685,26 +648,21 @@ export class HullLight {
     for (const c of C) {
       n[c] /= long;
     }
-    const [x0, y0, x1, y1] = markBox(row.hull.fit.kitId, row.mark);
+    const [x0, y0, x1, y1] = PILOT_MARKS.box[row.hull.fit.kitId];
     const mark =
       pilotMark((p[0] - x0) / (x1 - x0), (Math.abs(p[1]) - y0) / (y1 - y0), row.mark) *
-      Math.max(smooth(0.24, 0.32, paint[2] as number), smooth(0.5, 0.8, crew)) *
-      (1 - metal) *
-      (1 - glass);
+      smooth(0.24, 0.32, paint[2] as number) *
+      (1 - metal);
     const crate =
       row.hull.fit.kitId === 'hauler' && cargoOrder(p[0], p[1]) < row.cargo && metal < 0.5 ? 1 : 0;
     woundsAt(p[0], p[1], row.damage, this.wound, torn);
     const [burn, ember] = torn;
     gloss *= 1 - burn;
+    lamp *= 1 - burn;
     const base = look;
     for (const c of C) {
       const own = (paint[c] as number) + (this.paint[c] as number) * crew;
-      const plain = this.paint[c] as number;
-      const marking =
-        row.mark === PILOT_MARKS.own
-          ? PILOT_MARKS.amber[c]
-          : plain + (PILOT_MARKS.pale[c] - plain) * smooth(0.5, 0.8, crew);
-      const laid = own + (marking - own) * mark;
+      const laid = own + ((this.paint[c] as number) - own) * mark;
       base[c] =
         (laid + (CRATE.color[c] - laid) * crate) *
         (1 - WOUND.depth * burn) *
@@ -734,11 +692,10 @@ export class HullLight {
     const upward = twice * facing - 1;
     const bells = (light[0] as number) ** 1.4 * row.engine;
     const guns = (light[1] as number) * row.muzzle;
-    const cabin = L.cabinIdle + (1 - L.cabinIdle) * row.glow;
     const heat = clamp((light[0] as number) * 1.3) * row.heat;
     this.burstAt(x, across, n);
     const brightest = Math.max(...burst);
-    const loyal = clamp(crew) * (1 - mark) * (1 - crate) * L.burstCrew;
+    const loyal = clamp(crew + mark) * (1 - crate) * L.burstCrew;
     const [bx, by] = this.struck;
     const blow =
       row.flash *
@@ -760,7 +717,6 @@ export class HullLight {
       peak = Math.max(peak, out[c]);
     }
     const shoulder = paintShoulder(peak);
-    const sunk = Math.min(1, rolled);
     const rim = this.rimAt(p);
     const grey = greyOf(base);
     const kept = L.dropFloor * clamp((1 - rolled) * 4) * (0.4 + 0.6 * open);
@@ -770,14 +726,6 @@ export class HullLight {
       L.sweepGain *
       smooth(0.08, 0.3, Math.abs(lean)) *
       Math.exp(-(((p[1] + L.sweepSlant * (p[0] - 0.35) - over) / L.sweepWidth) ** 2));
-    const across0 = Math.sign(lean) * (L.gleamFrom - L.gleamRun * Math.abs(lean));
-    const gleam =
-      L.gleamGain *
-      smooth(0.15, 0.6, Math.abs(lean)) *
-      Math.exp(-(((p[1] + L.gleamSlant * p[0] - across0) / L.gleamWidth) ** 2)) *
-      Math.min(1, gloss) *
-      shadow;
-    const lit0 = this.edgeAt(p, this.toKey[0], this.toKey[1]) * L.keyRimGain * exposure;
     const [tipX, tipY] = BEACONS.at[row.hull.fit.kitId];
     const strobe =
       row.beacon *
@@ -788,27 +736,27 @@ export class HullLight {
         L.mirrorFloor +
         L.mirrorSky[c] * smooth(-0.3, 0.7, upward) +
         L.mirrorKey[c] * smooth(0.45, 0.95, mirrored) * shadow;
-      let color =
-        Math.hypot(out[c] * shoulder * sunk, base[c] * kept) + L.key[c] * sheen * exposure;
+      let color = Math.hypot(out[c] * shoulder, base[c] * kept) + L.key[c] * sheen * exposure;
       const cast = L.fill[c] + (row.identity[c] - L.fill[c]) * L.fillCrew;
       color += (base[c] + L.fillBase) * cast * fill;
       color += around * base[c] * metal * L.mirror * open * exposure;
-      color += L.key[c] * gleam * (0.2 + base[c]);
       if (glass > 0) {
         const pane =
-          L.cabin[c] * cabin * (1 - L.cabinShade * smooth(0.7, -0.3, dot(n, key))) +
+          L.glassDeep[c] * (0.4 + 0.9 * smooth(0.6, -0.4, dot(n, key))) +
           L.glassSky[c] *
             smooth(0.3, 0.36, mirrored) *
             (0.3 + 0.7 * smooth(0.3, 0.9, mirrored)) *
             exposure +
           L.glassGlint * smooth(0.93, 0.97, mirrored) +
-          sweep;
+          sweep +
+          L.cabin[c] * row.glow * (1 - smooth(0.2, 0.4, mirrored)) * smooth(0.8, 1, facing) ** 2;
         color += (pane * (1 - WOUND.depth * burn) - color) * glass;
       }
       const flame = row.identity[c] + (L.bellHot[c] - row.identity[c]) * heat;
       const warmed = base[c] + (grey - base[c]) * 0.75;
       color += flame * bells * (L.bellWash + L.bellGain * warmed) * (0.3 + 0.7 * open);
       color += L.muzzle[c] * guns * (L.muzzleWash + L.muzzleGain * base[c]);
+      color += (base[c] / Math.max(0.35, peakOf(base))) * lamp;
       color += BEACONS.color[c] * strobe;
       color += CRATE.color[c] * CRATE.glow * row.cargoLamp * crate;
       color += WOUND.ember[c] * ember * (0.9 + 0.8 * row.damage);
@@ -816,7 +764,6 @@ export class HullLight {
       const washed = burst[c] + (brightest * row.identity[c] - burst[c]) * loyal;
       color += taken * base[c] * L.burstBase + washed * L.burstWash;
       color += (L.rim[c] + (row.identity[c] - L.rim[c]) * L.rimCrew) * L.rimGain * rim;
-      color += L.keyRim[c] * lit0;
       color += L.blow[c] * blow * (L.blowWash + L.blowGain * base[c]) + L.blowSpot[c] * spot;
       out[c] = color;
     }
@@ -850,6 +797,10 @@ function streakAt(n: Readonly<Rgb>, half: Readonly<Rgb>): number {
   );
 }
 
+function peakOf(color: Readonly<Rgb>): number {
+  return Math.max(color[0], color[1], color[2]);
+}
+
 /** How far to scale paint whose strongest channel is lit to `peak`, so it brightens in its own hue. */
 function paintShoulder(peak: number): number {
   const knee = SHIP_LIGHT.paintKnee;
@@ -865,7 +816,7 @@ export const HULL_LIGHT_GLSL = `
 uniform sampler2D u_paint;  // own colour, coverage
 uniform sampler2D u_finish; // crew share, gloss, metal, glass
 uniform sampler2D u_relief; // normal x, y, top, underside
-uniform sampler2D u_light;  // bells, guns, unused, open sky
+uniform sampler2D u_light;  // bells, guns, own light, open sky
 uniform float u_lod;
 uniform vec4 u_place;    // world x, y, scale, angle
 uniform vec4 u_bank;     // cos, sin, sin counted for the hull's depth, exposure per unit across
@@ -895,9 +846,6 @@ bool metAt(vec2 q, float z) {
 }
 /** The model point seen at q of the turned, still rolled hull, and how far it lies on a side; w -1 misses. */
 vec4 seenAt(vec2 q) {
-  float loom = u_bank.y * ${g(HULL_LOOM)};
-  q.y = 2.0 * q.y / (1.0 + sqrt(max(0.0, 1.0 + 4.0 * loom * q.y)));
-  q.x /= 1.0 + loom * q.y;
   q.y -= u_sway * clamp((q.x - ${g(BOOM.pivot)}) * ${g(1 / (BOOM.tip - BOOM.pivot))}, 0.0, 1.0) * (1.0 - smoothstep(${g(BOOM.clear)}, ${g(BOOM.fixed)}, abs(q.y)));
   const vec4 missed = vec4(0.0, 0.0, 0.0, -1.0);
   // Most of the square over a hull has no part of it near: those sight lines are not walked.
@@ -971,9 +919,7 @@ float pilotMark(vec2 p, float mark) {
   if (mark < -0.5) { return 0.0; }
   float inside = band(p.x, 0.0, 1.0) * band(p.y, 0.0, 1.0);
   float shape = 0.0;
-  if (mark > 4.5) {
-    shape = 1.0;
-  } else if (mark > 3.5) {
+  if (mark > 3.5) {
     shape = max(band(p.x, 0.18, 0.4), band(p.x, 0.62, 0.84));
   } else if (mark > 2.5) {
     shape = band(p.x - 0.6 * p.y, 0.02, 0.34);
@@ -1023,11 +969,6 @@ float sweepAt(vec2 p) {
   float off = (p.y + ${g(L.sweepSlant)} * (p.x - 0.35) - sign(lean) * ${g(L.sweepReach)} * (1.0 - 2.0 * abs(lean))) * ${g(1 / L.sweepWidth)};
   return ${g(L.sweepGain)} * smoothstep(0.08, 0.3, abs(lean)) * exp(-off * off);
 }
-float gleamAt(vec2 p) {
-  float lean = u_bank.y * ${g(1 / ROLL.full)};
-  float off = (p.y + ${g(L.gleamSlant)} * p.x - sign(lean) * (${g(L.gleamFrom)} - ${g(L.gleamRun)} * abs(lean))) * ${g(1 / L.gleamWidth)};
-  return ${g(L.gleamGain)} * smoothstep(0.15, 0.6, abs(lean)) * exp(-off * off);
-}
 vec3 paintShoulder(vec3 paint) {
   float peak = max(paint.r, max(paint.g, paint.b));
   if (peak <= ${g(L.paintKnee)}) { return paint; }
@@ -1052,6 +993,7 @@ vec4 hullLight(vec2 q) {
   float gloss = finish.g * ${g(FINISH_RANGE)} * (1.0 - burn) * (1.0 - side);
   float metal = finish.b;
   float glass = finish.a * (1.0 - side);
+  float lamp = light.b * ${g(L.lamp)} * u_livery.z * (1.0 - side) * (1.0 - burn);
   float open = light.a;
   vec3 n = vec3(relief.xy * 2.0 - 1.0, 0.0);
   n.z = sqrt(max(0.06, 1.0 - dot(n.xy, n.xy)));
@@ -1059,10 +1001,10 @@ vec4 hullLight(vec2 q) {
   n.yz = mix(n.yz, vec2(sign(u_eye.y), ${g(HULL_SIDE.up)}), side);
   n = normalize(n);
   float mark = pilotMark((vec2(p.x, abs(p.y)) - u_markBox.xy) / (u_markBox.zw - u_markBox.xy), u_livery.w)
-    * max(smoothstep(0.24, 0.32, paint.b), smoothstep(0.5, 0.8, crew)) * (1.0 - metal) * (1.0 - glass);
+    * smoothstep(0.24, 0.32, paint.b) * (1.0 - metal);
   float crate = u_hauler > 0.5 && cargoOrder(p.xy) < u_livery.x && metal < 0.5 ? 1.0 : 0.0;
   vec3 base = paint.rgb + u_crew * crew;
-  base = mix(base, u_livery.w > 4.5 ? ${glslVec3(PILOT_MARKS.amber)} : mix(u_crew, ${glslVec3(PILOT_MARKS.pale)}, smoothstep(0.5, 0.8, crew)), mark);
+  base = mix(base, u_crew, mark);
   base = mix(base, ${glslVec3(CRATE.color)}, crate);
   base *= (1.0 - ${g(WOUND.depth)} * burn) * (1.0 - ${g(HULL_SIDE.dark)} * side);
   float shadow = shadeAt(p);
@@ -1081,18 +1023,17 @@ vec4 hullLight(vec2 q) {
   float upward = dot(away, u_eye);
   vec3 sky = mix(${glslVec3(L.ambientLow)}, ${glslVec3(L.ambientHigh)}, facing);
   vec3 color = paintShoulder(base * ((sky * open + ${glslVec3(L.key)} * lit) * exposure + ${glslVec3(L.key)} * raised) * (1.0 - 0.5 * metal));
-  color *= min(rolled, 1.0);
   vec3 kept = base * ${g(L.dropFloor)} * clamp((1.0 - rolled) * 4.0, 0.0, 1.0) * (0.4 + 0.6 * open);
   color = sqrt(color * color + kept * kept);
   color += ${glslVec3(L.key)} * sheen * exposure;
   color += (base + ${g(L.fillBase)}) * mix(${glslVec3(L.fill)}, u_identity, ${g(L.fillCrew)}) * fill;
   vec3 around = ${g(L.mirrorFloor)} + ${glslVec3(L.mirrorSky)} * smoothstep(-0.3, 0.7, upward) + ${glslVec3(L.mirrorKey)} * smoothstep(0.45, 0.95, mirrored) * shadow;
   color += around * base * metal * ${g(L.mirror)} * open * exposure;
-  color += ${glslVec3(L.key)} * gleamAt(p.xy) * min(gloss, 1.0) * shadow * (0.2 + base);
-  vec3 pane = ${glslVec3(L.cabin)} * mix(${g(L.cabinIdle)}, 1.0, u_livery.z) * (1.0 - ${g(L.cabinShade)} * smoothstep(0.7, -0.3, dot(n, u_key)))
+  vec3 pane = ${glslVec3(L.glassDeep)} * (0.4 + 0.9 * smoothstep(0.6, -0.4, dot(n, u_key)))
     + ${glslVec3(L.glassSky)} * smoothstep(0.3, 0.36, mirrored) * (0.3 + 0.7 * smoothstep(0.3, 0.9, mirrored)) * exposure
     + ${g(L.glassGlint)} * smoothstep(0.93, 0.97, mirrored)
-    + sweepAt(p.xy);
+    + sweepAt(p.xy)
+    + ${glslVec3(L.cabin)} * u_livery.z * (1.0 - smoothstep(0.2, 0.4, mirrored)) * pow(smoothstep(0.8, 1.0, facing), 2.0);
   color = mix(color, pane * (1.0 - ${g(WOUND.depth)} * burn), glass);
   float bells = pow(light.r, 1.4) * u_events.x;
   vec3 flame = mix(u_identity, ${glslVec3(L.bellHot)}, clamp(light.r * 1.3, 0.0, 1.0) * u_burnt.z);
@@ -1100,6 +1041,7 @@ vec4 hullLight(vec2 q) {
   vec3 warmed = mix(base, vec3(dot(base, vec3(0.3, 0.5, 0.2))), 0.75);
   color += flame * bells * (${g(L.bellWash)} + ${g(L.bellGain)} * warmed) * (0.3 + 0.7 * open);
   color += ${glslVec3(L.muzzle)} * light.g * u_events.y * (${g(L.muzzleWash)} + ${g(L.muzzleGain)} * base);
+  color += base / max(0.35, max(base.r, max(base.g, base.b))) * lamp;
   vec2 strobe = (vec2(p.x, abs(p.y)) - u_beacon.xy) * ${g(1 / BEACONS.radius)};
   color += ${glslVec3(BEACONS.color)} * u_beacon.z * ${g(BEACONS.gain)} * exp(-dot(strobe, strobe));
   color += ${glslVec3(CRATE.color)} * ${g(CRATE.glow)} * u_livery.y * crate;
@@ -1109,10 +1051,9 @@ vec4 hullLight(vec2 q) {
   vec3 burst = burstLight(u_place.xy + vec2(turn.x * q.x - turn.y * q.y, turn.y * q.x + turn.x * q.y) * u_place.z,
     vec3(turn.x * lean.x - turn.y * lean.y, turn.y * lean.x + turn.x * lean.y, lean.z), 0.0);
   vec3 brightest = vec3(max(burst.r, max(burst.g, burst.b)));
-  float loyal = clamp(crew, 0.0, 1.0) * (1.0 - mark) * (1.0 - crate) * ${g(L.burstCrew)};
+  float loyal = clamp(crew + mark, 0.0, 1.0) * (1.0 - crate) * ${g(L.burstCrew)};
   color += mix(burst, brightest, loyal) * base * ${g(L.burstBase)} + mix(burst, brightest * u_identity, loyal) * ${g(L.burstWash)};
   color += mix(${glslVec3(L.rim)}, u_identity, ${g(L.rimCrew)}) * ${g(L.rimGain)} * rimAt(p.xy);
-  color += ${glslVec3(L.keyRim)} * ${g(L.keyRimGain)} * edgeAt(p.xy, u_toward.xy) * exposure;
   float blow = u_events.z * u_events.z;
   float struck = smoothstep(${g(BLOW_SIDE.from)}, ${g(BLOW_SIDE.full)}, dot(q, u_toward.zw)) * mix(${g(BLOW_SIDE.flat)}, 1.0, max(dot(n.xy, u_toward.zw), 0.0));
   vec2 spot = q - u_toward.zw * 0.8;

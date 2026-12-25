@@ -3,29 +3,26 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
+      "runner": "ubuntu-24.04",
       "minutes": 15
     }
   ],
-  "port": 4310,
-  "stackArgs": [
-    "--mode",
-    "dev"
-  ],
-  "command": "'bash' '/tmp/claude-0/s/855914813762/scratchpad/p2r13/probe/webgl2.sh'",
-  "askedAt": 1798177194952,
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"a\",\"launch\":0.75},{\"name\":\"b\",\"launch\":1.0},{\"name\":\"ha\",\"kit\":\"hauler\",\"launch\":0.75},{\"name\":\"hb\",\"kit\":\"hauler\",\"launch\":1.0},{\"name\":\"c\",\"launch\":1.0,\"gl\":false},{\"name\":\"ci\",\"launch\":1.5,\"gl\":false},{\"name\":\"pa\",\"phone\":true,\"launch\":0.9},{\"name\":\"ph\",\"phone\":true,\"kit\":\"hauler\",\"launch\":0.9},{\"name\":\"pi\",\"phone\":true,\"kit\":\"hauler\",\"launch\":1.5}]'",
+  "askedAt": 1798177189870,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r13/probe",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p2r13/probe"
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
     ],
     "links": [
       [
-        "/home/user/wt-p2-ships",
+        "/home/user/wt-p15-title",
         "."
       ],
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/p2r13/hh/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -34,5 +31,5 @@
       ]
     ]
   },
-  "target": "90033e22f07a80782c9578cbca94020f71230b2c"
+  "target": "9ff6375bde34375344035fd178bcd5835c7f919f"
 }

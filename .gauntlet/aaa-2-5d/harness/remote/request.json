@@ -9,8 +9,8 @@
   ],
   "port": 4480,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'phone' 'old1' 'new1' 'new2' 'old2' 'old3' 'new3'",
-  "askedAt": 1798175532079,
+  "command": "'bash' 'go.sh' 'desktop' 'new1' 'old1' 'old2' 'new2' 'new3' 'old3'",
+  "askedAt": 1798175532122,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes-review/play",
     "folders": [

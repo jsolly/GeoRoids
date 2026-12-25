@@ -199,6 +199,17 @@ export class GlHangarRenderer {
 
   /** Show these parts; `whole` is their contact shadow with everything seated. */
   setParts(parts: readonly StagePart[], whole: OcclusionGrid): void {
+    this.place(parts, whole);
+    this.release();
+  }
+
+  /** Put one piece on the GPU, beside those already there, by drawing it with nothing else on the stage. */
+  rehearse(part: StagePart, whole: OcclusionGrid, frame: HangarFrame, spacing: number): void {
+    this.place([part], whole);
+    this.draw(frame, 1, spacing);
+  }
+
+  private place(parts: readonly StagePart[], whole: OcclusionGrid): void {
     this.parts = parts;
     this.mirrored = parts.map((part) => ({
       ...coarser(part, 'far'),
@@ -206,7 +217,6 @@ export class GlHangarRenderer {
       alone: null,
     }));
     this.whole = whole;
-    this.release();
   }
 
   /** Free what nothing on the stage uses any more. */
@@ -297,7 +307,7 @@ export class GlHangarRenderer {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       const image = { ...body, parts: this.mirrored };
       this.pass.layDepth(camera, image, true);
-      this.pass.draw(camera, { ...show, mirror: true }, image);
+      this.pass.draw(camera, { ...show, mirror: { share: 0.3, fade: 3.4 } }, image);
       gl.disable(gl.BLEND);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     }

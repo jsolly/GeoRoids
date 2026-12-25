@@ -1,0 +1,109 @@
+// Plays the first two minutes and traces them. node trace-play.mjs <desktop|phone> <tag> [port] [kit]
+import { writeFileSync, createWriteStream } from 'node:fs';
+import { createGzip } from 'node:zlib';
+import { join } from 'node:path';
+import process from 'node:process';
+const H = process.env.TRACE_HARNESS ?? '/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness';
+const { actions } = await import(`${H}/actions.mjs`);
+const { launchBrowser, PROFILES, installEventLog, WATCHED_EVENTS, skipDrawing, runEveryNthFrame } = await import(`${H}/browser.mjs`);
+const { layoutFor, STAGE_ORIGIN, scenarios } = await import(`${H}/scenarios.mjs`);
+const { Session } = await import(`${H}/session.mjs`);
+const { Pilot } = await import(`${H}/pilot.mjs`);
+const { restartServer } = await import(`${H}/stack.mjs`);
+const { sleep, log } = await import(`${H}/util.mjs`);
+const [profile = 'desktop', tag = 'a', portText = '4480', kit = 'hauler'] = process.argv.slice(2);
+const HERE = process.cwd();
+const port = Number(portText);
+const { serverPort } = await restartServer(port);
+const origin = `http://127.0.0.1:${serverPort}`;
+const post = async (path, body) => {
+  const r = await fetch(origin + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const t = await r.text(); if (!r.ok) throw new Error(`${path}: ${t}`); return JSON.parse(t);
+};
+const STORM_AFTER = 95_000;
+await post('/harness/scene', { worker: false, spiders: false, hazard: { kind: 'meteors', endsInMs: 180_000 + STORM_AFTER } });
+
+const { browser } = await launchBrowser({ headed: true, args: ['--window-position=0,0'] });
+const { browser: aside } = await launchBrowser({ headed: true, args: ['--window-position=1500,700', '--window-size=300,300'] });
+
+function frameLog() {
+  const f = []; window.__f = f;
+  const tick = (now) => { f.push(performance.timeOrigin + now); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+function glLog() {
+  const P = WebGL2RenderingContext.prototype; const log = []; window.__gl = log; let now = null; window.__door = []; let open = false;
+  const add = (k, n) => { now ??= { rows: 0, buf: 0, grid: 0, link: 0, image: 0 }; now[k] += n; };
+  const wrap = (name, note) => { const was = P[name]; P[name] = function (...a) { note(a, this); return was.apply(this, a); }; };
+  wrap('texSubImage2D', (a) => { if (a.length > 7 && a[5] === 1 && a[4] > 1000) add('rows', 1); });
+  wrap('bufferData', (a) => add('buf', typeof a[1] === 'number' ? a[1] : a[1]?.byteLength ?? 0));
+  wrap('texImage3D', (a) => add('grid', a[3] * a[4] * a[5] * 2));
+  wrap('linkProgram', () => add('link', 1));
+  wrap('texStorage2D', (a) => add('image', a[3] * a[4]));
+  wrap('renderbufferStorageMultisample', (a) => add('image', a[1] * a[3] * a[4]));
+  const tick = (t) => { const seen = document.querySelector('.doors.is-open') !== null; if (seen && !open) window.__door.push(performance.timeOrigin + t); open = seen; if (now) { log.push([performance.timeOrigin + t, now]); now = null; } requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+async function openClean(pilot, scripts = []) {
+  pilot.context = await pilot.browser.newContext({ ...pilot.profile.context, colorScheme: 'dark', reducedMotion: 'no-preference' });
+  for (const [fn, arg] of scripts) await pilot.context.addInitScript(fn, arg);
+  pilot.page = await pilot.context.newPage();
+  pilot.page.on('pageerror', (e) => pilot.errors.push(`pageerror: ${e.message}`));
+  pilot.page.on('console', (m) => { if (m.type() === 'error') pilot.errors.push(m.text().slice(0, 200)); });
+  if (pilot.touch) pilot.cdp = await pilot.context.newCDPSession(pilot.page);
+}
+const baseUrl = `http://127.0.0.1:${port}/`;
+const session = new Session({ baseUrl, observerProfile: profile, observerKit: kit, pilots: 1, outDir: null, headed: true });
+session.browser = browser;
+const observer = new Pilot({ browser, profile: PROFILES[profile], name: 'Vega', kit, baseUrl, log });
+session.observer = observer; session.wingmen = [];
+// the empty page: another browser, a small clear every frame
+const blank = await (await aside.newContext({ viewport: { width: 280, height: 160 } })).newPage();
+await blank.setContent('<canvas id=c width=280 height=160></canvas>');
+await blank.evaluate(() => {
+  const gl = document.querySelector('#c').getContext('webgl2'); const f = []; window.__f = f;
+  const tick = (now) => { f.push(performance.timeOrigin + now); gl.clearColor((now / 1000) % 1, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+});
+const mate = new Pilot({ browser: aside, profile: PROFILES.wingman, name: 'Orion', kit: 'scout', baseUrl, log });
+await openClean(mate, [[skipDrawing], [runEveryNthFrame, 3]]);
+await openClean(observer, [[installEventLog, WATCHED_EVENTS], [frameLog], [(n) => { globalThis.__pieces = n; }, Number(process.env.PIECES ?? 2)], [glLog]]);
+await mate.title();
+await observer.title();
+const readyAt = await observer.page.evaluate(() => performance.now());
+const renderer = await observer.page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); const x = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(x.UNMASKED_RENDERER_WEBGL); });
+log('renderer', renderer);
+await observer.selectShip(kit);
+await sleep(6000);
+
+const phases = [];
+const phase = async (name) => { phases.push({ name, at: await observer.page.evaluate((n) => { performance.mark(`phase:${n}`); return performance.timeOrigin + performance.now(); }, name) }); log('phase', name); };
+const ctx = { session, observer, memo: {}, log, capture: async () => undefined, mark: () => undefined };
+const step = async (name, args) => { const r = await actions[name](ctx, args); if (r?.reason) log(`  ${name}: ${r.reason}`); return r; };
+const layout = layoutFor(PROFILES[profile], STAGE_ORIGIN);
+const stage = async (scene) => { await phase('staging'); ctx.stage = await session.stage(scene, origin); await observer.page.evaluate(() => 0); await sleep(1200); };
+let failure = null;
+try {
+  await phase('title'); await sleep(1500);
+  await phase('launch');
+  await observer.join({ sound: true, music: true });
+  await phase('launch-joined');
+  await observer.waitForArrival(30_000);
+  await phase('first-flight');
+  await step('cruise', { ms: 4000, radius: 320 });
+  await observer.brake(true);
+  for (const visit of [1, 2]) {
+    await phase(`hangar-open-${visit}`); await observer.page.keyboard.press('KeyH'); await sleep(6500);
+    await phase(`hangar-close-${visit}`);
+    if (visit === 2) await observer.page.screenshot({ path: join(HERE, `still-${profile}-${tag}.png`) }); await observer.page.keyboard.press('KeyH'); await sleep(2500);
+  }
+} catch (error) { failure = error.stack; log('FAILED', failure); }
+await phase('end');
+const frames = await observer.page.evaluate(() => window.__f);
+const gl = await observer.page.evaluate(() => window.__gl); const fitlog = await observer.page.evaluate(() => window.__fitlog ?? []); const doors = await observer.page.evaluate(() => window.__door);
+const blankFrames = await blank.evaluate(() => window.__f);
+const timeOrigin = await observer.page.evaluate(() => performance.timeOrigin);
+writeFileSync(join(HERE, `play-${profile}-${tag}.json`), JSON.stringify({ renderer, readyAt, phases, timeOrigin, frames, gl, doors, fitlog, blankFrames, errors: observer.errors, mateErrors: mate.errors, failure }));
+const deltas = frames.slice(1).map((t, i) => t - frames[i]).filter((_, i) => frames[i + 1] > phases[2]?.at).sort((a, b) => b - a);
+log('longest frames', deltas.slice(0, 15).map((d) => Math.round(d)).join(' '));
+await browser.close(); await aside.close();

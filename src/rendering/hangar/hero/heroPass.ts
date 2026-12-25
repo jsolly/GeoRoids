@@ -12,6 +12,7 @@
 import { type Rgb, SHADING_GLSL } from '../../scene/shading';
 import { STAGE_FLOOR_Z } from '../hangarModel';
 import { linkProgram, made } from './glProgram';
+import { CREW_AT_THE_CONTROLS } from './heroCabin';
 import {
   type DeckState,
   HERO_LIGHT,
@@ -110,7 +111,7 @@ uniform mat3 u_toShade; // hero space to shading axes
 uniform vec3 u_eye;
 uniform vec3 u_identity;
 uniform vec3 u_seam;
-uniform vec3 u_deck;
+uniform vec4 u_deck;
 uniform vec4 u_mood; // key, fill, rim, mirrored surroundings
 uniform vec4 u_under; // rgb, warm lamps
 uniform vec4 u_warm; // unit direction to the warm light, how hard it catches edges
@@ -130,6 +131,7 @@ uniform float u_out;
 uniform float u_highlight;
 uniform float u_flash;
 uniform float u_reflect;
+uniform vec2 u_mirror; // how much of a mirrored model shows in the deck, and how fast it fades below it
 uniform float u_fog;
 uniform float u_shadowed;
 centroid in vec3 v_normal;
@@ -176,7 +178,7 @@ void main() {
     if (depth < 0.0 || length(through) > ${f(PEDESTAL.radius)}) {
       discard;
     }
-    mirrored = 0.3 * exp(-depth * 3.4);
+    mirrored = u_mirror.x * exp(-depth * u_mirror.y);
   }
   vec3 world = v_world;
   if (u_reflect > 0.5) {
@@ -283,6 +285,12 @@ export interface StandingModel {
 }
 
 /** How a body is lit and shown this frame. */
+/** How much of a model a polished deck shows, and how fast that fades with the depth below it. */
+interface DeckMirror {
+  readonly share: number;
+  readonly fade: number;
+}
+
 export interface HeroShow {
   readonly identity: Readonly<Rgb>;
   /** Engine throat heat, 1 at idle. */
@@ -301,8 +309,8 @@ export interface HeroShow {
   readonly unshadowed?: boolean;
   /** The set round a turntable: no cast shadow, fading into the dark. */
   readonly fog?: boolean;
-  /** Draw it mirrored in the deck. */
-  readonly mirror?: boolean;
+  /** Draw it mirrored in the deck, this clear. */
+  readonly mirror?: DeckMirror;
 }
 
 export class HeroPass {
@@ -322,6 +330,8 @@ export class HeroPass {
       'u_model',
       'u_shake',
       'u_reflect',
+      'u_mirror',
+      'u_crew',
       'u_shadow',
       'u_whole',
       'u_alone',
@@ -542,7 +552,8 @@ export class HeroPass {
     gl.uniform3f(at.u_eye, ...camera.eye);
     gl.uniform1f(at.u_perPixel, camera.perPixel);
     gl.uniform3f(at.u_identity, ...show.identity);
-    gl.uniform3f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength);
+    gl.uniform4f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength, deck.wear ?? 0);
+    gl.uniform4fv(at.u_crew, mood.crew ?? CREW_AT_THE_CONTROLS);
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
@@ -556,7 +567,8 @@ export class HeroPass {
     gl.uniform4f(at.u_haze, ...mood.haze, mood.hazeShare);
     gl.uniform1f(at.u_alpha, show.alpha);
     gl.uniform1f(at.u_glow, show.glow);
-    gl.uniform1f(at.u_reflect, show.mirror === true ? 1 : 0);
+    gl.uniform1f(at.u_reflect, show.mirror ? 1 : 0);
+    gl.uniform2f(at.u_mirror, show.mirror?.share ?? 0, show.mirror?.fade ?? 0);
     gl.uniform1f(at.u_fog, show.fog === true ? 1 : 0);
     gl.uniform1f(at.u_shadowed, show.fog === true || show.unshadowed === true ? 0 : 1);
     const { standing } = show;

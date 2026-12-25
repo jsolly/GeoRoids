@@ -1,57 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-radar",
-      "case": "radar",
+      "id": "play",
       "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-wiki",
-      "case": "wiki",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-universe-map",
-      "case": "universe-map",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-hangar",
-      "case": "hangar",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-tools",
-      "case": "tools",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-flight",
-      "case": "flight",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-joining",
-      "case": "joining",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; set -o pipefail; case $REMOTE_CASE in server-*) TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --shard=${REMOTE_CASE#server-}/3 2>&1 | tee results/t.log;; wiki) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/wiki 2>&1 | tee results/t.log;; *) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/$REMOTE_CASE.test.ts 2>&1 | tee results/t.log;; esac",
-  "askedAt": 1798178371879,
-  "target": "a390012cb95e49e3eb22678ba5a57f3e0fda92a5"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"z\",\"kit\":\"hauler\",\"launch\":0.9,\"dpr\":3,\"crop\":[480,280,220,190],\"scale\":5}]'",
+  "askedAt": 1798178373091,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "9ff6375bde34375344035fd178bcd5835c7f919f with uncommitted edits"
 }

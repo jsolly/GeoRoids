@@ -9,8 +9,8 @@
   ],
   "port": 4480,
   "stackArgs": [],
-  "command": "'bash' 'go.sh' 'desktop' 'old1' 'new1' 'new2' 'old2'",
-  "askedAt": 1798173384176,
+  "command": "'bash' 'go.sh' 'phone' 'new1' 'old1' 'old2' 'new2'",
+  "askedAt": 1798173399267,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/full",
     "folders": [

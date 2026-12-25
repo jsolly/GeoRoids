@@ -170,7 +170,7 @@ test('A desktop pilot sees on the action bar that a contour is coming into reach
       HALF_SECOND
     );
     await frames.until(() => lock.isEnabled(), 'the button offers the line ahead', TWO_SECONDS);
-    expect(await shown()).toEqual({ reads: 'LockShift', ready: true, held: false });
+    expect(await shown()).toEqual({ reads: 'CONTOUR LOCKSHIFT', ready: true, held: false });
 
     // The line is still ahead: the press holds until the ship gets to it, and nothing is refused.
     await frames.act(() => pilot.page.keyboard.press('Shift'));
@@ -181,7 +181,7 @@ test('A desktop pilot sees on the action bar that a contour is coming into reach
       'the held press catches the line',
       CONTOUR_LOCK.pressHoldFrames
     );
-    expect(await shown()).toEqual({ reads: 'LockShift', ready: true, held: true });
+    expect(await shown()).toEqual({ reads: 'CONTOUR LOCKSHIFT', ready: true, held: true });
 
     // The line draws the hull in from the side while the nose banks onto the way the ride goes:
     // one turn, which it never takes back faster than the line itself bends, and by the time the

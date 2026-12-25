@@ -1349,3 +1349,24 @@ play.** Exhaust, wakes, banking wakes, shots, dark pool, strobes and silhouettes
 
 Cost: the play model has far fewer facets, so the bake must get faster and its worker file
 smaller. Report both. Phone frame rate: run round 12's odd phone result again (13.1 against 10.5 ms).
+
+## Freezes handed to each piece (2026-12-25)
+
+The freeze job (gauntlet/aaa-2-5d-freezes, e56be839) removed the long ones: the hangar's first visit
+fell from about 1.5 s to 0.2 to 0.5 s. What is left belongs to the pieces. Take yours in the round you are
+in, or in the next one.
+
+- **Title:** 220 to 380 ms just after Enter Universe on every phone take. The browser builds two blur
+  shaders for page elements, probably the three drop shadows in `TitleWordmark.svelte` and the one in
+  `ShipPicker.svelte`. Draw them as gradients or a picture.
+- **HUD:** 150 to 250 ms at the landing, 3 to 4 s after joining: the first solid element inside a
+  rounded or cropped box. On phones the first blurred sheet costs about 300 ms. Keep the lit dock
+  key's four-gradient shadow when you merge: the blurred one stalled the first contour ride 0.5 s.
+- **Rocks:** cell lists cost up to 280 ms at arrival. `freezes/handover-rocks-ahead.patch` in the lead's
+  scratchpad does 42% less of that work, on the bench only. Rework it for `rockCells.ts` as it is now.
+- **Sound:** `scoreShelf.ts` holds the page 65 to 135 ms per phrase it decodes in play. Decode ahead,
+  one part a frame, or during the title.
+- **Hangar:** opening costs 70 to 230 ms of page layout, mostly the dialog's scroll lock.
+
+**Rule for every piece:** no blurred shadow or backdrop blur on an element that first appears in play.
+Each new one costs a 200 to 500 ms freeze while the browser builds its shader.

@@ -2,32 +2,44 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-desktop-hud-lost",
-      "case": "desktop-hud-lost",
+      "id": "command-phone-contour-lock",
+      "case": "phone-contour-lock",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "minutes": 40
     },
     {
-      "id": "command-phone-hud-lost",
-      "case": "phone-hud-lost",
+      "id": "command-wide-contour-lock",
+      "case": "wide-contour-lock",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "minutes": 40
     },
     {
-      "id": "command-desktop-hud-downed",
-      "case": "desktop-hud-downed",
+      "id": "command-wide-lock-refused",
+      "case": "wide-lock-refused",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "minutes": 40
     },
     {
-      "id": "command-phone-hud-spawn-field",
-      "case": "phone-hud-spawn-field",
+      "id": "command-wide-town-square",
+      "case": "wide-town-square",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "minutes": 40
+    },
+    {
+      "id": "command-desktop-floor-belt",
+      "case": "desktop-floor-belt",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-floor-belt",
+      "case": "phone-floor-belt",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
-  "askedAt": 1798189493290,
-  "target": "f6ee2b80130477ee75ae54bfcaac32aee83c55b0 with uncommitted edits"
+  "askedAt": 1798189511628,
+  "target": "35e8fc19097f18abf21b6b5386f5a9b38f16c541 with uncommitted edits"
 }

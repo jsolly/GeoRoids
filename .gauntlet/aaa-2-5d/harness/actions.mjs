@@ -424,6 +424,19 @@ export const actions = {
     return downed ? { downed } : { achieved: false, reason: 'the observer was never downed' };
   },
 
+  /** One press of Contour Lock, whatever comes of it, then timed captures counted from the press. */
+  async lockPress(ctx, step) {
+    await ctx.observer.toggleContourLock();
+    const due = scheduleCaptures(ctx, step.captures, { background: true });
+    const end = Date.now() + (step.ms ?? 1000);
+    while (Date.now() < end) {
+      await due();
+      await sleep(TICK_MS);
+    }
+    await due.settle();
+    return { locked: (await ctx.observer.state()).ship.contourLock != null };
+  },
+
   /** Free flight around a centre (self start or Town Square), with timed captures. */
   async cruise(ctx, step) {
     const observer = ctx.observer;

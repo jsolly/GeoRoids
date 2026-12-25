@@ -2,56 +2,26 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-mine-chain",
-      "case": "wide-mine-chain",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-desktop-title-launch-hauler",
+      "case": "desktop-title-launch-hauler",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-phone-mine-chain",
-      "case": "phone-mine-chain",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-phone-title-launch-hauler",
+      "case": "phone-title-launch-hauler",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-wide-take-damage",
-      "case": "wide-take-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-smash",
-      "case": "wide-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-deliver",
-      "case": "wide-deliver",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-deliver",
-      "case": "phone-deliver",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-tow",
-      "case": "wide-tow",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-fly-cruise",
-      "case": "wide-fly-cruise",
-      "runner": "ubuntu-24.04-arm",
+      "id": "command-desktop-hangar",
+      "case": "desktop-hangar",
+      "runner": "macos-15",
       "minutes": 40
     }
   ],
   "collect": "sout",
   "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798158835079,
-  "target": "e384a8c9714e4dc60afcdd5e7607862a44166474 with uncommitted edits"
+  "askedAt": 1798158920205,
+  "target": "a488fd4f5dbe09c9869d165a1ced1937aba17e07"
 }

@@ -16,8 +16,8 @@
  * be heard as one, and danger lets go 4-6 s after the last threat.
  *
  * Finer readings move the levels inside a section:
- *   lift    how much the band adds to the section's own core: flight and a busy crew in open space,
- *           how hard the work is, how near the hearth. A payoff (a smash, breaks in a row, a landing) fills it
+ *   lift    how much the band adds to the section's own core: flight in open space, how hard the
+ *           work is, how near the hearth. A payoff (a smash, breaks in a row, a landing) fills it
  *   strain  how hard and how heavy the line is pulling; the band steps back so the cable is heard
  *   build   how near a collision the game can see coming is; the score lets its low
  *           end go as it climbs and gives it back on the hit
@@ -111,9 +111,6 @@ let brinkUntil = Number.NEGATIVE_INFINITY;
 /** 0..1 how the ship is flown, eased so the plucks swell and settle instead of twitching. */
 let flow = 0;
 let flowSeenAt = 0;
-/** 0..1 how much crewmates near by have lately been heard at work, as of `crewSeenAt`. */
-let crew = 0;
-let crewSeenAt = 0;
 /** 0..1 how near a contact is: cargo about to strike or be swallowed, or the hull about to ram. */
 let approach = 0;
 /** The cargo is gone from the drawn world up to this long (ms) before the smash or delivery it caused arrives. */
@@ -205,12 +202,6 @@ export function noteCueActivity(
   now = performance.now()
 ): void {
   if (volumeScale < NEARBY_VOLUME) {
-    return;
-  }
-  const stir = CREW_STIR[cue];
-  if (stir !== undefined) {
-    crew = Math.min(1, crewHeard(now) + stir);
-    crewSeenAt = now;
     return;
   }
   if (cue === 'mining-hit') {
@@ -314,20 +305,6 @@ export function setTowLoad(load: number | null, heft = 0, now = performance.now(
 const FLOW_RISE_MS = 250;
 const FLOW_FALL_MS = 1600;
 
-/** What each thing heard from a crewmate at work adds to `crew`, and how long (ms) the crew is remembered. */
-const CREW_STIR: Partial<Record<CueId, number>> = {
-  'wing-shot': 0.06,
-  'wing-hit': 0.12,
-  'wing-break': 0.4,
-};
-const CREW_FALL_MS = 5000;
-/** The share of open space's lift a busy crew brings by itself. */
-const CREW_LIFT = 0.45;
-
-function crewHeard(now: number): number {
-  return crew * Math.exp(-Math.max(0, now - crewSeenAt) / CREW_FALL_MS);
-}
-
 /** How the ship is flown: `speed` and `turn` as shares of its top speed and of a full-rate turn. */
 export function setFlight(speed: number, turn: number, now = performance.now()): void {
   const target = Math.min(1, 0.55 * speed + 0.6 * turn * speed);
@@ -394,7 +371,7 @@ function readLift(section: ScoreSection, now: number): number {
         (1 - HAUL_START - HAUL_BUILD) * towLoad;
   const worn = now < wear.heldUntil ? wear.level : 0;
   const follows: Record<ScoreSection, number> = {
-    explore: Math.min(1, flow + CREW_LIFT * crewHeard(now)),
+    explore: flow,
     home: hearth ?? 0,
     work: Math.max(hauled, worn),
     danger: 1,
@@ -419,7 +396,6 @@ export function readScoreState(now = performance.now()): ScoreReading {
 export function resetScoreState(): void {
   noteDeath();
   hearth = null;
-  crew = 0;
   launchFlying = false;
   wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
   brinkUntil = Number.NEGATIVE_INFINITY;

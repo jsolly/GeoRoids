@@ -469,7 +469,7 @@ Chromium (which cannot say) gets its audio context at once and starts it the mom
 policy permits, at load where autoplay is allowed or on the first touch otherwise, and
 WebKit, which unlocks audio only for a context created inside a gesture, waits for that
 touch. That first tap lands on a hit of its own (`title-hit`, a fiftieth of the theme's size, fetched as the page opens and
-decoded first): the game's motif in full brass over a low blast, and the theme comes in on one of its bars. Enter Universe plays the `launch` swell, fades the title over 1.2 seconds and
+decoded first): the game's motif in full brass over a low blast, and the theme comes in on one of its bars. Enter Universe plays the `launch` swell, fades the title over 1.5 seconds and
 schedules the flight score on the swell's downbeat, the instant the launch ignites
 (`LAUNCH_SWELL_SECONDS` after the click), whether or not the server has answered the
 join yet; the score swells in, so the hand-over has no gap,

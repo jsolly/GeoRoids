@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-TARGET = HERE.parents[2] / "src/rendering/hangar/hero/hero-meshes.bin"
+TARGET = HERE.parents[2] / "src/rendering/hangar/hero/meshes"
 COUNTS = HERE / "counts.json"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "georoids-asset-tools/hero-parts"
 
@@ -25,6 +25,8 @@ def parts() -> dict[str, tuple[str, str]]:
     """Every part's name, with the module and function that build it."""
     return {
         "scout-core": ("scout", "core"),
+        "scout-canopy": ("scout", "canopy"),
+        "scout-cabin": ("crew", "scout_cabin"),
         "scout-gear": ("scout", "gear"),
         "scout-frame-standard": ("scout", "survey"),
         "scout-frame-bastion": ("scout", "bastion"),
@@ -45,6 +47,8 @@ def parts() -> dict[str, tuple[str, str]]:
         "tow-heavy": ("tow", "heavy"),
         "tow-longline": ("tow", "longline"),
         "hauler-core": ("hauler", "core"),
+        "hauler-canopy": ("hauler", "canopy"),
+        "hauler-cabin": ("crew", "hauler_cabin"),
         "hauler-gear": ("hauler", "gear"),
         "hauler-frame-standard": ("hauler", "survey"),
         "hauler-frame-bastion": ("hauler", "bastion"),
@@ -52,6 +56,10 @@ def parts() -> dict[str, tuple[str, str]]:
         "tool-boost_coupling": ("hauler", "coupling"),
         "tool-tow_cable": ("hauler", "cable"),
         "tool-resource_tap": ("hauler", "tap"),
+        "crew-head": ("crew", "head"),
+        "crew-reach": ("crew", "reach"),
+        "crew-grip": ("crew", "grip"),
+        "crew-lever": ("crew", "lever"),
         "bay-crew": ("bay", "crew"),
         "bay-welder": ("bay", "welder"),
         "bay-tug": ("bay", "tug"),
@@ -76,7 +84,8 @@ def build(job: tuple[str, str, str]) -> tuple[str, float, int]:
 def main(only: list[str], accept: bool) -> None:
     CACHE.mkdir(parents=True, exist_ok=True)
     wanted = parts()
-    kit_stamp = hashlib.sha256((HERE / "kit.py").read_bytes()).hexdigest()
+    shared = b"".join((HERE / name).read_bytes() for name in ("kit.py", "recess.py"))
+    kit_stamp = hashlib.sha256(shared).hexdigest()
     jobs, stamps = [], {}
     for name, (module, function) in wanted.items():
         source = hashlib.sha256((HERE / f"{module}.py").read_bytes() + kit_stamp.encode()).hexdigest()

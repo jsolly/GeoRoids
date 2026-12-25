@@ -2,38 +2,13 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-mine-chain",
-      "case": "wide-mine-chain",
+      "id": "command",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-mine-chain",
-      "case": "phone-mine-chain",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-mine",
-      "case": "wide-mine",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-deliver",
-      "case": "wide-deliver",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-take-damage",
-      "case": "wide-take-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "minutes": 50
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798193466802,
-  "target": "5e62799152386b39ab601ca9361a823e3697753b"
+  "collect": "results",
+  "command": "mkdir -p results; nproc > results/cpu; npm run build > results/build.log 2>&1; for i in 1 2 3 4; do TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --shard=$i/4 > results/raw 2>&1; echo \"exit $?\" >> results/raw; grep -v \"^{\\\"version\\\"\" results/raw > results/t$i.log; done; npm run check:shaders > results/shaders.log 2>&1; echo \"exit $?\" >> results/shaders.log; rm -f results/raw",
+  "askedAt": 1798193476950,
+  "target": "dd6671ce19fb66f12c82cdef546f9eeb9ed94bf6 with uncommitted edits"
 }

@@ -71,10 +71,22 @@ older than its requirements file.
 - `scripts/models/hero/` models every hull and module of the menu stage, and the
   crew and tug behind them. `kit.py` holds the shared tools: turned, lofted and
   extruded shapes with real bevels, tubes, recessed lamps, and the bake of open
-  sky, edge distance and lamp spill into each corner. `build.py` builds the parts
-  that changed and packs them all into `src/rendering/hangar/hero/hero-meshes.bin`
-  (`pack.py` owns the layout, `heroMeshes.ts` reads it). The title and the hangar
-  fetch it once, in the background.
+  sky, edge distance and lamp spill into each corner; `recess.py` cuts and
+  furnishes a hull's open bays. `build.py` builds the parts that changed and packs
+  each into a file of its own in `src/rendering/hangar/hero/meshes/` (`pack.py`
+  owns the layout, `heroMeshes.ts` reads it). A new part also needs its line in
+  `loadHeroMeshes.ts`.
+- Panels, seams, doors, chips and soot are the shader's work (`heroLight.ts`), so
+  they cost no triangles. A piece takes panels with `plated=True`, which stores
+  where each corner lies on its plate, and `worn=` (0 to 1) says how far its paint
+  has rubbed through. `kit.panel` is plated already.
+- A screen fetches only the parts it shows, in the background: the title asks for
+  both ships as they are fitted (`shipPartNames`) and lets the rest follow after
+  its first picture; the hangar asks for all of them. Keep the folder under 3 MB,
+  and look at what a change does to one ship's own files as well.
+- While the ships load, the title shows a still of its own hero shot
+  (`src/rendering/stage/stills/`). After a change to the title's ships, pads or
+  view, take them again with `npm run title:stills` and look at them.
 - The output feeds the renderer's own mesh format, so the WebGL2 renderer and
   the Canvas 2D twin draw the same facets and drawn bounds still match hit
   sizes.
@@ -95,8 +107,8 @@ older than its requirements file.
 
 ## Sound analysis
 
-The sound venv is for judging, not for making sounds: the game's sounds are
-rendered by `scripts/sounds/` in TypeScript, from code and a few recorded drum hits ([recorded drums](sounds.md#recorded-drums)). The judging harness
+The sound venv is for judging, not for making sounds: the game's sounds stay
+synthesized by `scripts/sounds/` in TypeScript. The judging harness
 (`.gauntlet/aaa-2-5d/harness/`, removed when the overhaul lands) logs when each
 sound starts from the page itself (`<clip>.cues.json` beside each clip), and
 its `onsets.mjs` cross-checks a clip with librosa onsets. Use scipy and
@@ -117,5 +129,4 @@ spectrogram.
   facet shading, with unclear licences; Blender scripts give exact low-poly
   control.
 - **Recorded sample packs:** the CC0 pack tested was no better than our
-  synthesized effects, and the others are unreachable or not CC0. Single drum hits are the
-  exception: a struck skin and a real cymbal beat every synthesized one we tried.
+  synthesized sounds, and the others are unreachable or not CC0.

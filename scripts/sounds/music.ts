@@ -1,18 +1,33 @@
 /**
- * The title theme and the stingers.
+ * The GeoRoids score.
  *
- * One hook runs through both: a syncopated 3-3-2 figure in A minor (E-A-G-E, D-E, C-D-E),
- * whose first four notes (up a fourth, a step back, home) are the game's motif: the title opens on it,
- * the score's homecoming (`score.ts`) sings it in C, and a delivery is paid with it.
+ * One hook runs through everything: a syncopated 3-3-2 figure in A minor
+ * (E-A-G-E, D-E, C-D-E). The title states it on bells, then on a lead over a
+ * building groove. In flight the arrangement is cut into five stems on one
+ * grid and one harmony, which the runtime plays as three sections
+ * (`src/audio/scoreState.ts`):
+ *
+ *   cruise  a pad and a slow tune on a horn and bells
+ *   pulse   the cruise's own rhythm section, in phrases that open and build
+ *   flow    a bright sixteenth run, a shaker and hats the game opens with speed and turns
+ *   work    the drums and the 3-3-2 bass, for mining and hauling
+ *   peak    the whole band: a kick on every beat, driving saw bass, sixteenth
+ *           hats, the hook on the lead and brass stabs, for danger and outcomes
  *
  * Chord-aware stingers (rock breaks, deliveries, discoveries) render once per
- * chord of `STINGER_CHORDS`; the runtime plays the one nearest the chord that
- * is sounding, shifted onto it, so an accent is always a payoff inside the music.
+ * chord of `SCORE_CHORD_SET`; the runtime lands them on the music grid in the
+ * chord that is sounding, so an accent is always a payoff inside the music.
  */
-import { CHORD_ROOTS, SCORE_BPM, STINGER_CHORDS } from '../../src/audio/scoreSheet';
 import {
   LAUNCH_HUSH_SECONDS,
   LAUNCH_SWELL_SECONDS,
+  SCORE_BARS_PER_CHORD,
+  SCORE_BPM,
+  SCORE_CHORD_SET,
+  SCORE_LOOP_SECONDS,
+  SCORE_PROGRESSION,
+  type ScoreChord,
+  type ScoreStemId,
   TITLE_BARS,
   TITLE_BPM,
 } from '../../src/audio/soundBank';
@@ -21,9 +36,11 @@ import {
   fadeTail,
   filter,
   fm,
+  type Mono,
   midiHz,
   mixStereo,
   noise,
+  oscillator,
   pingPong,
   place,
   Rng,
@@ -34,48 +51,84 @@ import {
   shape,
   stereo,
   strike,
+  sum,
   supersaw,
   surround,
   widen,
 } from './dsp';
-import { CHORDS, type Chord, type Grid, grid, type Phrase, stepsWhere } from './harmony';
 import {
   bassVoice,
   bellVoice,
   boom,
-  brassVoice,
   clap,
   crash,
   foldLoop,
-  glassPluck,
+  hat,
   hits,
-  hookVoice,
   kick,
   type Note,
   padVoice,
   playPart,
   pump,
+  pumpAt,
   riser,
+  shaker,
   snare,
   stabVoice,
   subVoice,
   tom,
 } from './instruments';
 
-type StingerChord = (typeof STINGER_CHORDS)[number];
+interface Chord {
+  /** Bass root, MIDI. */
+  bass: number;
+  /** Pad voicing, MIDI. */
+  tones: number[];
+  /** A bright, open voicing of the same harmony for rewards. */
+  bright: number[];
+}
 
-/** The title's harmony, a chord every two bars. */
-const TITLE_PROGRESSION = ['Am', 'F', 'C', 'G', 'Am', 'F', 'Dm', 'G'] as const;
-const TITLE_BARS_PER_CHORD = 2;
+const CHORDS: Record<ScoreChord, Chord> = {
+  Am: { bass: 33, tones: [57, 60, 64, 67, 71], bright: [57, 64, 72, 76, 79, 84] },
+  F: { bass: 29, tones: [53, 57, 60, 64, 67], bright: [53, 60, 69, 72, 76, 81] },
+  C: { bass: 36, tones: [55, 60, 64, 67, 71], bright: [48, 60, 67, 72, 76, 79] },
+  G: { bass: 31, tones: [55, 59, 62, 67, 69], bright: [55, 62, 67, 71, 74, 79] },
+  Dm: { bass: 38, tones: [53, 57, 60, 62, 64], bright: [50, 57, 65, 69, 72, 77] },
+};
+
+interface Grid {
+  step: number;
+  beat: number;
+  bar: number;
+  bars: number;
+  loop: number;
+}
+
+function grid(bpm: number, bars: number): Grid {
+  const beat = 60 / bpm;
+  return { step: beat / 4, beat, bar: beat * 4, bars, loop: beat * 4 * bars };
+}
 
 function chordAt(bar: number): Chord {
-  const slot = Math.floor(bar / TITLE_BARS_PER_CHORD) % TITLE_PROGRESSION.length;
-  return CHORDS[TITLE_PROGRESSION[slot] ?? 'Am'];
+  const slot = Math.floor(bar / SCORE_BARS_PER_CHORD) % SCORE_PROGRESSION.length;
+  return CHORDS[SCORE_PROGRESSION[slot] ?? 'Am'];
+}
+
+function stepsWhere(g: Grid, keep: (stepInBar: number, bar: number) => boolean): number[] {
+  const out: number[] = [];
+  for (let step = 0; step < g.bars * 16; step++) {
+    if (keep(step % 16, Math.floor(step / 16))) {
+      out.push(step);
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
 // The hook: [step within two bars, length in steps, MIDI], one phrase per chord slot
 // ---------------------------------------------------------------------------
+
+type Phrase = ReadonlyArray<readonly [number, number, number]>;
 
 const RHYTHM = [0, 3, 6, 8, 12, 14, 16, 19, 22] as const;
 const LENGTHS = [3, 3, 2, 4, 2, 2, 3, 3, 6] as const;
@@ -118,6 +171,52 @@ function hookNotes(
   return notes;
 }
 
+// ---------------------------------------------------------------------------
+// Voices only the score uses
+// ---------------------------------------------------------------------------
+
+/** Bright singing lead: detuned saws, a square an octave down, a breath on the attack. */
+function hookVoice(note: Note, rng: Rng): Mono {
+  const seconds = note.length + 0.35;
+  const hz = midiHz(note.midi);
+  const swell = (t: number) => Math.min(1, Math.max(0, (t - 0.18) / 0.2));
+  const vibrato = (t: number) => hz * (1 + 0.007 * Math.sin(2 * Math.PI * 5.4 * t) * swell(t));
+  const body = supersaw(seconds, vibrato, 5, 11, rng);
+  const square = oscillator(seconds, (t) => vibrato(t) / 2, 'square', rng.next());
+  const breath = noise(0.06, rng);
+  filter(breath, 'bandpass', Math.min(12000, hz * 4), 1.2);
+  shape(breath, strike(0.001, 0.015));
+  const out = sum(seconds, [
+    [body, 0.55],
+    [square, 0.2],
+    [breath, 0.15],
+  ]);
+  filter(out, 'lowpass', (t) => 3600 + 5200 * Math.exp(-t / 0.18), 1.1);
+  return shape(out, (t) => {
+    if (t < 0.008) {
+      return t / 0.008;
+    }
+    if (t < note.length) {
+      return 1 - 0.2 * Math.min(1, t / 0.6);
+    }
+    return Math.max(0, 0.8 * (1 - (t - note.length) / 0.35));
+  });
+}
+
+/** Short glassy pluck for arpeggios and runs. */
+function glassPluck(note: Note, rng: Rng): Mono {
+  const seconds = 0.45;
+  const hz = midiHz(note.midi);
+  const tone = fm(seconds, hz, 2, (t) => 2.2 * Math.exp(-t / 0.04) + 0.15);
+  const saw = oscillator(seconds, hz * 1.003, 'saw', rng.next());
+  filter(saw, 'lowpass', (t) => 1100 + 9000 * Math.exp(-t / 0.05), 1.6);
+  const out = sum(seconds, [
+    [tone, 0.5],
+    [saw, 0.35],
+  ]);
+  return shape(out, strike(0.001, 0.11));
+}
+
 function arpPart(g: Grid, everySteps: number, pattern: readonly number[], lift: number): Note[] {
   const notes: Note[] = [];
   for (let step = 0, k = 0; step < g.bars * 16; step += everySteps, k++) {
@@ -135,11 +234,11 @@ function arpPart(g: Grid, everySteps: number, pattern: readonly number[], lift: 
 
 function padPart(g: Grid): Note[] {
   const notes: Note[] = [];
-  for (let bar = 0; bar < g.bars; bar += TITLE_BARS_PER_CHORD) {
+  for (let bar = 0; bar < g.bars; bar += SCORE_BARS_PER_CHORD) {
     for (const midi of chordAt(bar).tones) {
       notes.push({
         time: bar * g.bar,
-        length: TITLE_BARS_PER_CHORD * g.bar - 0.08,
+        length: SCORE_BARS_PER_CHORD * g.bar - 0.08,
         midi,
         velocity: 0.5,
       });
@@ -150,10 +249,10 @@ function padPart(g: Grid): Note[] {
 
 function subPart(g: Grid): Note[] {
   const notes: Note[] = [];
-  for (let bar = 0; bar < g.bars; bar += TITLE_BARS_PER_CHORD) {
+  for (let bar = 0; bar < g.bars; bar += SCORE_BARS_PER_CHORD) {
     notes.push({
       time: bar * g.bar,
-      length: TITLE_BARS_PER_CHORD * g.bar - 0.15,
+      length: SCORE_BARS_PER_CHORD * g.bar - 0.15,
       midi: chordAt(bar).bass + 12,
       velocity: 1,
     });
@@ -179,6 +278,566 @@ function bassPart(g: Grid, fromBar = 0, toBar = g.bars): Note[] {
 /** Above this the score belongs to the sides, and how far it is pushed there. */
 const AIR_FROM_HZ = 4000;
 const AIR_WIDTH = 1.1;
+
+/** Finish a looping stem: spread it, fold tails over the seam, clean the lows, wrap the room. */
+function finishLoop(
+  bus: Stereo,
+  g: Grid,
+  room: number,
+  mix: number,
+  seed: number,
+  width: number
+): Stereo {
+  surround(bus, width, seed + 1000);
+  // Hats, shakers, plucks and air open right out to the sides; the kick, bass and snare body stay put.
+  surround(bus, AIR_WIDTH, seed + 2000, AIR_FROM_HZ);
+  const folded = foldLoop(bus, g.loop);
+  // Air: synth voices roll off early, and a game mix needs top end to cut
+  // through effects on small speakers.
+  eq(folded, 'highshelf', 5000, 0.7, 3);
+  reverb(folded, {
+    decay: room,
+    preDelay: 0.02,
+    mix,
+    damping: 6000,
+    lowCut: 240,
+    seed,
+    wrap: true,
+  });
+  return folded;
+}
+
+// ---------------------------------------------------------------------------
+// In-game stems
+// ---------------------------------------------------------------------------
+
+/**
+ * The cruise's tune, the one a player hums afterwards: a leap up a fourth and a step back,
+ * three times over a changing harmony, each time landing somewhere new, then its answer from
+ * above. [step within two bars, length in steps, MIDI] per chord slot.
+ */
+const DRIFT: readonly Phrase[] = [
+  [
+    [0, 6, 76],
+    [6, 6, 81],
+    [12, 8, 79],
+    [20, 4, 76],
+    [24, 8, 74],
+  ], // Am
+  [
+    [0, 6, 72],
+    [6, 6, 77],
+    [12, 18, 76],
+  ], // F
+  [
+    [0, 6, 76],
+    [6, 6, 79],
+    [12, 8, 84],
+    [20, 4, 83],
+    [24, 8, 79],
+  ], // C
+  [
+    [0, 6, 74],
+    [6, 6, 79],
+    [12, 18, 83],
+  ], // G
+  [
+    [0, 6, 84],
+    [6, 6, 81],
+    [12, 8, 79],
+    [20, 4, 81],
+    [24, 8, 76],
+  ], // Am, answered from above
+  [
+    [0, 6, 77],
+    [6, 6, 81],
+    [12, 18, 84],
+  ], // F
+  [
+    [4, 10, 86],
+    [16, 14, 81],
+  ], // Dm, over the open bar
+  [
+    [0, 6, 74],
+    [6, 6, 79],
+    [12, 6, 81],
+    [18, 12, 83],
+  ], // G, climbing back to the top
+];
+
+function driftNotes(g: Grid, lift = 0): Note[] {
+  return DRIFT.flatMap((notes, slot) =>
+    notes.map(([step, length, midi]) => ({
+      time: (slot * 32 + step) * g.step,
+      length: length * g.step,
+      midi: midi + lift,
+      velocity: step < 4 ? 1 : 0.85,
+    }))
+  );
+}
+
+/** The cruise's lead: a round, breathy horn, dark enough to sit behind a laser and warm enough to sing. */
+function hornVoice(note: Note, rng: Rng): Mono {
+  const seconds = note.length + 0.5;
+  const hz = midiHz(note.midi - 12);
+  const settle = (t: number) => Math.min(1, Math.max(0, (t - 0.25) / 0.3));
+  const pitch = (t: number) =>
+    hz * (1 - 0.018 * Math.exp(-t / 0.03) + 0.005 * Math.sin(2 * Math.PI * 4.8 * t) * settle(t));
+  const out = sum(seconds, [
+    [supersaw(seconds, pitch, 3, 8, rng), 0.5],
+    [oscillator(seconds, pitch, 'triangle', rng.next()), 0.5],
+    [oscillator(seconds, (t) => 2 * pitch(t), 'triangle', rng.next()), 0.3],
+  ]);
+  filter(out, 'lowpass', (t) => 900 + 2600 * Math.min(1, t / 0.07) * Math.exp(-t / 0.9), 1);
+  return shape(out, (t) =>
+    t < note.length
+      ? Math.min(1, t / 0.03) * (1 - 0.25 * Math.min(1, t / 0.9))
+      : Math.max(0, 0.75 * (1 - (t - note.length) / 0.5))
+  );
+}
+
+/**
+ * The cruise moves in eight-bar phrases of 16 s: five bars of groove, one open bar with the
+ * kit gone and only the bells left over a held root, and two that build back to the downbeat. So
+ * any few seconds of flight hold both a pulse and a change, and the groove's return is felt.
+ */
+const cruiseOpen = (bar: number) => bar % 8 === 5;
+const cruiseBuild = (bar: number) => bar % 8 >= 6;
+/** The cruise's kick, which its pad and bass both give way to. */
+const cruiseKicks = (g: Grid) =>
+  stepsWhere(
+    g,
+    (s, bar) => !cruiseOpen(bar) && (s === 0 || s === 6 || (cruiseBuild(bar) ? s === 10 : s === 11))
+  );
+
+/**
+ * The bed of every quiet flight: a wide pad and the tune, on a horn doubled by bells. The second
+ * half answers the first an octave up; over the open bar the bells are left alone. Its low
+ * end is a stem of its own (`stemPulse`), which steps out when the working band brings its bass.
+ */
+function stemCruise(g: Grid): Stereo {
+  const bus = stereo(g.loop + 6);
+  const beats = cruiseKicks(g).map((step) => step * g.step);
+  const bed = stereo(g.loop + 6);
+  playPart(bed, padPart(g), padVoice, 0.11, -0.3, 1, 9);
+  playPart(bed, padPart(g), padVoice, 0.11, 0.3, 2, -9);
+  // The pad keeps out of the low mids, where an impact's body speaks.
+  eq(bed, 'highpass', 240, 0.7);
+  pumpAt(bed, beats, 0.82, 0.17, g.loop);
+  mixStereo(bus, surround(setWidth(bed, 1.7), 0.8, 15), 0, 1);
+  const tune = driftNotes(g);
+  const horn = stereo(g.loop + 6);
+  const sung = tune.filter(({ time }) => !cruiseOpen(Math.floor(time / g.bar + 1e-6)));
+  playPart(horn, sung, hornVoice, 0.72, -0.12, 3);
+  pingPong(horn, g.step * 6, 0.35, 0.3, 2600);
+  mixStereo(bus, horn, 0, 1);
+  const bells = stereo(g.loop + 6);
+  playPart(bells, tune, bellVoice, 0.46, 0.2, 4);
+  // From the fifth chord an octave shadows the tune, so the second half opens up.
+  playPart(
+    bells,
+    driftNotes(g, 12).filter(({ time }) => time >= g.bar * 8),
+    bellVoice,
+    0.11,
+    0.4,
+    5
+  );
+  pingPong(bells, g.step * 6, 0.45, 0.4, 3800);
+  mixStereo(bus, bells, 0, 1);
+  return finishLoop(bus, g, 3.2, 0.3, 14, 0.85);
+}
+
+/** The cruise's bass: [step, length, semitones over the root, level]. Two bars, short enough to leave air. */
+const PULSE_BASS: ReadonlyArray<ReadonlyArray<readonly [number, number, number, number]>> = [
+  [
+    [0, 3, 0, 1],
+    [6, 2, 0, 0.8],
+    [9, 1.5, 7, 0.6],
+    [11, 2.5, 12, 0.75],
+  ],
+  [
+    [0, 3, 0, 1],
+    [6, 3, 0, 0.8],
+    [11, 1.5, 0, 0.7],
+    [14, 1.5, -2, 0.7],
+  ],
+];
+/** The last bar of each eight walks up into the next. */
+const PULSE_WALK: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0, 4, 0, 1],
+  [6, 2, 3, 0.75],
+  [8, 2, 5, 0.8],
+  [10, 2, 7, 0.85],
+  [12, 4, 10, 0.95],
+];
+
+/** A round fretless bass: a sine over its own sub octave, with a felt pluck and no buzz. */
+function feltBass(note: Note, rng: Rng): Mono {
+  const seconds = note.length + 0.2;
+  const hz = midiHz(note.midi);
+  const glide = (t: number) => hz * (1 - 0.03 * Math.exp(-t / 0.025));
+  const reed = oscillator(seconds, glide, 'saw', rng.next());
+  filter(reed, 'lowpass', (t) => 260 + 700 * note.velocity * Math.exp(-t / 0.07), 1.2);
+  const out = sum(seconds, [
+    [oscillator(seconds, glide, 'sine', 0), 0.65],
+    [oscillator(seconds, (t) => glide(t) / 2, 'sine', 0), 0.75],
+    [reed, 0.6],
+  ]);
+  saturate(out, 1.7);
+  return shape(out, (t) =>
+    t < note.length
+      ? Math.min(1, t / 0.006) * (0.55 + 0.45 * Math.exp(-t / 0.25))
+      : Math.max(0, 0.55 * (1 - (t - note.length) / 0.2))
+  );
+}
+
+/** A dry stick on the rim of a drum: a hard click over two short wooden notes. */
+function rimVoice(rng: Rng): Mono {
+  const seconds = 0.12;
+  const click = noise(seconds, rng);
+  filter(click, 'bandpass', 3200, 1);
+  shape(click, strike(0.0004, 0.006));
+  const wood = (hz: number, decay: number) =>
+    shape(
+      oscillator(seconds, hz * (0.99 + 0.02 * rng.next()), 'sine', 0.25),
+      strike(0.0004, decay)
+    );
+  return sum(seconds, [
+    [click, 0.9],
+    [wood(820, 0.022), 0.6],
+    [wood(1740, 0.012), 0.45],
+  ]);
+}
+
+/** The open bar's bass: one long root that lets go halfway, so the build's first kick lands in the clear. */
+const PULSE_HELD: ReadonlyArray<readonly [number, number, number, number]> = [[0, 9, 0, 0.75]];
+
+/**
+ * The cruise's rhythm: a round kick and a short warm bass with air between their notes, a dry
+ * rim answering across the beat, and soft hats that join in each phrase's third bar and climb
+ * through its build. A swell and a deep hit mark the top of every phrase. There is no snare,
+ * so when the drums of work come in they are news.
+ */
+function stemPulse(g: Grid): Stereo {
+  const bus = stereo(g.loop + 3);
+  const kicks = cruiseKicks(g);
+  const times = kicks.map((step) => step * g.step);
+  const line: Note[] = [];
+  for (let bar = 0; bar < g.bars; bar++) {
+    const root = chordAt(bar).bass + 12;
+    let figure = PULSE_BASS[bar % 2] ?? PULSE_WALK;
+    if (cruiseOpen(bar)) {
+      figure = PULSE_HELD;
+    } else if (bar % 8 === 7) {
+      figure = PULSE_WALK;
+    }
+    for (const [step, length, up, velocity] of figure) {
+      line.push({
+        time: (bar * 16 + step) * g.step,
+        length: length * g.step,
+        midi: root + up,
+        velocity,
+      });
+    }
+  }
+  playPart(bus, line, feltBass, 0.62, 0, 11);
+  pumpAt(bus, times, 0.55, 0.06, g.loop);
+  const drum = stereo(g.loop + 3);
+  hits(
+    drum,
+    g.step,
+    kicks,
+    (rng) => kick(rng, 0.72),
+    (step) => (step % 16 === 0 ? 1.55 : 1.1),
+    0,
+    12
+  );
+  eq(drum, 'highshelf', 900, 0.7, -3);
+  mixStereo(bus, drum, 0, 1);
+  hits(
+    bus,
+    g.step,
+    stepsWhere(
+      g,
+      (s, bar) => !cruiseOpen(bar) && (s === 4 || s === 12 || (bar % 2 === 1 && s === 7))
+    ),
+    (rng) => rimVoice(rng),
+    (step) => (step % 16 === 7 ? 0.4 : 0.75),
+    0.25,
+    15
+  );
+  hits(
+    bus,
+    g.step,
+    stepsWhere(g, (s, bar) => bar % 8 >= 2 && !cruiseOpen(bar) && (s % 4 === 2 || s % 8 === 3)),
+    (rng, step) => hat(rng, step % 16 === 14),
+    (step) => {
+      const through = ((step / 16) % 8) - 6;
+      return (step % 4 === 2 ? 0.26 : 0.13) * (through > 0 ? 1 + 0.35 * through : 1);
+    },
+    -0.3,
+    16
+  );
+  for (const top of [0, 8]) {
+    const at = top * g.bar;
+    mixStereo(bus, widen(boom(new Rng(21 + top), 1.4), 0.2, 22 + top), at, 0.5);
+    mixStereo(bus, widen(crash(new Rng(23 + top), 1.8), 1, 24 + top), at, 0.2);
+    // The swell that leads here: over the phrase's last bar, from the other end of the loop for the first.
+    const lead = (top === 0 ? g.bars : top) - 1;
+    mixStereo(bus, widen(riser(new Rng(25 + top), g.bar), 1, 26 + top), lead * g.bar, 0.26);
+  }
+  return finishLoop(bus, g, 0.8, 0.07, 13, 0.3);
+}
+
+/** The flight run's pluck: a saw and a hollow square whose filter snaps shut, wider open the harder it is struck. */
+function runVoice(note: Note, rng: Rng): Mono {
+  const seconds = 0.3;
+  const hz = midiHz(note.midi);
+  const out = sum(seconds, [
+    [supersaw(seconds, hz, 3, 7, rng), 0.6],
+    [oscillator(seconds, hz * 0.999, 'square', rng.next()), 0.25],
+    [fm(seconds, hz, 3, (t) => 1.6 * Math.exp(-t / 0.02)), 0.3],
+  ]);
+  filter(out, 'lowpass', (t) => 700 + 6800 * note.velocity ** 2 * Math.exp(-t / 0.045), 1.7);
+  filter(out, 'highpass', 260, 0.7);
+  return shape(out, strike(0.001, 0.075));
+}
+
+/** The run's line over each bar: chord tones by index, with 5 and up an octave higher. */
+const RUN = [0, 2, 4, 5, 2, 4, 6, 4, 0, 2, 5, 7, 4, 6, 2, 4] as const;
+/** The run leans on the hook's 3-3-2, twice a bar. */
+const RUN_ACCENTS: ReadonlySet<number> = new Set([0, 3, 6, 8, 11, 14]);
+
+/**
+ * What flying adds to the cruise: a sixteenth run round the chord that leans on the hook's 3-3-2
+ * and brightens through each eight-bar phrase, over a shaker and an open hat between the
+ * beats. The game opens it with speed and leans it up through a turn, so a ship at rest hears a
+ * tune and a pulse, and a ship at full burn hears the band run. Over the open bar the kit
+ * leaves the run alone, louder and brighter, to climb back into the groove under a riser.
+ */
+function stemFlow(g: Grid): Stereo {
+  const bus = stereo(g.loop + 4);
+  const run: Note[] = [];
+  for (let step = 0; step < g.bars * 16; step++) {
+    const bar = Math.floor(step / 16);
+    const s = step % 16;
+    const { tones } = chordAt(bar);
+    const index = RUN[s] ?? 0;
+    const alone = cruiseOpen(bar);
+    const climb = alone ? 12 * Math.floor(s / 8) : 0;
+    const bright = alone ? 1.15 + 0.5 * (s / 15) : 0.62 + 0.38 * ((bar % 8) / 7);
+    run.push({
+      time: step * g.step,
+      length: g.step,
+      midi: (tones[index % 5] ?? 60) + (index >= 5 ? 24 : 12) + climb,
+      velocity: bright * (RUN_ACCENTS.has(s) ? 1 : 0.55),
+    });
+  }
+  const plucks = stereo(g.loop + 4);
+  playPart(plucks, run, runVoice, 0.5, 0.12, 7);
+  pingPong(plucks, g.step * 3, 0.42, 0.36, 5200);
+  pumpAt(
+    plucks,
+    cruiseKicks(g).map((step) => step * g.step),
+    0.5,
+    0.09,
+    g.loop
+  );
+  mixStereo(bus, plucks, 0, 1);
+  hits(
+    bus,
+    g.step,
+    stepsWhere(g, (_, bar) => !cruiseOpen(bar)),
+    (rng) => shaker(rng),
+    (step) => (step % 4 === 2 ? 0.5 : step % 2 === 0 ? 0.3 : 0.2),
+    -0.35,
+    18
+  );
+  hits(
+    bus,
+    g.step,
+    stepsWhere(g, (s, bar) => !cruiseOpen(bar) && s % 4 === 2),
+    (rng) => hat(rng, true),
+    (step) => (step % 8 === 6 ? 0.3 : 0.2),
+    0.35,
+    19
+  );
+  for (let bar = 0; bar < g.bars; bar++) {
+    if (cruiseOpen(bar)) {
+      const rise = widen(riser(new Rng(27 + bar), g.bar), 1, 28 + bar);
+      mixStereo(bus, rise, bar * g.bar, 0.3);
+    }
+  }
+  return finishLoop(bus, g, 1.4, 0.18, 17, 0.9);
+}
+
+/** The driving ostinato: a saw whose filter snaps shut on every eighth, with nothing under 120 Hz. */
+function driveVoice(note: Note, rng: Rng): Mono {
+  const seconds = note.length + 0.1;
+  const hz = midiHz(note.midi);
+  const saw = supersaw(seconds, hz, 3, 9, rng);
+  filter(saw, 'lowpass', (t) => 420 + 2600 * note.velocity * Math.exp(-t / 0.06), 1.8);
+  filter(saw, 'highpass', 120, 0.7);
+  saturate(saw, 1.8);
+  return shape(saw, (t) => Math.min(1, t / 0.003) * Math.exp(-t / 0.16));
+}
+
+/** The last beat of every fourth bar is a fill. */
+const isFill = (step: number, bar: number) => bar % 4 === 3 && step >= 12;
+
+/** The working groove's bass: the hook's 3-3-2, then two more hits that pull into the next bar. */
+const WORK_BASS = [
+  [0, 2, 0, 1],
+  [3, 1.4, 0, 0.8],
+  [6, 1.8, 0, 0.95],
+  [10, 1.2, 12, 0.7],
+  [12, 1.2, 0, 0.9],
+  [14, 1.1, 7, 0.75],
+] as const;
+
+/**
+ * Work: the groove a pilot mines and hauls to. A kick and a bass in the hook's
+ * 3-3-2, a snare and clap on two and four, a shaker, and a filtered
+ * sixteenth run over them; toms close every fourth bar.
+ */
+function stemWork(g: Grid): Stereo {
+  const bus = stereo(g.loop + 3);
+  const kicks = stepsWhere(
+    g,
+    (s, bar) => s === 0 || s === 6 || s === 10 || (bar % 2 === 1 && s === 14)
+  );
+  const times = kicks.map((step) => step * g.step);
+  hits(
+    bus,
+    g.step,
+    kicks,
+    (rng) => kick(rng, 0.75),
+    (step) => (step % 16 === 0 ? 0.95 : 0.78),
+    0,
+    30
+  );
+  const bass: Note[] = [];
+  for (let bar = 0; bar < g.bars; bar++) {
+    const root = chordAt(bar).bass + 12;
+    for (const [step, length, up, velocity] of WORK_BASS) {
+      const time = (bar * 16 + step) * g.step;
+      bass.push({ time, length: length * g.step, midi: root + up, velocity });
+    }
+  }
+  const low = stereo(g.loop + 3);
+  playPart(low, bass, bassVoice, 0.46, 0, 31);
+  pumpAt(low, times, 0.7, 0.07, g.loop);
+  mixStereo(bus, low, 0, 1);
+  const backbeat = stepsWhere(g, (s) => s === 4 || s === 12);
+  hits(bus, g.step, backbeat, (rng) => snare(rng, true), 1, 0, 32);
+  hits(bus, g.step, backbeat, (rng) => clap(rng), 0.7, 0.12, 33);
+  hits(
+    bus,
+    g.step,
+    stepsWhere(g, (s, bar) => s % 2 === 0 && !isFill(s, bar)),
+    (rng) => shaker(rng),
+    (step) => (step % 4 === 2 ? 0.4 : 0.2),
+    -0.35,
+    35
+  );
+  const run = stereo(g.loop + 3);
+  const pattern = [0, 2, 4, 2, 1, 3, 4, 3, 0, 4, 2, 4, 1, 3, 2, 3];
+  playPart(run, arpPart(g, 1, pattern, 0), driveVoice, 0.32, 0.15, 22);
+  pingPong(run, g.step * 3, 0.3, 0.25, 4200);
+  pumpAt(run, times, 0.8, 0.1, g.loop);
+  mixStereo(bus, run, 0, 1);
+  hits(
+    bus,
+    g.step,
+    stepsWhere(g, isFill),
+    (rng, step) => tom(rng, [210, 175, 145, 120][(step % 16) - 12] ?? 140),
+    0.5,
+    0,
+    36
+  );
+  return finishLoop(bus, g, 1, 0.14, 38, 0.6);
+}
+
+/**
+ * Peak: danger and big outcomes. The kick fills in to every beat, a saw bass
+ * hammers eighths, hats run in sixteenths with an open one off every beat, the
+ * lead sings the hook in octaves and brass stabs push it, with a crash and a
+ * boom every four bars.
+ */
+function stemPeak(g: Grid): Stereo {
+  const bus = stereo(g.loop + 4);
+  const kicks = stepsWhere(g, (s, bar) => (s === 4 || s === 8 || s === 12) && !isFill(s, bar));
+  hits(bus, g.step, kicks, (rng) => kick(rng, 0.75), 0.85, 0, 50);
+  const every = stepsWhere(g, (s) => s % 4 === 0).map((step) => step * g.step);
+  const drive = stereo(g.loop + 4);
+  const line = bassPart(g);
+  playPart(drive, line, bassVoice, 0.36, 0, 51);
+  playPart(
+    drive,
+    line.map((note) => ({ ...note, midi: note.midi + 12 })),
+    driveVoice,
+    0.62,
+    0,
+    52
+  );
+  pumpAt(drive, every, 0.4, 0.08, g.loop);
+  mixStereo(bus, drive, 0, 1);
+  hits(
+    bus,
+    g.step,
+    stepsWhere(g, (s, bar) => !isFill(s, bar)),
+    (rng, step) => hat(rng, step % 4 === 2),
+    (step) => [0.24, 0.13, 0.36, 0.15][step % 4] ?? 0.13,
+    0.3,
+    34
+  );
+  // Ghost snares double the backbeat; the fill is a roll.
+  hits(
+    bus,
+    g.step,
+    stepsWhere(g, (s, bar) => s === 7 || s === 15 || isFill(s, bar)),
+    (rng) => snare(rng, true),
+    (step) => (step % 16 >= 12 && Math.floor(step / 16) % 4 === 3 ? 0.42 : 0.18),
+    -0.1,
+    53
+  );
+  hits(bus, g.step, [0, 64, 128, 192], (rng) => crash(rng, 2.4), 0.34, 0, 37);
+  hits(bus, g.step, [0, 128], (rng) => boom(rng, 1.6), 0.5, 0, 48);
+  const lead = stereo(g.loop + 4);
+  playPart(lead, hookNotes(g, 0, 0, 8), hookVoice, 0.74, 0, 41);
+  playPart(lead, hookNotes(g, 0, 0, 8, -12, 0.8), hookVoice, 0.4, -0.2, 42);
+  pingPong(lead, g.step * 3, 0.32, 0.24, 5000);
+  mixStereo(bus, lead, 0, 1);
+  const stabs: Note[] = [];
+  for (let bar = 0; bar < g.bars; bar++) {
+    for (const step of [0, 3, 6]) {
+      for (const midi of chordAt(bar).tones) {
+        const time = (bar * 16 + step) * g.step;
+        stabs.push({ time, length: g.step, midi, velocity: step === 0 ? 1 : 0.75 });
+      }
+    }
+  }
+  playPart(bus, stabs, stabVoice, 0.13, 0, 43);
+  mixStereo(bus, widen(riser(new Rng(44), g.bar), 1, 45), g.bar * 7, 0.24);
+  mixStereo(bus, widen(riser(new Rng(46), g.bar), 1, 47), g.bar * 15, 0.24);
+  return setWidth(finishLoop(bus, g, 1.8, 0.2, 49, 0.35), 1.15);
+}
+
+/** The stems render together so they normalize as one mix. */
+export function renderScoreStems(): Record<ScoreStemId, Stereo> {
+  const g = grid(SCORE_BPM, 16);
+  const stems = {
+    'score-cruise': stemCruise(g),
+    'score-pulse': stemPulse(g),
+    'score-flow': stemFlow(g),
+    'score-work': stemWork(g),
+    'score-peak': stemPeak(g),
+  };
+  if (Math.abs(stems['score-cruise'].left.length / 48000 - SCORE_LOOP_SECONDS) > 0.001) {
+    throw new Error('Score stem length drifted from SCORE_LOOP_SECONDS');
+  }
+  return stems;
+}
 
 // ---------------------------------------------------------------------------
 // Title theme: the hook on bells, then the band builds under it; a second half
@@ -338,66 +997,34 @@ function title(): Stereo {
   return setWidth(out, 1.2);
 }
 
-/** The kit's three ways over a phrase's last beat: [step in it, how hard], in halves of a step for the rolls. */
-const FILL_TOMS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
-  // Four toms falling.
-  [
-    [0, 215],
-    [1, 180],
-    [2, 150],
-    [3, 122],
-  ],
-  // The motif's three-three-two, on two drums.
-  [
-    [0, 122],
-    [1.5, 122],
-    [3, 180],
-  ],
-  // One late double hit under a longer snare roll.
-  [
-    [2, 98],
-    [3, 98],
-  ],
-];
-const FILL_SNARES: ReadonlyArray<readonly number[]> = [
-  [2, 3, 3.5],
-  [0.75, 2.25, 3.5],
-  [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5],
-];
-
-/** A beat of drums between two phrases, or the band's way back in after it drops out, with a crash and a kick on the downbeat it lands on. */
-function scoreFill(variant: number): Stereo {
+/**
+ * The band's way back in after it drops out: a beat of toms falling across the
+ * field into a snare flam, and a crash and a kick on the downbeat it lands on.
+ */
+function scoreFill(): Stereo {
   const g = SCORE_GRID;
-  const seed = 181 + variant * 10;
   const bus = stereo(g.beat + 2.2);
-  const rng = new Rng(seed);
-  for (const [at, pitch] of FILL_TOMS[variant - 1] ?? []) {
-    place(bus, tom(rng, pitch), at * g.step, 0.5 + 0.1 * at, 0);
+  const rng = new Rng(181);
+  for (const [k, pitch] of [215, 180, 150, 122].entries()) {
+    place(bus, tom(rng, pitch), k * g.step, 0.5 + 0.1 * k, -0.6 + 0.4 * k);
   }
-  for (const at of FILL_SNARES[variant - 1] ?? []) {
-    place(bus, snare(rng, true), at * g.step, 0.18 + 0.07 * at, 0);
+  for (const at of [g.step * 2, g.step * 3, g.step * 3.5]) {
+    place(bus, snare(rng, true), at, 0.2 + 0.25 * (at / g.beat), 0.1);
   }
-  mixStereo(bus, widen(riser(rng, g.beat), 1, seed + 1), 0, 0.3);
+  mixStereo(bus, widen(riser(rng, g.beat), 1, 182), 0, 0.3);
   place(bus, kick(rng, 1), g.beat, 0.5, 0);
-  mixStereo(bus, widen(crash(rng, 2), 1, seed + 2), g.beat, 0.4);
-  reverb(bus, {
-    decay: 1.4,
-    preDelay: 0.01,
-    mix: 0.16,
-    damping: 6000,
-    lowCut: 220,
-    seed: seed + 3,
-  });
-  return fadeTail(bus, 0.4);
+  mixStereo(bus, widen(crash(rng, 2), 1, 183), g.beat, 0.4);
+  reverb(bus, { decay: 1.4, preDelay: 0.01, mix: 0.16, damping: 6000, lowCut: 220, seed: 184 });
+  return fadeTail(setWidth(bus, 1.2), 0.4);
 }
 
-/** What danger comes in on: a kick and two low toms under a wide crash. */
+/** What a peak comes in on when no fill leads it: a kick and a low tom under a wide crash. */
 function scoreSlam(): Stereo {
   const bus = stereo(2.2);
   const rng = new Rng(190);
   place(bus, kick(rng, 1.3), 0, 0.7, 0);
-  place(bus, tom(rng, 98), 0, 0.6, 0);
-  place(bus, tom(rng, 131), 0.012, 0.4, 0);
+  place(bus, tom(rng, 98), 0, 0.6, -0.15);
+  place(bus, tom(rng, 131), 0.012, 0.4, 0.2);
   mixStereo(bus, widen(crash(rng, 2), 1, 191), 0, 0.42);
   reverb(bus, { decay: 1.6, preDelay: 0.01, mix: 0.18, damping: 6000, lowCut: 220, seed: 192 });
   return fadeTail(setWidth(bus, 1.2), 0.5);
@@ -460,34 +1087,10 @@ function stingerLaunch(): Stereo {
   return fadeTail(setWidth(bus, 1.2), 0.8);
 }
 
-/**
- * The first tap on the title: the whole band lands on the theme's first chord, brass over a
- * boom, and the ring of it lies under the hook the theme opens with.
- */
-function titleHit(): Stereo {
-  const bus = stereo(4.2);
-  const rng = new Rng(231);
-  const chord = [33, 45, 52, 57, 64, 69].map((midi) => ({
-    time: 0,
-    length: 1.4,
-    midi,
-    velocity: 1,
-  }));
-  playPart(bus, chord, brassVoice, 0.15, 0, 232);
-  playPart(bus, chord.slice(2), padVoice, 0.12, 0, 233);
-  playPart(bus, [{ time: 0, length: 1.8, midi: 33, velocity: 1 }], subVoice, 0.5, 0, 234);
-  place(bus, boom(rng, 2.8), 0, 0.8, 0);
-  place(bus, kick(rng, 1.3), 0, 0.6, 0);
-  mixStereo(bus, widen(crash(rng, 3.2), 1, 235), 0, 0.4);
-  bellRun(bus, 0, [93, 88, 81], 0.06, 0.12, 236);
-  reverb(bus, { decay: 3.2, preDelay: 0.03, mix: 0.34, damping: 5200, lowCut: 180, seed: 238 });
-  return fadeTail(bus, 1);
-}
-
 /** A rock break answered by the band: low stab, timpani boom, crash and a bell flick, in key. */
-function stingerBreak(chordName: StingerChord): Stereo {
+function stingerBreak(chordName: ScoreChord): Stereo {
   const chord = CHORDS[chordName];
-  const seed = 300 + STINGER_CHORDS.indexOf(chordName) * 10;
+  const seed = 300 + SCORE_CHORD_SET.indexOf(chordName) * 10;
   const bus = stereo(2.2);
   const rng = new Rng(seed);
   chordStab(bus, 0, [chord.bass + 12, ...chord.tones.map((m) => m - 12)], 0.12, seed + 1);
@@ -507,14 +1110,50 @@ function stingerBreak(chordName: StingerChord): Stereo {
 }
 
 /**
+ * A brass section voice for the payoff: a detuned saw stack whose filter
+ * blooms open over the first 80 ms (the "bwah" of a horn section), with a
+ * square an octave down for chest and a breathy attack.
+ */
+function brassVoice(note: Note, rng: Rng): Mono {
+  const seconds = note.length + 0.6;
+  const hz = midiHz(note.midi);
+  const body = supersaw(seconds, hz, 7, 14, rng);
+  const chest = oscillator(seconds, hz / 2, 'square', rng.next());
+  const breath = noise(0.09, rng);
+  filter(breath, 'bandpass', Math.min(10000, hz * 3), 1);
+  shape(breath, strike(0.002, 0.03));
+  const out = sum(seconds, [
+    [body, 0.6],
+    [chest, 0.18],
+    [breath, 0.2],
+  ]);
+  filter(
+    out,
+    'lowpass',
+    (t) => 900 + 5200 * Math.min(1, t / 0.08) * (0.7 + 0.3 * Math.exp(-t / 0.25)),
+    1.4
+  );
+  saturate(out, 1.6);
+  return shape(out, (t) => {
+    if (t < 0.012) {
+      return t / 0.012;
+    }
+    if (t < note.length) {
+      return 1 - 0.3 * Math.min(1, t / 0.8);
+    }
+    return Math.max(0, 0.7 * (1 - (t - note.length) / 0.6));
+  });
+}
+
+/**
  * A delivery is the payoff, so it plays like a fanfare rather than a ping: a
  * full brass chord across three octaves on the beat with a boom, a crash and
- * the root in the bass, the game's motif sung over it with stabs on its
- * off-beats, a run up the chord and a high bell and shimmer on beat four.
+ * the root in the bass, two syncopated answering stabs an octave up, a
+ * sixteenth-note run up the chord and a high bell and shimmer on beat four.
  */
-function stingerDelivery(chordName: StingerChord): Stereo {
+function stingerDelivery(chordName: ScoreChord): Stereo {
   const chord = CHORDS[chordName];
-  const seed = 400 + STINGER_CHORDS.indexOf(chordName) * 10;
+  const seed = 400 + SCORE_CHORD_SET.indexOf(chordName) * 10;
   const g = SCORE_GRID;
   const bus = stereo(4.4);
   const rng = new Rng(seed);
@@ -531,27 +1170,7 @@ function stingerDelivery(chordName: StingerChord): Stereo {
   place(bus, kick(rng, 1.2), 0, 0.55, 0);
   place(bus, tom(rng, midiHz(chord.bass + 24)), 0, 0.4, -0.25);
   place(bus, crash(rng, 2.8), 0, 0.26, 0.15);
-  // The motif over it, in the chord that is sounding: the fifth, the root, a step back, home.
-  const { root: rootClass, minor } = CHORD_ROOTS[chordName];
-  const tonic = 72 + rootClass;
-  const motif = [tonic - 5, tonic, tonic - (minor ? 2 : 1), tonic - 5, tonic + 7].map(
-    (midi, k) => ({
-      time: ([0, 3, 6, 8, 12][k] ?? 0) * g.step,
-      length: ([3, 3, 2, 4, 8][k] ?? 2) * g.step * 0.95,
-      midi,
-      velocity: 1,
-    })
-  );
-  playPart(bus, motif, hookVoice, 0.26, 0, seed + 11);
-  playPart(
-    bus,
-    motif.map((note) => ({ ...note, midi: note.midi + 12 })),
-    bellVoice,
-    0.14,
-    0.2,
-    seed + 12
-  );
-  for (const at of [g.step * 3, g.step * 6]) {
+  for (const at of [g.step * 3, g.beat]) {
     chordStab(
       bus,
       at,
@@ -561,13 +1180,13 @@ function stingerDelivery(chordName: StingerChord): Stereo {
     );
     place(bus, tom(rng, midiHz(chord.bass + 31)), at, 0.3, 0.25);
   }
-  const run = chord.bright.slice(1).map((midi, k) => ({
+  const run = [...chord.bright.slice(1), top + 5].map((midi, k) => ({
     time: g.beat * 2 + k * g.step,
     length: g.step * 0.9,
     midi: midi < 72 ? midi + 12 : midi,
     velocity: 0.9,
   }));
-  playPart(bus, run, glassPluck, 0.1, 0.1, seed + 7);
+  playPart(bus, run, glassPluck, 0.15, 0.1, seed + 7);
   bellRun(bus, g.beat * 3, [top + 12, top + 7], 0.03, 0.2, seed + 8);
   const shimmer = noise(1.6, rng);
   filter(shimmer, 'highpass', 7000, 0.7);
@@ -592,9 +1211,9 @@ function stingerDelivery(chordName: StingerChord): Stereo {
  * three-tom answer and a second brass blast an octave up on the next beat,
  * the "drop" the swing's build-up leads into.
  */
-function stingerSmash(chordName: StingerChord): Stereo {
+function stingerSmash(chordName: ScoreChord): Stereo {
   const chord = CHORDS[chordName];
-  const seed = 700 + STINGER_CHORDS.indexOf(chordName) * 10;
+  const seed = 700 + SCORE_CHORD_SET.indexOf(chordName) * 10;
   const g = SCORE_GRID;
   const bus = stereo(3.4);
   const rng = new Rng(seed);
@@ -658,9 +1277,9 @@ function stingerMilestone(): Stereo {
  * whole tone down, and a tom falls under them. It is the one accent in the
  * score that leaves the key, so it never reads as a reward.
  */
-function stingerHurt(chordName: StingerChord): Stereo {
+function stingerHurt(chordName: ScoreChord): Stereo {
   const chord = CHORDS[chordName];
-  const seed = 800 + STINGER_CHORDS.indexOf(chordName) * 10;
+  const seed = 800 + SCORE_CHORD_SET.indexOf(chordName) * 10;
   const bus = stereo(2.2);
   const rng = new Rng(seed);
   const root = chord.bass + 24;
@@ -713,9 +1332,9 @@ function stingerDeath(): Stereo {
 }
 
 /** A find (derelicts, signals, new ground): a hushed shimmer opening onto the chord in play. */
-function stingerDiscovery(chordName: StingerChord): Stereo {
+function stingerDiscovery(chordName: ScoreChord): Stereo {
   const chord = CHORDS[chordName];
-  const seed = 500 + STINGER_CHORDS.indexOf(chordName) * 10;
+  const seed = 500 + SCORE_CHORD_SET.indexOf(chordName) * 10;
   const g = SCORE_GRID;
   const reveal = g.beat * 2;
   const bus = stereo(5);
@@ -772,11 +1391,11 @@ function stingerBuild(): Stereo {
   return fadeTail(setWidth(bus, 1.2), 0.8);
 }
 
-/** Chord-aware stingers render one variant per chord, in `STINGER_CHORDS` order. */
+/** Chord-aware stingers render one variant per chord, in `SCORE_CHORD_SET` order. */
 const perChord =
-  (render: (chord: StingerChord) => Stereo) =>
+  (render: (chord: ScoreChord) => Stereo) =>
   (variant: number): Stereo => {
-    const chord = STINGER_CHORDS[variant - 1];
+    const chord = SCORE_CHORD_SET[variant - 1];
     if (!chord) {
       throw new Error(`No score chord for stinger variant ${variant}`);
     }
@@ -785,8 +1404,7 @@ const perChord =
 
 export const TITLE_RECIPE = title;
 export const STINGER_RECIPES = {
-  'title-hit': () => titleHit(),
-  'score-fill': scoreFill,
+  'score-fill': () => scoreFill(),
   'score-slam': () => scoreSlam(),
   'stinger-launch': () => stingerLaunch(),
   'stinger-break': perChord(stingerBreak),

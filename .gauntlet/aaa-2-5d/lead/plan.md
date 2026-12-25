@@ -1409,3 +1409,36 @@ them. Two losses are against our own mockup, one against CYGNI's explosion. The 
 7. **Ice on bright ground:** a darker outer edge and near-white key rim. The floor's round 10 is
    darker (402734d8): merge `gauntlet/aaa-2-5d-p1-floor` into a throwaway to judge there.
 8. **Freezes:** the rocks' line in "Freezes handed to each piece" above.
+
+## The floor after its round 10 (2026-12-25)
+
+12 of 12 again, 8.0 (8.5 before, by a different judge who flew the real belt). The bend, the lock, the dimming,
+the danger red and Town Square are praised. The ground is right when empty and too loud when full.
+Look at `lead-look/f10/leg.jpg` in the lead's scratchpad: the left half is zebra stripes as bright as
+the rocks. **Judge yourself in the real belt with three pilots and ten or more rocks in view.**
+
+1. **Three steps of brightness, always.** Peak of an ordinary line or lit band: 55 to 60% of the peak of the
+   rocks and hulls on screen. Near-white belongs only to the locked rail and the line under each ship.
+   - Where contours bunch, fade every second and third minor line and compress the contrast between
+     bands, so a steep slope reads as one shaded slope and not as stripes. Zoomed out, more of them go.
+   - Keep the depth: this is about the *lines and lit bands in crowds*. Do not darken the fill again,
+     and keep one lit form and one deep basin in each frame. Overall figures stay at round 10's.
+   - *Check:* in the belt frame, 99th percentile of the ground under 140 of 255 with rocks near 220.
+2. **Rocks and ships press the ground down.** A wider, softer contact shade that also dims the lines
+   round their outline, twice as strong behind ice. Same rule as the ships' pool: no visible edge, and
+   take the darker where two meet.
+3. **The release pays off.** The line whips back like a plucked string, a flare leaves the nose and the
+   ground recoils once behind the ship: about two thirds of the lock's strength, never more.
+4. **The rail behind the ship is one smooth curve.** It kinks like a coarse polyline, worst on a phone.
+5. **Speed without a lock:** the wake's streamlines grow with speed, so slow and fast differ.
+6. **Faults:** teal rail light lands on Town Square's panels as hard patches: hide it under the deck. Soft
+   black smudges on plateaus look like burns: give them a lit rim, or delete them. At critical hull
+   the red edge flattens the outer ground: agree with the HUD's owner, and tint only the outer tenth.
+7. **Close up the ground is thin.** Sparse, quiet detail that shows only where a ship's or furnace's light
+   passes over it. If it is visible in unlit ground, it is too strong.
+8. **Say why a lock is refused.** Light the line that would be caught, faintly, before the press. On a
+   refusal that line flickers once in red. (The rule itself does not change here.)
+
+**For the gameplay wave, not this piece:** eight of nine rides in the belt ended within 1.1 to 2.6 s, mostly
+by hitting a rock, and a lock took up to seven tries. The signature move has to pay: a riding ship
+shoulders small rocks aside, the ride takes the clearer direction, and the warning comes earlier.

@@ -1477,3 +1477,45 @@ round that names the score, so change how it is made, not its levels.
    smash reads +0.7). Debris and tails open to the sides in big hits.
 
 Out of scope: new mechanics. If time is short, 1 and 2 decide the round.
+
+## Ships after their round 13 (2026-12-25)
+
+5 wins and a tie of 12, wow 7: all four clips won, one of eight stills won, one tied. The big shapes
+are right now: canopy, body, wings or booms and engines read at a glance. **Keep the play models,
+their masses, the roll, the wingtip threads and the crew rim.** What is missing is the second tier.
+Open `harness-out/ships-r14/lead-zoom.jpg`: our Hauler and Scout beside the mockup's two haulers, at
+the same size and enlarged the same way. Three differences explain the word "plastic".
+
+1. **The paint is too bright and too even.** Our teal is near full strength and one tone across a
+   plane; the mockup's is a middle tone, darker at the edges, with one soft highlight.
+   - Take the crew paint down to a middle value, and keep the hue. The brightest things on a ship are
+     its canopy, a tight highlight and its engines, in that order at rest and engines first at thrust.
+   - Each big plane carries a soft gradient, a slightly lighter worn edge and a darker seam round it.
+   - *Limit:* inside one plane the tones stay within about 20% of each other. The blur sheet must
+     still beat the mockup's contrast figure (.140), so masses never dissolve again.
+2. **The gaps are black holes.** Between our blocks you see nothing; in the mockup you see machinery.
+   Fill every gap with dark metal that takes light: pipes, ribs and brackets with a cool top edge.
+   Nothing between two blocks of one hull is darker than the floor's pool.
+3. **No middle scale.** Add it as marks 2 to 4 px wide at play size, and let the count be the limit:
+   for each ship at most eight dark panel seams, four vents or hatches, four small yellow or cream
+   dabs and two pipe runs. Put them on the body and wings or booms, none on the canopy.
+4. **Four materials that answer light differently:** painted plate (soft, broad highlight), bare metal
+   (tight, bright; nozzles, pipes, claw), dark machinery (thin cool edge only) and glass (one hard
+   glint that slides with the roll). Cream and orange parts are paint too: tone them down with it.
+5. **Measure both tiers.** Beside the blur figure report the fine figure: the contrast that the blur
+   removes, for both ships and the mockup, on the same crops. Land within 15% of the mockup's, and
+   not above it: rounds 9 to 12 failed by having more than the eye can use.
+   Points 6 to 9 are smaller, from the live flight and clips.
+6. **Contour lock and high speed:** fat white and lavender blades bury the plume. Find what draws them
+   (wake, streak or floor crest) before changing anything. Crew tint, thinner, at most half the
+   brightness of the engine core, and none ahead of the hull.
+7. **Grounding:** keep the dark pool, and lay two things on it: a soft hull shadow that shifts with the
+   roll, and a crew-colored engine glow on the floor behind the nozzles that rises with thrust. The
+   glow must be seen in a straight cruise.
+8. **Muzzle:** flash at the visible barrels and light the hull beside them. The bolt keeps the path the
+   server gives it. If the two do not meet, move the drawn barrels, not the shot.
+9. **Small motion:** nozzles lean into the turn, the claw lags a little, and the Hauler rolls in and
+   settles more slowly than the Scout. Drawing only: no change to how a ship flies.
+
+Not yours: engine sound (the sound piece has it), the floor's own light and the title's landing.
+Judge stills at 100% size on the phone, next to the gold rock. The ship should look the dearer thing.

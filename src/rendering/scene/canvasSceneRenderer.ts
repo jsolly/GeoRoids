@@ -133,8 +133,13 @@ const LOCK_GLOW_RINGS = 6;
 const SURGE_CSS = 4;
 /** Only swells at least this wide (world units) light the ink: a wake's many narrow ones light the ground alone. */
 const SURGE_INK_RADIUS = 60;
+/**
+ * The share of a light thrown over the ground that the twin lays on it. The GL composite holds each
+ * light to what the dark ground under it can show; the twin adds light flat, so it lays on less.
+ */
+const GROUND_SHOWS = 0.4;
 /** How much of the surge's light lands on ordinary lit ground, faces turned to it and away averaged. */
-const SURGE_GROUND = (FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1) * 0.5;
+const SURGE_GROUND = (FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1) * 0.5 * GROUND_SHOWS;
 /** The twin works out each headlight beam at this many points along it, and half as many across. */
 const HEADLIGHT_POINTS = 96;
 const beamSample = { light: 0, shade: 0 };
@@ -323,7 +328,7 @@ export class CanvasSceneRenderer {
       const x = rows[o] as number;
       const y = rows[o + 1] as number;
       const reach = rows[o + 2] as number;
-      const strength = (rows[o + 3] as number) * FLOOR_LIGHT.groundGlow;
+      const strength = (rows[o + 3] as number) * FLOOR_LIGHT.groundGlow * GROUND_SHOWS;
       const glow = ctx.createRadialGradient(x, y, 0, x, y, reach);
       for (const [at, share] of GROUND_FALLOFF) {
         glow.addColorStop(

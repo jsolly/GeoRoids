@@ -7,13 +7,7 @@
  */
 
 import type { Coarser } from '../hangar/hero/coarser';
-import {
-  caughtUp,
-  type GlProgram,
-  linkProgram,
-  made,
-  programsLinked,
-} from '../hangar/hero/glProgram';
+import { type GlProgram, linkProgram, made } from '../hangar/hero/glProgram';
 import { HeroPass } from '../hangar/hero/heroPass';
 import { CONTOUR_INK, FLOOR_LIGHT_GLSL } from '../scene/floorLook';
 import { ROCK_FACE_GLSL } from '../scene/rockLight';
@@ -646,25 +640,6 @@ export class GlStageRenderer {
     }
   }
 
-  /**
-   * Has `draw` paint the first picture, a step each frame so the page is never held. The browser
-   * builds the programs beside the page, but every question about one waits in the graphics card's
-   * queue, behind other tabs too: it is asked once they are done, about one program at a time.
-   */
-  *firstPicture(draw: () => void): Generator<false, void> {
-    const { gl } = this;
-    while (!programsLinked(gl)) {
-      yield false;
-    }
-    yield* caughtUp(gl);
-    for (const { program } of [...this.programs(), ...this.pass.programs()]) {
-      gl.useProgram(program);
-      yield false;
-    }
-    draw();
-    yield* caughtUp(gl);
-  }
-
   private buffer(data: Float32Array, usage: number = this.gl.STATIC_DRAW): WebGLBuffer {
     const gl = this.gl;
     const buffer = made(gl.createBuffer());
@@ -1199,20 +1174,6 @@ export class GlStageRenderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
 
-  private programs(): readonly GlProgram<string>[] {
-    return [
-      this.rock,
-      this.line,
-      this.glow,
-      this.fire,
-      this.decal,
-      this.dome,
-      this.moon,
-      this.veil,
-      this.shimmer,
-    ];
-  }
-
   dispose(): void {
     const gl = this.gl;
     this.pass.dispose();
@@ -1236,7 +1197,17 @@ export class GlStageRenderer {
     gl.deleteVertexArray(this.glowVao);
     gl.deleteVertexArray(this.fireVao);
     gl.deleteVertexArray(this.decalVao);
-    for (const { program } of this.programs()) {
+    const programs: readonly GlProgram<string>[] = [
+      this.rock,
+      this.line,
+      this.glow,
+      this.fire,
+      this.decal,
+      this.dome,
+      this.moon,
+      this.veil,
+    ];
+    for (const { program } of programs) {
       gl.deleteProgram(program);
     }
   }

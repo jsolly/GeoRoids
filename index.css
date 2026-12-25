@@ -65,11 +65,12 @@
     height: 100dvh;
     z-index: 0;
     pointer-events: none;
+    background: var(--palette-bg, #000011);
   }
 
-  /* Out of the page until its first picture is drawn: in it, the page would wait for that picture. */
-  #title-stage:not([data-painted]) {
-    display: none;
+  /* From its first picture on, the stage paints its own sky, and its reveal opens onto play. */
+  #title-stage[data-painted] {
+    background: none;
   }
 
   /* After play starts, the stage stays up only to finish the launch and open onto play. */

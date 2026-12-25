@@ -370,37 +370,6 @@ function fieldScene(layout) {
   return { observer: crew[0], wingmen: [crew[1], crew[2]], rocks: placed };
 }
 
-/**
- * The crew on a small circle amid rocks of every mineral, on the steep, close-lined slope
- * south-east of Town Square: where the ground is loudest under the most to look at.
- */
-const STEEPS = { x: 1016, y: 496, radius: 110 };
-
-function beltScene({ profile }) {
-  const phone = profile.touch === true;
-  const { radius } = STEEPS;
-  const at = (x, y) => ({ x: STEEPS.x + x, y: STEEPS.y + y });
-  const rocks = [];
-  for (const [index, [along, across, material, size, spin]] of FIELD.entries()) {
-    // Off the flown circle, however close the phone's narrower layout would put it.
-    const away = Math.hypot(along, across);
-    const out = Math.max(phone ? 0.62 : 1, (radius + HAULER_R + size + RING_GAP) / away);
-    const spot = phone ? at(across * out, along * out) : at(along * out, across * out);
-    const clear = ({ at: other, size: beside }) =>
-      Math.hypot(spot.x - other.x, spot.y - other.y) > size + beside + 16;
-    if (rocks.every(clear)) {
-      rocks.push({ name: `belt-${index}`, material, size, spin, look: index % 5, at: spot });
-    }
-  }
-  const onCircle = (turn) => at(Math.cos(turn) * radius, Math.sin(turn) * radius);
-  return {
-    observer: onCircle(-Math.PI / 2),
-    wingmen: [onCircle(Math.PI * 0.83), onCircle(Math.PI * 0.17)],
-    rocks,
-    holdField: true,
-  };
-}
-
 export const scenarios = {
   'title-rest': {
     description: 'Title at rest for eleven seconds on the Scout, then the Hauler chosen.',
@@ -502,15 +471,6 @@ export const scenarios = {
     ],
   },
 
-  'hangar-hands': {
-    description:
-      'Title hangar by hand: zoom in and out, point at a part, press it, then refit by keyboard.',
-    observerKit: 'scout',
-    pilots: 1,
-    join: 'manual',
-    steps: [{ action: 'wait', ms: 1200 }, { action: 'hangarHands' }],
-  },
-
   'fly-cruise': {
     description: 'Free flight past rocks with two wingmen in formation.',
     observerKit: 'scout',
@@ -524,28 +484,6 @@ export const scenarios = {
         captures: [
           { atMs: 2500, name: 'cruise-a' },
           { atMs: 6000, name: 'cruise-b' },
-        ],
-      },
-    ],
-  },
-
-  'floor-belt': {
-    description:
-      'Three pilots circle among twenty rocks of every mineral on steep, close-lined ground: ' +
-      'whether hulls and rocks lead and the floor stays under them.',
-    observerKit: 'scout',
-    stage: beltScene,
-    steps: [
-      { action: 'wingmen', mode: 'orbit', fire: false },
-      {
-        action: 'cruise',
-        ms: 7000,
-        radius: STEEPS.radius,
-        offsetY: STEEPS.radius,
-        captures: [
-          { atMs: 1200, name: 'belt-a' },
-          { atMs: 3500, name: 'belt-b' },
-          { atMs: 6000, name: 'belt-c' },
         ],
       },
     ],
@@ -682,6 +620,47 @@ export const scenarios = {
     ],
   },
 
+  'break-minerals': {
+    description:
+      'Break one rock of each mineral in turn, ice, crystal, rubble and metal, from one spot: ' +
+      'judge how each comes apart.',
+    observerKit: 'scout',
+    pilots: 1,
+    // One rock on each side of the ship, all in range, so it only turns to the next.
+    stage: (layout) => {
+      const size = 40;
+      const reach = size + layout.profile.standoff + 20;
+      const sides = [
+        ['ice', layout.at(reach)],
+        ['crystal', layout.at(0, reach)],
+        ['rubble', layout.at(-reach)],
+        ['metal', layout.at(0, -reach)],
+      ];
+      return {
+        observer: layout.at(0),
+        rocks: sides.map(([material, at], look) => ({
+          name: material,
+          material,
+          size,
+          look,
+          spin: 0.004,
+          // Metal alone spends health hit by hit; the others break on their first bolt.
+          ...(material === 'metal' ? { health: 60 } : {}),
+          at,
+        })),
+      };
+    },
+    steps: ['ice', 'crystal', 'rubble', 'metal'].flatMap((rock) => [
+      {
+        action: 'mine',
+        rock,
+        breakDelayMs: 130,
+        captures: { approach: rock, break: `${rock}-break`, after: `${rock}-debris` },
+      },
+      { action: 'wait', ms: 1000 },
+    ]),
+  },
+
   'mine-chain': {
     description:
       'Break two gold rocks in a row, one behind the other, so the second break earns the CHAIN ' +
@@ -766,6 +745,22 @@ export const scenarios = {
     ],
   },
 
+  'tow-fire': {
+    description: 'Hauler fires three bolts, then throws the tow cable while they fly.',
+    observerKit: 'hauler',
+    pilots: 1,
+    stage: (layout) => haulScene(layout, { material: 'ice', size: 34 }),
+    steps: [
+      {
+        action: 'tow',
+        rock: 'cargo',
+        shotsFirst: 3,
+        dragMs: 2500,
+        captures: { aim: 'aim', attach: 'attach' },
+      },
+    ],
+  },
+
   deliver: {
     description: 'Tow a rock into the Town Square furnace intake.',
     observerKit: 'hauler',
@@ -826,6 +821,38 @@ export const scenarios = {
     ],
   },
 
+  'heavy-damage': {
+    description:
+      'A half-broken hull rams a rock, which leaves it a quarter, and flies on: judge the ' +
+      'scorched plating, the smoke and the sparks at a half and at a quarter.',
+    observerKit: 'scout',
+    pilots: 1,
+    // Just under half left, and no spawn protection to wait out. The hull mends about 5 points
+    // before the ram, the one `take-damage` makes, which costs 25; the flight on is over before
+    // it mends again, 5 s after a blow.
+    stage: (layout) => ({
+      observer: layout.at(0),
+      hulls: { Vega: 0.45 },
+      joinProtection: false,
+      rocks: [{ name: 'wall', material: 'rubble', size: 40, at: layout.at(420) }],
+    }),
+    steps: [
+      { action: 'capture', name: 'half', delayMs: 300 },
+      { action: 'ram', rock: 'wall', captures: { impact: 'impact', after: 'quarter' } },
+      // Back to open ground, away from the rock.
+      {
+        action: 'cruise',
+        ms: 4000,
+        radius: 120,
+        offsetY: 260,
+        captures: [
+          { atMs: 1200, name: 'limping-a' },
+          { atMs: 3000, name: 'limping-b' },
+        ],
+      },
+    ],
+  },
+
   'sound-session': {
     description:
       'About four minutes for the ear: one Hauler flies, mines, is struck twice, flies on, hauls a ' +
@@ -859,9 +886,7 @@ export const scenarios = {
       { action: 'ram', rock: 'wall-2' },
       { action: 'flyTo', target: { x: -2300, y: -1300 }, arrive: 120, brake: false },
       { action: 'cruise', ms: 12_000, radius: 260 },
-      // Straight at the cargo and short of it, so the nose is on it when the line is thrown: a
-      // phone's stick does not finish a half turn in place.
-      { action: 'flyTo', target: { x: -2100, y: 0 }, arrive: 250, timeoutMs: 30_000 },
+      { action: 'flyTo', target: { x: -1890, y: 0 }, arrive: 60, timeoutMs: 30_000 },
       { action: 'tow', rock: 'cargo' },
       { action: 'deliver', furnace: TOWN, timeoutMs: 60_000 },
       { action: 'cruise', center: 'town', radius: 260, ms: 24_000 },
@@ -1093,34 +1118,6 @@ export const scenarios = {
     ],
   },
 
-  'hud-lost': {
-    description:
-      'A partner is destroyed: Orion flies beside the observer, then its ship is lost on screen, ' +
-      'the call and the marker where it fell, and the pair flies on past the place; then Lyra far off.',
-    observerKit: 'scout',
-    wingmanKits: ['hauler', 'scout'],
-    stage: (layout) => flightScene(layout, { ringRadius: 640 }),
-    steps: [
-      { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'cruise', ms: 3000, radius: 320 },
-      { action: 'wreck', pilot: 'Orion' },
-      {
-        action: 'cruise',
-        ms: 6000,
-        radius: 320,
-        captures: [
-          { atMs: 700, name: 'lost' },
-          { atMs: 2600, name: 'waiting' },
-          { atMs: 5500, name: 'after' },
-        ],
-      },
-      { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 9] },
-      { action: 'cruise', ms: 4000, radius: 320 },
-      { action: 'wreck', pilot: 'Lyra' },
-      { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 700, name: 'lost-far' }] },
-    ],
-  },
-
   'town-square': {
     description: 'Visit Town Square: arrival, a lap of the hearth and its menu.',
     observerKit: 'scout',
@@ -1182,7 +1179,7 @@ function withCrew(name) {
     ],
   };
 }
-for (const name of ['tow', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
+for (const name of ['tow', 'tow-fire', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
   scenarios[`${name}-crew`] = withCrew(name);
 }
 

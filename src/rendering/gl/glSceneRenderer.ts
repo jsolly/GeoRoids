@@ -731,7 +731,7 @@ export class GlSceneRenderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    // Floor: contours, then stars, conduits, spokes and the boundary.
+    // Floor: contours, then stars, conduits and the boundary.
     gl.useProgram(this.line.program);
     const lu = this.line.uniforms;
     gl.uniform4f(lu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);

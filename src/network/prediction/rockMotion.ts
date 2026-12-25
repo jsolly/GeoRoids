@@ -74,8 +74,8 @@ const TURNED_SPEED = 0.001;
 const COAST_FIELDS = 6;
 /** A drawn rock further than this from its corrected pose jumps there instead of easing. */
 const ROCK_SNAP_PX = 160;
-/** Per-frame retention of a rock's drawn error: a 150 ms time constant. */
-const ERROR_RETENTION = Math.exp(-1 / 9);
+/** Per-frame retention of a rock's drawn error: a 100 ms time constant. */
+const ERROR_RETENTION = Math.exp(-1 / 6);
 /** The drawn error never closes faster than this, so a large correction reads as motion. */
 const ERROR_STEP_CAP_PX = 4;
 /** Below this a correction is not worth counting. */
@@ -86,7 +86,9 @@ const NOTICEABLE_PX = 0.5;
  * of it) spans two trips and the delay: about 40 ticks at 150 ms each way.
  */
 const MAX_SHIFT_TICKS = 60;
-/** A drawn timeline behind its mode's tick closes at least this many ticks a frame... */
+/** Per-frame retention of how far a drawn timeline sits behind its mode's tick: 150 ms. */
+const SHIFT_RETENTION = Math.exp(-1 / 9);
+/** It closes at least this many ticks a frame... */
 const SHIFT_MIN_STEP = 0.25;
 /** ...and one ahead of it runs at least half speed: it closes at most this much a frame. */
 const SHIFT_AHEAD_STEP = 0.5;
@@ -270,6 +272,8 @@ class RockTrack implements PredictedRock {
   coastFrom = Number.NaN;
   /** The coasting rock's pose at every tick from `coastFrom` to `coastTick`, `COAST_FIELDS` each. */
   readonly coasted: number[] = [];
+  /** The tick `body` was last sampled at; undefined until the rock is first drawn from samples. */
+  sampledTick: number | undefined;
   /** The next sent pose whose contact `forward` has yet to meet. */
   nextPose: number | undefined;
   errorX = 0;
@@ -505,7 +509,7 @@ function haulingCable(hull: PredictingHull, roid: Roid, crew: number): TowCable 
  * hull is still shoving, and the rocks it shoves that one into, stay where
  * the server will put them, and every snapshot is folded in. The correction
  * leaves the simulated rock exactly on the forwarded pose and moves the drawn
- * rock there over about 150 ms, never faster than 4 px a frame; past
+ * rock there over about 100 ms, never faster than 4 px a frame; past
  * `ROCK_SNAP_PX` it jumps.
  *
  * Every other rock is **interpolated**: drawn about 100 ms behind the newest
@@ -607,6 +611,7 @@ export class RockMotion {
     track.unreconciled = true;
     if (blend && drawnTick !== undefined && this.sampleAt(track, drawnTick, this.after)) {
       this.blendInterpolated(track, this.before, this.after);
+      this.takeSample(track, drawnTick, this.after);
     }
     if (fresh) {
       // Until the first frame places it, a new rock stands where the server put it.
@@ -942,13 +947,9 @@ export class RockMotion {
     const base = renderTick ?? track.samples.newestTick() ?? drawnTick;
     track.shift = clampShift(drawnTick - base);
     // The pose drawn last frame stood a tick before this frame's; this frame's step follows.
-    this.sampleAt(track, (this.interpolatedTick(track, base) ?? base) - 1, this.drawn);
-    track.body.position.x = this.drawn.x;
-    track.body.position.y = this.drawn.y;
-    track.body.velocity.x = this.drawn.vx;
-    track.body.velocity.y = this.drawn.vy;
-    track.body.angle = this.drawn.angle;
-    track.body.angularVelocity = this.drawn.spin;
+    const lastTick = (this.interpolatedTick(track, base) ?? base) - 1;
+    this.sampleAt(track, lastTick, this.drawn);
+    this.takeSample(track, lastTick, this.drawn);
     this.setError(track, drawnX, drawnY, drawnAngle);
   }
 
@@ -984,7 +985,7 @@ export class RockMotion {
     const speed = track.predicted
       ? Math.hypot(track.shiftVx, track.shiftVy)
       : Math.hypot(track.body.velocity.x, track.body.velocity.y);
-    let step = Math.max(SHIFT_MIN_STEP, -shift * (1 - ERROR_RETENTION));
+    let step = Math.max(SHIFT_MIN_STEP, -shift * (1 - SHIFT_RETENTION));
     if (speed * step > ERROR_STEP_CAP_PX) {
       step = ERROR_STEP_CAP_PX / speed;
     }
@@ -1050,15 +1051,42 @@ export class RockMotion {
       // Past the coast the samples hold, so a shift reaching beyond it shows nothing.
       track.shift = Math.min(track.shift, Math.max(0, tick - renderTick));
     }
-    const body = track.body;
-    body.position.x = this.drawn.x;
-    body.position.y = this.drawn.y;
-    body.velocity.x = this.drawn.vx;
-    body.velocity.y = this.drawn.vy;
-    body.angle = this.drawn.angle;
-    body.angularVelocity = this.drawn.spin;
+    this.easeLeap(track, tick, this.drawn);
+    this.takeSample(track, tick, this.drawn);
     this.decayError(track);
     this.writeDrawn(track);
+  }
+
+  /** An interpolated rock's body is its samples at the tick it is drawn at. */
+  private takeSample(track: RockTrack, tick: number, pose: SampledPose): void {
+    const body = track.body;
+    body.position.x = pose.x;
+    body.position.y = pose.y;
+    body.velocity.x = pose.vx;
+    body.velocity.y = pose.vy;
+    body.angle = pose.angle;
+    body.angularVelocity = pose.spin;
+    track.sampledTick = tick;
+  }
+
+  /**
+   * A blow the server read late has been carrying the rock off since the hull flew it
+   * (`carryBlow`), so between two rows the rock leaps by all it drifted meanwhile. What the
+   * samples move past the rock's own speed becomes drawn error, which eases away.
+   */
+  private easeLeap(track: RockTrack, tick: number, pose: SampledPose): void {
+    if (track.sampledTick === undefined) {
+      return;
+    }
+    const { position, velocity, angle, angularVelocity } = track.body;
+    const half = (tick - track.sampledTick) / 2;
+    const flown = this.before;
+    flown.x = position.x + (velocity.x + pose.vx) * half;
+    flown.y = position.y + (velocity.y + pose.vy) * half;
+    flown.angle = angle + (angularVelocity + pose.spin) * half;
+    if (Math.hypot(pose.x - flown.x, pose.y - flown.y) > NOTICEABLE_PX) {
+      this.blendInterpolated(track, flown, pose);
+    }
   }
 
   /**

@@ -31,7 +31,7 @@ Tone = Callable[[Vector, str], float]
 
 MATERIALS = (
     "paint ceramic steel mech glass hot light rubber copper amber slate lamp stencil foil deck "
-    "heat carbon bore enamel bone cell lens floor gold"
+    "heat carbon bore enamel bone cell lens floor gold cloth visor screen"
 ).split()
 
 FORE: P3 = (1, 0, 0)
@@ -167,7 +167,24 @@ class Baked:
     edge: np.ndarray
     #: Light its own lamps spill here: above 0 the crew's colour, below 0 a warm lamp's.
     spill: np.ndarray
+    #: Where a corner lies on its plate, and the plate's size: `heroLight.ts` cuts the plate into panels by these.
+    along: np.ndarray
+    across: np.ndarray
+    length: np.ndarray
+    width: np.ndarray
+    #: How hard the piece is worn, 0 to 1.
+    worn: np.ndarray
+    #: 1 on what only stood round the part while it was baked.
+    ghost: np.ndarray
     index: np.ndarray
+
+
+#: Every per-corner number of `Baked` after its position, normal and material.
+SCALARS = ("tone", "open", "edge", "spill", "along", "across", "length", "width", "worn", "ghost")
+#: The bmesh layer that carries where a corner lies on its plate.
+PLATE_LAYER = "plate"
+#: How worn a piece is unless told: only its most rubbed edges show metal.
+WORN = 0.3
 
 
 @dataclass
@@ -177,8 +194,13 @@ class Piece:
     split: float
     #: Points along the piece's outer edges as they were before rounding: wear starts there.
     edges: np.ndarray
+    #: Length and width of the plate the shader cuts into panels; nothing where the piece is left whole.
+    plate: P2 | None = None
+    worn: float = WORN
     #: The source line that made it, for weighing a part.
     made: str = ""
+    #: Only there to shade and light the rest: it is baked round, and left out of the part.
+    ghost: bool = False
 
 
 @dataclass
@@ -191,6 +213,14 @@ class Part:
     pieces: list[Piece] = field(default_factory=list)
     matrix: Matrix = field(default_factory=lambda: Matrix.Identity(4))
     tones: int = 0
+    ghosts: bool = False
+
+    @contextmanager
+    def surroundings(self) -> Iterator[None]:
+        """What is built here stands round the part when it is baked, and belongs to another."""
+        before, self.ghosts = self.ghosts, True
+        yield
+        self.ghosts = before
 
     @contextmanager
     def at(
@@ -236,6 +266,8 @@ class Part:
         split: float | None = None,
         smooth: float = 40,
         bevel_material: str | None = None,
+        plate: P2 | None = None,
+        worn: float = WORN,
     ) -> None:
         bm.normal_update()
         mesh = bpy.data.meshes.new(self.name)
@@ -283,7 +315,7 @@ class Part:
             tone = (self.tones * 0.618034) % 1
         world = np.array(self.matrix)
         self.pieces.append(
-            Piece(made, tone, split or self.split, edges @ world[:3, :3].T + world[:3, 3], _caller())
+            Piece(made, tone, split or self.split, edges @ world[:3, :3].T + world[:3, 3], plate, worn, _caller(), self.ghosts)
         )
 
     @staticmethod
@@ -374,11 +406,12 @@ class Part:
         inner: str | None = None,
         shrink: float = 0,
         steps: int = 4,
+        plated: bool = False,
         **finish: object,
     ) -> None:
         """
         A flat plate of any outline, its corners rounded by `corner`, pierced by `holes` (walls in
-        `inner`), and drawn in by `shrink` toward its far face.
+        `inner`), and drawn in by `shrink` toward its far face; `plated` cuts its face into panels.
         """
         ring = rounded(outline, corner, steps)
         if _area(ring) < 0:
@@ -426,6 +459,15 @@ class Part:
                 face.material_index = wall if on_hole else outer
         if plane == "xz":
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        if plated:
+            low = Vector((min(p[0] for p in ring), min(p[1] for p in ring)))
+            high = Vector((max(p[0] for p in ring), max(p[1] for p in ring)))
+            spot = {v: Vector(flat[i]) - low for layer in layers for i, v in enumerate(layer)}
+            layer = bm.loops.layers.uv.new(PLATE_LAYER)
+            for face in bm.faces:
+                for loop in face.loops:
+                    loop[layer].uv = spot[loop.vert]
+            finish["plate"] = tuple(high - low)
         bmesh.ops.dissolve_limit(
             bm, angle_limit=math.radians(1), verts=bm.verts, edges=bm.edges, delimit={"MATERIAL"}
         )
@@ -443,12 +485,13 @@ class Part:
         squash: float = 1,
         closed: bool = False,
         arc_steps: int | None = None,
+        plated: bool = False,
         **finish: object,
     ) -> None:
         """
         A turned part: `profile` is (along, radius) pairs. Its ends are capped where they stop short
         of the axis; `closed` joins the last point back to the first instead (a ring). Every corner
-        carries a `fillet`; `material` may name one per band.
+        carries a `fillet`; `material` may name one per band; `plated` cuts its skin into panels.
         """
         points = [(float(a), max(0.0, float(r))) for a, r in profile]
         bands = [material] * len(points) if isinstance(material, str) else list(material)
@@ -489,17 +532,29 @@ class Part:
                     ]
                 )
         spans = len(line) if closed else len(line) - 1
+        layer = bm.loops.layers.uv.new(PLATE_LAYER) if plated else None
+        reach = [0.0]
+        for (a0, r0, _), (a1, r1, _) in pairwise(line):
+            reach.append(reach[-1] + math.hypot(a1 - a0, r1 - r0))
+        round_ = 2 * math.pi * widest
         for i in range(spans):
             low, high = rings[i], rings[(i + 1) % len(rings)]
             which = MATERIALS.index(bands[line[i][2] % len(bands)])
             for k in range(sides):
                 n = (k + 1) % sides
                 corners = [low[k % len(low)], low[n % len(low)], high[n % len(high)], high[k % len(high)]]
-                corners = [v for j, v in enumerate(corners) if v is not corners[j - 1]]
-                if len(corners) > 2:
-                    bm.faces.new(corners).material_index = which
+                spots = [(reach[i], k), (reach[i], k + 1), (reach[(i + 1) % len(reach)], k + 1), (reach[(i + 1) % len(reach)], k)]
+                kept = [j for j, v in enumerate(corners) if v is not corners[j - 1]]
+                if len(kept) > 2:
+                    face = bm.faces.new([corners[j] for j in kept])
+                    face.material_index = which
+                    if layer:
+                        for loop, j in zip(face.loops, kept, strict=True):
+                            loop[layer].uv = (spots[j][0], spots[j][1] / sides * round_)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bmesh.ops.transform(bm, matrix=Matrix.Translation(at) @ turned, verts=bm.verts)
+        if plated:
+            finish["plate"] = (reach[-1], round_)
         self._finish(bm, **finish)
 
     def ring(
@@ -646,22 +701,38 @@ class Part:
         caps: bool = True,
         closed: bool = True,
         thickness: float = 0,
+        plated: bool = False,
         **finish: object,
     ) -> None:
         """
         A skin over rings of equal point count. `closed` joins each ring round; an open skin with
-        `thickness` becomes a closed shell standing that far in from the surface.
+        `thickness` becomes a closed shell standing that far in from the surface. `plated` cuts it into panels.
         """
         bm = bmesh.new()
         grid = [[bm.verts.new(p) for p in ring] for ring in rings]
+        layer = bm.loops.layers.uv.new(PLATE_LAYER) if plated else None
+        if plated:
+            # Even steps along the middle of the plate, so its panels run with its sides.
+            points = [[Vector(p) for p in ring] for ring in rings]
+            mid, half = len(points) // 2, len(points[0]) // 2
+            far = [0.0]
+            for a, b in pairwise(points):
+                far.append(far[-1] + ((b[0] - a[0]).length + (b[half] - a[half]).length + (b[-1] - a[-1]).length) / 3)
+            wide = [0.0]
+            for a, b in pairwise([*points[mid], *(points[mid][:1] if closed else [])]):
+                wide.append(wide[-1] + (b - a).length)
+            finish["plate"] = (far[-1], wide[-1])
         pick = material if callable(material) else (lambda _i, _k: material)
         across = len(grid[0])
         for i in range(len(grid) - 1):
             for k in range(across if closed else across - 1):
                 n = (k + 1) % across
-                bm.faces.new((grid[i][k], grid[i][n], grid[i + 1][n], grid[i + 1][k])).material_index = (
-                    MATERIALS.index(pick(i, k))
-                )
+                face = bm.faces.new((grid[i][k], grid[i][n], grid[i + 1][n], grid[i + 1][k]))
+                face.material_index = MATERIALS.index(pick(i, k))
+                if layer:
+                    spots = ((far[i], wide[k]), (far[i], wide[k + 1]), (far[i + 1], wide[k + 1]), (far[i + 1], wide[k]))
+                    for loop, spot in zip(face.loops, spots, strict=True):
+                        loop[layer].uv = spot
         if closed and caps:
             bm.faces.new(grid[0]).material_index = MATERIALS.index(pick(0, 0))
             bm.faces.new(grid[-1]).material_index = MATERIALS.index(pick(len(grid) - 2, 0))
@@ -695,6 +766,7 @@ class Part:
         grid: tuple[int, int] = (8, 6),
         gap: float = 0.0,
         bevel: float = 0.0016,
+        plated: bool = True,
         **finish: object,
     ) -> None:
         """
@@ -709,7 +781,7 @@ class Part:
             rows.append([surface(*near.lerp(far, k / grid[1])) for k in range(grid[1] + 1)])
         if gap:
             rows = _drawn_in(rows, gap)
-        self.loft(rows, material, closed=False, thickness=thickness, bevel=bevel, angle=50, **finish)
+        self.loft(rows, material, closed=False, thickness=thickness, bevel=bevel, angle=50, plated=plated, **finish)
 
     # --- the bake ---------------------------------------------------------------------------
 
@@ -721,7 +793,7 @@ class Part:
             print(self.name, sum(w for w, _ in weights), [f"{w}@{self.pieces[i].made}" for w, i in weights[:14]])
         offsets = np.cumsum([0, *[len(r.position) for r in rows]])
         joined = Baked(
-            *(np.concatenate([getattr(r, k) for r in rows]) for k in ("position", "normal", "material", "tone", "open", "edge", "spill")),
+            *(np.concatenate([getattr(r, k) for r in rows]) for k in ("position", "normal", "material", *SCALARS)),
             index=np.concatenate([r.index + o for r, o in zip(rows, offsets, strict=False)]),
         )
         joined.open, joined.spill = _open_sky(joined, reach, rays)
@@ -729,7 +801,8 @@ class Part:
         for _ in range(2):
             joined = _split_lamplight(joined)
             joined.open, joined.spill = _open_sky(joined, reach, rays)
-        return joined
+        return _without(joined, joined.ghost > 0)
+
 
 
 _QUAD = ((-1, -1), (1, -1), (1, 1), (-1, 1))
@@ -810,11 +883,15 @@ def _corners(piece: Piece) -> Baked:
     position = at.reshape(-1, 3)[where].astype(np.float64)
     normal = normals.reshape(-1, 3).astype(np.float64)
     tri = loops
+    spot = np.zeros(count * 2, np.float32)
+    if piece.plate:
+        mesh.uv_layers[PLATE_LAYER].data.foreach_get("uv", spot)
     rows = np.concatenate(
         [
             position[tri].reshape(-1, 3).round(6),
             normal[tri].reshape(-1, 3).round(4),
             np.repeat(kinds, 3)[:, None],
+            spot.reshape(-1, 2)[tri].reshape(-1, 2).round(5),
         ],
         axis=1,
     )
@@ -837,6 +914,12 @@ def _corners(piece: Piece) -> Baked:
         np.ones(len(unique)),
         _wear_reach(unique[:, :3], piece.edges),
         np.zeros(len(unique)),
+        unique[:, 7],
+        unique[:, 8],
+        np.full(len(unique), piece.plate[0] if piece.plate else 0.0),
+        np.full(len(unique), piece.plate[1] if piece.plate else 0.0),
+        np.full(len(unique), piece.worn),
+        np.full(len(unique), float(piece.ghost)),
         index,
     )
 
@@ -853,7 +936,7 @@ def _split_lamplight(part: Baked) -> Baked:
     sharp = np.abs(part.spill[sides[:, 0]] - part.spill[sides[:, 1]]) > LAMP_STEP
     # Told by place, so two faces that only touch along a hard edge split it alike and leave no gap.
     chosen = {frozenset((key[a], key[b])) for a, b in sides[long & sharp].tolist()}
-    names = ("position", "normal", "material", "tone", "open", "edge", "spill")
+    names = ("position", "normal", "material", *SCALARS)
     columns = [np.asarray(getattr(part, name), dtype=float).reshape(len(key), -1) for name in names]
     rows, index = _split(
         np.concatenate(columns, axis=1),
@@ -908,6 +991,16 @@ def _split(
         place = np.concatenate([place, added])
 
 
+def _without(part: Baked, gone: np.ndarray) -> Baked:
+    """`part` less the corners that are `gone` and their triangles."""
+    if not gone.any():
+        return part
+    kept = ~gone
+    place = np.cumsum(kept) - 1
+    columns = (getattr(part, name)[kept] for name in ("position", "normal", "material", *SCALARS))
+    return Baked(*columns, index=place[part.index[kept[part.index[:, 0]]]])
+
+
 def _wear_reach(points: np.ndarray, edges: np.ndarray) -> np.ndarray:
     """How far each corner stands from the piece's nearest outer edge, up to 1."""
     if not len(edges):
@@ -929,6 +1022,7 @@ def _open_sky(part: Baked, reach: float, rays: int) -> tuple[np.ndarray, np.ndar
     tree = BVHTree.FromPolygons(part.position.tolist(), part.index.tolist(), epsilon=0)
     glow = np.zeros(len(MATERIALS))
     glow[MATERIALS.index("light")] = 1
+    glow[MATERIALS.index("screen")] = 1
     glow[MATERIALS.index("lamp")] = -1
     lit = glow[part.material[part.index[:, 0]]].tolist()
     golden = math.pi * (3 - math.sqrt(5))

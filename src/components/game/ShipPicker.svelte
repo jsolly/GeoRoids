@@ -60,13 +60,12 @@
         <span class="card-foot">
           <span class="ship-text">
             <span class="ship-name">{ship.name}</span>
-            <span id={`ship-${ship.id}-job`} class="ship-job">{ship.job}</span>
+            <span class="ship-role">{ship.role}</span>
           </span>
           <RadioGroupItem
             id={`ship-${ship.id}`}
             value={ship.id}
             aria-label={ship.name}
-            aria-describedby={`ship-${ship.id}-job`}
             class="ship-radio after:hidden"
           />
         </span>
@@ -121,7 +120,9 @@
       linear-gradient(180deg, rgb(8 24 36 / 92%), rgb(4 9 19 / 94%)) padding-box,
       linear-gradient(135deg, rgb(148 197 255 / 34%), var(--rim)) border-box;
     cursor: pointer;
-    transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition:
+      transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      filter 160ms ease;
   }
   /* A light sweeps the card's face on hover; the card lifts, and presses in under a click. */
   .ship-card::after {
@@ -143,6 +144,7 @@
   .ship-card:hover:not(.disabled) {
     --rim: rgb(153 246 228 / 90%);
     transform: translateY(-3px);
+    filter: drop-shadow(0 6px 14px rgb(45 212 191 / 28%));
   }
   .ship-card:hover:not(.disabled)::after {
     opacity: 1;
@@ -172,11 +174,8 @@
       linear-gradient(#fcd34d, #fcd34d) 100% 0 / 22px 2px no-repeat,
       linear-gradient(#fcd34d, #fcd34d) 100% 0 / 2px 22px no-repeat,
       linear-gradient(#fcd34d, #fcd34d) 0 100% / 22px 2px no-repeat,
-      linear-gradient(#fcd34d, #fcd34d) 0 100% / 2px 22px no-repeat,
-      radial-gradient(farthest-side at 100% 0, rgb(252 211 77 / 40%), transparent) 100% 0 / 26px
-        26px no-repeat,
-      radial-gradient(farthest-side at 0 100%, rgb(252 211 77 / 40%), transparent) 0 100% / 26px
-        26px no-repeat;
+      linear-gradient(#fcd34d, #fcd34d) 0 100% / 2px 22px no-repeat;
+    filter: drop-shadow(0 0 5px rgb(252 211 77 / 70%));
     transition:
       opacity 160ms ease,
       inset 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -193,8 +192,8 @@
     opacity: 0.55;
   }
   .ship-card:focus-within:has(:focus-visible) {
-    outline: 3px solid #fcd34d;
-    outline-offset: -3px;
+    outline: 2px solid #5eead4;
+    outline-offset: -4px;
   }
   .portrait {
     position: relative;
@@ -260,7 +259,7 @@
     color: #fde68a;
     text-shadow: 0 0 14px rgb(252 211 77 / 45%);
   }
-  .ship-job {
+  .ship-role {
     color: #c3cede;
     font-size: 1rem;
     font-weight: 600;
@@ -290,30 +289,8 @@
       clip-path: inset(50%);
     }
   }
-  /* A short window: smaller pictures, and the cards speak for themselves. */
-  @media (max-height: 700px) and (min-width: 761px) {
-    .picker-legend {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-    .portrait {
-      height: 66px;
-    }
-    .ship-card {
-      padding-bottom: 5px;
-    }
-  }
-  /* An upright tablet has the height for the pictures. */
-  @media (min-width: 761px) and (max-aspect-ratio: 1 / 1) {
-    .portrait {
-      height: 128px;
-    }
-  }
   @media (max-width: 1100px) {
-    .ship-job {
+    .ship-role {
       font-size: 0.88rem;
       white-space: nowrap;
     }
@@ -336,20 +313,19 @@
       padding: 4px 8px 4px 4px;
     }
     .portrait {
-      flex: 0 1 60px;
+      flex: 0 0 72px;
       height: 46px;
     }
     .card-foot {
-      flex: 1 0 auto;
+      flex: 1;
+      min-width: 0;
     }
     .ship-name {
       font-size: 1.05rem;
       letter-spacing: 0.02em;
     }
-    .ship-job {
-      font-size: 0.8rem;
-      line-height: 1.2;
-      white-space: nowrap;
+    .ship-role {
+      display: none;
     }
     .ship-card :global(.ship-radio) {
       position: absolute;
@@ -357,17 +333,6 @@
       width: 100%;
       height: 100%;
       opacity: 0;
-    }
-  }
-  /* A small phone on its side: half its width holds both cards. */
-  @media (max-height: 520px) and (min-width: 561px) and (max-width: 760px) {
-    .portrait {
-      flex-basis: 46px;
-      height: 38px;
-    }
-    .ship-name {
-      font-size: 0.98rem;
-      letter-spacing: 0;
     }
   }
   @media (prefers-reduced-motion: reduce) {

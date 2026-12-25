@@ -99,6 +99,7 @@
       var(--spec-gold) 0 calc(10% - 2px),
       transparent calc(10% - 2px) 10%
     );
+    filter: drop-shadow(0 0 5px rgb(252 211 77 / 55%));
     transition: clip-path 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .spec-flash {
@@ -177,17 +178,6 @@
   .key-rival {
     display: inline-block;
     height: 12px;
-  }
-  @media (max-height: 700px) and (min-width: 761px) {
-    .ship-spec {
-      gap: 7px;
-    }
-    .spec-stats {
-      gap: 6px;
-    }
-    .spec-value {
-      font-size: 1.25rem;
-    }
   }
   /* Phones, upright or on their side: the four figures in two columns. */
   @media (max-width: 760px), (max-height: 520px) {

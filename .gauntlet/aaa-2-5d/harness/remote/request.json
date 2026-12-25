@@ -1,35 +1,118 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command-before-30-link",
+      "case": "before-30-link",
       "runner": "ubuntu-24.04",
-      "minutes": 15
+      "minutes": 30
+    },
+    {
+      "id": "command-before-30-stall",
+      "case": "before-30-stall",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-before-30-slow",
+      "case": "before-30-slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-after-30-link",
+      "case": "after-30-link",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-after-30-stall",
+      "case": "after-30-stall",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-after-30-slow",
+      "case": "after-30-slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-notau-30-link",
+      "case": "notau-30-link",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-notau-30-stall",
+      "case": "notau-30-stall",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-notau-30-slow",
+      "case": "notau-30-slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nofwd-30-link",
+      "case": "nofwd-30-link",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nofwd-30-stall",
+      "case": "nofwd-30-stall",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nofwd-30-slow",
+      "case": "nofwd-30-slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-noease-30-link",
+      "case": "noease-30-link",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-noease-30-stall",
+      "case": "noease-30-stall",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-noease-30-slow",
+      "case": "noease-30-slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nowin-30-link",
+      "case": "nowin-30-link",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nowin-30-stall",
+      "case": "nowin-30-stall",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
+    },
+    {
+      "id": "command-nowin-30-slow",
+      "case": "nowin-30-slow",
+      "runner": "ubuntu-24.04",
+      "minutes": 30
     }
   ],
-  "port": 4490,
-  "stackArgs": [],
-  "command": "'node' 'pages.mjs' 'o' '[{\"name\":\"a\",\"w\":1440,\"h\":900},{\"name\":\"b\",\"w\":768,\"h\":1024},{\"name\":\"c\",\"w\":360,\"h\":640,\"dpr\":2,\"touch\":true},{\"name\":\"d\",\"w\":390,\"h\":844,\"dpr\":2,\"touch\":true,\"kit\":\"hauler\"},{\"name\":\"e\",\"w\":1920,\"h\":1080}]'",
-  "askedAt": 1798190045619,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/pages",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/pages"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p15-title",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "f88135fcb90a99fb30b64be541b7767974838796 with uncommitted edits"
+  "collect": "gout",
+  "command": "mkdir -p gout; export SERVER_LOG_LEVEL=error TEST_SUITE=server\nIFS=- read -r a b c <<< \"$REMOTE_CASE\"; t=$PWD\nv=\"npx vitest run --config config/testing/vitest.ts\"\nif [ \"$a\" = honest ]; then RV_OUT=$t/gout/h.jsonl RV_FROM=$((b*100)) RV_TO=$((b*100+100)) $v tests/server/zz-rv-honest.test.ts; exit; fi\nif [ \"$a\" = before ]; then cp tests/server/server.helpers.ts tests/server/zz-ram-sync.test.ts \"$BESIDE_DIR/tests/server/\"; cd \"$BESIDE_DIR\"; fi\nRM=src/network/prediction/rockMotion.ts; GB=server/services/GameStateBroadcaster.ts\ncase $a in\n  notau) sed -i \"s#^const ERROR_RETENTION = Math.exp(-1 / 6)#const ERROR_RETENTION = Math.exp(-1 / 9)#\" $RM; grep -q \"ERROR_RETENTION = Math.exp(-1 / 9)\" $RM ;;\n  nofwd) sed -i \"s#^const ROCK_COAST_TICKS = 300;#const ROCK_COAST_TICKS = 300; const FWD = 60;#; s#targetTick - ROCK_COAST_TICKS#targetTick - FWD#\" $RM; grep -q \"targetTick - FWD\" $RM ;;\n  noease) sed -i \"s#^    this.easeLeap(.*##\" $RM; ! grep -q \"this.easeLeap(\" $RM ;;\n  nowin) sed -i \"s#(recipient.outstandingBytes >= SNAPSHOT_APPLIED_WINDOW_BYTES ||#(recipient.flights.length >= 8 || recipient.outstandingBytes >= SNAPSHOT_APPLIED_WINDOW_BYTES ||#\" $GB; grep -q \"flights.length >= 8\" $GB ;;\nesac || exit 9\nZZ_PRESS=0 ZZ_SIZE=$b ZZ_MODE=$c ZZ_FROM=1 ZZ_TO=600 ZZ_OUT=$t/gout/r.jsonl ZZ_STEPLOG=$t/gout/steps.txt $v tests/server/zz-ram-sync.test.ts",
+  "askedAt": 1798190045799,
+  "target": "39df061d1948d3880e9b60f51f27333da785116e with uncommitted edits",
+  "beside": "39df061d1948d3880e9b60f51f27333da785116e"
 }

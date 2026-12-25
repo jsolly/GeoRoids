@@ -182,6 +182,47 @@ const MATERIAL_LOOK = {
   glassGlow: 0.25,
   emissiveGain: 1.6,
   emissiveLift: 0.45,
+  metalTint: [0.7, 0.75, 0.83] as Rgb,
+  metalMix: 0.62,
+  metalGloss: 1.15,
+  /** Paint deepens the identity color by this power, so pastel crew colors read saturated. */
+  paintPower: 2.1,
+  paintGloss: 1.35,
+  /** A plate gap: a deep shade of the hull's own color, with no shine to give its depth away. */
+  seamShade: 0.2,
+  /** Livery gold, deep enough to stay gold under the key light. */
+  liveryBase: [0.86, 0.5, 0.07] as Rgb,
+  trimGain: 1.9,
+  /** Trims reach full strength at this glow, so idling engines leave the running lights on. */
+  trimGlowScale: 2.5,
+  /** Beacons: bright enough to bloom at the flash; `beaconColor` tints them. */
+  beaconGain: 3.2,
+  /** An empty cargo cell: a crew-tinted steel hatch, darker than the frames round it. */
+  cargoTint: [0.16, 0.18, 0.22] as Rgb,
+  cargoMix: 0.72,
+  cargoTone: 0.8,
+  cargoGloss: 0.9,
+  /** Callsign enamel: the pilot's callsign color laid on as paint of its own, brighter than `paint`. */
+  accentPower: 1.8,
+  accentGloss: 1.2,
+  /** Ceramic heat tiles and markings: off-white, faintly tinted by the crew color. */
+  ceramicTint: [0.95, 0.97, 1] as Rgb,
+  ceramicMix: 0.86,
+  ceramicGloss: 0.6,
+  /** The heat-soaked lining of an engine bell: amber at idle, near white at full thrust. */
+  emberColor: [1, 0.42, 0.1] as Rgb,
+  emberGain: 1.5,
+  lampColor: [0.12, 0.92, 0.86] as Rgb,
+  lampGain: 1.7,
+} as const;
+
+/** A loaded cargo cell: a gold crate (the loot color) that glows faintly, brighter as the full hold pulses. */
+const CARGO_CRATE = {
+  base: [1, 0.75, 0.2] as Rgb,
+  baseGain: 0.85,
+  gloss: 1.2,
+  /** Emissive share of the crate color at lamp 1. */
+  glow: 0.32,
 } as const;
 
 export interface ResolvedSurface {
@@ -216,13 +257,86 @@ export function resolveSurface(
     } else if (material === 3) {
       out.base[c] = 0;
       out.emissive[c] = (id * MATERIAL_LOOK.emissiveGain + MATERIAL_LOOK.emissiveLift) * glow;
+    } else if (material === 4) {
+      out.base[c] = (id + (MATERIAL_LOOK.metalTint[c] - id) * MATERIAL_LOOK.metalMix) * tone;
+      out.emissive[c] = 0;
+    } else if (material === 5) {
+      out.base[c] = 0;
+      out.emissive[c] =
+        id * MATERIAL_LOOK.trimGain * Math.min(1, glow * MATERIAL_LOOK.trimGlowScale);
+    } else if (material === 6 || material === 15) {
+      out.base[c] = id ** MATERIAL_LOOK.paintPower * albedo * tone;
+      out.emissive[c] = 0;
+    } else if (material === 7) {
+      out.base[c] = 0;
+      out.emissive[c] = MATERIAL_LOOK.beaconGain * Math.min(1, glow * MATERIAL_LOOK.trimGlowScale);
+    } else if (material === 8) {
+      out.base[c] =
+        (id + (MATERIAL_LOOK.cargoTint[c] - id) * MATERIAL_LOOK.cargoMix) * MATERIAL_LOOK.cargoTone;
+      out.emissive[c] = 0;
+    } else if (material === 9) {
+      out.base[c] = id ** MATERIAL_LOOK.accentPower * tone;
+      out.emissive[c] = 0;
+    } else if (material === 10) {
+      out.base[c] = (id + (MATERIAL_LOOK.ceramicTint[c] - id) * MATERIAL_LOOK.ceramicMix) * tone;
+      out.emissive[c] = 0;
+    } else if (material === 11) {
+      out.base[c] = MATERIAL_LOOK.emberColor[c] * 0.12;
+      out.emissive[c] = MATERIAL_LOOK.emberColor[c] * MATERIAL_LOOK.emberGain * glow;
+    } else if (material === 12) {
+      out.base[c] = id * albedo * MATERIAL_LOOK.seamShade;
+      out.emissive[c] = 0;
+    } else if (material === 13) {
+      out.base[c] = MATERIAL_LOOK.liveryBase[c] * tone;
+      out.emissive[c] = 0;
+    } else if (material === 14) {
+      out.base[c] = MATERIAL_LOOK.lampColor[c] * 0.12;
+      out.emissive[c] = MATERIAL_LOOK.lampColor[c] * MATERIAL_LOOK.lampGain * glow;
     } else {
       out.base[c] = id * albedo * tone;
       out.emissive[c] = 0;
     }
   }
   out.gloss =
-    material === 1 ? MATERIAL_LOOK.panelGloss : material === 2 ? MATERIAL_LOOK.glassGloss : gloss;
+    material === 1
+      ? MATERIAL_LOOK.panelGloss
+      : material === 2
+        ? MATERIAL_LOOK.glassGloss
+        : material === 4
+          ? MATERIAL_LOOK.metalGloss
+          : material === 6 || material === 13 || material === 15
+            ? MATERIAL_LOOK.paintGloss
+            : material === 8
+              ? MATERIAL_LOOK.cargoGloss
+              : material === 9
+                ? MATERIAL_LOOK.accentGloss
+                : material === 10 || material === 11 || material === 14
+                  ? MATERIAL_LOOK.ceramicGloss
+                  : material === 12
+                    ? 0
+                    : gloss;
+  return out;
+}
+
+/**
+ * Light a cargo cell (`MESH_MATERIAL.cargo`) as a gold crate once the hold's
+ * `fill` (0..1) passes its place in the fill order (`order`, its tone fraction).
+ * `lamp` scales the crate's glow: 1 normally, pulsing while the hold is full.
+ * `GLSL fillCargoCell` is the same rule.
+ */
+export function fillCargoCell(
+  order: number,
+  fill: number,
+  lamp: number,
+  out: ResolvedSurface
+): ResolvedSurface {
+  if (fill > order) {
+    for (const c of CHANNELS) {
+      out.base[c] = CARGO_CRATE.base[c] * CARGO_CRATE.baseGain;
+      out.emissive[c] = CARGO_CRATE.base[c] * CARGO_CRATE.glow * lamp;
+    }
+    out.gloss = CARGO_CRATE.gloss;
+  }
   return out;
 }
 
@@ -242,6 +356,41 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 3.0) {
     base = vec3(0.0);
     emissive = (identity * ${glslFloat(MATERIAL_LOOK.emissiveGain)} + ${glslFloat(MATERIAL_LOOK.emissiveLift)}) * glow;
+  } else if (material == 4.0) {
+    base = mix(identity, ${glslVec3(MATERIAL_LOOK.metalTint)}, ${glslFloat(MATERIAL_LOOK.metalMix)}) * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.metalGloss)};
+  } else if (material == 5.0) {
+    base = vec3(0.0);
+    emissive = identity * ${glslFloat(MATERIAL_LOOK.trimGain)} * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
+  } else if (material == 6.0 || material == 15.0) {
+    base = pow(identity, vec3(${glslFloat(MATERIAL_LOOK.paintPower)})) * albedo * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
+  } else if (material == 7.0) {
+    base = vec3(0.0);
+    emissive = vec3(${glslFloat(MATERIAL_LOOK.beaconGain)}) * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
+  } else if (material == 8.0) {
+    base = mix(identity, ${glslVec3(MATERIAL_LOOK.cargoTint)}, ${glslFloat(MATERIAL_LOOK.cargoMix)}) * ${glslFloat(MATERIAL_LOOK.cargoTone)};
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.cargoGloss)};
+  } else if (material == 9.0) {
+    base = pow(identity, vec3(${glslFloat(MATERIAL_LOOK.accentPower)})) * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.accentGloss)};
+  } else if (material == 10.0) {
+    base = mix(identity, ${glslVec3(MATERIAL_LOOK.ceramicTint)}, ${glslFloat(MATERIAL_LOOK.ceramicMix)}) * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.ceramicGloss)};
+  } else if (material == 11.0) {
+    base = ${glslVec3(MATERIAL_LOOK.emberColor)} * 0.12;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.ceramicGloss)};
+    emissive = ${glslVec3(MATERIAL_LOOK.emberColor)} * ${glslFloat(MATERIAL_LOOK.emberGain)} * glow;
+  } else if (material == 12.0) {
+    base = identity * albedo * ${glslFloat(MATERIAL_LOOK.seamShade)};
+    surfaceGloss = 0.0;
+  } else if (material == 13.0) {
+    base = ${glslVec3(MATERIAL_LOOK.liveryBase)} * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
+  } else if (material == 14.0) {
+    base = ${glslVec3(MATERIAL_LOOK.lampColor)} * 0.12;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.ceramicGloss)};
+    emissive = ${glslVec3(MATERIAL_LOOK.lampColor)} * ${glslFloat(MATERIAL_LOOK.lampGain)} * glow;
   } else {
     base = identity * albedo * tone;
   }

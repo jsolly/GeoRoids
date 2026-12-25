@@ -455,11 +455,6 @@ export class HeroPass {
     return known;
   }
 
-  /** Whether the mesh of `part` is on the GPU. */
-  holds({ vertices }: HeroPart): boolean {
-    return this.meshes.has(vertices);
-  }
-
   /** Free every mesh and grid but these parts' and `wholes`. */
   keepOnly(parts: readonly HeroPart[], wholes: readonly (OcclusionGrid | null)[]): void {
     const gl = this.gl;

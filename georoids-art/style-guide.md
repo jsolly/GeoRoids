@@ -113,7 +113,7 @@ be able to tell owner, teammate and mineral from color alone.
 | --- | --- | --- |
 | Void | `#000011` | Playfield background |
 | Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
-| Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fourth (index) line over twice as heavy and near white; faint hairlines between levels |
+| Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
 | Teammates | `#7DD3FC`, then `#F9A8D4`, `#BEF264`, `#A5B4FC` | A partner's hull paint under its white markings, engine light, trail, shots and every HUD mark: the first partner sky blue, later ones pink, lime and periwinkle, one color per pilot for the session |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
@@ -275,13 +275,13 @@ rings, rubble scatters.
 
 - **Contour floor.** A lit stage under the action: crisp, thin, smooth lines
   (true curves of one splined surface: no corner, chord or kink shows even at
-  3x) with a faint
-  glowless hairline halfway between each pair of levels (drawn, never caught),
+  3x) with a faint glowless hairline halfway between each pair of levels (drawn, never caught),
   finer ones still where the levels lie far apart, so open ground never empties,
   and every fourth (index) line over twice as heavy and paler. The lines sit
-  under the actors: away from any light they show about 60% of their lit ink. Beneath them the floor is lit rock, shaded per pixel from the
-  same surface, so a ledge starts exactly on its line: terraces cut at the contour levels, like a layered
-  topographic model, tinted by height (indigo basins, navy flanks, a lifted
+  under the actors: away from any light they show about 60% of their lit ink.
+  Beneath them the floor is lit rock, shaded per pixel from the same surface, so a
+  ledge starts exactly on its line: terraces cut at the contour levels, like a
+  layered topographic model, tinted by height (indigo basins, navy flanks, a lifted
   teal grey on ridges) and lit by the key light that casts the objects' drop
   shadows. A step facing away from the light shadows the terrace below it, a
   step facing the light catches a thin lip of light, and every terrace runs from
@@ -375,10 +375,9 @@ rings, rubble scatters.
   lip lie black coals with fire between them. All of it burns lower than the flame: orange-edged
   tongues that sway and never repeat, a gold body and a small white heart, never a white blob. Its
   light turns the near terraces and their lips amber and warms hulls that pass.
-- **Vector structures.** Town Square spokes, orange conduits,
-  the furnace intake ring, tow cables, scan rings, surge rings and the fiery
-  boundary wall stay line-drawn with glow. They may gain an emissive core and
-  bloom.
+- **Vector structures.** Orange conduits, the furnace intake ring, tow cables,
+  scan rings, surge rings and the fiery boundary wall stay line-drawn with glow.
+  They may gain an emissive core and bloom.
 - **Remains.** Wrecks and nest ruins stay unfilled broken ribs: a ghost of what
   died, drawn in line with no lit hull, so they never read as a live body.
   In a headlight beam a wreck lays one short, soft shadow on the floor, under
@@ -942,7 +941,7 @@ and phone widths, on the WebGL2 renderer and on the Canvas 2D twin.
 | Weapons | Lit core, glow |
 | Ship death | Lit debris |
 | Tow cable | Line |
-| Furnace and Town Square | Lit hearth, line spokes and conduits |
+| Furnace and Town Square | Lit hearth, deck and docking arms; line conduits |
 | Pickups and EO satellites | Lit |
 | Tools, scan and surge rings | Line, emissive |
 | Creatures | Lit bodies, line legs |

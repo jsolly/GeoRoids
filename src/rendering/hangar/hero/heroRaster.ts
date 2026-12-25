@@ -9,7 +9,6 @@ import type { Rgb } from '../../scene/shading';
 import {
   bayFog,
   type DeckState,
-  glassCover,
   HERO_LIGHT,
   type HeroLamp,
   type HeroMood,
@@ -17,7 +16,7 @@ import {
   LAMP_OUT,
   shadeHero,
 } from './heroLight';
-import { HERO_FLOATS, type HeroShape, PLATE_FLOATS } from './heroShape';
+import { HERO_FLOATS, type HeroShape } from './heroShape';
 import { groundAt, type OcclusionGrid, occlusionAt } from './occlusion';
 import type { HeroMaterial, Vec3 } from './solid';
 
@@ -36,8 +35,6 @@ interface RasterPart extends HeroShape {
   readonly seam: Vec3;
   /** Contact shadow of the part by itself, or null for a set that has none. */
   readonly alone: OcclusionGrid | null;
-  readonly clear?: boolean;
-  readonly seat?: Float32Array | null;
 }
 
 export interface RasterPose {
@@ -45,8 +42,6 @@ export interface RasterPose {
   readonly highlight: number;
   readonly flash: number;
   readonly out: number;
-  /** Where a pilot's moving part has taken the way into the seat; see `HeroPart.seat`. */
-  readonly seat?: Float32Array;
 }
 
 interface RasterView {
@@ -212,24 +207,13 @@ function scan(
   }
 }
 
-/** Where a corner keeps the distance to its face's nearest hard edge (`HERO_FLOATS`). */
-const EDGE_FLOAT = 7;
-
 /** Where a triangle's three corners start in its shape's vertices. */
 type Triangle = readonly [number, number, number];
 
-/**
- * The unit way over a facet triangle in which float `which` of its corners grows, zero where it does
- * not: in from the hard edge for the distance to it, along and across the plate for a place on it.
- */
-function climbOf(
-  v: Float32Array,
-  of: Triangle,
-  which: number,
-  out: [number, number, number]
-): void {
+/** The unit way in from a facet triangle's hard edge: how the distance to it grows; zero for a smooth one. */
+function inwardOf(v: Float32Array, of: Triangle, out: [number, number, number]): void {
   const [oa, ob, oc] = of;
-  const [ea, eb, ec] = [at(v, oa + which), at(v, ob + which), at(v, oc + which)];
+  const [ea, eb, ec] = [at(v, oa + 7), at(v, ob + 7), at(v, oc + 7)];
   out.fill(0);
   if (Math.abs(eb - ea) + Math.abs(ec - ea) < 1e-6) {
     return;
@@ -322,32 +306,20 @@ export class HeroRaster {
     if (this.fronts.length < most) {
       this.fronts = new Uint8Array(most);
     }
-    for (const part of scene.parts) {
+    for (const [index, part] of scene.parts.entries()) {
       starts.push(triangles);
       triangles += part.index.length / 3;
+      this.rasterizePart(
+        part,
+        (scene.poses[index] as RasterPose).model,
+        view,
+        width,
+        height,
+        starts[index] as number,
+        pixel
+      );
     }
-    const layer = (clear: boolean) => {
-      for (const [index, part] of scene.parts.entries()) {
-        if ((part.clear ?? false) === clear) {
-          this.rasterizePart(
-            part,
-            (scene.poses[index] as RasterPose).model,
-            view,
-            width,
-            height,
-            starts[index] as number,
-            pixel
-          );
-        }
-      }
-      this.shade(scene, starts, pixels, width, height, clear);
-    };
-    layer(false);
-    if (scene.parts.some((part) => part.clear)) {
-      // Panes go over the lit picture, each tested against the depth that is already there.
-      this.facet.fill(-1);
-      layer(true);
-    }
+    this.shade(scene, starts, pixels, width, height);
   }
 
   private castShadow(scene: RasterScene, pixel: number): void {
@@ -356,9 +328,6 @@ export class HeroRaster {
     const { side } = this;
     this.shadow.fill(-Infinity, 0, side * side);
     for (const [index, part] of scene.parts.slice(0, scene.casters).entries()) {
-      if (part.clear) {
-        continue;
-      }
       const m = (scene.poses[index] as RasterPose).model;
       const { points, facets } = corners(part, pixel);
       const screen = this.room(points.length);
@@ -480,8 +449,7 @@ export class HeroRaster {
     starts: readonly number[],
     pixels: Uint8ClampedArray,
     width: number,
-    height: number,
-    clear: boolean
+    height: number
   ): void {
     const { view } = scene;
     const world: [number, number, number] = [0, 0, 1];
@@ -507,18 +475,10 @@ export class HeroRaster {
       open: 1,
       baked: 1,
       spill: 0,
-      along: 0,
-      across: 0,
-      length: 0,
-      width: 0,
-      worn: 0,
-      runAlong: [0, 0, 0],
-      runAcross: [0, 0, 0],
       identity: scene.identity,
       glow: 0,
       highlight: 0,
       flash: 0,
-      seat: null,
     };
     // What the pixel before was in: most share its triangle, and nearly all its part.
     let last = -1;
@@ -532,9 +492,7 @@ export class HeroRaster {
     for (let cell = 0; cell < width * height; cell++) {
       const triangle = this.facet[cell] as number;
       if (triangle < 0) {
-        if (!clear) {
-          pixels[cell * 4 + 3] = 0;
-        }
+        pixels[cell * 4 + 3] = 0;
         continue;
       }
       if (triangle !== last) {
@@ -550,17 +508,11 @@ export class HeroRaster {
         oa = (corner[first] as number) * HERO_FLOATS;
         ob = (corner[first + 1] as number) * HERO_FLOATS;
         oc = (corner[first + 2] as number) * HERO_FLOATS;
-        climbOf(vertices, [oa, ob, oc], EDGE_FLOAT, surface.inward);
-        climbOf(vertices, [oa, ob, oc], PLATE_FLOATS, surface.runAlong);
-        climbOf(vertices, [oa, ob, oc], PLATE_FLOATS + 1, surface.runAcross);
+        inwardOf(vertices, [oa, ob, oc], surface.inward);
         curve = curveOf(vertices, [oa, ob, oc]);
-        surface.length = at(v, oa + PLATE_FLOATS + 2);
-        surface.width = at(v, oa + PLATE_FLOATS + 3);
-        surface.worn = at(v, oa + PLATE_FLOATS + 4);
         if (index !== before) {
           // Models are only ever turned, moved and scaled evenly.
-          const { model, seat } = scene.poses[index] as RasterPose;
-          surface.seat = seat ?? (scene.parts[index] as RasterPart).seat ?? null;
+          const { model } = scene.poses[index] as RasterPose;
           size = Math.hypot(at(model, 0), at(model, 1), at(model, 2));
           for (let i = 0; i < 9; i++) {
             surface.turn[i] = at(model, Math.floor(i / 3) * 4 + (i % 3)) / size;
@@ -576,11 +528,9 @@ export class HeroRaster {
       p[0] = mix(0);
       p[1] = mix(1);
       p[2] = mix(2);
-      surface.edge = mix(EDGE_FLOAT);
+      surface.edge = mix(7);
       surface.baked = mix(8);
       surface.spill = mix(9);
-      surface.along = mix(PLATE_FLOATS);
-      surface.across = mix(PLATE_FLOATS + 1);
       const code = mix(6);
       surface.material = Math.floor(code + 0.001) as HeroMaterial;
       surface.tone = code - surface.material;
@@ -695,18 +645,6 @@ export class HeroRaster {
       );
       if (scene.fog) {
         bayFog(out, wx, wy);
-      }
-      if (clear) {
-        // Straight alpha: what the pane mirrors lies over the view through it.
-        const cover = glassCover(p, n, surface.sight);
-        const under = (pixels[cell * 4 + 3] as number) / 255;
-        const alpha = cover + under * (1 - cover);
-        for (const c of [0, 1, 2] as const) {
-          const behind = ((pixels[cell * 4 + c] as number) / 255) * under * (1 - cover);
-          pixels[cell * 4 + c] = ((out[c] + behind) / alpha) * 255;
-        }
-        pixels[cell * 4 + 3] = alpha * 255;
-        continue;
       }
       pixels[cell * 4] = out[0] * 255;
       pixels[cell * 4 + 1] = out[1] * 255;

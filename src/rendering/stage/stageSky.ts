@@ -6,7 +6,7 @@
  * reads the same bytes, so the two skies are one.
  */
 
-import { valueNoise } from '../hangar/hero/heroNoise';
+import { valueNoise } from '../hangar/hero/heroLight';
 import { hexToRgb, type Rgb } from '../scene/shading';
 import type { StageView } from './stageCamera';
 

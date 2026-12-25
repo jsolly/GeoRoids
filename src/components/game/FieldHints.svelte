@@ -49,15 +49,15 @@
 
 <style>
   /*
-   * What the ship can do where it stands, over the action dock (on a phone, over the pads and the
-   * radar), so a prompt never covers the place it is about. The canvas labels keep off this
+   * What the ship can do where it stands, at the foot of the screen (on a phone, over the pads and
+   * the radar), so a prompt never covers the place it is about. The canvas labels keep off this
    * ground: `prompt` in src/rendering/hud/hudLayout.ts.
    */
   .field-hints {
     position: fixed;
     z-index: 24;
     left: 50%;
-    bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 72px);
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
     display: flex;
     flex-direction: column-reverse;
     align-items: center;
@@ -91,7 +91,7 @@
       /* A phone on its side has no sky to spare: the prompt joins the control row, between the
          pads and the radar, so it never lies over the ship. */
       bottom: max(12px, env(safe-area-inset-bottom, 0px));
-      left: 276px;
+      left: 200px;
       right: calc(var(--radar-size, 104px) + 44px + env(safe-area-inset-right, 0px));
       width: auto;
       transform: none;

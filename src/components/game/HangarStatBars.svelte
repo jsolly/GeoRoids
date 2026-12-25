@@ -32,9 +32,7 @@
     {@const shown = compare ? row.next : row.current}
     <div class={['stat', compare && `is-${row.verdict}`]} data-stat={row.id}>
       <dt>
-        {row.label}{#if row.note && (!compare || row.verdict === 'same')}<small>
-            {row.note}
-          </small>{/if}
+        {row.label}{#if row.note && !compare}<small>{row.note}</small>{/if}
       </dt>
       <dd>
         <span class="value">
@@ -191,9 +189,6 @@
   /* A card's bars are too short for blocks to count. */
   :global(.module-stats) .track {
     height: 6px;
-  }
-  :global(.module-stats) dt small {
-    display: none;
   }
   :global(.module-stats) .track::before {
     content: none;

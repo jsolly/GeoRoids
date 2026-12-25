@@ -17,8 +17,6 @@ export interface HeroShape {
   readonly index: Uint32Array;
   /** How many corners, from the first, are lettering laid a hair off the skin; none if unsaid. */
   readonly marks?: number;
-  /** Where in `index` the closed parts from Blender start, whose backs never show; nowhere if unsaid. */
-  readonly closedFrom?: number;
 }
 
 /** Several shapes as one. */

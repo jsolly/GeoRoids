@@ -2,32 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-1",
-      "case": "1",
+      "id": "command-a",
+      "case": "a",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-2",
-      "case": "2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-3",
-      "case": "3",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-4",
-      "case": "4",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "minutes": 20
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=$REMOTE_CASE/4",
-  "askedAt": 1798162217813,
+  "command": "\nexport TEST_SUITE=e2e; mkdir -p results; echo cz1vcGVuKCd0ZXN0cy9nYW1lL2pvaW5pbmcudGVzdC50cycpLnJlYWQoKQpoZWFkPXNbOnMuaW5kZXgoInRlc3QoIildCmJvZHk9IiIidGVzdCgndHJhY2UnLCBhc3luYyAoeyBnYW1lLCBicm93c2VyIH0pID0+IHsKICBjb25zdCBwaWxvdCA9IGF3YWl0IG9wZW5HYW1lKGJyb3dzZXIsIGdhbWUsICdwaG9uZScsIDMpOwogIGNvbnN0IGNkcCA9IGF3YWl0IGJyb3dzZXIubmV3QnJvd3NlckNEUFNlc3Npb24oKTsKICBjb25zdCB7IGFwcGVuZEZpbGVTeW5jIH0gPSBhd2FpdCBpbXBvcnQoJ25vZGU6ZnMnKTsKICBjb25zdCBmcmFtZXMgPSBuZXcgRnJhbWVzKFtwaWxvdC5wYWdlXSwgZ2FtZSk7CiAgY29uc3QgdHJhY2VkID0gYXN5bmMgKG5hbWU6IHN0cmluZywgY291bnQ6IG51bWJlcikgPT4gewogICAgY29uc3Qgc3VtID0gbmV3IE1hcDxzdHJpbmcsIFtudW1iZXIsIG51bWJlcl0+KCk7IGNvbnN0IHRocmVhZHMgPSBuZXcgTWFwPHN0cmluZywgc3RyaW5nPigpOyBjb25zdCBrZXB0OiBhbnlbXSA9IFtdOwogICAgY29uc3QgdGFrZSA9IChlOiBhbnkpID0+IHsgZm9yIChjb25zdCB4IG9mIGUudmFsdWUpIHsgaWYgKHgucGggPT09ICdNJyAmJiB4Lm5hbWUgPT09ICd0aHJlYWRfbmFtZScpIHRocmVhZHMuc2V0KGAke3gucGlkfS4ke3gudGlkfWAsIHguYXJncy5uYW1lKTsgZWxzZSBpZiAoeC5waCA9PT0gJ1gnKSBrZXB0LnB1c2goW2Ake3gucGlkfS4ke3gudGlkfWAsIHgubmFtZSwgeC5kdXIgPz8gMF0pOyB9IH07CiAgICBjZHAub24oJ1RyYWNpbmcuZGF0YUNvbGxlY3RlZCcsIHRha2UpOwogICAgYXdhaXQgY2RwLnNlbmQoJ1RyYWNpbmcuc3RhcnQnLCB7IHRyYW5zZmVyTW9kZTogJ1JlcG9ydEV2ZW50cycsIHRyYWNlQ29uZmlnOiB7IGluY2x1ZGVkQ2F0ZWdvcmllczogWydjYycsICd2aXonLCAnZ3B1JywgJ2JsaW5rJywgJ3RvcGxldmVsJywgJ2RldnRvb2xzLnRpbWVsaW5lJywgJ3NraWEnLCAnbWVkaWEnLCAnYmVuY2htYXJrJywgJ2Rpc2FibGVkLWJ5LWRlZmF1bHQtc2tpYScsICdkaXNhYmxlZC1ieS1kZWZhdWx0LWNjLmRlYnVnLnNjaGVkdWxlciddIH0gfSBhcyBhbnkpOwogICAgYXdhaXQgZnJhbWVzLnBsYXkoY291bnQpOwogICAgY29uc3QgZG9uZSA9IG5ldyBQcm9taXNlKChyKSA9PiBjZHAub25jZSgnVHJhY2luZy50cmFjaW5nQ29tcGxldGUnLCByKSk7IGF3YWl0IGNkcC5zZW5kKCdUcmFjaW5nLmVuZCcpOyBhd2FpdCBkb25lOyBjZHAub2ZmKCdUcmFjaW5nLmRhdGFDb2xsZWN0ZWQnLCB0YWtlKTsKICAgIGZvciAoY29uc3QgW3QsIG4sIGRdIG9mIGtlcHQpIHsgY29uc3QgayA9IGAke3RocmVhZHMuZ2V0KHQpID8/IHR9IHwgJHtufWA7IGNvbnN0IHYgPSBzdW0uZ2V0KGspID8/IFswLCAwXTsgdlswXSArPSBkIC8gMTAwMDsgdlsxXSsrOyBzdW0uc2V0KGssIHYpOyB9CiAgICBhcHBlbmRGaWxlU3luYygncmVzdWx0cy90cmFjZS50eHQnLCBgPT0gJHtuYW1lfSAke2NvdW50fVxcbmAgKyBbLi4uc3VtXS5zb3J0KChhLCBiKSA9PiBiWzFdWzBdIC0gYVsxXVswXSkuc2xpY2UoMCwgNDUpLm1hcCgoW2ssIFtkLCBuXV0pID0+IGAke01hdGgucm91bmQoZCl9IG1zICR7bn0gJHtrfWApLmpvaW4oJ1xcbicpICsgJ1xcbicpOwogIH07CiAgdHJ5IHsKICAgIGNvbnN0IHN0YXJ0ID0gc3RhcnRTY3JlZW4ocGlsb3QucGFnZSk7CiAgICBhd2FpdCBzdGFydC5waWxvdE5hbWUuZmlsbCgnSnVubycpOwogICAgYXdhaXQgZnJhbWVzLmFjdCgoKSA9PiBzdGFydC5qb2luLmNsaWNrKCkpOwogICAgYXdhaXQgcGxheWZpZWxkKHBpbG90LnBhZ2UpLndhaXRGb3IoeyBzdGF0ZTogJ3Zpc2libGUnIH0pOwogICAgYXdhaXQgZnJhbWVzLnBsYXkoMzApOyBhd2FpdCB0cmFjZWQoJ2lnbml0ZScsIDEwKTsgYXdhaXQgZnJhbWVzLnBsYXkoNTUpOyBhd2FpdCB0cmFjZWQoJ2xpZnQnLCAxMCk7IGF3YWl0IGZyYW1lcy5wbGF5KDE2NSk7IGF3YWl0IHRyYWNlZCgnZGl2ZScsIDEwKTsgYXdhaXQgZnJhbWVzLnBsYXkoNjApOyBhd2FpdCB0cmFjZWQoJ3BsYXknLCAxMCk7CiAgfSBmaW5hbGx5IHsgYXdhaXQgcGlsb3QuY29udGV4dC5jbG9zZSgpOyB9Cn0sIDExMF8wMDApOwoiIiIKb3BlbigndGVzdHMvZ2FtZS96enRyYWNlLnRlc3QudHMnLCd3Jykud3JpdGUoaGVhZCtib2R5KQo= | base64 -d > /tmp/mk.py; python3 /tmp/mk.py; npm run build >/dev/null || exit 1; npx vitest run --config config/testing/vitest.ts tests/game/zztrace.test.ts > results/log.txt 2>&1; exit 0",
+  "askedAt": 1798162217815,
   "target": "6e8b219238b03c8c5dc2bf39f1b0071c708e7e1a"
 }

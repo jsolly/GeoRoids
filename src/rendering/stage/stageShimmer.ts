@@ -18,7 +18,7 @@ export interface StageShimmer {
 }
 
 /** The most a point is moved, as a share of the box's height, and the waves that move it. */
-const MOST = 0.0075;
+const MOST = 0.008;
 const WAVES = { up: [46, 83], across: [9, 21], rise: [17, 29] } as const;
 
 /** How far aside the picture at (`u`, `v`) of the box is taken from, as a share of its height. */

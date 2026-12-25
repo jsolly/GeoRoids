@@ -134,7 +134,7 @@ export interface StageStreak {
   readonly color: Readonly<Rgb>;
   readonly intensity: number;
   readonly cover?: number;
-  /** A flat disc with a brighter lip: a point of light far out of the lens's focus. */
+  /** A flat disc with a soft edge: a point of light far out of the lens's focus. */
   readonly disc?: boolean;
 }
 
@@ -246,6 +246,8 @@ export interface StageFrame {
   readonly wakeFires: readonly StageFire[];
   /** The air over the pad while the engines burn at it. */
   readonly shimmer: StageShimmer | null;
+  /** How far before itself the ship's own light is seen, in world units, so that it fills its bells. */
+  readonly wakeAhead: number;
   /** How much of the sky's and the foundry's light is left: the ignition gets a dark stage. */
   readonly ambient: number;
   readonly moon: StageMoon | null;
@@ -445,8 +447,8 @@ const CRUISE_ROCKS: readonly CruiseRock[] = (() => {
 const NEAR_MISSES = [
   { passes: 0.17, side: 0.82, up: 0.34, size: 17, rock: 0 },
   { passes: 0.215, side: -0.74, up: -0.3, size: 21, rock: 3 },
-  { passes: 0.26, side: 0.66, up: -0.42, size: 15, rock: 1 },
-  { passes: 0.3, side: -0.95, up: 0.3, size: 26, rock: 2 },
+  { passes: 0.26, side: 0.66, up: -0.42, size: 17, rock: 2 },
+  { passes: 0.3, side: -0.95, up: 0.3, size: 24, rock: 0 },
   { passes: 0.345, side: 0.9, up: 0.1, size: 24, rock: 4 },
 ] as const;
 /** The light such a rock throws on the hull it passes. */
@@ -635,13 +637,13 @@ const SMOKE: readonly Smoke[] = (() => {
  */
 const LENS_DISCS = (() => {
   const next = scatter(0x1e45);
-  return Array.from({ length: 11 }, (_, i) => ({
-    sx: (i % 2 === 0 ? 1 : -1) * (0.16 + next() * 0.62),
-    sy: -0.46 + next() * 0.86,
-    size: 0.008 + next() ** 2 * 0.026,
+  return Array.from({ length: 26 }, (_, i) => ({
+    sx: (i % 2 === 0 ? 1 : -1) * (0.1 + next() * 0.72),
+    sy: -0.46 + next() * 0.9,
+    size: 0.007 + next() ** 2.4 * 0.05,
     drift: [(next() - 0.5) * 0.12, -0.03 - next() * 0.1] as const,
-    gain: 0.05 + next() * 0.1,
-    gold: next() < 0.6,
+    gain: 0.08 + next() ** 2 * 0.34,
+    tint: (['ember', 'rose', 'cinder'] as const)[i % 3] as 'ember' | 'rose' | 'cinder',
   }));
 })();
 
@@ -706,6 +708,9 @@ const LOOKS = {
   gold: hexToRgb('#FCD34D'),
   ember: hexToRgb('#FB923C'),
   fire: hexToRgb('#F97316'),
+  /** Fire at the edge of its light, and what the lens scatters of it. */
+  cinder: hexToRgb('#EF3B1A'),
+  rose: hexToRgb('#F9A8B4'),
   engine: hexToRgb('#99F6E4'),
   flameCore: hexToRgb('#F0FDFA'),
   ignition: hexToRgb('#CFFAFE'),
@@ -876,8 +881,8 @@ const LAUNCH = {
   aim: { wide: 0.6, compact: 0.42 },
   /** Where the lens closes in on: this far behind the hull's middle, in hull radii. */
   tail: 0.42,
-  /** Its distance at the hit, as a share of the resting shot's. */
-  close: 0.84,
+  /** Its distance on the hit, as a share of the resting shot's, and where the blast throws it back to. */
+  close: { hit: 0.52, thrown: 0.78 },
   /** Hull radii the straining ship wins while the pad still holds it. */
   creep: 0.16,
   /** Share of the dive the ship takes to reach full speed: the camera keeps it in frame. */
@@ -1989,9 +1994,9 @@ export class TitleStageScene {
             {
               a: mouth,
               b: mouth,
-              radius: width * (2.6 + 3 * burst + 0.8 * swell),
-              color: LOOKS.fire,
-              intensity: 0.3 * Math.min(1.5, blaze) + 0.3 * burst,
+              radius: width * (3.4 + 3 * burst + 0.8 * swell),
+              color: LOOKS.cinder,
+              intensity: 0.4 * Math.min(1.5, blaze) + 0.35 * burst,
             },
             {
               a: mouth,
@@ -2248,6 +2253,7 @@ export class TitleStageScene {
       fires: fires.map(inShot),
       wakeFires: wakeFires.map(inShot),
       shimmer,
+      wakeAhead: since >= 0 ? 0.24 * this.hullReach(dive) : 0,
       ambient,
       moon,
       veil,
@@ -2439,7 +2445,7 @@ export class TitleStageScene {
     });
   }
 
-  /** The air over the pad: it starts to waver as the bells redden, and is left wavering behind. */
+  /** The air over the pad's deck, under the bells and never over them: it wavers from the hit, and is left wavering behind. */
   private shimmer(
     view: StageView,
     { width, height }: StageViewport,
@@ -2448,14 +2454,14 @@ export class TitleStageScene {
     time: number
   ): StageShimmer | null {
     const strength = smooth(since / 0.08) * (1 - smooth((since - LAUNCH.hold - 0.25) / 0.4));
-    const [wide, high] = [Math.min(width, height * 1.25), height * 0.72];
+    const [wide, high] = [Math.min(width, height * 1.25), height * 0.46];
     const at = projectPoint(view, pad[0], pad[1], DECK + 0.5 * HERO, this.projected);
     if (since < 0 || strength <= 0 || at.depth <= 1) {
       return null;
     }
     return {
       x: Math.max(0, Math.min(width - wide, at.x - wide / 2)),
-      y: Math.max(0, Math.min(height - high, at.y - high * 0.62)),
+      y: Math.max(0, Math.min(height - high, at.y + high * 0.12)),
       width: wide,
       height: high,
       strength,
@@ -2487,7 +2493,7 @@ export class TitleStageScene {
         a: at,
         b: at,
         radius: (disc.size * height * depth) / focal,
-        color: disc.gold ? LOOKS.gold : LOOKS.ember,
+        color: LOOKS[disc.tint],
         intensity: disc.gain * share,
         disc: true,
       });
@@ -2931,16 +2937,16 @@ export class TitleStageScene {
       {
         a: at,
         b: at,
-        radius: 1.05 * HERO,
-        color: LOOKS.fire,
-        intensity: 0.12 * blaze,
+        radius: 1.15 * HERO,
+        color: LOOKS.cinder,
+        intensity: 0.26 * blaze,
       }
     );
     if (burst > 0.02) {
       // The flash itself, over the hull and all, for a few frames.
       streaks.push(
-        { a: at, b: at, radius: 1.9 * HERO, color: LOOKS.fire, intensity: 0.42 * burst ** 1.6 },
-        { a: at, b: at, radius: 0.7 * HERO, color: LOOKS.gold, intensity: 0.35 * burst ** 1.6 }
+        { a: at, b: at, radius: 1.9 * HERO, color: LOOKS.cinder, intensity: 0.38 * burst ** 1.6 },
+        { a: at, b: at, radius: 0.7 * HERO, color: LOOKS.ember, intensity: 0.4 * burst ** 1.6 }
       );
     }
     if (burst > 0.05) {
@@ -3252,9 +3258,9 @@ export class TitleStageScene {
       targetX: drifting.targetX + Math.cos(astern) * tail + shake * Math.sin(flight * 53),
       targetY: drifting.targetY + Math.sin(astern) * tail + shake * Math.sin(flight * 41 + 1),
       targetZ: shipAt[2] + shake * Math.sin(flight * 37 + 2),
-      // The blast throws it back a little, and it leans in again on the swell.
+      // It takes the hit from right behind the bells, and the blast throws it back.
       distance:
-        drifting.distance * LAUNCH.close * (1 + 0.05 * kick - 0.06 * smooth(since / LAUNCH.hold)),
+        drifting.distance * lerp(LAUNCH.close.hit, LAUNCH.close.thrown, easeOut(since / 0.42, 3)),
       // The menu has gone: the ship takes the middle of the screen.
       anchorX: 0.5,
       anchorY: 0.54,

@@ -59,6 +59,7 @@
         <path d={cutWord.face} clip-rule="evenodd" />
       </clipPath>
     </defs>
+    <path class="shade" d={cutWord.outline} transform="translate(3 6)" />
     {#each depths as depth (depth)}
       <path
         d={cutWord.outline}
@@ -105,15 +106,31 @@
   .wordmark {
     display: block;
     width: 100%;
-    filter: drop-shadow(0 6px 14px rgb(0 0 0 / 70%))
-      drop-shadow(-6px -2px 16px rgb(45 212 191 / 30%))
-      drop-shadow(10px 6px 20px rgb(249 115 22 / 34%));
+    position: relative;
+  }
+  /* Its glow and its shade on the sky: gradients, since a blurred filter would hold up the launch. */
+  .wordmark::before {
+    content: '';
+    position: absolute;
+    inset: -38% -9%;
+    background:
+      radial-gradient(38% 50% at 24% 44%, rgb(45 212 191 / 20%), transparent),
+      radial-gradient(40% 52% at 78% 58%, rgb(249 115 22 / 24%), transparent),
+      radial-gradient(50% 44% at 50% 56%, rgb(0 0 0 / 62%), transparent);
+    pointer-events: none;
   }
   .wordmark svg {
+    position: relative;
     display: block;
     width: 100%;
     height: auto;
     overflow: visible;
+  }
+  .shade {
+    fill: none;
+    stroke: rgb(1 4 12 / 55%);
+    stroke-width: 7px;
+    stroke-linejoin: round;
   }
   .contour {
     fill: none;

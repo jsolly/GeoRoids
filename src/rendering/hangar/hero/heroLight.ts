@@ -36,6 +36,7 @@ import {
   smudged,
   visorGlow,
 } from './heroCrew';
+import { DECK_GLSL, deckPlate } from './heroDeck';
 import { C, HERO_NOISE_GLSL, hash3, normalize, smooth, valueNoise } from './heroNoise';
 import { footprint, HERO_PLATES_GLSL, plated } from './heroPlates';
 import { HERO, type HeroMaterial, UNBAKED, type Vec3 } from './solid';
@@ -273,6 +274,8 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
   },
 };
 
+/** The light the screens throw round a cabin: bluer than any hull, so the crew sits in a glow of its own. */
+const CABIN_SPILL: Rgb = [0.4, 1.25, 2.6];
 /** How much of the warm lamps' wash a visor takes. */
 const VISOR_WASH = 0.12;
 
@@ -676,11 +679,10 @@ export function bayFog(color: Rgb, x: number, y: number): Rgb {
 const DECK_WEAR = {
   plate: [0.062, 0.078, 0.096] as Rgb,
   metal: 0.6,
-  rough: 0.46,
-  /** The burn lies under the bells of a ship standing on the pad. */
+  rough: 0.5,
+  /** How much smoother the steel is where it is polished. */
+  polish: 0.24,
   burn: 0.72,
-  burnAt: -0.62,
-  burnReach: 0.5,
 } as const;
 
 /** The deck's painted light: grid, axes and the snap's shockwave at (x, y) on the turntable. */
@@ -714,7 +716,7 @@ export interface DeckState {
   readonly spacing: number;
   readonly ringRadius: number;
   readonly ringStrength: number;
-  /** 0 a fresh coat of deck paint, 1 bare plates: brushed, scuffed and burnt where engines light. */
+  /** 0 a fresh coat of deck paint, 1 bare plates: bolted, scuffed and burnt where engines light. */
   readonly wear?: number;
 }
 
@@ -836,22 +838,12 @@ export function shadeHero(
     const wear = deck.wear ?? 0;
     if (wear > 0) {
       const D = DECK_WEAR;
-      const [i, j] = [Math.floor(p[0] / (deck.spacing * 4)), Math.floor(p[1] / (deck.spacing * 4))];
-      const plate = hash3(i, j, 7);
-      // Plates are brushed one way or the other, so each takes the light differently.
-      const [u, v] = plate > 0.5 ? [p[0], p[1]] : [p[1], p[0]];
-      const brushed = valueNoise(u * 5, v * 150, plate * 40);
-      const scuff = smooth(0.6, 0.8, valueNoise(u * 7 + 31, v * 46, plate * 9));
-      const burnt =
-        smooth(0.25, 0.75, valueNoise(p[0] * 6 + 3, p[1] * 6, 11)) *
-        Math.exp(-((p[0] - D.burnAt) ** 2 + p[1] ** 2) / D.burnReach ** 2);
+      const steel = deckPlate(p[0], p[1], deck.spacing, s.pixel);
       metal += D.metal * wear;
-      rough +=
-        (D.rough + 0.22 * (plate - 0.5) + 0.2 * (brushed - 0.5) - 0.12 * scuff - rough) * wear;
-      shadeDown *= 1 - D.burn * burnt * wear;
+      rough += (D.rough - D.polish * steel.polish - rough) * wear;
+      shadeDown *= 1 - D.burn * steel.burnt * wear;
       for (const c of C) {
-        const bare = D.plate[c] * (0.7 + 0.45 * plate + 0.35 * (brushed - 0.5) + 0.6 * scuff);
-        base[c] += (bare - base[c]) * wear;
+        base[c] += (D.plate[c] * steel.tone - base[c]) * wear;
       }
     }
   }
@@ -1126,7 +1118,9 @@ export function shadeHero(
         lampFace +
       base[c] * L.inspect[c] * inspected * open +
       (base[c] + 0.02) *
-        (spilt > 0 ? s.identity[c] * spilt : L.lampColor[c] * -0.5 * spilt) *
+        (spilt > 0
+          ? (s.seat ? CABIN_SPILL[c] : s.identity[c]) * spilt
+          : L.lampColor[c] * -0.5 * spilt) *
         L.spill;
     out[c] =
       body * (0.16 + 0.84 * matte) * (1 - coatShare) +
@@ -1349,7 +1343,7 @@ float padRing(vec3 at, vec3 n) {
   return max(facing + 0.15, 0.0) / (1.0 + q * q)
     + below * 0.55 * (1.0 - smoothstep(${g(L.ringRadius)}, ${g(L.ringRadius * 1.6)}, out_));
 }
-${SCREENS_GLSL}
+${SCREENS_GLSL}${DECK_GLSL}
 vec3 bayFog(vec3 color, vec2 at) {
   float fog = smoothstep(${g(L.fogNear)}, ${g(L.fogFar)}, length(at)) * ${g(L.fogMost)};
   vec3 level = vec3(${g(L.bayLevel)});
@@ -1444,17 +1438,11 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   if (material == ${HERO.deck}) {
         down += ${g(L.deckPool)} * exp(-dot(p.xy, p.xy) / ${g(L.deckPoolReach ** 2)});
     if (deck.w > 0.0) {
-      float plate = hash3(ivec3(ivec2(floor(p.xy / (deck.x * 4.0))), 7));
-      vec2 way = plate > 0.5 ? p.xy : p.yx;
-      float brushed = valueNoise(vec3(way * vec2(5.0, 150.0), plate * 40.0));
-      float scuff = smoothstep(0.6, 0.8, valueNoise(vec3(way * vec2(7.0, 46.0) + vec2(31.0, 0.0), plate * 9.0)));
-      vec2 off = p.xy - vec2(${g(DECK_WEAR.burnAt)}, 0.0);
-      float burnt = smoothstep(0.25, 0.75, valueNoise(vec3(p.xy * 6.0 + vec2(3.0, 0.0), 11.0)))
-        * exp(-dot(off, off) / ${g(DECK_WEAR.burnReach ** 2)});
+      vec3 steel = deckPlate(p.xy, deck.x, pixel);
       metal += ${g(DECK_WEAR.metal)} * deck.w;
-      rough = mix(rough, ${g(DECK_WEAR.rough)} + 0.22 * (plate - 0.5) + 0.2 * (brushed - 0.5) - 0.12 * scuff, deck.w);
-      down *= 1.0 - ${g(DECK_WEAR.burn)} * burnt * deck.w;
-      base = mix(base, ${glslVec3(DECK_WEAR.plate)} * (0.7 + 0.45 * plate + 0.35 * (brushed - 0.5) + 0.6 * scuff), deck.w);
+      rough = mix(rough, ${g(DECK_WEAR.rough)} - ${g(DECK_WEAR.polish)} * steel.y, deck.w);
+      down *= 1.0 - ${g(DECK_WEAR.burn)} * steel.z * deck.w;
+      base = mix(base, ${glslVec3(DECK_WEAR.plate)} * steel.x, deck.w);
     }
 
   }
@@ -1601,7 +1589,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     + held_(${glslVec3(L.warmColor)}, trueHue) * warmward * ${g(L.warmGain)} * open * under.w + held_(lampLight.rgb, trueHue) * lampFace
     + ${glslVec3(L.inspect)} * (held ? 1.0 : min(highlight, 1.0)) * facing * open)
     + (trueHue > 0.0 ? 0.1 * lampLight.rgb * away * away * ${g(L.warmedEdge)} * lampFace : vec3(0.0))
-    + (base + 0.02) * (bakeIn.y > 0.0 ? identity * bakeIn.y : ${glslVec3(L.lampColor)} * -0.5 * bakeIn.y) * ${g(L.spill)};
+    + (base + 0.02) * (bakeIn.y > 0.0 ? (u_seated > 0.5 ? ${glslVec3(CABIN_SPILL)} : identity) * bakeIn.y : ${glslVec3(L.lampColor)} * -0.5 * bakeIn.y) * ${g(L.spill)};
   vec3 marks = material == ${HERO.deck} ? deckLines(p.xy, pixel, deck) * open * (0.45 + 0.55 * key) : vec3(0.0);
   if (material == ${HERO.bore}) {
     marks = (${glslVec3(L.boreNear)} * pow(toneIn, 5.0) + ${glslVec3(L.boreFar)} * toneIn * toneIn) * glow;

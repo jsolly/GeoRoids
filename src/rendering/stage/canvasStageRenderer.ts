@@ -943,9 +943,9 @@ export class CanvasStageRenderer {
     const { intensity } = streak;
     if (streak.disc === true) {
       const flat = ctx.createRadialGradient(a.x, a.y, 0, a.x, a.y, radius);
-      flat.addColorStop(0, rgba(streak.color, intensity * 0.6));
-      flat.addColorStop(0.55, rgba(streak.color, intensity * 0.6));
-      flat.addColorStop(0.93, rgba(streak.color, intensity));
+      flat.addColorStop(0, rgba(streak.color, intensity * 0.7));
+      flat.addColorStop(0.4, rgba(streak.color, intensity * 0.7));
+      flat.addColorStop(0.78, rgba(streak.color, intensity * 0.95));
       flat.addColorStop(1, rgba(streak.color, 0));
       ctx.fillStyle = flat;
       ctx.beginPath();

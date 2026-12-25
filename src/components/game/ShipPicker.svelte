@@ -121,9 +121,7 @@
       linear-gradient(180deg, rgb(8 24 36 / 92%), rgb(4 9 19 / 94%)) padding-box,
       linear-gradient(135deg, rgb(148 197 255 / 34%), var(--rim)) border-box;
     cursor: pointer;
-    transition:
-      transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
-      filter 160ms ease;
+    transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   /* A light sweeps the card's face on hover; the card lifts, and presses in under a click. */
   .ship-card::after {
@@ -145,7 +143,6 @@
   .ship-card:hover:not(.disabled) {
     --rim: rgb(153 246 228 / 90%);
     transform: translateY(-3px);
-    filter: drop-shadow(0 6px 14px rgb(45 212 191 / 28%));
   }
   .ship-card:hover:not(.disabled)::after {
     opacity: 1;
@@ -175,8 +172,11 @@
       linear-gradient(#fcd34d, #fcd34d) 100% 0 / 22px 2px no-repeat,
       linear-gradient(#fcd34d, #fcd34d) 100% 0 / 2px 22px no-repeat,
       linear-gradient(#fcd34d, #fcd34d) 0 100% / 22px 2px no-repeat,
-      linear-gradient(#fcd34d, #fcd34d) 0 100% / 2px 22px no-repeat;
-    filter: drop-shadow(0 0 5px rgb(252 211 77 / 70%));
+      linear-gradient(#fcd34d, #fcd34d) 0 100% / 2px 22px no-repeat,
+      radial-gradient(farthest-side at 100% 0, rgb(252 211 77 / 40%), transparent) 100% 0 / 26px
+        26px no-repeat,
+      radial-gradient(farthest-side at 0 100%, rgb(252 211 77 / 40%), transparent) 0 100% / 26px
+        26px no-repeat;
     transition:
       opacity 160ms ease,
       inset 220ms cubic-bezier(0.2, 0.8, 0.2, 1);

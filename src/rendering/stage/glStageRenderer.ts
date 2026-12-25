@@ -275,8 +275,8 @@ ${SEGMENT_DISTANCE}
 ${GRAIN}
 void main() {
   float q = segmentDistance(v_local, v_length) / max(v_radius, 1e-3);
-  // A lens disc is flat, with a brighter lip; every other glow falls off softly.
-  float falloff = v_color.a < 0.0 ? (1.0 - smoothstep(0.9, 1.0, q)) * (0.6 + 0.4 * smoothstep(0.55, 0.97, q)) : exp(-2.2 * q * q);
+  // A lens disc is flat, a little brighter at its soft edge; every other glow falls off softly.
+  float falloff = v_color.a < 0.0 ? (1.0 - smoothstep(0.78, 1.0, q)) * (0.7 + 0.3 * smoothstep(0.4, 0.85, q)) : exp(-2.2 * q * q);
   outColor = vec4(v_color.rgb, max(v_color.a, 0.0)) * falloff + vec4(vec3(grain() * smoothstep(0.0, 0.02, falloff)), 0.0);
 }`;
 
@@ -460,6 +460,21 @@ const WARM_FIRE: StageFire = {
   time: 0,
   raw: 1,
 };
+/**
+ * The same lens, but what it draws tests as `wakeAhead` nearer: the light in a bell is flat, and a
+ * lens that looks into the bell would see its walls cut that light off along a line.
+ */
+function broughtForward(lens: Float32Array, { wake, wakeAhead }: StageFrame): Float32Array {
+  const m = (k: number) => lens[k] as number;
+  const [x, y, z] = wake[0]?.a ?? [0, 0, 0];
+  const depth = m(3) * x + m(7) * y + m(11) * z + m(15);
+  // Depth on screen is `far + near / depth` for any perspective.
+  const far = (m(2) * m(3) + m(6) * m(7) + m(10) * m(11)) / (m(3) ** 2 + m(7) ** 2 + m(11) ** 2);
+  const out = Float32Array.from(lens);
+  out[14] = m(14) + ((m(14) - far * m(15)) * wakeAhead) / Math.max(wakeAhead, depth);
+  return out;
+}
+
 const WARM_SHIMMER: StageShimmer = { x: 0, y: 0, width: 1, height: 1, strength: 0, time: 0 };
 const WARM_VEIL: StageVeil = {
   closed: 1,
@@ -836,8 +851,10 @@ export class GlStageRenderer {
     }
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(false);
-    this.drawFires(frame, frame.wakeFires);
-    this.drawGlowList(frame, frame.wake);
+    const { viewProjection } = view;
+    const lens = frame.wakeAhead > 0 ? broughtForward(viewProjection, frame) : viewProjection;
+    this.drawFires(frame, frame.wakeFires, lens);
+    this.drawGlowList(frame, frame.wake, lens);
     gl.depthMask(true);
     gl.bindVertexArray(null);
   }
@@ -1116,7 +1133,11 @@ export class GlStageRenderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  private drawFires(frame: StageFrame, fires: readonly StageFire[]): void {
+  private drawFires(
+    frame: StageFrame,
+    fires: readonly StageFire[],
+    lens: Float32Array = frame.view.viewProjection
+  ): void {
     if (fires.length === 0) {
       return;
     }
@@ -1138,7 +1159,7 @@ export class GlStageRenderer {
     const { view } = frame;
     const { program, at } = this.fire;
     gl.useProgram(program);
-    gl.uniformMatrix4fv(at.u_viewProjection, false, view.viewProjection);
+    gl.uniformMatrix4fv(at.u_viewProjection, false, lens);
     gl.uniform2f(at.u_viewport, view.width, view.height);
     gl.uniform1f(at.u_focal, view.focalPx);
     // The light frame's screen down, read for its height.
@@ -1152,24 +1173,33 @@ export class GlStageRenderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, fires.length);
   }
 
-  private drawGlowList(frame: StageFrame, glows: readonly StageStreak[]): void {
+  private drawGlowList(
+    frame: StageFrame,
+    glows: readonly StageStreak[],
+    lens?: Float32Array
+  ): void {
     if (glows.length > MAX_GLOWS) {
       throw new Error(`The stage draws at most ${MAX_GLOWS} glows at once, not ${glows.length}`);
     }
     for (const [i, glow] of glows.entries()) {
       this.packGlow(this.glowData, i, glow);
     }
-    this.drawGlows(frame, this.glowData, glows.length);
+    this.drawGlows(frame, this.glowData, glows.length, lens);
   }
 
-  private drawGlows(frame: StageFrame, data: Float32Array, count: number): void {
+  private drawGlows(
+    frame: StageFrame,
+    data: Float32Array,
+    count: number,
+    lens: Float32Array = frame.view.viewProjection
+  ): void {
     if (count === 0) {
       return;
     }
     const gl = this.gl;
     const { program, at } = this.glow;
     gl.useProgram(program);
-    gl.uniformMatrix4fv(at.u_viewProjection, false, frame.view.viewProjection);
+    gl.uniformMatrix4fv(at.u_viewProjection, false, lens);
     gl.uniform2f(at.u_viewport, frame.view.width, frame.view.height);
     gl.uniform1f(at.u_focal, frame.view.focalPx);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuffer);

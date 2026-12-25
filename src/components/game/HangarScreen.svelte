@@ -114,10 +114,10 @@
       null
   );
   /** What the ship carries over a stock hull, under its name on the stage. */
-  const refits = $derived(view?.slots.filter((slot) => !slot.stock).length ?? 0);
-  const fitNote = $derived(
-    refits === 0 ? 'Stock fit' : refits === 1 ? '1 refit fitted' : `${refits} refits fitted`
-  );
+  const fitNote = $derived.by(() => {
+    const refits = view?.slots.filter((slot) => !slot.stock).length ?? 0;
+    return refits === 0 ? 'Stock fit' : refits === 1 ? '1 refit fitted' : `${refits} refits fitted`;
+  });
 
   /** What stands on the stage: the module in hand while a slot is open, else the ship or item. */
   const plate = $derived.by((): { name: string; note: string } => {
@@ -132,8 +132,6 @@
     }
     return { name: item?.name ?? TAB_LABEL[view.tab], note: item?.state ?? '' };
   });
-
-  const closer = $derived(touch ? 'pinch to move closer' : 'use the wheel to move closer');
 
   const subject = $derived.by((): HangarSubject | null => {
     if (!view) {
@@ -231,9 +229,9 @@
     return (canvas) => (hardware === 'ready' ? showPicture(canvas, shown) : undefined);
   }
 
-  // Behind the closed doors, the pictures of every mount and tab are painted ahead.
+  // Once the ship stands there, the pictures behind every mount and tab are painted ahead.
   $effect(() => {
-    if (!view || hardware !== 'ready') {
+    if (!view || !doorsOpen) {
       return;
     }
     const { kitId, inPlay, equipment, satellites, cargo } = view;
@@ -279,9 +277,6 @@
   });
 
   let shell = $state<HTMLDivElement | null>(null);
-
-  /** How many times closer one press of a zoom key brings the camera. */
-  const ZOOM_STEP = 1.5;
 
   /** Room kept under the model and its callouts when no panel stands there, CSS pixels. */
   const STAGE_FOOT_PX = 20;
@@ -372,15 +367,6 @@
     controller?.preview(slot);
   }
 
-  /** Plus and minus bring the camera closer and back, as the wheel and a pinch do. */
-  function zoomByKey(event: KeyboardEvent) {
-    const step = event.key === '+' || event.key === '=' ? 1 : event.key === '-' ? -1 : 0;
-    if (step !== 0 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      event.preventDefault();
-      controller?.zoom(ZOOM_STEP ** step);
-    }
-  }
-
   function dropGhost() {
     pointedId = null;
     triedId = null;
@@ -443,7 +429,6 @@
     showCloseButton={false}
     onOpenAutoFocus={openFocus}
     onCloseAutoFocus={closeFocus}
-    onkeydown={zoomByKey}
     class={`hangar-dialog dark !fixed !inset-0 !left-0 !top-0 !m-0 !h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 !gap-0 !rounded-none !border-0 !p-0 ${touch ? 'is-touch' : ''}`}
   >
     {#if view}
@@ -500,8 +485,8 @@
           class="hangar-stage"
           role="img"
           aria-label={view.tab === 'ship'
-            ? `${view.kitName} on the hangar stage. Drag to turn it, ${closer}; select a module to refit it.`
-            : `${item?.name ?? 'Item'} preview. Drag to turn it, ${closer}.`}
+            ? `${view.kitName} on the hangar stage. Drag to turn it; select a module to refit it.`
+            : `${item?.name ?? 'Item'} preview. Drag to turn it.`}
           {@attach attachStage}
         >
           <canvas class="stage-gl" aria-hidden="true"></canvas>
@@ -523,24 +508,10 @@
           <button type="button" aria-label="Turn left" onclick={() => controller?.turn(-0.4)}>
             ⟲
           </button>
-          <button
-            type="button"
-            aria-label="Move back"
-            onclick={() => controller?.zoom(1 / ZOOM_STEP)}
-          >
-            −
-          </button>
           <p class="nameplate" data-hangar-plate data-preview={ghost !== null}>
             <strong>{plate.name}</strong>
             <span>{plate.note}</span>
           </p>
-          <button
-            type="button"
-            aria-label="Move closer"
-            onclick={() => controller?.zoom(ZOOM_STEP)}
-          >
-            +
-          </button>
           <button type="button" aria-label="Turn right" onclick={() => controller?.turn(0.4)}>
             ⟳
           </button>
@@ -552,9 +523,7 @@
             {#if view.tab === 'ship'}
               {#if !slotView}
                 <section class="panel systems" aria-labelledby="hangar-systems">
-                  <h2 id="hangar-systems" class="panel-label">
-                    Systems{#if refits > 0}<span class="against">against stock</span>{/if}
-                  </h2>
+                  <h2 id="hangar-systems" class="panel-label">Systems</h2>
                   {#if !view.inPlay}
                     <div class="kit-switch" role="group" aria-label="Ship">
                       {#each ['scout', 'hauler'] as const as kit (kit)}
@@ -568,11 +537,7 @@
                       {/each}
                     </div>
                   {/if}
-                  <HangarStatBars
-                    rows={view.systems}
-                    compare
-                    label={`${view.kitName} systems against the stock ship's`}
-                  />
+                  <HangarStatBars rows={view.systems} label={`${view.kitName} systems`} />
                 </section>
               {/if}
 
@@ -584,19 +549,12 @@
                   <h2 id="hangar-refit" class="sr-only">Modules</h2>
                   <button
                     type="button"
-                    class={['action', !view.canRefit && 'is-away']}
+                    class="action"
                     data-hangar-action={exploded ? 'assemble' : 'explode'}
                     aria-pressed={exploded}
-                    disabled={!view.canRefit && !exploded}
                     onclick={() => setExploded(!exploded)}
                   >
-                    {#if exploded}
-                      Seat modules
-                    {:else if view.canRefit}
-                      Open refit
-                    {:else}
-                      Dock at Town Square to refit
-                    {/if}
+                    {exploded ? 'Seat modules' : 'Open refit'}
                   </button>
                 </div>
                 <ul class="slots">
@@ -696,7 +654,7 @@
             {:else}
               <section class="panel items" aria-labelledby="hangar-items">
                 <h2 id="hangar-items" class="panel-label">{TAB_LABEL[view.tab]}</h2>
-                <ul class={['item-list', items.length < 4 && 'is-few']}>
+                <ul class="item-list">
                   {#each items as entry (entry.id)}
                     <li>
                       <button
@@ -776,11 +734,7 @@
 </Dialog>
 
 <style>
-  /* The title's gold is the choice and the act; teal is what the ship carries. */
   :global(.hangar-dialog) {
-    --hangar-gold-hi: #fef3c7;
-    --hangar-gold: #fcd34d;
-    --hangar-gold-deep: #b45309;
     z-index: 1600;
     display: block;
     color: #e2e8f0;
@@ -869,7 +823,7 @@
   }
   .tab[aria-current='page'] {
     color: #e2e8f0;
-    border-bottom-color: var(--hangar-gold);
+    border-bottom-color: #a78bfa;
   }
   /* The way out is a quiet plate in the panels' own cut, not a floating web button. */
   .hangar-bar :global(.hangar-close) {
@@ -886,12 +840,12 @@
     box-shadow: none;
   }
   .hangar-bar :global(.hangar-close:hover) {
-    border-color: var(--hangar-gold);
-    background: linear-gradient(180deg, rgb(252 211 77 / 18%), rgb(6 10 22 / 90%));
+    border-color: #a78bfa;
+    background: linear-gradient(180deg, rgb(167 139 250 / 22%), rgb(6 10 22 / 90%));
   }
   .hangar-bar :global(.hangar-close:focus-visible) {
-    border-color: var(--hangar-gold);
-    outline: 2px solid rgb(252 211 77 / 70%);
+    border-color: #a78bfa;
+    outline: 2px solid rgb(167 139 250 / 70%);
     outline-offset: 2px;
   }
   .hangar-bar :global(.hangar-close kbd) {
@@ -909,7 +863,7 @@
     outline: none;
   }
   .hangar-stage:focus-visible {
-    box-shadow: inset 0 0 0 2px rgb(252 211 77 / 60%);
+    box-shadow: inset 0 0 0 2px rgb(167 139 250 / 60%);
   }
   .hangar-stage canvas {
     position: absolute;
@@ -921,11 +875,7 @@
   .stage-labels {
     pointer-events: none;
   }
-  /*
-   * The bay doors: they part as the camera pushes in, so the hangar opens rather than cuts. Each
-   * is painted once, on a layer of its own, and that picture slides; once clear it is not drawn at
-   * all. Painted again as the slide ended, their gradients held the page for half a second.
-   */
+  /* The bay doors: they part as the camera pushes in, so the hangar opens rather than cuts. */
   .doors {
     position: absolute;
     inset: 0;
@@ -938,9 +888,7 @@
     position: relative;
     display: grid;
     align-items: center;
-    will-change: transform;
     background:
-      linear-gradient(var(--seam), rgb(0 0 8 / 62%) 1.5rem, transparent 3.6rem),
       repeating-linear-gradient(90deg, transparent 0 11.8rem, rgb(0 0 8 / 55%) 11.8rem 12rem),
       repeating-linear-gradient(
         180deg,
@@ -949,6 +897,7 @@
         rgb(0 0 8 / 60%) 8.8rem 9rem
       ),
       linear-gradient(180deg, #243245, #141d2c 55%, #0a101c);
+    transition: transform 620ms cubic-bezier(0.62, 0, 0.18, 1);
   }
   .door b {
     padding-inline: 2.6rem;
@@ -958,12 +907,8 @@
     letter-spacing: 0.06em;
   }
   .door:first-child {
-    --seam: to left;
     justify-items: end;
     border-right: 3px solid #5eead4;
-  }
-  .door:last-child {
-    --seam: to right;
   }
   .door::after {
     content: '';
@@ -971,18 +916,13 @@
     inset-block: 0;
     width: 1.5rem;
     background: repeating-linear-gradient(-45deg, #e08a2c 0 1.1rem, #10151f 1.1rem 2.2rem);
+    box-shadow: 0 0 2rem rgb(0 0 8 / 80%);
   }
   .door:first-child::after {
     right: 0;
   }
   .door:last-child::after {
     left: 0;
-  }
-  .doors.is-open .door {
-    visibility: hidden;
-    transition:
-      transform 620ms cubic-bezier(0.62, 0, 0.18, 1),
-      visibility 0s 620ms;
   }
   .doors.is-open .door:first-child {
     transform: translateX(-102%);
@@ -1073,8 +1013,9 @@
     font-weight: 600;
     letter-spacing: 0.08em;
   }
+  /* Violet is a part on offer; teal is what the ship carries. */
   .nameplate[data-preview='true'] span {
-    color: var(--hangar-gold);
+    color: #c4b5fd;
   }
   .turn button {
     width: 2.75rem;
@@ -1087,7 +1028,7 @@
     cursor: pointer;
   }
   .turn button:hover {
-    border-color: var(--hangar-gold);
+    border-color: #a78bfa;
   }
 
   /* Lit slab: the HUD's faceted plate with an upper-left bevel and a teal rim low right. */
@@ -1125,12 +1066,6 @@
     letter-spacing: 0.2em;
     text-transform: uppercase;
   }
-  .against {
-    margin-left: 0.6em;
-    color: #5eead4;
-    letter-spacing: 0.06em;
-    text-transform: none;
-  }
   .systems,
   .modules {
     grid-area: side;
@@ -1167,26 +1102,12 @@
     box-shadow: inset 0 -2px 0 #5eead4;
   }
   .action {
-    border: 0;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 45%), transparent 46%),
-      linear-gradient(
-        180deg,
-        var(--hangar-gold-hi),
-        var(--hangar-gold) 38%,
-        #f59e0b 74%,
-        var(--hangar-gold-deep)
-      );
-    color: #1c1204;
-    font-weight: 700;
-    clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+    border-color: rgb(167 139 250 / 65%);
+    background: linear-gradient(180deg, rgb(167 139 250 / 22%), rgb(167 139 250 / 8%));
   }
-  .action:hover:not(:disabled) {
-    filter: brightness(1.1);
-  }
-  .action:focus-visible {
-    outline: 2px solid #0f766e;
-    outline-offset: -5px;
+  .action[aria-pressed='true'] {
+    border-color: #5eead4;
+    background: linear-gradient(180deg, rgb(94 234 212 / 22%), rgb(94 234 212 / 6%));
   }
   .action:disabled {
     opacity: 0.5;
@@ -1194,18 +1115,6 @@
   }
   .action.wide {
     width: 100%;
-  }
-  /* Out of dock the key says where refits happen, and the gold waits for them. */
-  .action.is-away {
-    background: rgb(148 163 184 / 18%);
-    color: #cbd5e1;
-    letter-spacing: 0.06em;
-    line-height: 1.2;
-    opacity: 1;
-    text-transform: none;
-  }
-  .refit-head .action.is-away {
-    max-width: 11.5rem;
   }
   /* One strip of mounts with the refit key at its end; the cards for a mount open above it. */
   .refit {
@@ -1320,8 +1229,8 @@
       background-color 120ms ease;
   }
   .module-card.is-tried {
-    border-color: var(--hangar-gold);
-    background: rgb(252 211 77 / 12%);
+    border-color: #a78bfa;
+    background: rgb(167 139 250 / 12%);
     transform: translateY(-2px);
   }
   .module-card.is-equipped {
@@ -1339,7 +1248,7 @@
     cursor: pointer;
   }
   .module-look:focus-visible {
-    outline: 2px solid rgb(252 211 77 / 80%);
+    outline: 2px solid rgb(167 139 250 / 80%);
     outline-offset: 2px;
   }
   .module-render {
@@ -1406,10 +1315,8 @@
     place-items: center;
     min-height: 2.25rem;
     border: 0;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 45%), transparent 46%),
-      linear-gradient(180deg, var(--hangar-gold-hi), var(--hangar-gold) 38%, #f59e0b);
-    color: #1c1204;
+    background: linear-gradient(180deg, #b9a3ff, #8b6cf0);
+    color: #0b0620;
     font-size: 0.86rem;
     font-weight: 700;
     letter-spacing: 0.18em;
@@ -1418,7 +1325,7 @@
     clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
   }
   .module-tag:hover {
-    filter: brightness(1.1);
+    background: linear-gradient(180deg, #d3c5ff, #a78bfa);
   }
   .module-tag:focus-visible {
     outline: 2px solid #f8fafc;
@@ -1428,9 +1335,6 @@
     background: rgb(148 163 184 / 22%);
     color: #cbd5e1;
     cursor: not-allowed;
-  }
-  .module-tag:disabled {
-    filter: none;
   }
   .is-equipped .module-tag {
     background: rgb(94 234 212 / 16%);
@@ -1445,7 +1349,7 @@
     display: block;
     width: 5.5rem;
     height: 3.9rem;
-    background: radial-gradient(75% 75% at 50% 52%, rgb(86 132 156 / 62%), transparent 78%);
+    background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 45%), transparent 75%);
   }
   .item-text {
     display: grid;
@@ -1453,42 +1357,7 @@
     min-width: 0;
   }
   .item-row.is-away .item-render {
-    opacity: 0.88;
-  }
-  /* A short list has room to show what it holds: each picture takes the column's width. */
-  @media (min-width: 761px) and (min-height: 521px) {
-    .is-few .item-row {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0.5rem;
-      padding: 0.6rem;
-    }
-    .is-few .item-render {
-      width: 100%;
-      height: clamp(6.5rem, 17dvh, 10rem);
-    }
-  }
-  .module-render,
-  .item-render {
-    transition: opacity 160ms ease;
-  }
-  /* Until its picture lands a card says so, in place of an empty plate. */
-  .module-render:not([data-painted]),
-  .item-render:not([data-painted]) {
-    background:
-      linear-gradient(100deg, transparent 30%, rgb(94 234 212 / 20%) 50%, transparent 70%) 0 0 /
-        300% 100%,
-      repeating-linear-gradient(135deg, rgb(94 234 212 / 9%) 0 6px, transparent 6px 12px),
-      radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 45%), transparent 75%);
-    animation: picture-coming 1200ms linear infinite;
-  }
-  @keyframes picture-coming {
-    from {
-      background-position-x: 100%, 0, 0;
-    }
-    to {
-      background-position-x: 0, 0, 0;
-    }
+    opacity: 0.55;
   }
   .earn {
     padding: 0.8rem 0.9rem;
@@ -1542,10 +1411,6 @@
     }
     .module-card {
       transition: none;
-    }
-    .module-render,
-    .item-render {
-      animation: none !important;
     }
     .bay-note.is-late {
       animation: none;
@@ -1707,33 +1572,24 @@
     .refit {
       order: -2;
     }
-    /* The key is as narrow as its longest word, so the longest part name fits its quarter of the rest. */
-    .refit {
-      gap: 0.35rem;
-      padding-inline: 0.45rem;
-    }
     .refit-head .action {
       height: 100%;
-      width: 3.6rem;
+      width: 5rem;
       min-width: 0;
-      padding: 0 0.1rem;
-      font-size: 0.64rem;
-      letter-spacing: 0;
+      padding: 0 0.4rem;
+      font-size: 0.76rem;
+      letter-spacing: 0.04em;
       line-height: 1.15;
       white-space: normal;
     }
     .slots {
-      gap: 0.2rem;
-    }
-    .slots li {
-      min-width: 0;
+      gap: 0.25rem;
     }
     .slot {
       align-items: center;
       gap: 0.15rem;
-      min-width: 0;
       min-height: 3.1rem;
-      padding: 0.3rem 0.05rem;
+      padding: 0.3rem 0.2rem;
       border-left: 0;
       border-bottom: 2px solid rgb(148 163 184 / 30%);
       text-align: center;
@@ -1745,9 +1601,9 @@
       text-transform: none;
     }
     .slot .slot-module {
+      overflow: hidden;
       max-width: 100%;
-      font-size: clamp(0.69rem, 3.2vw, 0.78rem);
-      letter-spacing: -0.01em;
+      font-size: 0.78rem;
       line-height: 1.1;
     }
     .slot.is-lit,
@@ -1772,19 +1628,9 @@
     .items .panel-label {
       display: none;
     }
-    .systems :global(:is(.was, .was + span, .is-better .unit, .is-worse .unit, .is-trade .unit)) {
-      display: none;
-    }
     .systems :global(.stat-bars) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.5rem 0.65rem;
-    }
-    /* A changed figure and its change stand together in half a phone's width, clear of the name. */
-    .systems :global(.stat .value) {
-      gap: 0.2rem;
-    }
-    .systems :global(.stat .delta) {
-      font-size: 0.74rem;
+      gap: 0.5rem 1rem;
     }
     /* An odd count gives the hull the first row, so no row is left half empty. */
     .systems :global(.stat:first-child:nth-last-child(odd)) {
@@ -1792,7 +1638,6 @@
     }
     .panel:not(.modules) :global(.stat) {
       grid-template-columns: minmax(0, 1fr) auto;
-      column-gap: 0.4rem;
       align-items: baseline;
     }
     .panel:not(.modules) :global(.stat dt) {

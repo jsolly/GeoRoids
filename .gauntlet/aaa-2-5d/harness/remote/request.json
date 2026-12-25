@@ -4,25 +4,33 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 25
     }
   ],
   "port": null,
   "stackArgs": [],
-  "command": "'node' 'glow.mjs'",
-  "askedAt": 1798171297743,
+  "command": "'bash' 'both.sh' 'hold'",
+  "askedAt": 1798171368700,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/glow",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/glow"
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/bsmoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/jsmoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/lookf",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/osmoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/psmoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/same"
     ],
     "links": [
       [
-        "/home/user/wt-speed-draw",
+        "/home/user/wt-join-r5",
         "."
       ],
       [
-        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
         ".gauntlet/aaa-2-5d/harness"
       ],
       [
@@ -31,5 +39,5 @@
       ]
     ]
   },
-  "target": "a66f6057e7c0fd914b99aaad3768570c8fe05246 with uncommitted edits"
+  "target": "6e8b219238b03c8c5dc2bf39f1b0071c708e7e1a with uncommitted edits"
 }

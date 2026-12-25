@@ -631,14 +631,9 @@ play uses it.
   two big blocks: the Scout's flanks and outer wings, the Hauler's noses and sponsons. Amber
   marks only the tips. Machinery, intakes and seams stay dark; small patches of a second color
   never break up a painted panel.
-- **Close-up plating.** Near the camera a calm plane shows it is several sheets (`heroPlates.ts`):
-  each has a tone and a gloss of its own, up to a tenth of the plane's brightness as seen; a few were
-  replaced and stand further off. Seams come in three weights, some step aside on a slant, and one
-  sheet of a pair stands proud of the other. Rows of rivets, doors with hinges and latches, vents
-  and small patches of equipment gather on some sheets while others stay quiet. All of it is
-  height, lit by the bay's own lamps, never a drawn black line.
-- **Close-up wear.** Grime runs aft from seams and vents, coolant weeps down the flanks and dust
-  lies on what faces up. Paint chips through primer to bare metal where something rubs it:
+- **Close-up wear.** Near the camera a calm plane shows it is several panels: each has a tone and a
+  gloss of its own within an eighth of the plane's value, thin seams with grime in them, a door or a
+  row of slots here and there. Paint chips through primer to bare metal where something rubs it:
   leading edges, hatch rims, wing roots, the nose. Soot licks forward from the bells, and small
   service text names what a crew handles. All of it is shaded, not modelled, and melts into the
   plane as a pixel covers more of it, so at play size a hull is still its three or four planes.
@@ -648,9 +643,6 @@ play uses it.
 - **Inventory hardware.** Satellites, pods and tools take the same care as a hull: real instruments
   of different shapes and finishes rather than rows of equal boxes, foil creased like sheet, and the
   tell-tale part (a panel, a dish, a radar) turned so nothing hides it.
-- **Closer.** The wheel or a pinch brings the camera in, eased, toward what is under it, from the
-  whole ship down to its rivets, and never shows more bay than the whole view did. Choosing a part
-  or opening the ship steps back out. Looked down on from high up, the ship stands in a pool of light.
 - **Exploded view.** Modules leave along their mount axes in 3D. Each lets go on its own beat: the
   clamp flashes and lights the metal round it, spits a few sparks and breathes out vapour. A swap flies the
   old module off its mount first; the new one then flies in, hangs a moment and
@@ -665,15 +657,14 @@ play uses it.
   and keeps it inside the free stage the whole way, lit from the pilot's side. Each
   slot has a side and height that shows it best, and a part that reads better from
   another has its own (`hangarStage.ts`); a pilot who has turned the ship by hand
-  keeps their own angle.
-  Pointed at, a part lifts well clear and its edges burn within a tenth of a second. A
+  keeps their own angle. A
   callout fades in only when its part has settled.
 - **Engines as the payoff.** With the modules off their mounts the engine throats
   go cold. As they seat, the turntable brings the tail quarter toward the player,
   and the drive fires a one-second test burn in its own color and shape: amber for
   the Kestrel, a long blue-white jet for the Torch, a short green wash for the Vane
-  (`enginePlume.ts`, shared with flight). The bay lights drop for it while the ship keeps her key
-  and her rim comes up, so she and her flame are the brightest things in the room, and mist rolls off the turntable; the camera stands back,
+  (`enginePlume.ts`, shared with flight). The bay lights drop for it, so the flame is what
+  lights the hull and the deck, and mist rolls off the turntable; the camera stands back,
   then pushes in as the lights come up. The ship turns home to its three-quarter view, holds
   it for a moment, and the turntable gathers speed over about a second.
 - **Sparks.** No two alike: a few long bright streaks among many short dull ones,
@@ -709,9 +700,7 @@ play uses it.
   ship, with a leader too short to cross anything else. The module in hand is named
   over the stage instead, so nothing is written across it. An open slot's cards
   replace the figures in the side column; no panel stands under the module.
-  The title's gold marks the choice and the act: the open tab, a part held up, **Fit** and
-  **Open refit**. Teal marks what the ship carries. Lilac is left to the satellites.
-  Figures stand on the title's block bars, ten to a bar.
+  Teal marks what the ship carries and violet what is on offer, everywhere.
 - **Title composition.** One ship is the subject: it fills the hero window, and
   the partner's ship waits behind it and to one side, under half its size and in
   shadow until pilots are flying; then its pad lights and it wakes. The foundry

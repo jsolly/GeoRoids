@@ -166,10 +166,6 @@ float keyLight(vec3 p, vec3 n) {
 ${SHADOW_TAPS.map(([x, y]) => `  lit += texture(u_shadow, uvz + vec3(${f(x / SHADOW_SIZE)}, ${f(y / SHADOW_SIZE)}, 0.0));`).join('\n')}
   return lit / ${f(SHADOW_TAPS.length)};
 }
-vec3 unitOr0(vec3 v) {
-  float long_ = length(v);
-  return long_ > 0.0 ? v / long_ : vec3(0.0);
-}
 void main() {
   // A mirrored model shows only through the deck: where the sight line meets its plane.
   float mirrored = 0.0;
@@ -196,13 +192,6 @@ void main() {
   vec3 inward = (cross(py, face) * dFdx(v_edge) + cross(face, px) * dFdy(v_edge)) / max(1e-20, dot(face, face));
   float grows = length(inward);
   inward = grows > 0.1 ? inward / grows : vec3(0.0);
-  // The ways along and across the plate, found alike.
-  vec3 runAlong = vec3(0.0);
-  vec3 runAcross = vec3(0.0);
-  if (v_plate.x > 0.0) {
-    runAlong = unitOr0(cross(py, face) * dFdx(v_spot.x) + cross(face, px) * dFdy(v_spot.x));
-    runAcross = unitOr0(cross(py, face) * dFdx(v_spot.y) + cross(face, px) * dFdy(v_spot.y));
-  }
   vec3 n = normalize(v_normal);
   vec3 nx = dFdx(n);
   vec3 ny = dFdy(n);
@@ -237,7 +226,7 @@ void main() {
       inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w, curve,
       mix(shaded, 1.0, u_lampShadow), open, u_identity,
       u_glow * (1.0 + 0.4 * min(u_highlight, 1.0)), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_keyColor, u_rimFrom, u_contact,
-      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake, v_spot, v_plate, runAlong, runAcross);
+      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake, v_spot, v_plate);
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
     color = bayFog(color, v_world.xy);

@@ -82,29 +82,55 @@
     display: none;
   }
 
-  /* Until the stage paints its first picture, a lit landing pad holds the hero shot's place. */
+  /* Until the stage paints its first picture, a still of the same shot stands in for it. It is
+     laid out as `heroPose` frames the ship, from the figures in `scripts/title-stills.ts`: `u` is
+     how wide the ship stands, and the still hangs from the ship's place in it. */
+  .stage-window {
+    container-type: size;
+  }
   .stage-window::before {
+    --u: min(102cqw, 145cqh);
     content: "";
     position: absolute;
-    left: 50%;
-    top: 62%;
-    width: min(78%, 46rem);
-    aspect-ratio: 2.3;
-    translate: -50% -50%;
-    border: 1px solid rgb(45 212 191 / 55%);
-    border-radius: 50%;
-    background: radial-gradient(
-      closest-side,
-      rgb(13 27 42 / 92%) 78%,
-      rgb(45 212 191 / 28%) 97%,
-      transparent
+    left: calc(50cqw - 1.1392 * var(--u));
+    top: calc(68cqh - 0.703 * var(--u));
+    width: calc(1.9704 * var(--u));
+    aspect-ratio: 1.7778;
+    background: 0 0 / 100% 100% url("./src/rendering/stage/stills/scout-wide.webp");
+    /* It gives way to the panels beside it. */
+    mask: linear-gradient(
+      90deg,
+      transparent 16%,
+      #000 46%,
+      #000 calc(50cqw + 1.1392 * var(--u) + 36px),
+      transparent calc(50cqw + 1.1392 * var(--u) + 90px)
     );
-    box-shadow: 0 0 3.5rem 0.4rem rgb(45 212 191 / 26%);
     pointer-events: none;
+    transition: opacity 320ms ease;
   }
-  /* It goes with the frame the ship arrives in, never over it. */
+  .stage-window[data-ship="hauler"]::before {
+    background-image: url("./src/rendering/stage/stills/hauler-wide.webp");
+  }
+  @media (max-width: 760px), (max-aspect-ratio: 0.9999) {
+    .stage-window::before {
+      --u: min(98cqw, 125cqh);
+      left: calc(50cqw - 0.8111 * var(--u));
+      top: calc(77cqh - 1.0513 * var(--u));
+      width: calc(1.6222 * var(--u));
+      aspect-ratio: 0.6889;
+      background-image: url("./src/rendering/stage/stills/scout-compact.webp");
+      mask: linear-gradient(
+        #000 calc(23cqh + 1.0513 * var(--u)),
+        transparent calc(23cqh + 1.0513 * var(--u) + 60px)
+      );
+    }
+    .stage-window[data-ship="hauler"]::before {
+      background-image: url("./src/rendering/stage/stills/hauler-compact.webp");
+    }
+  }
+  /* The live shot has come up under it, in the same place. */
   #title-stage[data-painted] ~ #gameWrapper .stage-window::before {
-    display: none;
+    opacity: 0;
   }
   /* Nothing to turn yet. */
   #title-stage:not([data-painted]) ~ #gameWrapper .stage-window .turn-cue {

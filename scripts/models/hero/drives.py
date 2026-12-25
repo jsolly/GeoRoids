@@ -46,7 +46,7 @@ def bell(
         return t if material == "heat" else (1 - t) if material == "bore" else 0.5
 
     start, inverse = x, p.matrix.inverted()
-    p.lathe((x, 0, 0), AFT, profile, bands, fillet=0, closed=True, smooth=50, tone=tone, split=0.06)
+    p.lathe((x, 0, 0), AFT, profile, bands, fillet=0, closed=True, smooth=50, tone=tone, split=0.09)
     # The throat's collar and the chamber it grows out of.
     p.lathe(
         (x, 0, 0), AFT,
@@ -83,8 +83,8 @@ def bell(
 def mount_ring(p: Part, radius: float) -> None:
     """The machined flange every drive bolts up by, with its guide pins."""
     p.slab(
-        circle((0, 0), radius, 64), -0.016, 0.0, "steel", 0.0026, plane="yz",
-        holes=[circle((radius * 0.6 * math.cos(a), radius * 0.6 * math.sin(a)), radius * 0.13, 16) for a in (math.pi * k / 4 for k in range(8))],
+        circle((0, 0), radius, 48), -0.016, 0.0, "steel", 0.0026, plane="yz",
+        holes=[circle((radius * 0.6 * math.cos(a), radius * 0.6 * math.sin(a)), radius * 0.13, 12) for a in (math.pi * k / 4 for k in range(8))],
         inner="mech",
     )
     p.lathe((-0.004, 0, 0), AFT, [(0, radius * 0.98), (0.02, radius * 0.98), (0.02, radius * 0.8), (0, radius * 0.8)], "steel", fillet=0.0022, closed=True)

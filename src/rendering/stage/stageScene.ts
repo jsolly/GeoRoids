@@ -1293,17 +1293,19 @@ function strobe(seconds: number, every: number, phase: number): number {
 /** The hull radii each ship spans across its three-quarter view. */
 const SPAN: Readonly<Record<ShipKitId, number>> = { scout: 2.05, hauler: 2.6 };
 
-/** How wide a hull stands in its window: a phone's is narrow, so there the ship takes all of it. */
-const FILL = { wide: 1.02, compact: 0.98 } as const;
+/**
+ * How wide a hull stands in its window, in the window's widths and at most in its heights: a
+ * phone's is narrow, so there the ship takes all of it, and short on a small one, where the
+ * partner's ship stays under the title. `index.css` lays the title's still out by the same figures.
+ */
+const FILL = { wide: [1.02, 1.45], compact: [0.98, 1.25] } as const;
 
 /** Hero framing: the chosen ship fills the window the menu leaves for it. */
 function heroPose(viewport: StageViewport, focus: Vec3, kit: ShipKitId): StagePose {
   const focalPx = viewport.height / 2 / Math.tan(CAMERA.fov / 2);
   const { hero } = viewport;
-  const want = Math.min(
-    hero.width * (viewport.compact ? FILL.compact : FILL.wide),
-    hero.height * 1.45
-  );
+  const [widths, heights] = viewport.compact ? FILL.compact : FILL.wide;
+  const want = Math.min(hero.width * widths, hero.height * heights);
   return {
     targetX: focus[0],
     targetY: focus[1],

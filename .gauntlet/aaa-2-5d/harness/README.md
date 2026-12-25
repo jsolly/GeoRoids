@@ -850,6 +850,13 @@ runs on a real timer, though, so a lift delivered late can still open the
 picker and hold the hull; flight then closes any such overlay with its Close
 button and step reports count it (`strayOverlaysClosed`).
 
+In a stepped recording every finger move draws one frame of the page's own before
+the picture is taken. Chromium keeps a move for the next drawn frame, and the one
+`Page.captureScreenshot` draws has the page's scale taken off: the page was told the
+finger was at half its place (DPR 2), and a finger then held still stayed there, so
+ships stopped turning short of the target. A finger the page does not have where it
+was sent now stops the recording.
+
 Step reports carry what the action measured and, when a moment did not
 happen, a `note` saying why; they record no pass or fail. The staged rocks sit where
 the action needs them, so no step searches for a rock, picks among candidates

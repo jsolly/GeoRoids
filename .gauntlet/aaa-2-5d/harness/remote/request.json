@@ -10,7 +10,7 @@
   "port": null,
   "stackArgs": [],
   "command": "'node' 'stills.mts' 'o' '[{\"name\":\"z\",\"kit\":\"hauler\",\"launch\":0.9,\"dpr\":3,\"crop\":[480,280,220,190],\"scale\":5}]'",
-  "askedAt": 1798178508021,
+  "askedAt": 1798178709025,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
     "folders": [

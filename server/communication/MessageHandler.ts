@@ -871,7 +871,6 @@ export class MessageHandler {
       this.broadcaster.broadcastAsteroidDestruction(hit.asteroidId, {
         ...(hit.origin !== undefined ? { origin: hit.origin } : {}),
         ...(hit.smash ? { cause: 'smash' as const } : {}),
-        breakerId: hit.playerId,
         ...(hit.debris !== undefined ? { debris: hit.debris } : {}),
       });
 

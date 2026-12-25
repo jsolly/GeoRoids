@@ -66,13 +66,12 @@ export function syncFurnaceTravelPrompt(): void {
     isPlayViewOn()
       ? nearbyFurnaceTarget(player)
       : undefined;
-  // A pilot with a rock on the cable is here to deliver it: the way in is offered once it is free.
-  const towing = Boolean(player?.ship.harpoonTargetId);
-  const canBoard = canEnterTownStore() && !towing;
-  const action = candidate?.kind === 'foundation' ? 'build' : 'enter';
+  const canBoard = canEnterTownStore();
   const offer =
-    candidate && player && !(towing && action === 'enter')
-      ? actionsForTarget(player, candidate).find((a) => a.action === action)
+    candidate && player
+      ? actionsForTarget(player, candidate).find(
+          (a) => a.action === (candidate.kind === 'foundation' ? 'build' : 'enter')
+        )
       : undefined;
   const unavailableBuild = offer?.action === 'build' && offer.disabled;
   // Actions need the ship within FURNACE_ACTION_MARGIN of the footprint; farther away the furnace offers nothing.
@@ -98,7 +97,11 @@ export function syncFurnaceTravelPrompt(): void {
         label: actionLabel,
         run: () => {
           if (candidate && player) {
-            chooseFurnaceAction(player, candidate, action);
+            chooseFurnaceAction(
+              player,
+              candidate,
+              candidate.kind === 'foundation' ? 'build' : 'enter'
+            );
             syncFurnaceTravelPrompt();
           } else {
             boardFromTap();

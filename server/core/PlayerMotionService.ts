@@ -1,6 +1,6 @@
 import type { WebSocket } from 'ws';
 import { checkBoundaryCollision } from '../../shared/boundary';
-import { GAME } from '../../shared/constants/gameplay';
+import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { CONTOUR_BRIDGE, contourDraftMultiplier } from '../../shared/contourBridge';
 import {
   CONTOUR_LOCK,
@@ -12,7 +12,6 @@ import {
   isContourLockState,
 } from '../../shared/contourLock';
 import { GAME_TICK_MS, MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
-import { loadoutCruise } from '../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../shared/navigationSalvage';
 import { SHIP_CONTACT } from '../../shared/physics/shipContact';
 import {
@@ -497,7 +496,7 @@ export class PlayerMotionService {
 
   /** The fastest a hull flies under its own power here, with no knockback. */
   private flightSpeed(actor: GameEntity, locked: boolean, position: Position): number {
-    const cruise = loadoutCruise(actor);
+    const cruise = SHIP.MAX_VELOCITY;
     return locked
       ? contourLockSpeed(cruise) * contourDraftMultiplier(actor.contourDraftFrames)
       : terrainSpeedLimit(position, cruise);
@@ -511,8 +510,8 @@ export class PlayerMotionService {
     return Math.max(
       this.flightSpeed(actor, locked, actor.position),
       locked
-        ? contourLockSpeed(loadoutCruise(actor))
-        : loadoutCruise(actor) * (1 + TERRAIN.CONTOUR_SPEED_BONUS)
+        ? contourLockSpeed(SHIP.MAX_VELOCITY)
+        : SHIP.MAX_VELOCITY * (1 + TERRAIN.CONTOUR_SPEED_BONUS)
     );
   }
 

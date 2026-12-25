@@ -38,13 +38,11 @@ export interface GameMenuView {
   readonly portraits: Readonly<Partial<Record<ShipKitId, string>>>;
   /** Pilots flying right now; null until the server answers. */
   readonly pilotsOnline: number | null;
-  /** The browser holds the title's music back until the player first touches the page. */
-  readonly soundWaits: boolean;
 }
 
 export interface GamePresentation {
   readonly crew?: import('./crewRescue').CrewRescueView;
-  /** The HUD's crew roster and world event in words; null outside play. */
+  /** The HUD's crew roster and event line in words; null outside play. */
   readonly hud: import('./hudReadout').HudReadoutView | null;
   readonly menu: GameMenuView;
   readonly inPlay: boolean;

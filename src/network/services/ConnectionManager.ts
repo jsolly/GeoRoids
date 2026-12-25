@@ -2320,7 +2320,6 @@ export class ConnectionManager {
       ...(debris ? { debris } : {}),
       ...(data.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
       ...(data.cause === 'smash' ? { cause: 'smash' as const } : {}),
-      ...(typeof data.breakerId === 'string' ? { breakerId: data.breakerId } : {}),
     });
   }
 

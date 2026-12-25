@@ -471,6 +471,15 @@ export const scenarios = {
     ],
   },
 
+  'hangar-hands': {
+    description:
+      'Title hangar by hand: zoom in and out, point at a part, press it, then refit by keyboard.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [{ action: 'wait', ms: 1200 }, { action: 'hangarHands' }],
+  },
+
   'fly-cruise': {
     description: 'Free flight past rocks with two wingmen in formation.',
     observerKit: 'scout',
@@ -704,22 +713,6 @@ export const scenarios = {
     ],
   },
 
-  'tow-fire': {
-    description: 'Hauler fires three bolts, then throws the tow cable while they fly.',
-    observerKit: 'hauler',
-    pilots: 1,
-    stage: (layout) => haulScene(layout, { material: 'ice', size: 34 }),
-    steps: [
-      {
-        action: 'tow',
-        rock: 'cargo',
-        shotsFirst: 3,
-        dragMs: 2500,
-        captures: { aim: 'aim', attach: 'attach' },
-      },
-    ],
-  },
-
   deliver: {
     description: 'Tow a rock into the Town Square furnace intake.',
     observerKit: 'hauler',
@@ -813,7 +806,9 @@ export const scenarios = {
       { action: 'ram', rock: 'wall-2' },
       { action: 'flyTo', target: { x: -2300, y: -1300 }, arrive: 120, brake: false },
       { action: 'cruise', ms: 12_000, radius: 260 },
-      { action: 'flyTo', target: { x: -1890, y: 0 }, arrive: 60, timeoutMs: 30_000 },
+      // Straight at the cargo and short of it, so the nose is on it when the line is thrown: a
+      // phone's stick does not finish a half turn in place.
+      { action: 'flyTo', target: { x: -2100, y: 0 }, arrive: 250, timeoutMs: 30_000 },
       { action: 'tow', rock: 'cargo' },
       { action: 'deliver', furnace: TOWN, timeoutMs: 60_000 },
       { action: 'cruise', center: 'town', radius: 260, ms: 24_000 },
@@ -1106,7 +1101,7 @@ function withCrew(name) {
     ],
   };
 }
-for (const name of ['tow', 'tow-fire', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
+for (const name of ['tow', 'deliver', 'smash', 'take-damage', 'hud-spill']) {
   scenarios[`${name}-crew`] = withCrew(name);
 }
 

@@ -2,20 +2,68 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-a",
-      "case": "a",
-      "runner": "macos-15",
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
       "minutes": 25
     },
     {
-      "id": "command-b",
-      "case": "b",
-      "runner": "macos-15",
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-multiplayer",
+      "case": "multiplayer",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-tools",
+      "case": "tools",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-universe-map",
+      "case": "universe-map",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-server-1",
+      "case": "server-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-server-2",
+      "case": "server-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-server-3",
+      "case": "server-3",
+      "runner": "ubuntu-24.04",
       "minutes": 25
     }
   ],
-  "collect": "results",
-  "command": "set -u\nH=.gauntlet/aaa-2-5d/harness\nmkdir -p results\nnode $H/stack.mjs start --checkout . --client-port 4330 --server-port 4331 --netem --netem-port 4332 --delay 150 --jitter 30 --loss 0.02 > results/stack.log 2>&1 || { tail -40 results/stack.log; exit 90; }\nnode $H/sync.mjs --client-port 4330 --out results/sync > results/sync.log 2>&1; code=$?\ntail -60 results/sync.log\nnode $H/stack.mjs stop --client-port 4330 >> results/stack.log 2>&1\nexit $code",
-  "askedAt": 1798172118970,
-  "target": "39df061d1948d3880e9b60f51f27333da785116e"
+  "collect": "res",
+  "command": "mkdir -p res; R=\"--reporter=default --reporter=json --outputFile=res/results.json\"; case $REMOTE_CASE in server-*) TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --shard ${REMOTE_CASE#server-}/3 $R;; wiki) npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/wiki $R;; *) npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/$REMOTE_CASE.test.ts $R;; esac",
+  "askedAt": 1798172203017,
+  "target": "a5d3260c03996865154cdfce8b2517dc976c4ff2"
 }

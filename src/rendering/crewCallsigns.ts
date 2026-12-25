@@ -11,6 +11,19 @@ import { PILOT_MARKS } from './scene/shipLight';
  */
 const PARTNER_CALLSIGNS = ['#7DD3FC', '#F9A8D4', '#BEF264', '#A5B4FC'] as const;
 
+/** The same hues at full strength, for marks a few pixels wide, where the pale ones wash out. */
+const VIVID_CALLSIGNS: Readonly<Record<string, string>> = {
+  '#7DD3FC': '#38BDF8',
+  '#F9A8D4': '#FF6FC0',
+  '#BEF264': '#A3E635',
+  '#A5B4FC': '#818CF8',
+};
+
+/** A callsign color as a small mark wears it; any other color is returned as it is. */
+export function vividCallsign(color: string): string {
+  return VIVID_CALLSIGNS[color] ?? color;
+}
+
 /** The callsign colors in words, for the screen-reader crew readout. */
 const CALLSIGN_NAMES: Readonly<Record<string, string>> = {
   [PALETTE.LOCAL]: 'teal',

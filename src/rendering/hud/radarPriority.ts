@@ -2,26 +2,29 @@ import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
 import { drawFurnaceMapMark } from './furnaceMapMark';
 import { HUD_INK, RESCUE_INK } from './hudStyle';
-import { drawPilotMark, drawThreatMark } from './mapGlyphs';
+import { drawFallenMark, drawPilotMark, drawRescueMark, drawThreatMark } from './mapGlyphs';
 
 /**
- * The radar's first tier: the crew, the one place to go and the nearest dangers. These marks are
- * large, sit on their own dark ground, never overlap each other or the pilot's own arrow, and
- * ride the bezel in the right direction when their target is out of range.
+ * The radar's first tier: the crew, where one of them was just lost, the one place to go and the
+ * nearest dangers. These marks are large, each stands in a dark clearing no rock's dot enters, they
+ * never overlap each other or the pilot's own arrow, and they ride the bezel in the right direction
+ * when their target is out of range.
  */
 export interface PriorityMark {
-  kind: 'partner' | 'objective' | 'threat';
+  kind: 'partner' | 'fallen' | 'objective' | 'threat';
   position: Position;
-  /** Half-size of the glyph and of the ground it owns, in radar pixels. */
+  /** Half-size of the glyph, and of the dark clearing it stands in, in radar pixels. */
   size: number;
   ground: number;
   ink: string;
-  /** 0..1 the pool of color round a partner's arrow; ignored by the others. */
-  pool: number;
   /** Canvas bearing a partner's arrow points along; ignored by the others. */
   heading: number;
-  /** A downed partner, a furnace a load is bound for, or a body on course for you: it breathes. */
+  /** A partner in trouble, a furnace a load is bound for, or a body on course for you: it breathes. */
   urgent: boolean;
+  /** A partner whose hull is out: the medic's cross stands in for their arrow. */
+  downed?: boolean;
+  /** The rocks a danger mark stands for, which then need no dot of their own. */
+  rocks?: readonly string[];
   /** Dropped when the dial has no free place left for it. */
   optional: boolean;
 }
@@ -41,14 +44,20 @@ interface Dial {
   radius: number;
   center: Position;
   worldRadius: number;
+  /** How far out the marks beyond the dial's range stand, so a whole one stays on the screen. */
+  rim: number;
   /** Radius of the pilot's own arrow, which every mark keeps off. */
   own: number;
   /** Half the angle of the tabs at the head and foot of the bezel, which no pinned mark covers. */
   tabs: { north: number; range: number };
 }
 
+/** The clearing a mark stands in: a hole in the field, as deep on the bezel as on the glass. */
+const CLEARING_INK = 'rgba(2, 6, 16, 0.92)';
 /** Clear space between two marks. */
 const GAP = 1.5;
+/** Your own arrow keeps this much more, so a partner at your wing never reads as part of it. */
+const OWN_GAP = 4;
 
 /**
  * Places the marks in the order given, most important first. A mark that would overlap an earlier
@@ -65,11 +74,9 @@ export function placePriorityMarks(marks: readonly PriorityMark[], dial: Dial): 
     }
     const bearing = Math.atan2(dy, dx);
     const range = Math.hypot(dx, dy) * scale;
-    const pinned = range >= dial.radius;
+    const pinned = range >= dial.rim;
     // Your own arrow keeps the center: a mark almost on top of you waits beside it.
-    const reach = pinned
-      ? dial.radius
-      : Math.max(dial.own + mark.ground + GAP, Math.min(range, dial.radius));
+    const reach = pinned ? dial.rim : Math.max(dial.own + mark.ground + OWN_GAP, range);
     const next: PlacedMark = {
       ...mark,
       x: dial.cx + Math.cos(bearing) * reach,
@@ -85,8 +92,11 @@ export function placePriorityMarks(marks: readonly PriorityMark[], dial: Dial): 
   return placed;
 }
 
-/** Whether a mark on the bezel sits over the N at its head or the dial's range at its foot. */
+/** Whether a mark at the rim sits over the N at its head or the dial's range at its foot. */
 function onTab(mark: PlacedMark, dial: Dial): boolean {
+  if (Math.hypot(mark.x - dial.cx, mark.y - dial.cy) + mark.r + GAP < dial.radius) {
+    return false;
+  }
   const bearing = Math.atan2(mark.y - dial.cy, mark.x - dial.cx);
   const own = Math.asin(Math.min(1, mark.r / dial.radius));
   return (
@@ -105,7 +115,7 @@ function separate(
   const free = () =>
     !placed.some(
       (other) => Math.hypot(mark.x - other.x, mark.y - other.y) < mark.r + other.r + GAP
-    ) && !(mark.pinned && onTab(mark, dial));
+    ) && !onTab(mark, dial);
   if (free()) {
     return true;
   }
@@ -129,7 +139,7 @@ function separate(
       mark.x = x + Math.cos(angle) * away;
       mark.y = y + Math.sin(angle) * away;
       const range = Math.hypot(mark.x - dial.cx, mark.y - dial.cy);
-      if (range <= dial.radius && range >= dial.own + mark.ground + GAP && free()) {
+      if (range <= dial.rim && range >= dial.own + mark.ground + OWN_GAP && free()) {
         return true;
       }
     }
@@ -142,6 +152,13 @@ export function drawPriorityMarks(
   placed: readonly PlacedMark[],
   now: number
 ): void {
+  ctx.beginPath();
+  for (const { x, y, ground } of placed) {
+    ctx.moveTo(x + ground, y);
+    ctx.arc(x, y, ground, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = CLEARING_INK;
+  ctx.fill();
   // Least important first, so if the dial is ever full a partner still paints on top.
   for (let index = placed.length - 1; index >= 0; index--) {
     const mark = placed[index];
@@ -150,10 +167,17 @@ export function drawPriorityMarks(
     }
     const breath = mark.urgent ? 0.5 + 0.5 * Math.sin(now / 190) : 0;
     if (mark.kind === 'partner') {
-      if (mark.urgent) {
+      if (mark.downed === true) {
         drawBreath(ctx, mark, RESCUE_INK, breath);
+        drawRescueMark(ctx, mark.x, mark.y, mark.size, RESCUE_INK);
+      } else {
+        if (mark.urgent) {
+          drawDistress(ctx, mark, breath);
+        }
+        drawPilotMark(ctx, mark.x, mark.y, mark.size, mark.heading, mark.ink, false);
       }
-      drawPilotMark(ctx, mark.x, mark.y, mark.size, mark.heading, mark.ink, mark.pool);
+    } else if (mark.kind === 'fallen') {
+      drawFallenMark(ctx, mark.x, mark.y, mark.size, mark.ink);
     } else if (mark.kind === 'objective') {
       drawObjective(ctx, mark, breath);
     } else {
@@ -168,6 +192,18 @@ export function drawPriorityMarks(
   }
 }
 
+/** A partner about to go down: their arrow on a red ground in a red ring that beats. */
+function drawDistress(ctx: CanvasRenderingContext2D, mark: PlacedMark, breath: number): void {
+  ctx.beginPath();
+  ctx.arc(mark.x, mark.y, mark.ground - 1, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(${Math.round(70 + 70 * breath)}, 4, 20, 0.94)`;
+  ctx.fill();
+  ctx.strokeStyle = HUD_INK.danger;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  drawBreath(ctx, mark, HUD_INK.danger, breath);
+}
+
 function drawBreath(
   ctx: CanvasRenderingContext2D,
   mark: PlacedMark,
@@ -175,7 +211,7 @@ function drawBreath(
   breath: number
 ): void {
   ctx.beginPath();
-  ctx.arc(mark.x, mark.y, mark.ground + 1 + breath * 4, 0, Math.PI * 2);
+  ctx.arc(mark.x, mark.y, mark.ground - 1 + breath * 4, 0, Math.PI * 2);
   ctx.strokeStyle = hexToRgba(ink, 0.9 - 0.6 * breath);
   ctx.lineWidth = 2;
   ctx.stroke();
@@ -187,21 +223,21 @@ function drawObjective(ctx: CanvasRenderingContext2D, mark: PlacedMark, breath: 
     drawBreath(ctx, mark, mark.ink, breath);
   }
   ctx.beginPath();
-  ctx.arc(mark.x, mark.y, mark.ground - 0.75, 0, Math.PI * 2);
+  ctx.arc(mark.x, mark.y, mark.size + 1.5, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(20, 12, 4, 0.94)';
   ctx.fill();
   ctx.strokeStyle = mark.ink;
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  drawFurnaceMapMark(ctx, mark.x, mark.y - 0.3, mark.size);
+  drawFurnaceMapMark(ctx, mark.x, mark.y - 0.3, mark.size * 0.92);
 }
 
 /** A mark on the bezel points on outward, so it never reads as a target at the rim. */
 function drawOutboundTick(ctx: CanvasRenderingContext2D, mark: PlacedMark): void {
   const cos = Math.cos(mark.bearing);
   const sin = Math.sin(mark.bearing);
-  const base = mark.ground + 1;
-  const tip = mark.ground + 5;
+  const base = mark.ground - 2;
+  const tip = mark.ground + 3;
   ctx.beginPath();
   ctx.moveTo(mark.x + cos * tip, mark.y + sin * tip);
   ctx.lineTo(mark.x + cos * base - sin * 4, mark.y + sin * base + cos * 4);

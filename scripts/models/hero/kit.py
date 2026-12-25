@@ -31,7 +31,7 @@ Tone = Callable[[Vector, str], float]
 
 MATERIALS = (
     "paint ceramic steel mech glass hot light rubber copper amber slate lamp stencil foil deck "
-    "heat carbon bore enamel bone cell lens floor gold cloth visor screen"
+    "heat carbon bore enamel bone cell lens floor gold"
 ).split()
 
 FORE: P3 = (1, 0, 0)
@@ -174,13 +174,11 @@ class Baked:
     width: np.ndarray
     #: How hard the piece is worn, 0 to 1.
     worn: np.ndarray
-    #: 1 on what only stood round the part while it was baked.
-    ghost: np.ndarray
     index: np.ndarray
 
 
 #: Every per-corner number of `Baked` after its position, normal and material.
-SCALARS = ("tone", "open", "edge", "spill", "along", "across", "length", "width", "worn", "ghost")
+SCALARS = ("tone", "open", "edge", "spill", "along", "across", "length", "width", "worn")
 #: The bmesh layer that carries where a corner lies on its plate.
 PLATE_LAYER = "plate"
 #: How worn a piece is unless told: only its most rubbed edges show metal.
@@ -199,8 +197,6 @@ class Piece:
     worn: float = WORN
     #: The source line that made it, for weighing a part.
     made: str = ""
-    #: Only there to shade and light the rest: it is baked round, and left out of the part.
-    ghost: bool = False
 
 
 @dataclass
@@ -213,14 +209,6 @@ class Part:
     pieces: list[Piece] = field(default_factory=list)
     matrix: Matrix = field(default_factory=lambda: Matrix.Identity(4))
     tones: int = 0
-    ghosts: bool = False
-
-    @contextmanager
-    def surroundings(self) -> Iterator[None]:
-        """What is built here stands round the part when it is baked, and belongs to another."""
-        before, self.ghosts = self.ghosts, True
-        yield
-        self.ghosts = before
 
     @contextmanager
     def at(
@@ -315,7 +303,7 @@ class Part:
             tone = (self.tones * 0.618034) % 1
         world = np.array(self.matrix)
         self.pieces.append(
-            Piece(made, tone, split or self.split, edges @ world[:3, :3].T + world[:3, 3], plate, worn, _caller(), self.ghosts)
+            Piece(made, tone, split or self.split, edges @ world[:3, :3].T + world[:3, 3], plate, worn, _caller())
         )
 
     @staticmethod
@@ -801,7 +789,7 @@ class Part:
         for _ in range(2):
             joined = _split_lamplight(joined)
             joined.open, joined.spill = _open_sky(joined, reach, rays)
-        return _without(joined, joined.ghost > 0)
+        return joined
 
 
 
@@ -919,7 +907,6 @@ def _corners(piece: Piece) -> Baked:
         np.full(len(unique), piece.plate[0] if piece.plate else 0.0),
         np.full(len(unique), piece.plate[1] if piece.plate else 0.0),
         np.full(len(unique), piece.worn),
-        np.full(len(unique), float(piece.ghost)),
         index,
     )
 
@@ -991,16 +978,6 @@ def _split(
         place = np.concatenate([place, added])
 
 
-def _without(part: Baked, gone: np.ndarray) -> Baked:
-    """`part` less the corners that are `gone` and their triangles."""
-    if not gone.any():
-        return part
-    kept = ~gone
-    place = np.cumsum(kept) - 1
-    columns = (getattr(part, name)[kept] for name in ("position", "normal", "material", *SCALARS))
-    return Baked(*columns, index=place[part.index[kept[part.index[:, 0]]]])
-
-
 def _wear_reach(points: np.ndarray, edges: np.ndarray) -> np.ndarray:
     """How far each corner stands from the piece's nearest outer edge, up to 1."""
     if not len(edges):
@@ -1022,7 +999,6 @@ def _open_sky(part: Baked, reach: float, rays: int) -> tuple[np.ndarray, np.ndar
     tree = BVHTree.FromPolygons(part.position.tolist(), part.index.tolist(), epsilon=0)
     glow = np.zeros(len(MATERIALS))
     glow[MATERIALS.index("light")] = 1
-    glow[MATERIALS.index("screen")] = 1
     glow[MATERIALS.index("lamp")] = -1
     lit = glow[part.material[part.index[:, 0]]].tolist()
     golden = math.pi * (3 - math.sqrt(5))

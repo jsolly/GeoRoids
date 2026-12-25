@@ -23,8 +23,6 @@ const CROWN_MARKS: readonly (readonly [string, Vec3, number, HeroMaterial])[] = 
   ['BAY 1', [-0.168, 0.75, 0.2764], 0.013, HERO.stencil],
   ['FUEL LINES', [-0.23, 0.75, 0.2764], 0.0085, HERO.stencil],
   ['NO STEP', [0.35, 0.665, 0.2764], 0.013, HERO.stencil],
-  ['HOIST POINT', [0.08, 0.79, 0.2764], 0.0085, HERO.amber],
-  ['VENT - STAND CLEAR', [-0.36, 0.665, 0.2764], 0.0075, HERO.stencil],
   ['BAY 4', [0.695, 0.72, 0.233], 0.011, HERO.slate],
 ];
 
@@ -32,15 +30,6 @@ export function haulerCore(s: Solid): void {
   s.cast('hauler-core');
   s.pair(() => {
     stencilText(s, 'GR-24', [0.272, 0.8468, 0.165], [-1, 0, 0], [0, 1, 0], 0.05, HERO.stencil);
-    stencilText(
-      s,
-      'SERIAL 2250-9',
-      [0.272, 0.8468, 0.146],
-      [-1, 0, 0],
-      [0, 1, 0],
-      0.0085,
-      HERO.stencil
-    );
     for (const [text, at, height, material] of CROWN_MARKS) {
       stencilText(s, text, at, [-1, 0, 0], [0, 0, 1], height, material);
     }

@@ -28,10 +28,10 @@ const JUMP_FILL_MS = 520;
 const GAIN_MS = 1700;
 /** Then the line that was fed stays this long in all, so its new level is read. */
 const FED_LINE_MS = 3200;
-/** Words smaller than this cannot be read in flight, so the figure stands alone. */
-const LEAST_WORD_PX = 8.5;
 /** A settlement level just built is named this long. */
 const BUILT_MS = 4200;
+/** A phone's card opens to the whole goal for this long when the goal turns to another ore. */
+const TURNED_MS = 3000;
 
 const DESKTOP = {
   textX: 14,
@@ -48,18 +48,21 @@ const DESKTOP = {
   wordPx: 14,
   segments: 12,
 } as const;
+/** A phone's card is an icon and what is missing, until something changes and it opens. */
 const PHONE = {
-  textX: 7,
-  right: 7,
-  lineY: 11.5,
-  gaugeY: 22,
+  textX: 8,
+  right: 9,
+  lineY: 11,
+  gaugeY: 21.5,
   gaugeH: 5,
-  row: 24,
+  row: 23,
   icon: 6,
-  labelPx: 13,
-  countPx: 16,
-  wordPx: 12,
+  labelPx: 12,
+  countPx: 15,
+  wordPx: 11.5,
   segments: 9,
+  /** What opening adds under the one line. */
+  opens: 8,
 } as const;
 
 export function requirementInk(requirement: Pick<HudRequirement, 'kind'>) {
@@ -107,7 +110,9 @@ function nextRequirement(
  * missing and its gauge, always in the same three places. `UniverseMap.svelte` lists all of it.
  * A delivery turns the card to what it feeds, one such line for each ore the haul carried: the
  * gauge fills from the old level to the new, white-hot over the share that was won, under the
- * amount as a figure. Then the next goal takes the place back.
+ * amount as a figure. Then the next goal takes the place back. On a phone the card is the ore's icon
+ * and what is missing of it; it opens to the whole line when the goal changes or ore arrives, and
+ * folds up again.
  */
 export class ObjectiveCard {
   private readonly have = new Map<Kind, number>();
@@ -121,6 +126,8 @@ export class ObjectiveCard {
   private turnedAt = Number.NEGATIVE_INFINITY;
   /** How many lines tall the card is, easing to how many it holds. */
   private tall = 1;
+  /** 0..1 how far a phone's card has opened from its icon and number to the whole line. */
+  private open = 1;
   private seenAt = Number.NaN;
   private readonly rect: HudRect = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -171,15 +178,29 @@ export class ObjectiveCard {
     const step = Math.max(0, elapsed) / TURN_MS;
     const goal = Math.max(1, this.lines.length);
     this.tall += Math.max(-step, Math.min(step, goal - this.tall));
+    const news =
+      fed.length > 0 ||
+      next === undefined ||
+      now - this.turnedAt < TURNED_MS ||
+      now - this.builtAt < BUILT_MS;
+    this.open += Math.max(-step, Math.min(step, Number(news) - this.open));
   }
 
   /** The card's ground this frame; it grows downward by a line for each further ore of a haul. */
-  place(slot: HudRect, compact: boolean): HudRect {
+  place(ctx: CanvasRenderingContext2D, slot: HudRect, compact: boolean): HudRect {
     const { rect } = this;
     rect.x = slot.x;
     rect.y = slot.y;
     rect.width = slot.width;
     rect.height = slot.height + (this.tall - 1) * (compact ? PHONE : DESKTOP).row;
+    if (compact) {
+      const [goal] = this.lines;
+      ctx.font = valueFont(PHONE.countPx, 800);
+      const closed =
+        PHONE.textX + PHONE.icon * 2 + 5 + PHONE.right + ctx.measureText(missingOf(goal)).width;
+      rect.width = closed + (slot.width - closed) * this.open;
+      rect.height += PHONE.opens * this.open;
+    }
     return rect;
   }
 
@@ -193,12 +214,6 @@ export class ObjectiveCard {
     return { x: slot.x + m.textX + m.icon, y: slot.y + m.lineY + m.row * index };
   }
 
-  /** The ore the crew's goal asks for now, or null when it is none. */
-  wanted(): AsteroidMaterial | null {
-    const kind = this.lines[0]?.kind;
-    return kind === undefined || kind === 'points' ? null : kind;
-  }
-
   draw(
     ctx: CanvasRenderingContext2D,
     slot: HudRect,
@@ -207,7 +222,7 @@ export class ObjectiveCard {
     now: number,
     clear: number
   ): void {
-    const rect = this.place(slot, compact);
+    const rect = this.place(ctx, slot, compact);
     const m = compact ? PHONE : DESKTOP;
     ctx.save();
     paintPanel(ctx, rect, {
@@ -253,29 +268,28 @@ export class ObjectiveCard {
     const jump = this.jump(goal, now);
     requirementIcon(ctx, goal, x + m.icon, cy, m.icon * (1 + 0.55 * swell(fed)));
 
+    if (compact && this.open < 0.5) {
+      drawValue(ctx, missingOf(goal), right, cy + 0.5, m.countPx, HUD_INK.text, 'right', 800);
+      return;
+    }
     const left = goal.need - goal.have;
     const missing = jump.gain <= 0 && left > 0;
     const count = jump.gain > 0 ? `+${shortCount(jump.gain)}` : missingOf(goal);
     const countPx = m.countPx * (jump.gain > 0 ? 1.12 + 0.3 * swell(fed) : 1);
     const countInk = jump.gain > 0 ? ink : left > 0 ? HUD_INK.text : ACCENT;
-    const labelX = x + m.icon * 2 + (compact ? 4 : 6);
-    const name = (goal.kind === 'points' ? 'Score' : goal.kind).toUpperCase();
-    // A phone's column is narrow: names give up their tracking there, and the longest some size.
-    const labelEnd =
-      labelX +
-      (compact
-        ? drawValue(ctx, name, labelX, cy + 0.5, name.length > 6 ? 10.5 : 13, ink, 'left', 700)
-        : drawLabel(ctx, name, labelX, cy + 0.5, m.labelPx, ink));
+    const labelX = x + m.icon * 2 + 6;
+    const name = goal.kind === 'points' ? 'Score' : goal.kind;
+    const labelEnd = labelX + drawLabel(ctx, name, labelX, cy + 0.5, m.labelPx, ink);
     let countRight = right;
     if (missing) {
-      // The words stand small after the figure, and smaller still beside a long name.
+      // The words stand small after the figure, and give way first when the two run out of room.
       ctx.font = valueFont(countPx, 800);
-      const room = right - labelEnd - 8 - ctx.measureText(count).width - 4;
+      const figure = ctx.measureText(count).width;
       ctx.font = valueFont(m.wordPx, 700);
-      const px = m.wordPx * Math.min(1, room / ctx.measureText('to go').width);
-      if (px >= LEAST_WORD_PX) {
-        const word = drawValue(ctx, 'to go', right, cy + 1.5, px, HUD_INK.text, 'right', 700);
-        countRight = right - word - 4;
+      const word = ctx.measureText('to go').width + 5;
+      if (labelEnd + 5 + figure + word <= right) {
+        drawValue(ctx, 'to go', right, cy + 1.5, m.wordPx, HUD_INK.text, 'right', 700);
+        countRight = right - word;
       }
     }
     drawValue(ctx, count, countRight, cy + 0.5, countPx, countInk, 'right', 800);
@@ -316,6 +330,7 @@ export class ObjectiveCard {
     this.linesKey = '';
     this.turnedAt = Number.NEGATIVE_INFINITY;
     this.tall = 1;
+    this.open = 1;
     this.seenAt = Number.NaN;
   }
 }

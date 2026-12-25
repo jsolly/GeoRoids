@@ -2,11 +2,11 @@ import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
 import { playPayoutLanded } from '../../audio/worldSounds';
 import { formatPoints } from '../../utils/formatPoints';
-import { HULL_CRITICAL, localHit } from '../localHit';
+import { localHit } from '../localHit';
 import { payoutMoment } from '../payoutMoment';
 import { pointsIcon } from './hudIcons';
 import { type HudLabels, LABEL_RANK } from './hudLabels';
-import type { HudModel, HudObjective, HudRequirement } from './hudModel';
+import { HULL_CRITICAL, type HudModel, type HudObjective, type HudRequirement } from './hudModel';
 import { ROLL_MS } from './hudMotion';
 import { drawKeylined, HUD_INK, type HudRect, valueFont } from './hudStyle';
 import { LOSS_FIGURE_MS } from './lossFigure';
@@ -37,9 +37,6 @@ const FLY_MS = 440;
 const POUR_FROM = 0.86;
 /** The counter's punch after the figure lands; the roll itself is `HudMotion`'s. */
 const CREDIT_FLASH_MS = 760;
-/** The counter stays large this long after a landing, and grows and shrinks over the swell. */
-const CREDIT_SHOWN_MS = 2400;
-const CREDIT_SWELL_MS = 260;
 /** While the counter rolls it ticks this often, climbing this many semitones to the balance. */
 const COUNT_TICK_MS = 62;
 const COUNT_CLIMB = 7;
@@ -533,26 +530,7 @@ export class HudFx {
 
   /** Whether the pilot is earning: a payout is on its way in, or its landing still shows. */
   earning(now: number): boolean {
-    return (
-      this.gathering !== null || this.flying.length > 0 || now - this.landedAt < CREDIT_SHOWN_MS
-    );
-  }
-
-  /** 0..1 how far the credits have swelled for a payout: up as it bursts, down once it is counted. */
-  earningShare(now: number): number {
-    const born = Math.min(
-      this.gathering?.born ?? Number.POSITIVE_INFINITY,
-      ...this.flying.map((flyer) => flyer.born)
-    );
-    const rising = Math.max(0, Math.min(1, (now - born) / CREDIT_SWELL_MS));
-    const counted = now - this.landedAt;
-    const falling = Math.max(0, Math.min(1, (CREDIT_SHOWN_MS - counted) / CREDIT_SWELL_MS));
-    return Math.max(rising, falling);
-  }
-
-  /** Whether a payout's figure is still in the sky, over its furnace or on its way to the counter. */
-  paying(): boolean {
-    return this.gathering !== null || this.flying.length > 0;
+    return this.gathering !== null || this.flying.length > 0 || now - this.landedAt < 2400;
   }
 
   /**

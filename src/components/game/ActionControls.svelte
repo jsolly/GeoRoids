@@ -252,14 +252,19 @@
     /* Half the open lane, the margin and the gap come off the left half (hudLayout.ts). */
     grid-template-columns: repeat(2, minmax(48px, min(76px, calc((50vw - 59px) / 2))));
   }
-  /* One HUD unit is `--hud-scale` pixels, so the keys grow with the panels on a large screen:
-     `DESKTOP.dock` in hudLayout.ts holds these sizes. */
+  /* `DESKTOP.dock` in hudLayout.ts holds both of these sizes. */
   .is-desktop .action-dock {
-    --unit: calc(var(--hud-scale, 1) * 1px);
-    left: calc(16 * var(--unit));
-    bottom: calc(16 * var(--unit));
-    gap: calc(8 * var(--unit));
-    grid-template-columns: repeat(2, calc(94 * var(--unit)));
+    --tile-w: 94px;
+    --tile-h: 58px;
+    left: max(16px, env(safe-area-inset-left, 0px));
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    grid-template-columns: repeat(2, var(--tile-w));
+  }
+  @media (min-width: 1360px) and (min-height: 860px) {
+    .is-desktop .action-dock {
+      --tile-w: 108px;
+      --tile-h: 66px;
+    }
   }
   .action-dock > :global(button) {
     --hud-cut: 9px;
@@ -290,9 +295,9 @@
   /* A desktop tile is wider: the picture over the word on the left, the key in the right corner. */
   .is-desktop .action-dock > :global(button) {
     align-items: flex-start;
-    gap: calc(5 * var(--unit));
-    height: calc(58 * var(--unit));
-    padding: 0 calc(10 * var(--unit)) calc(4 * var(--unit)) calc(12 * var(--unit));
+    gap: 5px;
+    height: var(--tile-h);
+    padding: 0 10px 4px 12px;
   }
   /* A danger or a goal is behind the keys: their glass clears, what is on it stays. */
   .action-dock.is-seen-through > :global(button) {
@@ -316,10 +321,6 @@
     height: 24px;
     stroke-width: 2.2;
   }
-  .is-desktop .action-dock > :global(button > svg) {
-    width: calc(25 * var(--unit));
-    height: calc(25 * var(--unit));
-  }
   .pad-label {
     display: inline-flex;
     align-items: center;
@@ -330,7 +331,7 @@
     line-height: 1;
   }
   .is-desktop .pad-label {
-    font-size: calc(14 * var(--unit));
+    font-size: 14px;
   }
   .pad-label :global(.pad-cycle) {
     width: 12px;
@@ -340,21 +341,33 @@
   }
   .dock-kbd {
     position: absolute;
-    top: calc(9 * var(--unit));
-    right: calc(9 * var(--unit));
-    min-width: calc(21 * var(--unit));
-    padding: calc(3 * var(--unit)) calc(5 * var(--unit));
+    top: 9px;
+    right: 9px;
+    min-width: 21px;
+    padding: 3px 5px;
     border: 1px solid rgb(148 163 184 / 45%);
     border-bottom-width: 2px;
     border-radius: 4px;
     background: rgb(3 7 18 / 72%);
     color: #dbe4f0;
     font-family: var(--font-display);
-    font-size: calc(13 * var(--unit));
+    font-size: 13px;
     font-weight: 700;
     letter-spacing: 0;
     line-height: 1;
     text-align: center;
+  }
+  @media (min-width: 1360px) and (min-height: 860px) {
+    .is-desktop .action-dock > :global(button > svg) {
+      width: 28px;
+      height: 28px;
+    }
+    .is-desktop .pad-label {
+      font-size: 16px;
+    }
+    .dock-kbd {
+      font-size: 14px;
+    }
   }
   .pad-charge {
     position: absolute;
@@ -385,26 +398,10 @@
   .action-dock > :global(button.is-pressed),
   .action-dock > :global(button.is-active) {
     --hud-rim: #5eead4;
-    box-shadow: inset 0 0 0 2px #5eead4;
+    box-shadow:
+      inset 0 0 0 2px #5eead4,
+      inset 0 0 14px rgb(45 212 191 / 45%);
     color: #99f6e4;
-  }
-  /*
-   * A lit key's light, falling off as an inset shadow blurred by 14px does. The first blurred
-   * shadow of a session holds the page for about half a second while the browser builds its
-   * shaders, and that was the moment a pilot first caught a rail.
-   */
-  .action-dock > :global(button.is-pressed)::before,
-  .action-dock > :global(button.is-active)::before {
-    --light:
-      rgb(45 212 191 / 17.3%), rgb(45 212 191 / 7.7%) 4.5px, rgb(45 212 191 / 2.4%) 9px,
-      transparent 16px;
-    content: '';
-    position: absolute;
-    inset: 2px;
-    z-index: -1;
-    background:
-      linear-gradient(0deg, var(--light)), linear-gradient(90deg, var(--light)),
-      linear-gradient(180deg, var(--light)), linear-gradient(270deg, var(--light));
   }
   .action-dock > :global(button.is-pressed) {
     transform: translateY(1px);

@@ -15,15 +15,11 @@
 
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import type { AsteroidMaterial, ShipKitId } from '../../../shared-types';
-import {
-  LAUNCH_HOLD_SECONDS,
-  LAUNCH_SWELL_SECONDS,
-  PAD_STOP_SECONDS,
-  SCORE_BAR_SECONDS,
-} from '../../audio/soundBank';
+import { SCORE_BAR_SECONDS } from '../../audio/scoreSheet';
+import { LAUNCH_HOLD_SECONDS, LAUNCH_SWELL_SECONDS, PAD_STOP_SECONDS } from '../../audio/soundBank';
 import { gridMetres } from '../hangar/hangarFloor';
 import type { HangarModel } from '../hangar/hangarModel';
-import { type CabinLight, type PilotPose, SEATS } from '../hangar/hero/heroCrew';
+import { type CrewPose, crewRig } from '../hangar/hero/heroCabin';
 import {
   type DeckState,
   HERO_LIGHT,
@@ -817,25 +813,21 @@ function blendMood(a: HeroMood, b: HeroMood, t: number): HeroMood {
  * climbs into the play camera, arriving at `LAUNCH_DONE`.
  */
 const LAUNCH = {
-  /** The stage goes dark round the lit cockpit, while the bells redden. */
-  dark: [0.3, 1],
+  /** The stage goes dark for the last third of a second before the hit, while the bells redden. */
+  dark: [0.74, 1.08],
   /**
-   * First the lens closes on the canopy from above and ahead: there by `in`, this many hull radii
-   * off, `aside` of the nose and `high` over it in radians, creeping in by `creep` of the way. It
-   * rides with the ship as that swings round, and cuts to the bells on the hit. `gleam` is when a
-   * highlight runs down the glass.
+   * First the lens dives on the canopy: in by the first, held to the second and out by the third,
+   * this many hull radii from the pilot's head, while the panel's light runs over the visor.
    */
   cockpit: {
     in: 0.36,
-    distance: { scout: 0.66, hauler: 0.76 },
-    compact: 1.3,
-    aside: 0.42,
-    high: 0.68,
-    creep: 0.1,
-    gleam: [0.3, 0.95],
+    held: 0.5,
+    out: 0.98,
+    distance: { scout: 0.56, hauler: 0.46 },
+    sweep: [0.12, 0.62],
+    /** Backing out, the lens climbs this much, in radians, over the guns and nacelles that turn under it. */
+    over: 0.62,
   },
-  /** Seconds the hand takes to shove the throttle home: it gets there on the hit. */
-  shove: 0.17,
   liftStart: 0.42,
   liftEnd: 1.14,
   hit: LAUNCH_SWELL_SECONDS,
@@ -942,10 +934,12 @@ const LOOKS_ROUND = {
     ],
   },
 } as const;
-/** When the crew look up at whoever has just chosen their ship, in seconds from its arrival. */
-const GREET = { from: 0.2, to: 1.9 } as const;
-/** Where a throttle stands on the pad. */
-const CRUISE_THROTTLE = 0.3;
+/** What the pilot's hands do meanwhile: a switch thrown on the panel, and a hand to the brow for whoever chose the ship. */
+const HANDS = {
+  reach: { every: 11.3, lasts: 1.5, from: 1.1 },
+  blink: { every: 3.4, lasts: 0.17, from: 0.9 },
+  greet: { from: 0.2, to: 1.9 },
+} as const;
 /** The preflight check: the bells swing through their stops, one side after the other. */
 const BELL_CHECK = { every: 13, lasts: 3.4, from: 6.2, swing: 0.17 } as const;
 
@@ -990,16 +984,10 @@ const VENTS: Record<ShipKitId, readonly { at: Vec3; out: Vec3 }[]> = {
 
 /** The partner's lamp stands low before its nose, on the lens's side, and is sky blue: the crew's color. */
 const CREW_LAMP = { at: [-0.75, -1.25, 0.5] as Vec3, waiting: 26, awake: 46, reach: 1.7 } as const;
-/** The glow of the instruments: over the panel, before the crew, in model units. */
-const PANEL_LIGHT = {
-  at: { scout: [0.385, 0, 0.165], hauler: [0.03, 0, 0.17] } as Record<ShipKitId, Vec3>,
-  reach: 0.16,
-  gain: 9,
-} as const;
 /** Where each cockpit's own light shows, in model units. */
 const COCKPIT: Record<ShipKitId, Vec3> = {
-  scout: [0.31, 0, 0.18],
-  hauler: [-0.045, 0, 0.2],
+  scout: [0.31, 0, 0.215],
+  hauler: [-0.03, 0.028, 0.208],
 };
 
 function crewLight(awake: number, share: number): HeroLamp {
@@ -1679,7 +1667,6 @@ export class TitleStageScene {
     const passing: StageRock[] = [];
     let shipAt: Vec3 = [0, 0, 0];
     let cockpitAt: Vec3 = [0, 0, 0];
-    let shipHeading = 0;
     const home = this.padAt(this.selected, this.spinTo, viewport.compact);
     const focus: Vec3 = [home[0], home[1], DECK + 0.34 * HERO];
 
@@ -1800,18 +1787,6 @@ export class TitleStageScene {
         bells: [check * Math.sin(phase * 3.7) + hunt, check * Math.sin(phase * 3.7 + 2.1) - hunt],
         guns: quiet * lookRound(phase, LOOKS_ROUND.guns, [0, 0])[0],
         winch: 0.05 * quiet * Math.sin(phase * 1.3),
-        crew: SEATS[kit].map(({ side }, index) =>
-          this.pilotPose(
-            phase,
-            [side * Math.max(-1.1, Math.min(1.1, viewer)), -0.2],
-            index * 0.07,
-            {
-              quiet,
-              arrived: chosen ? arrived : null,
-              flight: chosen ? flight : null,
-            }
-          )
-        ),
       };
       const glint = 1 + (chosen ? flare * 1.6 : 0);
       const weld =
@@ -1832,13 +1807,11 @@ export class TitleStageScene {
             }
           : blaze > 0.01
             ? this.fireLight(place, chosen ? LAMP.own : LAMP.across, blaze, since)
-            : chosen && flight !== null && since < 0
-              ? this.panelLight(place, ship, smooth(flight / 0.3))
-              : weld > 0
-                ? weldLight(WELD[kit], seconds, weld)
-                : chosen
-                  ? LAMP_OUT
-                  : crewLight(awake, (1 - lit) * (1 - 0.7 * dark) * (1 - away));
+            : weld > 0
+              ? weldLight(WELD[kit], seconds, weld)
+              : chosen
+                ? LAMP_OUT
+                : crewLight(awake, (1 - lit) * (1 - 0.7 * dark) * (1 - away));
       // Nearing play, the key comes up to the brightness play lights its hulls at.
       const worn = chosen ? smooth((dive - 0.5) / 0.42) : 0;
       const mood: HeroMood = {
@@ -1857,7 +1830,14 @@ export class TitleStageScene {
         keyColor: mixColor(lights.keyColor, LOOKS.surge, surge),
         warmRim: lights.warmRim * (1 + 1.2 * surge),
         hazeShare: lights.hazeShare * (1 - worn),
-        cabin: this.cabinLight(phase, chosen ? flight : null),
+        crew: crewRig(
+          this.crewPose(phase, [Math.max(-1.25, Math.min(1.25, viewer)), -0.28], {
+            quiet,
+            arrived: chosen ? arrived : null,
+            flight: chosen ? flight : null,
+            dive: chosen ? dive : 0,
+          })
+        ),
       };
       const stowed =
         0.24 *
@@ -2064,7 +2044,6 @@ export class TitleStageScene {
       }
       if (chosen) {
         shipAt = [pose.x, pose.y, pose.z];
-        shipHeading = pose.heading;
         cockpitAt = toStage(place, ship, COCKPIT[kit]);
       }
 
@@ -2186,7 +2165,7 @@ export class TitleStageScene {
     const pose = this.cameraPose(
       viewport,
       { ...rest, distance: rest.distance * (1 - 0.13 * swapping) },
-      { shipAt, cockpitAt, heading: shipHeading },
+      { shipAt, cockpitAt },
       flight,
       dive
     );
@@ -2453,10 +2432,10 @@ export class TitleStageScene {
     since: number,
     time: number
   ): StageShimmer | null {
-    const strength = smooth(since / 0.08) * (1 - smooth((since - LAUNCH.hold - 0.25) / 0.4));
+    const strength = smooth((since + 0.5) / 0.4) * (1 - smooth((since - LAUNCH.hold - 0.25) / 0.4));
     const [wide, high] = [Math.min(width, height * 1.25), height * 0.72];
     const at = projectPoint(view, pad[0], pad[1], DECK + 0.5 * HERO, this.projected);
-    if (since < 0 || strength <= 0 || at.depth <= 1) {
+    if (since < -0.5 || strength <= 0 || at.depth <= 1) {
       return null;
     }
     return {
@@ -3035,63 +3014,58 @@ export class TitleStageScene {
   }
 
   /**
-   * What one of a ship's crew is up to: at rest they mind the panel and look about, and look up at
-   * whoever chooses the ship. At Enter Universe they check the panel, look ahead, and shove the
-   * throttle home on the very frame the engines light. `late` keeps a Hauler's two out of step.
+   * What a ship's crew is up to: at rest they mind the panel and look about, whoever chooses the
+   * ship is met with a look and a hand to the brow, and at Enter Universe the hand goes to the
+   * throttle under the panel's light and pushes it home on the ignition.
    */
-  private pilotPose(
+  private crewPose(
     seconds: number,
     viewer: readonly [number, number],
-    late: number,
-    now: { readonly quiet: number; readonly arrived: number | null; readonly flight: number | null }
-  ): PilotPose {
-    const { quiet, arrived, flight } = now;
-    if (flight !== null) {
-      const { hit, shove } = LAUNCH;
-      const t = flight - late;
-      const read = smooth(t / 0.22) * (1 - smooth((t - 0.62) / 0.3));
-      const drawn = smooth((t - 0.4) / 0.34);
-      const home = clamp01((flight - hit + shove) / shove) ** 2.2;
-      return {
-        // Across the panel from one side to the other, then up and ahead.
-        aside: lerp(0.34, -0.3, smooth((t - 0.2) / 0.5)) * read,
-        down: 0.3 * read + 0.05 - 0.12 * home,
-        throttle: lerp(lerp(CRUISE_THROTTLE, 0, drawn), 1, home),
-      };
+    now: {
+      readonly quiet: number;
+      readonly arrived: number | null;
+      readonly flight: number | null;
+      readonly dive: number;
     }
-    const [aside, down] = lookRound(seconds + late * 40, LOOKS_ROUND.pilot, viewer);
+  ): CrewPose {
+    const { quiet, arrived, flight, dive } = now;
+    const [aside, down] = lookRound(seconds, LOOKS_ROUND.pilot, viewer);
     const met =
       arrived === null
         ? 0
-        : smooth((arrived - GREET.from) / 0.35) * (1 - smooth((arrived - GREET.to) / 0.4));
+        : smooth((arrived - HANDS.greet.from) / 0.35) *
+          (1 - smooth((arrived - HANDS.greet.to) / 0.4));
+    if (flight !== null) {
+      const { cockpit, hit, hold } = LAUNCH;
+      const [from, to] = cockpit.sweep;
+      // A glance down as the panel wakes, up at the lens, and ahead for the ignition.
+      const meets = smooth((flight - 0.16) / 0.16) * (1 - smooth((flight - 0.52) / 0.2));
+      return {
+        aside: viewer[0] * 0.82 * meets,
+        down: lerp(0.3 * (1 - smooth((flight - 0.5) / 0.3)), -0.12, meets),
+        blink: 0,
+        greet: 0,
+        throttle: smooth((flight - 0.1) / 0.3),
+        push: smooth((flight - 0.44) / 0.34),
+        reach: 0,
+        pressed: smooth((flight - hit) / 0.1) * (1 - 0.7 * smooth((dive - 0.3) / 0.3)),
+        sweep: (flight - from) / (to - from),
+        panel: 1 + 1.1 * smooth(flight / 0.25) - 0.6 * smooth((flight - hit - hold) / 0.6),
+        seconds: seconds + 2 * flight,
+      };
+    }
     return {
       aside: lerp(aside * quiet, viewer[0] * 0.9, met),
       down: lerp(lerp(0.12, down, quiet), viewer[1], met),
-      throttle: CRUISE_THROTTLE + 0.12 * quiet * Math.sin(seconds * 0.9 + late * 9),
-    };
-  }
-
-  /** What the chosen ship's instruments throw on its crew and the inside of the canopy as the stage goes dark. */
-  private panelLight(place: StagePlace, ship: Float32Array, share: number): HeroLamp {
-    const { at, reach, gain } = PANEL_LIGHT;
-    const [r, g, b] = CREW_LOOK.local.identity;
-    return {
-      at: toHero(place, ...toStage(place, ship, at[this.selected])),
-      reach,
-      color: [r * gain * share, g * gain * share, b * gain * share],
-    };
-  }
-
-  /** The light in a cabin: its screens come up as the stage goes dark, and a gleam runs down the canopy. */
-  private cabinLight(seconds: number, flight: number | null): CabinLight {
-    if (flight === null) {
-      return { level: 1, seconds: this.motion ? seconds : 0, slide: -1 };
-    }
-    const [from, to] = LAUNCH.cockpit.gleam;
-    return {
-      level: 1 + 1.5 * smooth(flight / 0.3) * (1 - smooth((flight - LAUNCH.hit) / 0.5)),
-      seconds: seconds + 1.6 * flight,
-      slide: (flight - from) / (to - from),
+      blink: quiet * spell(seconds, HANDS.blink, 0.07),
+      greet: met,
+      throttle: 0,
+      push: 0,
+      reach: quiet * spell(seconds, HANDS.reach, 0.45),
+      pressed: 0,
+      sweep: -1,
+      panel: 1,
+      seconds: this.motion ? seconds : 0,
     };
   }
 
@@ -3176,11 +3150,7 @@ export class TitleStageScene {
   private cameraPose(
     viewport: StageViewport,
     rest: StagePose,
-    {
-      shipAt,
-      cockpitAt,
-      heading,
-    }: { readonly shipAt: Vec3; readonly cockpitAt: Vec3; readonly heading: number },
+    { shipAt, cockpitAt }: { readonly shipAt: Vec3; readonly cockpitAt: Vec3 },
     flight: number | null,
     dive: number
   ): StagePose {
@@ -3205,6 +3175,8 @@ export class TitleStageScene {
     if (flight === null) {
       return drifting;
     }
+    const { cockpit } = LAUNCH;
+    const push = easeInOutCubic((flight - cockpit.held) / (LAUNCH.hit - cockpit.held));
     const spool =
       clamp01(flight / LAUNCH.hit) ** 2 *
       (1 + 1.3 * smooth((flight - LAUNCH.hit) / 0.1)) *
@@ -3212,43 +3184,38 @@ export class TitleStageScene {
     const since = flight - LAUNCH.hit;
     const kick = since < 0 ? 0 : Math.exp(-since / 0.13);
     const shake = HERO * (0.009 * spool + 0.034 * kick);
-    // The ship has swung its tail round: the bells are the picture.
+    // As the ship swings its tail round, the lens closes in on the bells: they are the picture.
     const aim = viewport.compact ? LAUNCH.aim.compact : LAUNCH.aim.wide;
     const astern = TOWARD_CAMERA - aim * Math.sign(THREE_QUARTER[this.selected]);
-    const tail = LAUNCH.tail * HERO;
+    const tail = LAUNCH.tail * HERO * push;
     const held: StagePose = {
       ...drifting,
       targetX: drifting.targetX + Math.cos(astern) * tail + shake * Math.sin(flight * 53),
       targetY: drifting.targetY + Math.sin(astern) * tail + shake * Math.sin(flight * 41 + 1),
-      targetZ: shipAt[2] + shake * Math.sin(flight * 37 + 2),
+      targetZ: lerp(drifting.targetZ, shipAt[2], push) + shake * Math.sin(flight * 37 + 2),
       // The blast throws it back a little, and it leans in again on the swell.
       distance:
-        drifting.distance * LAUNCH.close * (1 + 0.05 * kick - 0.06 * smooth(since / LAUNCH.hold)),
+        drifting.distance *
+        lerp(1, LAUNCH.close, push) *
+        (1 + 0.05 * kick - 0.06 * smooth(since / LAUNCH.hold)),
       // The menu has gone: the ship takes the middle of the screen.
-      anchorX: 0.5,
-      anchorY: 0.54,
+      anchorX: lerp(drifting.anchorX, 0.5, push),
+      anchorY: lerp(drifting.anchorY, 0.54, push),
     };
-    if (since < 0) {
-      // Up to the hit it is over the crew, riding with the ship; then it cuts to the bells.
-      const { cockpit } = LAUNCH;
-      const close = easeInOutCubic(flight / cockpit.in);
-      const ahead = Math.PI / 2 - heading + cockpit.aside * Math.sign(THREE_QUARTER[this.selected]);
-      const near =
-        cockpit.distance[this.selected] *
-        HERO *
-        (viewport.compact ? cockpit.compact : 1) *
-        (1 - cockpit.creep * clamp01((flight - cockpit.in) / (LAUNCH.hit - cockpit.in)));
-      const tremble = 0.12 * shake * close;
+    // Before that it is in the pilot's face: the canopy fills the shot and goes with the turn.
+    const out = easeInOutCubic((flight - cockpit.held) / (cockpit.out - cockpit.held));
+    const close = smooth(flight / cockpit.in) * (1 - out);
+    if (close > 0) {
+      const near = cockpit.distance[this.selected] * HERO * (viewport.compact ? 1.5 : 1);
       return {
-        ...drifting,
-        targetX: lerp(drifting.targetX, cockpitAt[0], close) + tremble * Math.sin(flight * 53),
-        targetY: lerp(drifting.targetY, cockpitAt[1], close) + tremble * Math.sin(flight * 41 + 1),
-        targetZ: lerp(drifting.targetZ, cockpitAt[2], close) + tremble * Math.sin(flight * 37 + 2),
-        azimuth: lerpAngle(drifting.azimuth, ahead, close),
-        elevation: lerp(drifting.elevation, cockpit.high, close),
-        distance: Math.exp(lerp(Math.log(drifting.distance), Math.log(near), close)),
-        anchorX: lerp(drifting.anchorX, 0.5, close),
-        anchorY: lerp(drifting.anchorY, 0.5, close),
+        ...held,
+        targetX: lerp(held.targetX, cockpitAt[0], close),
+        targetY: lerp(held.targetY, cockpitAt[1], close),
+        targetZ: lerp(held.targetZ, cockpitAt[2], close),
+        distance: Math.exp(lerp(Math.log(held.distance), Math.log(near), close)),
+        elevation: held.elevation + cockpit.over * Math.sin(Math.PI * out),
+        anchorX: lerp(held.anchorX, 0.5, close),
+        anchorY: lerp(held.anchorY, 0.5, close),
       };
     }
     const path = this.path;

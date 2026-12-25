@@ -1,35 +1,27 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-a",
+      "case": "a",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-b",
+      "case": "b",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-c",
+      "case": "c",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"s07\",\"launch\":0.7},{\"name\":\"s11\",\"launch\":1.12},{\"name\":\"h08\",\"kit\":\"hauler\",\"launch\":0.8},{\"name\":\"p07\",\"launch\":0.7,\"phone\":true}]'",
-  "askedAt": 1798173836310,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p15-title",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "17d7e36a4a6542d00acfd197ccf971f9068c1be8 with uncommitted edits"
+  "collect": "results",
+  "command": "\nmkdir -p results; export TEST_SUITE=e2e; G=src/rendering/stage/titleStage.ts; cp $G /tmp/o.ts\nfor v in 1 0.7 0.5; do sed \"s/launchScale: LAUNCH_SCALE_STEP,/launchScale: $v,/\" /tmp/o.ts > $G; grep -n \"launchScale: $v,\" $G >> results/variants.txt; npm run build > /dev/null || exit 1; cp -r dist /tmp/dist-$v; done\nfor i in 1 2 3; do for v in 1 0.7 0.5; do rm -r dist; cp -r /tmp/dist-$v dist; npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"whole launch\" --reporter=json --outputFile.json=results/s$v-$i.json; done; done; exit 0",
+  "askedAt": 1798173866446,
+  "target": "dd19aa43803120b0f45d24d1868e41fa2084f201 with uncommitted edits"
 }

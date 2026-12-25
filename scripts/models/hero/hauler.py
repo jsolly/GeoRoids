@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import math
 
-import bpy
 from kit import (
     AFT,
     DOWN,
@@ -103,12 +102,12 @@ def prong(p: Part) -> None:
         p.lamp((0.9145, y, 0.114), FORE, 0.0155, light="lamp", housing="steel")
     # Inner rail that grips cargo, its guide light sunk between two lips.
     for z in (0.145, 0.098):
-        p.slab(rounded([(0.38, z - 0.014), (0.4, z + 0.014), (0.71, z + 0.014), (0.73, z - 0.014)], 0.006), 0.508, 0.54, "steel", 0.004, plane="xz")
-    p.box((0.555, 0.532, 0.1215), (0.33, 0.012, 0.03), "mech", 0.002)
-    p.strip([(0.41, 0.521, 0.1215), (0.69, 0.521, 0.1215)], 0.0065)
-    for x in (0.43, 0.55, 0.67):
-        p.box((x, 0.52, 0.1215), (0.022, 0.034, 0.088), "slate", 0.004)
-        p.bolt((x, 0.503, 0.1215), (0, -1, 0), 0.0055)
+        p.slab(rounded([(0.11, z - 0.014), (0.13, z + 0.014), (0.71, z + 0.014), (0.73, z - 0.014)], 0.006), 0.508, 0.54, "steel", 0.004, plane="xz")
+    p.box((0.42, 0.532, 0.1215), (0.6, 0.012, 0.03), "mech", 0.002)
+    p.strip([(0.15, 0.521, 0.1215), (0.69, 0.521, 0.1215)], 0.0065)
+    for k in range(5):
+        p.box((0.17 + k * 0.125, 0.52, 0.1215), (0.022, 0.034, 0.088), "slate", 0.004)
+        p.bolt((0.17 + k * 0.125, 0.503, 0.1215), (0, -1, 0), 0.0055)
     # Outer flank: two lines on clamps, one grille, and one door.
     p.tube(spline([(-0.12, 0.838, 0.05), (0.12, 0.848, 0.047), (0.4, 0.846, 0.05), (0.62, 0.818, 0.056)], 4), 0.011, "copper", bend=0)
     p.tube(spline([(-0.12, 0.83, 0.026), (0.2, 0.838, 0.022), (0.56, 0.818, 0.028)], 4), 0.0085, "rubber", bend=0)
@@ -152,38 +151,23 @@ def _shrunk(x: float) -> list[P3]:
     return [tuple(middle + (q - middle) * 0.945) for q in ring]
 
 
-def shoulder(p: Part) -> None:
-    """
-    The deck that makes one machine of cab and prongs: a wing box as deep as the prongs, two broad
-    painted plates over it, and a brow with a sloped face ahead of them. The bay tool sits in the
-    notch between the two brows.
-    """
-    p.slab([(-0.51, 0.31), (-0.09, 0.31), (0.05, 0.225), (0.3, 0.225), (0.3, 0.56), (-0.51, 0.56)], 0.02, 0.205, "mech", 0.006)
-    after = [(-0.5, 0.318), (-0.135, 0.318), (-0.135, 0.556), (-0.5, 0.556)]
-    before = [(-0.123, 0.318), (-0.09, 0.318), (0.045, 0.238), (0.178, 0.238), (0.178, 0.556), (-0.123, 0.556)]
-    louvre = rounded(rect(-0.452, 0.376, -0.372, 0.5), 0.012)
-    p.slab(after, 0.198, 0.236, "paint", 0.009, corner=0.014, segments=3, plated=True, worn=0.6, holes=[louvre], inner="mech")
-    p.slab(before, 0.198, 0.236, "paint", 0.009, corner=0.014, segments=3, plated=True, worn=0.6)
-    p.slab(louvre, 0.18, 0.216, "rubber", 0.001)
-    for k in range(4):
-        with p.at(at=(-0.439 + 0.018 * k, 0.438, 0.219), turn=(0, -28, 0)):
-            p.box((0, 0, 0), (0.0055, 0.112, 0.02), "steel", 0.0012)
-    # The brow: one cast block, its face sloped down to a steel lip with a lamp let into it.
-    brow = [(0.19, 0.035), (0.19, 0.236), (0.262, 0.236), (0.362, 0.165), (0.378, 0.075), (0.34, 0.035)]
-    p.slab(brow, 0.238, 0.552, "paint", 0.012, plane="xz", corner=0.012, segments=3, plated=True, worn=0.9)
-    p.slab(rounded(rect(0.262, 0.05, 0.528, 0.092), 0.012), 0.366, 0.394, "steel", 0.006, plane="yz")
-    p.lamp((0.37, 0.395, 0.122), FORE, 0.02, light="lamp", housing="steel")
-    # Two clamps over each joint with a prong.
-    for x in (-0.31, 0.03):
-        p.slab(rounded(rect(x - 0.028, 0.528, x + 0.028, 0.602), 0.01), 0.232, 0.252, "steel", 0.005)
-        for y in (0.542, 0.588):
-            p.bolt((x, y, 0.252), UP, 0.0065)
-    for x, y in ((-0.482, 0.338), (-0.482, 0.538), (-0.155, 0.338), (-0.155, 0.538), (-0.103, 0.338), (-0.103, 0.538), (0.158, 0.258), (0.158, 0.538)):
-        p.bolt((x, y, 0.236), UP, 0.0056)
-
-
 def outrigger(p: Part) -> None:
-    """The sponson's shoe on a prong's flank, and the engine's bulkhead."""
+    """The lattice arm out to a prong, the sponson's shoe and the engine's bulkhead."""
+    for x in (-0.16, -0.44):
+        corners = [(x + a, b) for a, b in ((-0.036, 0.095), (0.036, 0.095), (0.036, 0.175), (-0.036, 0.175))]
+        for cx, cz in corners:
+            p.rod((cx, 0.33, cz), (cx, 0.57, cz), 0.0095, "steel")
+        for k in range(3):
+            y0, y1 = 0.345 + k * 0.073, 0.418 + k * 0.073
+            for cx in (x - 0.036, x + 0.036):
+                p.rod((cx, y0, 0.095 if k % 2 else 0.175), (cx, y1, 0.175 if k % 2 else 0.095), 0.0062, "steel")
+            for cz in (0.095, 0.175):
+                p.rod((x - 0.036, y0, cz), (x + 0.036, y1, cz), 0.0052, "steel")
+    p.box((-0.3, 0.45, 0.1), (0.2, 0.26, 0.05), "slate", 0.012)
+    p.box((-0.3, 0.45, 0.128), (0.15, 0.2, 0.016), "mech", 0.005)
+    for x, r, m in ((-0.27, 0.0165, "rubber"), (-0.325, 0.0125, "copper")):
+        p.tube([(x, 0.37, 0.19), (x, 0.42, 0.232), (x, 0.52, 0.232), (x, 0.575, 0.2)], r, m, bend=0.045)
+        p.lathe((x, 0.47, 0.232), PORT, [(-0.01, r + 0.004), (0.01, r + 0.004)], "steel", fillet=0.002)
     p.slab(rounded(rect(-0.52, 0.055, -0.08, 0.185), 0.018), 0.82, 0.87, "steel", 0.007, plane="xz", holes=[circle((x, 0.12), 0.024, 20) for x in (-0.42, -0.18)] + [slot((-0.335, 0.12), (-0.265, 0.12), 0.022)], inner="rubber")
     for x in (-0.42, -0.18):
         p.lathe((x, 0.866, 0.12), PORT, [(0, 0.024), (0, 0.035), (0.0105, 0.035), (0.0105, 0.024)], "mech", fillet=0.0024, closed=True)
@@ -196,52 +180,23 @@ def outrigger(p: Part) -> None:
     p.box((-0.55, 0.83, 0.236), (0.05, 0.05, 0.022), "steel", 0.005)
 
 
-#: The cab's glass from its brow to its sill: half width, foot, crown and how far in the crown starts.
-CAB = ((-0.11, 0.2, 0.18, 0.336, 0.7), (-0.03, 0.182, 0.175, 0.308, 0.69), (0.04, 0.152, 0.165, 0.252, 0.67), (0.09, 0.112, 0.155, 0.19, 0.68))
-
-
-def pane(x: float, grow: float) -> list[P3]:
-    half, z0, z1, crown = fair(CAB, x)
-    return section(x, half + grow, z0 - grow, z1 + grow, crown=crown, keel=1, waist=0.4, corner=0.016)
-
-
-def canopy(p: Part) -> None:
-    """The wrap of glass on its own: the cabin shows through it."""
-    rows = []
-    for k in range(17):
-        ring = pane(-0.11 + 0.0125 * k, 0.0)
-        # From the port foot over the crown to the starboard one: nothing under it, and no back.
-        rows.append(ring[3:-3])
-    # The front pane drops straight to the sill.
-    rows.append([(0.0915, y, min(z, 0.158)) for _, y, z in rows[-1]])
-    p.loft(rows, "glass", closed=False, smooth=60, split=0.05)
-
-
-def well(p: Part) -> bpy.types.Object:
-    """The tool that opens the hull under the cab's glass and back into the shell behind it."""
-
-    def carve(tool: Part) -> None:
-        # Back to the bulkhead inside the shell, whose walls stand on; then forward under the glass.
-        rows = []
-        for x, half, top in ((-0.24, 0.184, 0.326), (-0.112, 0.188, 0.33), (-0.1, 0.188, 0.4), (-0.03, 0.173, 0.4), (0.04, 0.143, 0.4), (0.09, 0.106, 0.4)):
-            rows.append([(x, half, min(top, 0.255)), (x, half, 0.046), (x, -half, 0.046), (x, -half, min(top, 0.255)), (x, -half * 0.68, top), (x, half * 0.68, top)])
-        tool.loft(rows, "mech")
-
-    return p.cutter(carve)
-
-
 def bridge(p: Part) -> None:
     """A raised cab: a painted shell, a wrap of framed glass and a brow of lamps."""
     shell = [section(x, w, 0.18, z, crown=0.72, keel=1, waist=0.5, corner=0.028) for x, w, z in ((-0.275, 0.2, 0.3), (-0.25, 0.218, 0.335), (-0.105, 0.214, 0.346))]
-    p.loft(shell, "paint", bevel=0.007, angle=50, segments=3, split=0.06, plated=True, worn=0.6, cuts=[well(p)])
+    p.loft(shell, "paint", bevel=0.007, angle=50, segments=3, split=0.06, plated=True, worn=0.6)
 
+    def pane(x: float, grow: float) -> list[P3]:
+        half, z0, z1, crown = fair(((-0.11, 0.2, 0.18, 0.336, 0.7), (-0.03, 0.182, 0.175, 0.308, 0.69), (0.04, 0.152, 0.165, 0.252, 0.67), (0.09, 0.112, 0.155, 0.19, 0.68)), x)
+        return section(x, half + grow, z0 - grow, z1 + grow, crown=crown, keel=1, waist=0.4, corner=0.016)
+
+    p.loft([pane(-0.11 + 0.02 * k, 0.0) for k in range(11)], "glass", smooth=60)
     for x, w, m in ((-0.098, 0.02, "paint"), (0.018, 0.013, "slate"), (0.078, 0.016, "paint")):
         rows = [pane(x - w / 2, 0.0), pane(x - w / 2, 0.0068), pane(x + w / 2, 0.0068), pane(x + w / 2, 0.0)]
         p.loft(rows, m, bevel=0.0018, angle=40)
     for y in (-0.72, -0.25, 0.25, 0.72):
         line = []
         for k in range(8):
-            half, _, z1, crown = fair(CAB, -0.1 + k * 0.0265)
+            half, _, z1, crown = fair(((-0.11, 0.2, 0.18, 0.336, 0.7), (-0.03, 0.182, 0.175, 0.308, 0.69), (0.04, 0.152, 0.165, 0.252, 0.67), (0.09, 0.112, 0.155, 0.19, 0.68)), -0.1 + k * 0.0265)
             line.append((-0.1 + k * 0.0265, y * half * crown, z1 + 0.0015))
         p.tube(line, 0.0056, "slate", bend=0)
     # The brow, its lamps sunk in one housing.
@@ -259,7 +214,7 @@ def bridge(p: Part) -> None:
     p.lathe((-0.2, -0.12, 0.325), UP, [(0, 0.05), (0.01, 0.05)], "slate", fillet=0.002)
     for _ in p.pair():
         grille(p, -0.23, -0.125, 0.225, 0.285, 0.2145, 6)
-        p.box((-0.01, 0.17, 0.165), (0.19, 0.05, 0.04), "slate", 0.012, cuts=[well(p)])
+        p.box((-0.01, 0.17, 0.165), (0.19, 0.05, 0.04), "slate", 0.012)
 
 
 def cargo(p: Part) -> None:
@@ -285,7 +240,7 @@ def cargo(p: Part) -> None:
 
 
 def core(p: Part) -> None:
-    p.loft([section(x, w, lo, hi, crown=0.94, keel=0.8, corner=0.02) for x, w, lo, hi in ((-0.77, 0.26, -0.02, 0.16), (-0.7, 0.32, -0.05, 0.19), (-0.16, 0.33, -0.05, 0.19), (0.0, 0.24, -0.03, 0.17), (0.08, 0.14, 0.0, 0.13))], "mech", cuts=[well(p)])
+    p.loft([section(x, w, lo, hi, crown=0.94, keel=0.8, corner=0.02) for x, w, lo, hi in ((-0.77, 0.26, -0.02, 0.16), (-0.7, 0.32, -0.05, 0.19), (-0.16, 0.33, -0.05, 0.19), (0.0, 0.24, -0.03, 0.17), (0.08, 0.14, 0.0, 0.13))], "mech")
     for material, rows in (
         ("ceramic", ((-0.69, 0.2, -0.1), (-0.65, 0.255, -0.118), (-0.42, 0.27, -0.12))),
         ("ceramic", ((-0.408, 0.27, -0.12), (-0.18, 0.262, -0.12))),
@@ -298,12 +253,16 @@ def core(p: Part) -> None:
         # Armoured flanks.
         for x0, x1, material in ((-0.735, -0.525, "paint"), (-0.515, -0.305, "paint"), (-0.295, -0.115, "paint")):
             p.slab([(x0, 0.0), (x0 + 0.012, 0.176), (x1 - 0.012, 0.176), (x1, 0.0)], 0.325, 0.3622, material, 0.0075, plane="xz", corner=0.018, segments=3, plated=True, worn=0.7)
+        p.slab([(-0.1, 0.33), (0.05, 0.178), (0.08, 0.16), (-0.02, 0.15), (-0.1, 0.22)], 0.02, 0.168, "paint", 0.008, corner=0.01)
         grille(p, -0.69, -0.57, 0.045, 0.128, 0.3625, 7)
         for x, z in ((-0.5, 0.02), (-0.5, 0.156), (-0.32, 0.156), (-0.32, 0.02)):
             p.bolt((x, 0.3622, z), PORT, 0.0046)
         prong(p)
-        shoulder(p)
         outrigger(p)
+        p.box((-0.04, 0.44, 0.1), (0.2, 0.22, 0.06), "slate", 0.014)
+        p.box((-0.07, 0.4, 0.145), (0.07, 0.08, 0.04), "mech", 0.007)
+        p.box((0.0, 0.44, 0.14), (0.05, 0.1, 0.03), "steel", 0.006)
+        p.tube([(-0.1, 0.36, 0.15), (-0.03, 0.36, 0.165), (0.02, 0.4, 0.155), (0.03, 0.5, 0.14)], 0.009, "copper", bend=0.03)
         # Stern plate: rig sockets, a stern lamp and an umbilical.
         for y in (0.1, 0.2):
             p.lathe((-0.786, y, 0.17), AFT, [(0, 0.016), (0, 0.026), (0.0085, 0.026), (0.0085, 0.016)], "steel", fillet=0.002, closed=True)
@@ -313,8 +272,6 @@ def core(p: Part) -> None:
     cargo(p)
     bridge(p)
     p.box((0.11, 0, 0.075), (0.06, 0.32, 0.12), "steel", 0.014, segments=3)
-    # The sill under the glass runs from brow to brow, over the bay's back wall.
-    p.slab([(0.1, 0.12), (0.1, 0.182), (0.13, 0.206), (0.165, 0.206), (0.165, 0.12)], -0.244, 0.244, "paint", 0.008, plane="xz", segments=3, plated=True, worn=0.9)
     for z in (0.112, 0.038):
         p.bolts((0.14, -0.13, z), (0.14, 0.13, z), FORE, 6, 0.0055, "mech")
     p.slab(rounded(rect(-0.28, 0.075, 0.28, 0.245), 0.022), -0.789, -0.757, "slate", 0.006, plane="yz")

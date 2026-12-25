@@ -21,22 +21,6 @@ const PIECES = { desktop: 18, phone: 12 } as const;
 /** Each piece's turn round the hull from the one before, so they never clump. */
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
-/** Where a figure goes with a ship on every near side: the corners, then further out along each axis. */
-const FAR_SPOTS = [
-  [1, -1],
-  [-1, -1],
-  [1, 1],
-  [-1, 1],
-  [0, -2],
-  [0, 2],
-  [2, 0],
-  [-2, 0],
-  [1.6, -2],
-  [-1.6, -2],
-  [1.6, 2],
-  [-1.6, 2],
-] as const;
-
 const at = { x: 0, y: 0 };
 
 /** 0..1 how large a spill of `ore` is told. */
@@ -125,11 +109,6 @@ export function drawLosses(
       ...(up < 0 ? [upper, lower] : [lower, upper]),
       { x: at.x + ringR + width / 2 + 16, y: at.y - rise },
       { x: at.x - ringR - width / 2 - 16, y: at.y - rise },
-      // In a crowd: out past the partners and the wrecks round the hull.
-      ...FAR_SPOTS.map(([dx, dy]) => ({
-        x: at.x + dx * (ringR + width / 2 + 30),
-        y: at.y + dy * (reach + height * 0.7) - rise,
-      })),
     ],
     fixed: true,
     paint: (target, x, y) => {

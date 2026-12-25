@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { Browser, CDPSession, Locator, Page } from 'playwright';
+import type { Browser, Locator, Page } from 'playwright';
 import { WebSocket } from 'ws';
 import {
   playfield,
@@ -163,65 +163,6 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
   return map;
 }
 
-/** How far, in radians, `page`'s ship last reported its nose from the way to a point of the page. */
-export async function noseOff(page: Page, point: { x: number; y: number }): Promise<number> {
-  const nose = (await reportedHeadings(page)).at(-1);
-  assert(nose !== undefined, 'The page has reported no heading');
-  const field = await boxOf(playfield(page));
-  // A braked ship stands in the middle of the playfield; headings count up from east, anticlockwise.
-  const bearing = Math.atan2(
-    field.y + field.height / 2 - point.y,
-    point.x - field.x - field.width / 2
-  );
-  return Math.abs(headingChange(nose, bearing));
-}
-
-/** Fingers held on a phone's screen, each down until it is lifted, whatever the others do. */
-export class Fingers {
-  private readonly down = new Map<string, { x: number; y: number; id: number }>();
-  private pressed = 0;
-
-  private constructor(
-    private readonly session: CDPSession,
-    private readonly frames: Frames
-  ) {}
-
-  static async on(page: Page, frames: Frames): Promise<Fingers> {
-    return new Fingers(await page.context().newCDPSession(page), frames);
-  }
-
-  /** Puts `finger` down at a point of the page, where it stays. */
-  async press(finger: string, point: { x: number; y: number }): Promise<void> {
-    this.down.set(finger, { ...point, id: ++this.pressed });
-    await this.send('touchStart', [...this.down.values()]);
-  }
-
-  /** Puts `finger` down on the middle of a control. */
-  async hold(finger: string, control: Locator): Promise<void> {
-    const box = await boxOf(control);
-    await this.press(finger, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
-  }
-
-  async lift(finger: string): Promise<void> {
-    const point = this.down.get(finger);
-    assert(point, `The ${finger} is not on the screen`);
-    this.down.delete(finger);
-    await this.send('touchEnd', [point]);
-  }
-
-  /** Presses a control and lifts at once, with the other fingers still down. */
-  async tap(finger: string, control: Locator): Promise<void> {
-    await this.hold(finger, control);
-    await this.lift(finger);
-  }
-
-  private send(type: 'touchStart' | 'touchEnd', touchPoints: { x: number; y: number }[]) {
-    return this.frames.act(() =>
-      this.session.send('Input.dispatchTouchEvent', { type, touchPoints })
-    );
-  }
-}
-
 /** Every goal of the crew's build order beside the open map, each as its name and count. */
 export async function buildOrderOnMap(page: Page): Promise<string[]> {
   const goals = page.getByRole('region', { name: 'Build order' }).getByRole('listitem');
@@ -323,6 +264,39 @@ export async function closeHangar(page: Page, frames: Frames): Promise<void> {
   await frames.act(() => page.locator('#hangar-close').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(async () => !(await hangar.isVisible()), 'the hangar closes', HANGAR_FRAMES);
+}
+
+/**
+ * Plays on until the open hangar has its ship ready, then waits for the bay doors to slide clear of
+ * it. The ship's parts load and the graphics card draws each of them first, so no count of frames
+ * bounds the first wait; the doors slide without the game's frames.
+ */
+export async function bayOpens(page: Page, frames: Frames): Promise<void> {
+  const stage = page.locator('#hangar-dialog .hangar-stage');
+  const rollingOut = stage.getByText('Rolling out');
+  const hung = Date.now() + HANG_GUARD_MS;
+  while ((await rollingOut.count()) > 0) {
+    if (Date.now() > hung) {
+      throw new Error('Timed out: the ship rolls out in the hangar');
+    }
+    await frames.play(2);
+  }
+  await page.waitForFunction(
+    () => {
+      const bay = document.querySelector('#hangar-dialog .hangar-stage')?.getBoundingClientRect();
+      const doors = [...document.querySelectorAll('#hangar-dialog .door')];
+      return (
+        bay !== undefined &&
+        doors.length === 2 &&
+        doors.every((door) => {
+          const { left, right } = door.getBoundingClientRect();
+          return right <= bay.left || left >= bay.right;
+        })
+      );
+    },
+    undefined,
+    { polling: 50, timeout: HANG_GUARD_MS }
+  );
 }
 
 /** A ship's latest pose in the frames a page received. */

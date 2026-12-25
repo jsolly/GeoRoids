@@ -246,15 +246,12 @@ export class PresentationCamera {
     const zoom = Math.max(baseZoom * this.speedZoom, widestViewZoom(width, height));
     // Framing offset of the view center from the ship, in world units, clamped so the
     // ship stays inside the central box of the screen and the view inside its reach.
-    const steadyX = this.followX - target.x + this.leadX;
-    const steadyY = this.followY - target.y + this.leadY;
+    let frameX = this.followX - target.x + this.leadX + this.shakeX / zoom;
+    let frameY = this.followY - target.y + this.leadY + this.shakeY / zoom;
     const limitX = framingLimit(width / zoom);
     const limitY = framingLimit(height / zoom);
-    let frameX = Math.max(-limitX, Math.min(limitX, steadyX));
-    let frameY = Math.max(-limitY, Math.min(limitY, steadyY));
-    // A shake moves the picture and never the aim, or a held finger's heading would shake with it.
-    const shakenX = Math.max(-limitX, Math.min(limitX, steadyX + this.shakeX / zoom)) - frameX;
-    const shakenY = Math.max(-limitY, Math.min(limitY, steadyY + this.shakeY / zoom)) - frameY;
+    frameX = Math.max(-limitX, Math.min(limitX, frameX));
+    frameY = Math.max(-limitY, Math.min(limitY, frameY));
     const landmark = this.landmark;
     if (landmark) {
       const [awayX, awayY] = [landmark.x - target.x, landmark.y - target.y];
@@ -270,8 +267,8 @@ export class PresentationCamera {
         this.landmark = null;
       }
     }
-    this.frameState.centerX = target.x + frameX + shakenX;
-    this.frameState.centerY = target.y + frameY + shakenY;
+    this.frameState.centerX = target.x + frameX;
+    this.frameState.centerY = target.y + frameY;
     this.frameState.zoom = zoom;
     this.frameState.effectsTime = this.effectsClock;
     this.offset.x = -frameX * zoom;
@@ -279,7 +276,7 @@ export class PresentationCamera {
     return this.frameState;
   }
 
-  /** Where the local ship sits relative to the screen center, in CSS pixels, any shake aside. */
+  /** Where the local ship sits relative to the screen center, in CSS pixels. */
   shipScreenOffset(): Readonly<{ x: number; y: number }> {
     return this.offset;
   }

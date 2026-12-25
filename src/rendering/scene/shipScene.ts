@@ -1006,7 +1006,7 @@ export class ShipScene {
         laser.position.x - ship.position.x,
         laser.position.y - ship.position.y
       );
-      fired ||= away < reach;
+      fired ||= laser.explodeTime === 0 && away < reach;
     }
     return fired;
   }

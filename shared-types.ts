@@ -144,9 +144,8 @@ export interface PlayerUpdate {
   motionTick?: number;
   /**
    * The rocks this browser bounced the hull off since its previous pose, by
-   * id, in the order it met them. The server repeats each bounce against its
-   * own rock; a rock it does not have beside the pose is ignored. Absent when
-   * there were none.
+   * id. The server repeats each bounce against its own rock; a rock it does
+   * not have beside the pose is ignored. Absent when there were none.
    */
   bounced?: string[];
   /**
@@ -285,10 +284,10 @@ export interface PlayerProjectileState {
   id: string;
   ownerId: string;
   position: Position;
+  prevPosition: Position;
   velocity: Velocity;
   energy: number;
   bounces: number;
-  /** Ticks flown since it left the guns. With the snapshot's tick it dates the whole flight. */
   age: number;
 }
 

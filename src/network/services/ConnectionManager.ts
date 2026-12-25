@@ -63,6 +63,7 @@ import {
   resetDebugHudSession,
 } from '../../diagnostics/debugHudMetrics';
 import { clientPerformance } from '../../diagnostics/performanceMetrics';
+import { AuthoritativeProjectileField } from '../../entities/laser/AuthoritativeProjectileField';
 import type { Laser } from '../../entities/laser/Laser';
 import { LootField } from '../../entities/loot/LootField';
 import { createPlayer } from '../../entities/player/createPlayer';
@@ -71,13 +72,13 @@ import { PlayerManager } from '../../entities/player/PlayerManager';
 import { SatellitePickupManager } from '../../entities/satellitePickup/SatellitePickupManager';
 import { setHoldEmptyHarpoonField } from '../../entities/ship/harpoonField';
 import type { ShipCombatNetwork } from '../../entities/ship/shipCombatNetwork';
-import { isShipCollisionImmune, shouldApplyDamagedHealth } from '../../entities/ship/shipUtils';
+import { shouldApplyDamagedHealth } from '../../entities/ship/shipUtils';
 import { playLocalHaptic } from '../../fx/haptics';
 import { reconcilePlayerInput } from '../../input/keybindings';
 import { setSettlement } from '../../network/worldExploration';
 import { setContourBridges } from '../../physics/terrain/contourBridgeSession';
 import { setRolyPolys } from '../../physics/terrain/rolyPolySession';
-import { getSpiderField, setSpiderField } from '../../physics/terrain/spiderSession';
+import { setSpiderField } from '../../physics/terrain/spiderSession';
 import { setBeltRecovery } from '../../rendering/beltRenderer';
 import { clearSurgeRings, noteSurgeRing } from '../../rendering/surgeRingRenderer';
 import { getPreferredLoadout } from '../../runtime/shipLoadout';
@@ -86,14 +87,12 @@ import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
 import { logger } from '../../utils/Logger';
 import { landMeteor } from '../meteorField';
-import { BoltMotion } from '../prediction/boltMotion';
-import { BoltTargets } from '../prediction/boltTargets';
 import { LocalCorrection } from '../prediction/localCorrection';
 import { localHullRams, rockEndsRideAt } from '../prediction/localShipContacts';
 import { MotionDiagnostics } from '../prediction/motionDiagnostics';
 import { NetClock } from '../prediction/netClock';
 import { RockMotion } from '../prediction/rockMotion';
-import { getWorldCampaign, setWorldCampaign } from '../worldCampaign';
+import { setWorldCampaign } from '../worldCampaign';
 import {
   resetAtlasState,
   resetWorldExploration,
@@ -410,24 +409,6 @@ export class ConnectionManager {
   readonly localCorrection = new LocalCorrection();
   /** Every rock's drawn pose: predicted near the local hull, interpolated elsewhere. */
   readonly rockMotion = new RockMotion(this.motionDiagnostics);
-  /** Every bolt's drawn pose, flown on the tick of whoever fired it. */
-  readonly boltMotion = new BoltMotion(
-    this.netClock,
-    this.rockMotion,
-    new BoltTargets(() => ({
-      localId: this.localPlayerId,
-      hulls: this.getAllPlayers().map(({ id, ship, serverSpawnProtectionTimer }) => ({
-        id,
-        position: ship.position,
-        kitId: ship.kitId,
-        immune: serverSpawnProtectionTimer > 0 || isShipCollisionImmune(ship),
-      })),
-      spiders: getSpiderField().spiders,
-      hives: getWorldCampaign()?.hives ?? [],
-      loot: LootField.getInstance().getAll(),
-      satellites: SatellitePickupManager.getInstance().getAll(),
-    }))
-  );
   private readonly tools = new ToolReconciliation();
   private readonly motionReconciliation = new PlayerMotionReconciliation(
     this.netClock,
@@ -1219,14 +1200,8 @@ export class ConnectionManager {
     return sent;
   }
 
-  /** Fly the shot at once, and ask the server for it; a page with no server to ask just flies it. */
+  // Send shoot event to server
   private sendShootEvent(laser: Laser): void {
-    const player = PlayerManager.getInstance().getLocalPlayer();
-    const ship = player?.ship;
-    if (!ship) {
-      throw new Error('A shot was fired with no local ship to fire it');
-    }
-    const requestId = this.boltMotion.fire(laser, ship);
     if (
       !this.state.isConnected ||
       !this.state.socket ||
@@ -1236,17 +1211,25 @@ export class ConnectionManager {
       return;
     }
 
+    const player = PlayerManager.getInstance().getLocalPlayer();
+    const ship = player?.ship;
     if (
+      !player ||
       !this.localPlayerId ||
       player.id !== this.localPlayerId ||
-      !ship.lasers.includes(laser) ||
+      !ship?.lasers.includes(laser) ||
       ship.exploding ||
       ship.health <= 0
     ) {
       return;
     }
-    // The server judges the shot from the last pose, sent as its step was flown, so this one stands
-    // behind it on the same socket. A pose sent again here would claim a step no hull flew.
+    // The shot budget uses the authoritative pose. Keep its current handoff
+    // immediately ahead of the shot on this socket, using the normal allocator.
+    if (!this.sendPlayerState({ id: this.localPlayerId, ...player.getStateForNetwork() })) {
+      return;
+    }
+    const field = AuthoritativeProjectileField.getInstance();
+    const requestId = field.trackShot(ship, laser);
     const message: Extract<ClientWireMessage, { type: 'shoot' }> = {
       type: 'shoot',
       id: this.localPlayerId,
@@ -1258,7 +1241,7 @@ export class ConnectionManager {
     };
 
     if (!this.sendPayload(message)) {
-      this.boltMotion.acknowledge({ requestId, projectileId: null });
+      field.acknowledgeShot({ requestId, projectileId: null });
     }
   }
 
@@ -1415,7 +1398,7 @@ export class ConnectionManager {
           (data.projectileId === null ||
             (typeof data.projectileId === 'string' && data.projectileId.length > 0))
         ) {
-          this.boltMotion.acknowledge({
+          AuthoritativeProjectileField.getInstance().acknowledgeShot({
             requestId: data.requestId,
             projectileId: data.projectileId,
           });
@@ -1648,7 +1631,7 @@ export class ConnectionManager {
     setContourBridges();
     this.settlementLevelHeard = null;
     setBeltRecovery();
-    this.boltMotion.clear();
+    AuthoritativeProjectileField.getInstance().clear();
     this.clearJoinCompletionTimer();
     this.joinAcknowledged = false;
     this.snapshotDecoder.reset();
@@ -2033,7 +2016,11 @@ export class ConnectionManager {
         (pickup) => pickup.ownerId === this.localPlayerId && pickup.state === 'orbiting'
       )
     );
-    this.boltMotion.receive(data.playerProjectiles, data.gameTime, this.localPlayerId);
+    const projectileField = AuthoritativeProjectileField.getInstance();
+    projectileField.sync(data.playerProjectiles);
+    for (const player of this.allPlayers.values()) {
+      projectileField.reconcileShip(player.ship, player.id);
+    }
   }
 
   private handleLootExploded(data: {
@@ -2170,7 +2157,7 @@ export class ConnectionManager {
       ...releaseField('scoreReleaseId', data.scoreReleaseId),
       ...releaseField('clientReleaseId', getClientReleaseId()),
     });
-    this.boltMotion.clear();
+    AuthoritativeProjectileField.getInstance().clear();
     this.snapshotDecoder.reset();
     resetAtlasState();
     clientPerformance.resetSnapshotWitness();

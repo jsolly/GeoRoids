@@ -12,7 +12,7 @@ export const PARTICLE_FLOATS = 16;
 export const PARTICLE_KIND = {
   /** Hot ball that cools from white through its color to ember red. */
   fire: 0,
-  /** A comet: a hot head on a tail that tapers to nothing back along its path. */
+  /** Velocity-stretched streak. */
   spark: 1,
   /** Soft occluding puff that curls and fades. */
   smoke: 2,
@@ -22,13 +22,12 @@ export const PARTICLE_KIND = {
   ring: 4,
   /** Soft glow dot (engine wash, embers, muzzle glints). */
   glow: 5,
-  /**
-   * A billow of a broken rock's fire and dust: it wells up white-hot in its thick
-   * parts, burns down through its color to dark smoke under the key light, and frays
-   * into gaps instead of turning see-through.
-   * Every body stands in front of it, so it never hides a danger.
-   */
+  /** A puff of dust (`puffs.ts`). Every body stands in front of it, so it never hides a danger. */
   dust: 6,
+  /** A puff of fire that burns down to dark smoke. It lies under every body, as dust does. */
+  blaze: 7,
+  /** A sliver that winks as it turns: a small four-pointed star. */
+  glint: 8,
 } as const;
 export type ParticleKind = (typeof PARTICLE_KIND)[keyof typeof PARTICLE_KIND];
 
@@ -67,22 +66,19 @@ export function particlePositionAt(x0: number, v0: number, drag: number, age: nu
   return drag > 0.001 ? x0 + (v0 * (1 - Math.exp(-drag * age))) / drag : x0 + v0 * age;
 }
 
-/** How `dust` burns, cools and frays over its life; both renderers read it. */
-export const DUST_LOOK = {
-  /** World height it hangs at: just over the floor, so every rock, shard, pickup and hull stands clear of it. */
-  height: 0.5,
-  /** Share of its life over which its glow dies. */
-  coolBy: 0.4,
-  glow: 2.6,
-  /** Share of its color left in it once it has burned down to smoke, and when it has. */
-  soot: 0.28,
-  sootBy: 0.55,
-  /** Brightness of its far and key sides. */
-  far: 0.22,
-  key: 1.1,
-  /** Share of its life at which it starts to fray. */
-  frayFrom: 0.14,
-} as const;
+/** Whether particles of `kind` hang over the floor, under every body. */
+export function particleLiesLow(kind: number): boolean {
+  return kind === PARTICLE_KIND.dust || kind === PARTICLE_KIND.blaze;
+}
+
+/** How brightly a glint shines this far through its life: dark most of the time, then a flash. */
+export function glintWink(seed: number, progress: number): number {
+  return Math.abs(Math.sin((progress * (3 + 4 * seed) + seed * 9) * Math.PI)) ** 5;
+}
+export const GLINT_WINK_GLSL = `
+float glintWink(float seed, float progress) {
+  return pow(abs(sin((progress * (3.0 + 4.0 * seed) + seed * 9.0) * 3.14159265)), 5.0);
+}`;
 
 /** Radians per second of a curling particle's sway. */
 const CURL_RATE = 7.5;
@@ -96,15 +92,6 @@ export function particleCurlAt(curl: number, seed: number, age: number, progress
   return curl * Math.sin(age * CURL_RATE + seed * 6.2831853) * progress;
 }
 
-/** How fast that sway carries it sideways, world units per second: the way a curling spark leans. */
-export function particleSwingAt(curl: number, seed: number, age: number, life: number): number {
-  const phase = age * CURL_RATE + seed * 6.2831853;
-  return (curl * (Math.sin(phase) + age * CURL_RATE * Math.cos(phase))) / life;
-}
-
-/** How far a spark reaches either side of its place, as seconds of its flight. */
-export const SPARK_STRETCH = 0.035;
-
 /** Size grows from size0 toward size1 on an ease-out curve. */
 export function particleSizeAt(size0: number, size1: number, progress: number): number {
   const eased = 1 - (1 - progress) * (1 - progress);
@@ -117,10 +104,6 @@ float particleAxis(float x0, float v0, float drag, float age) {
 }
 float particleCurl(float curl, float seed, float age, float progress) {
   return curl * sin(age * ${CURL_RATE.toFixed(4)} + seed * 6.2831853) * progress;
-}
-float particleSwing(float curl, float seed, float age, float life) {
-  float phase = age * ${CURL_RATE.toFixed(4)} + seed * 6.2831853;
-  return curl * (sin(phase) + age * ${CURL_RATE.toFixed(4)} * cos(phase)) / life;
 }
 float particleSize(float s0, float s1, float progress) {
   return s0 + (s1 - s0) * (1.0 - (1.0 - progress) * (1.0 - progress));

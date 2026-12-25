@@ -1,28 +1,57 @@
 {
-  "kind": "capture",
+  "kind": "run",
   "jobs": [
     {
-      "id": "desktop-hud-spawn-field",
-      "profile": "desktop",
-      "scenario": "hud-spawn-field",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-wide-fly-turns",
+      "case": "wide-fly-turns",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     },
     {
-      "id": "phone-hud-spawn-field",
-      "profile": "phone",
-      "scenario": "hud-spawn-field",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-phone-fly-turns",
+      "case": "phone-fly-turns",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-fly-hauler",
+      "case": "phone-fly-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-hud-eight",
+      "case": "wide-hud-eight",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-deliver",
+      "case": "wide-deliver",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-title-launch-hauler",
+      "case": "wide-title-launch-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-title-rest",
+      "case": "wide-title-rest",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-take-damage",
+      "case": "wide-take-damage",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "150"
-  ],
-  "captureArgs": [],
-  "drawCrew": false,
-  "askedAt": 1798177115354,
-  "target": "e51fb86a827a11370e82d184bf6eadb5f2e9fb6b with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
+  "askedAt": 1798177168601,
+  "target": "90033e22f07a80782c9578cbca94020f71230b2c"
 }

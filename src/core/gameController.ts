@@ -58,6 +58,7 @@ import { noteCrewHaul } from '../rendering/hud/crewHaul';
 import { noteLocalDelivery } from '../rendering/hud/hudFx';
 import { HUD_INK } from '../rendering/hud/hudStyle';
 import { noteCrewChip, noteLocalChip } from '../rendering/hud/rockTarget';
+import { isGameOverlayOpen } from '../runtime/overlayState';
 import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
@@ -663,6 +664,10 @@ export class GameController {
       playersToRender.filter((player) => player !== currPlayer),
       this.currRoidBelt.getRoids()
     );
+    // The hangar stands over the whole screen, and has the frame to itself.
+    if (isGameOverlayOpen('hangar')) {
+      return;
+    }
     // Under the title's launch, play paints one frame (its renderer warms up) and then none
     // until the launch's cloud opens on it.
     if (isPlayCovered()) {

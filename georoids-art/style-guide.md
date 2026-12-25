@@ -665,15 +665,16 @@ play uses it.
   and keeps it inside the free stage the whole way, lit from the pilot's side. Each
   slot has a side and height that shows it best, and a part that reads better from
   another has its own (`hangarStage.ts`); a pilot who has turned the ship by hand
-  keeps their own angle.
-  Pointed at, a part lifts well clear and its edges burn within a tenth of a second. A
+  keeps their own angle. Pointed at, a part lifts well clear and its edges burn within a tenth
+  of a second. A
   callout fades in only when its part has settled.
 - **Engines as the payoff.** With the modules off their mounts the engine throats
   go cold. As they seat, the turntable brings the tail quarter toward the player,
   and the drive fires a one-second test burn in its own color and shape: amber for
   the Kestrel, a long blue-white jet for the Torch, a short green wash for the Vane
   (`enginePlume.ts`, shared with flight). The bay lights drop for it while the ship keeps her key
-  and her rim comes up, so she and her flame are the brightest things in the room, and mist rolls off the turntable; the camera stands back,
+  and her fill and rim come up, so she and her flame are the brightest things in the room, and
+  mist rolls off the turntable; the camera stands back,
   then pushes in as the lights come up. The ship turns home to its three-quarter view, holds
   it for a moment, and the turntable gathers speed over about a second.
 - **Sparks.** No two alike: a few long bright streaks among many short dull ones,

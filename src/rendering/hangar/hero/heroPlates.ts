@@ -18,7 +18,7 @@
 import { glslFloat } from '../../scene/shading';
 import { hash3, smooth } from './heroNoise';
 
-export const PLATES = {
+const PLATES = {
   /** A sheet is cut again while its longer side is at least twice this. */
   least: 0.056,
   /** The sheets melt into their plate between these two pixel sizes. */

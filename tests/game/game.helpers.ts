@@ -549,11 +549,6 @@ export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
 }
 
-/** What the radar has marked, such as `Radar 1.0 km: 5 rocks, 3 on screen`. */
-export async function radarReadout(page: Page): Promise<string> {
-  return (await page.locator('#radar-readout').textContent()) ?? '';
-}
-
 /** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */
 export async function hudCalls(page: Page): Promise<{ incoming: string; loss: string }> {
   const [incoming, loss] = await Promise.all(

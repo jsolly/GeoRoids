@@ -19,7 +19,6 @@ import { fallingMeteors, lastMeteorLanding } from '../network/meteorField';
 import { getWorldCampaign } from '../network/worldCampaign';
 import { getWorldExploration, getWorldRemains, worldFurnaces } from '../network/worldExploration';
 import { getContourBridges } from '../physics/terrain/contourBridgeSession';
-import { findContourCapture } from '../physics/terrain/contourCapture';
 import { getRolyPolys } from '../physics/terrain/rolyPolySession';
 import { getSpiderField } from '../physics/terrain/spiderSession';
 import { drawBeltEncounters, getBeltRecovery } from './beltRenderer';
@@ -260,9 +259,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
   const localId = currPlayer.id;
   const navigable = !currShip.exploding && currShip.health > 0 && !currShip.furnaceTransit;
   // Resolve against the genuine flight viewport, before world painters enlarge it for Scan.
-  const navigationTarget = navigable
-    ? (currShip.contourLock ?? findContourCapture(currShip.position, currShip.angle))
-    : null;
+  const navigationTarget = navigable ? (currShip.contourLock ?? currShip.contourToCatch()) : null;
 
   let hudStarted = 0;
   if (canvasManager.usesSimpleScan()) {
@@ -330,7 +327,17 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     }
   }
 
-  drawHud(ctx, hudLayoutForCanvas(viewport), viewport, currPlayer, allPlayers, roids, loot, now);
+  drawHud(
+    ctx,
+    hudLayoutForCanvas(viewport),
+    viewport,
+    currPlayer,
+    allPlayers,
+    roids,
+    loot,
+    satellitePickups,
+    now
+  );
   if (hudStarted > 0) {
     clientPerformance.record('hudPaintMs', performance.now() - hudStarted);
   }

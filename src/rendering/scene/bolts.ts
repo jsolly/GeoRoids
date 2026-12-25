@@ -6,7 +6,13 @@
 
 import { LASER } from '../../../shared/constants/gameplay';
 import type { ShipKitId } from '../../../shared-types';
-import { pushLine, pushRibbonSegment, ribbonKnot, type SceneFrame } from './sceneFrame';
+import {
+  pushBurstLight,
+  pushLine,
+  pushRibbonSegment,
+  ribbonKnot,
+  type SceneFrame,
+} from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
 
 /** The longest a bolt reaches behind its head, world units: how far off screen one still shows. */
@@ -21,6 +27,8 @@ const BOLT_HEAT = 0.95;
 const LANCE_TINT = 1.8;
 /** Segments a lance is built of, and the share of its length that rounds off its head. */
 const LANCE = { segments: 9, nose: 0.16 } as const;
+/** A bolt lights the hulls and rocks it passes, in the pilot's colour: how far, world units, and how brightly. */
+const LIGHT = { reach: 95, intensity: 0.6 } as const;
 /** The solid heart of a bolt, which also hides what it passes over. */
 const CORE = {
   color: hexToRgb('#FFFBEF'),
@@ -94,6 +102,7 @@ export function pushBolt(
   streak.color[2] = color[2];
   pushLine(frame, 'floor', x - dx * length * 0.6, y - dy * length * 0.6, x, y, streak);
   pushLance(frame, x, y, dx, dy, length, BOLT[kit].halfWidth, BOLT_HEAT, 1, color);
+  pushBurstLight(frame, x, y, LIGHT.reach, LIGHT.intensity * energy, color);
   const back = length * 0.3;
   const front = length * 0.05;
   pushLine(frame, 'air', x - dx * back, y - dy * back, x - dx * front, y - dy * front, CORE);

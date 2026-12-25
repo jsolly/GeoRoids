@@ -1308,3 +1308,44 @@ are in `critic-hud-r9/out-phone/live-phone/frames/` (`free--*`) in the lead's sc
     (from the rocks' critic).
 
 Still unjudged after two rounds: reduced motion and a poor network. Record both.
+
+## Ships after their round 12 (2026-12-25)
+
+6 of 12, wow 7: all four clips won, and six of eight stills lost, four of them to our own mockup.
+Rounds 9, 11 and 12 said the same thing in other words, and paint, pool and deck did not
+move it. The lead blurred our hulls and the mockup's side by side. The mockup keeps a body, a dark
+band, a bright canopy and engines. Ours becomes one grey smear. The cause is the method: the
+hull in play is the hangar's hero model, a hundred thousand facets, shrunk to 100 px. **The
+lead's "one ship, three screens" and "the paint is right, leave it" are withdrawn for the hull in
+play.** Exhaust, wakes, banking wakes, shots, dark pool, strobes and silhouettes won: keep them.
+
+1. **A model made for its size.** New play hulls for the Scout and the Hauler in their own folder
+   (`scripts/models/play/`), built for 75 to 170 px, through the same bake, lights, bank and
+   crew colors you have now. Do not edit `scripts/models/hero/`: the hangar owns it. Delete the
+   hero path from the play bake in the same change; do not keep both.
+   - *Three or four big planes* per ship. Each has a lit side and a shadow side at least two
+     steps darker, one unbroken rim on the light side, and dark mechanical ground between masses.
+   - *One focal point:* a large bright canopy, forward.
+   - *Signature blocks shared with the hero, in the same places:* Scout: cream wing and nose
+     panels, solid dish, orange fin tips, big bell; thicker nose. Hauler: broad deck, cream cab,
+     orange boom tips, two large bells, claw. The title's landing must still look like one ship.
+   - *Few marks:* one stripe, one number, two or three hatches. Nothing under 3 px at play size.
+   - *Crew color* covers about half of each ship: a bold stripe on the Scout's wings, some bare
+     plating on the Hauler. The local pilot gets the larger warm accents, so teal stands off teal.
+   - *Refits stay visible:* each fitted part gets a chunky play version with its own outline.
+2. **The blur test decides.** Crop a hull at 100 px, make it grey, blur it by 4 px. Canopy, body,
+   wings or booms, and engines must still be separate masses. Measure how much of the hull's
+   contrast survives the blur, for us and for `mockups/haulers-towing-to-furnace.webp`, and reach
+   at least the mockup's figure for both ships, level and banked, at desktop and phone size. Put
+   that sheet first in the report. Work at play size from the first hour: never judge a hull large.
+3. **Bank is a roll.** The inside wing or boom narrows, the outside one widens, the hull's side
+   shows and a highlight sweeps the plates. Drawn reach still stays between 0.95 and 1.0.
+4. **White blade streaks** beside the plumes: tie them to nozzles or wingtips, tint them to the
+   crew, dim them, and never draw one ahead of the hull or loose after a turn.
+5. **Crowded crew:** a soft contact shadow and thin crew rim in place of the hard black outline.
+6. **Muzzle flash** stays ahead of the hull and never bleaches it.
+7. **Plumes and flashes light** nearby rocks, wingmen and ground a little more, inside the same
+   cap of 8 lights.
+
+Cost: the play model has far fewer facets, so the bake must get faster and its worker file
+smaller. Report both. Phone frame rate: run round 12's odd phone result again (13.1 against 10.5 ms).

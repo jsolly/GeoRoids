@@ -64,6 +64,6 @@
   ],
   "collect": "results",
   "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts tests/game/probe.test.ts | grep -v snapshotAck",
-  "askedAt": 1798191864552,
-  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26 with uncommitted edits"
+  "askedAt": 1798191864520,
+  "target": "a56e624d268939b3497eba1886b6e61f143d47d9 with uncommitted edits"
 }

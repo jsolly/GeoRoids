@@ -1,27 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-rock-field",
-      "case": "wide-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-phone-mine-damage",
-      "case": "phone-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-wide-smash",
-      "case": "wide-smash",
-      "runner": "ubuntu-24.04-arm",
+      "id": "play",
+      "runner": "macos-15",
       "minutes": 60
     }
   ],
-  "collect": "out",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out out --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
-  "askedAt": 1798173014800,
-  "target": "90650c42261cc63fb11cda6d8c3c8533d46c8520"
+  "port": 4480,
+  "stackArgs": [],
+  "command": "'bash' 'go.sh' 'desktop' 'old1' 'new1' 'new2' 'old2'",
+  "askedAt": 1798173384176,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/full",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/full"
+    ],
+    "links": [
+      [
+        "/tmp/claude-0/s/855914813762/scratchpad/freezes/fit-tree",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "fd609d247c784651281f4494b62edfb6fc743df1 with uncommitted edits"
 }

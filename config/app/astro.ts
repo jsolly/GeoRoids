@@ -33,5 +33,5 @@ export default defineConfig({
       },
     },
   ],
-  vite: { ...vite, plugins: [...vite.plugins, tailwindcss()] },
+  vite: { ...vite, build: { ...vite.build, sourcemap: true }, plugins: [...vite.plugins, tailwindcss()] },
 });

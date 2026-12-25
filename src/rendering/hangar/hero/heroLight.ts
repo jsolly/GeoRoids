@@ -248,7 +248,7 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     glow: 0,
   },
   [HERO.cloth]: {
-    base: [0.2, 0.215, 0.235],
+    base: [0.62, 0.2, 0.05],
     metal: 0,
     rough: 0.86,
     coat: 0,
@@ -256,7 +256,7 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     glow: 0,
   },
   [HERO.visor]: {
-    base: [0.2, 0.155, 0.23],
+    base: [0.075, 0.07, 0.1],
     metal: 0.82,
     rough: 0.06,
     coat: 1,
@@ -272,6 +272,9 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     glow: 0,
   },
 };
+
+/** How much of the warm lamps' wash a visor takes. */
+const VISOR_WASH = 0.12;
 
 /** Heat stains on a bell, from its cool throat flange (0) to the lip (1): bare, straw, bronze, violet, blue. */
 const HEAT_STOPS: readonly (readonly [at: number, color: Readonly<Rgb>])[] = [
@@ -807,7 +810,7 @@ export function shadeHero(
   let coat = finish.coat;
   let metal = finish.metal;
   let rough = finish.rough;
-  // A suit's cloth is pale; what is padded with it is dark.
+  // A suit's cloth is bright; what is padded with it is dark.
   const tone =
     s.material === HERO.cloth ? 0.32 + 0.78 * smooth(0.2, 0.3, s.tone) : 0.94 + s.tone * 0.12;
   for (const c of C) {
@@ -1035,7 +1038,10 @@ export function shadeHero(
   const rimward = Math.max(dot(world, mood.rimFrom), 0);
   const warmDot = dot(world, mood.warmFrom);
   const warmward = Math.max(warmDot, 0);
-  const warmEdge = smooth(-0.3, 0.4, warmDot) * (away ** 2.5 + line * 0.8) + warmward * L.warmWash;
+  // A visor is a black mirror: it shows its room, not the light that falls on it.
+  const warmEdge =
+    (smooth(-0.3, 0.4, warmDot) * (away ** 2.5 + line * 0.8) + warmward * L.warmWash) *
+    (s.material === HERO.visor ? VISOR_WASH : 1);
   // The end nearest the fire takes most of it.
   const warmNear = 0.3 + 0.7 * smooth(-0.6, 0.9, dot(s.at, mood.warmFrom));
   const ring = padRing(s.at, world);
@@ -1562,7 +1568,8 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
   float rimward = max(dot(world, rimFrom), 0.0);
   float warmDot = dot(world, warm.xyz);
   float warmward = max(warmDot, 0.0);
-  float warmEdge = smoothstep(-0.3, 0.4, warmDot) * (pow(away, 2.5) + line * 0.8) + warmward * ${g(L.warmWash)};
+  float warmEdge = (smoothstep(-0.3, 0.4, warmDot) * (pow(away, 2.5) + line * 0.8) + warmward * ${g(L.warmWash)})
+    * (material == ${HERO.visor} ? ${g(VISOR_WASH)} : 1.0);
   float warmNear = 0.3 + 0.7 * smoothstep(-0.6, 0.9, dot(at, warm.xyz));
   float lambert = max(dot(shade, KEY_LIGHT), 0.0);
   float keyed = keyLight * mood.x;

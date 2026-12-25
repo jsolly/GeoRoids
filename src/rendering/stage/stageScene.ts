@@ -787,9 +787,9 @@ const WAITING: HeroMood = {
 /** Just before the ignition: only the moon's edge, the pad ring and the foundry still find the hull. */
 const DARK: HeroMood = {
   ...CHOSEN,
-  key: 0.05,
-  fill: 0.05,
-  rim: 1.7,
+  key: 0.7,
+  fill: 0.12,
+  rim: 2.6,
   warm: 0.7,
   warmRim: 2,
   mirror: 0.12,
@@ -840,8 +840,8 @@ function blendMood(a: HeroMood, b: HeroMood, t: number): HeroMood {
  * climbs into the play camera, arriving at `LAUNCH_DONE`.
  */
 const LAUNCH = {
-  /** The stage goes dark round the lit cockpit, while the bells redden. */
-  dark: [0.3, 1],
+  /** The stage's lights go down late in the cockpit shot, while the bells redden. */
+  dark: [0.62, 1.12],
   /**
    * First the lens closes on the canopy from above and ahead: there by `in`, this many hull radii
    * off, `aside` of the nose and `high` over it in radians, creeping in by `creep` of the way. It
@@ -1012,7 +1012,9 @@ const CREW_LAMP = { at: [-0.75, -1.25, 0.5] as Vec3, waiting: 26, awake: 46, rea
 const PANEL_LIGHT = {
   at: { scout: [0.385, 0, 0.165], hauler: [0.03, 0, 0.17] } as Record<ShipKitId, Vec3>,
   reach: 0.16,
-  gain: { scout: 9, hauler: 3.2 } as Record<ShipKitId, number>,
+  gain: { scout: 17, hauler: 6 } as Record<ShipKitId, number>,
+  /** Amber, against the teal of the hull round it. */
+  color: [1, 0.7, 0.42],
 } as const;
 /** Where each cockpit's own light shows, in model units. */
 const COCKPIT: Record<ShipKitId, Vec3> = {
@@ -3101,8 +3103,8 @@ export class TitleStageScene {
 
   /** What the chosen ship's instruments throw on its crew and the inside of the canopy as the stage goes dark. */
   private panelLight(place: StagePlace, ship: Float32Array, share: number): HeroLamp {
-    const { at, reach, gain } = PANEL_LIGHT;
-    const [r, g, b] = CREW_LOOK.local.identity;
+    const { at, reach, gain, color } = PANEL_LIGHT;
+    const [r, g, b] = color;
     const bright = gain[this.selected] * share;
     return {
       at: toHero(place, ...toStage(place, ship, at[this.selected])),

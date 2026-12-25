@@ -277,7 +277,7 @@ def head(p: Part) -> None:
         middle = (top + low) / 2
         return skin(s * wide, middle + (low + (top - low) * t - middle) * dip, lift * (1 + 0.5 * (1 - s * s)))
 
-    p.loft([[pane(-1 + 2 * k / 20, n / 10) for n in range(11)] for k in range(21)], "visor", closed=False, thickness=0.002, smooth=85, split=0.05, tone=0.5)
+    p.loft([[pane(1 - 2 * k / 20, n / 10) for n in range(11)] for k in range(21)], "visor", closed=False, thickness=0.002, smooth=85, split=0.05, tone=0.5)
     rim = [pane(s, 1) for s in (k / 12 - 1 for k in range(25))]
     rim += [pane(1, 1 - k / 6) for k in range(1, 7)] + [pane(1 - k / 12, 0) for k in range(1, 25)] + [pane(-1, k / 6) for k in range(1, 6)]
     path = [Vector(q) for q in rim]

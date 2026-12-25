@@ -65,13 +65,16 @@ export function setBody(part: HeroPart, model: Float32Array): HeroBody {
   return { parts: [part], poses: [{ model, highlight: 0, flash: 0, out: 1 }], whole: null };
 }
 
+/** The parts the launch goes in close on are drawn as modelled: folded, a visor's thin shell would cross itself. */
+const CLOSE_UP: ReadonlySet<StagePart['slot']> = new Set(['core', 'crew', 'canopy']);
+
 /**
  * A hull's parts as the title draws them. Seated, a part is shadowed by the
  * whole model alone, so its own grid is never worked out.
  */
 export function shipParts(ship: HangarModel, from: Coarser): readonly HeroPart[] {
   return ship.parts.map((part) => ({
-    ...coarser(part, from),
+    ...(from === 'near' && CLOSE_UP.has(part.slot) ? part : coarser(part, from)),
     seam: part.seam,
     alone: null,
     clear: part.clear,

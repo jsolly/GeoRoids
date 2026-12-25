@@ -48,11 +48,6 @@ export interface PilotPose {
   /** The throttle: 0 drawn right back, 1 pushed home. */
   readonly throttle: number;
 }
-export const AT_THE_CONTROLS: PilotPose = {
-  aside: 0.12,
-  down: 0.16,
-  throttle: 0.2,
-};
 
 /** How far the hand moves the throttle, aft of where it is modelled and ahead of it. */
 const THROTTLE = { back: -0.017, home: 0.024 } as const;
@@ -218,6 +213,8 @@ const CONSOLE = {
 const PICTURES = [0.2, 0, 0.4] as const;
 /** The visor and the panel's own light are brighter than the glass they are read on. */
 const VISOR_GAIN = 3.2;
+/** The glow over the consoles, as a visor mirrors it from its chin up. */
+const UNDERGLOW = 0.02;
 
 /** How lit a screen is at (`u`, `v`), each 0 to 1: `kind` picks a scope, bars, a contour chart or lines of text. */
 function screenFigure(kind: number, u: number, v: number, seconds: number): number {
@@ -306,8 +303,9 @@ export function visorGlow(
       }
     }
   }
+  const low = smooth(-0.25, 0.75, -way[2]) * light.level * UNDERGLOW;
   for (const c of C) {
-    out[c] *= VISOR_GAIN;
+    out[c] = (out[c] + low * identity[c]) * VISOR_GAIN;
   }
   return out;
 }
@@ -385,6 +383,7 @@ vec3 visorGlow(vec3 at, vec3 way, vec3 cabin, vec3 identity) {
       seen += lamp * cabin.x * (key > 0.78 ? AMBER : identity) * 0.9;
     }
   }
+  seen += smoothstep(-0.25, 0.75, -way.z) * cabin.x * ${g(UNDERGLOW)} * identity;
   return seen * ${g(VISOR_GAIN)};
 }
 float smudged(vec3 p) {

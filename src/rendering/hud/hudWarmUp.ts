@@ -66,7 +66,11 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   const { canvas } = ctx;
   const slab = { x: 16, y: 16, width: 220, height: 96 };
   ctx.save();
-  paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900 });
+  // The glass goes part clear for a danger or a goal behind it, so each pane is met both ways.
+  for (const clear of [0.5, 0]) {
+    paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900, clear });
+    drawRadarHousing(ctx, 90, 210, 70, HUD_INK.health, clear);
+  }
   segmentedBar(ctx, 28, 60, 180, 8, 0.6, HUD_INK.health, { segments: 10, trail: 0.8, flash: 0.5 });
   drawLabel(ctx, 'Hull', 28, 40, 11);
   drawValue(ctx, '100', 180, 40, 18);
@@ -84,7 +88,6 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.stroke();
-  drawRadarHousing(ctx, 90, 210, 70, HUD_INK.health, 0);
   drawRadarGrid(ctx, 90, 210, 70);
   // The radar's marks are cut to its dial, and a payout's bloom adds its light.
   ctx.beginPath();

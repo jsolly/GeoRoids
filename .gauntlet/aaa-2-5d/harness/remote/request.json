@@ -1,14 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "set -u\nH=.gauntlet/aaa-2-5d/harness\nmkdir -p results\nnode $H/stack.mjs start --checkout . --client-port 4330 --server-port 4331 --netem --netem-port 4332 --delay 150 --jitter 30 --loss 0.02 > results/stack.log 2>&1 || { tail -40 results/stack.log; exit 90; }\nnode $H/sync.mjs --client-port 4330 --out results/sync > results/sync.log 2>&1; code=$?\ntail -60 results/sync.log\nnode $H/stack.mjs stop --client-port 4330 >> results/stack.log 2>&1\nexit $code",
-  "askedAt": 1798173468488,
-  "target": "39df061d1948d3880e9b60f51f27333da785116e"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' '--import' 'tsx' 'stills.mts' 'o' '[{\"name\":\"s07\",\"launch\":0.7},{\"name\":\"s11\",\"launch\":1.12},{\"name\":\"h08\",\"kit\":\"hauler\",\"launch\":0.8},{\"name\":\"p07\",\"launch\":0.7,\"phone\":true}]'",
+  "askedAt": 1798173713146,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "17d7e36a4a6542d00acfd197ccf971f9068c1be8 with uncommitted edits"
 }

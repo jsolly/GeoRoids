@@ -2,20 +2,14 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-m1",
-      "case": "m1",
+      "id": "command-p",
+      "case": "p",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-m2",
-      "case": "m2",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 20
     }
   ],
   "collect": "results",
-  "command": "\nmkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null || exit 1; cp -r dist /tmp/dist-b\ngit stash >/dev/null; git checkout f26c77ac -- src; npm run build >/dev/null || exit 1; cp -r dist /tmp/dist-a; git checkout HEAD -- src; git stash pop >/dev/null\nfor i in 1 2 3; do for v in a b; do rm -r dist; cp -r /tmp/dist-$v dist; npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"whole launch\" --reporter=json --outputFile.json=results/$v$i.json; done; done; exit 0",
-  "askedAt": 1798159527479,
+  "command": "\nmkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null || exit 1; echo cz1vcGVuKCd0ZXN0cy9nYW1lL2pvaW5pbmcudGVzdC50cycpLnJlYWQoKQpoZWFkPXNbOnMuaW5kZXgoInRlc3QoIildCmo9cy5pbmRleCgidGVzdCgnQSBwaG9uZSBwaWxvdCB3aG8gd2F0Y2hlcyB0aGUgd2hvbGUgbGF1bmNoIik7IGs9cy5pbmRleCgiLyoqIEZyYW1lcyB0aGUgbWFwIG1heSB0YWtlIixqKQpib2R5PXNbajprXQpib2R5PWJvZHkucmVwbGFjZSgiICBjb25zdCBmcmFtZXMgPSBuZXcgRnJhbWVzKFtwaWxvdC5wYWdlXSwgZ2FtZSk7IiwiIiIgIGNvbnN0IGZyYW1lcyA9IG5ldyBGcmFtZXMoW3BpbG90LnBhZ2VdLCBnYW1lKTsKICBjb25zdCBjZHAgPSBhd2FpdCBwaWxvdC5wYWdlLmNvbnRleHQoKS5uZXdDRFBTZXNzaW9uKHBpbG90LnBhZ2UpOwogIGF3YWl0IGNkcC5zZW5kKCdQcm9maWxlci5lbmFibGUnKTsgYXdhaXQgY2RwLnNlbmQoJ1Byb2ZpbGVyLnNldFNhbXBsaW5nSW50ZXJ2YWwnLCB7IGludGVydmFsOiA1MDAgfSk7IGF3YWl0IGNkcC5zZW5kKCdQcm9maWxlci5zdGFydCcpOwogIGNvbnN0IHQwID0gRGF0ZS5ub3coKTsgY29uc3QgbGFwID0gKHc6IHN0cmluZykgPT4gY29uc29sZS5kZWJ1ZygnTEFQJywgdywgRGF0ZS5ub3coKSAtIHQwKTsiIiIpCmJvZHk9Ym9keS5yZXBsYWNlKCIgICAgYXdhaXQgcGxheWZpZWxkKHBpbG90LnBhZ2UpLndhaXRGb3IoeyBzdGF0ZTogJ3Zpc2libGUnIH0pOyIsIiAgICBhd2FpdCBwbGF5ZmllbGQocGlsb3QucGFnZSkud2FpdEZvcih7IHN0YXRlOiAndmlzaWJsZScgfSk7IGxhcCgnam9pbmVkJyk7IikKYm9keT1ib2R5LnJlcGxhY2UoIiAgICBhd2FpdCBmcmFtZXMucGxheShIQUxGX1NFQ09ORCk7XG4gICAgY29uc3QgcGFya2VkIiwiICAgIGxhcCgnbGFuZGVkJyk7IGF3YWl0IGZyYW1lcy5wbGF5KEhBTEZfU0VDT05EKTtcbiAgICBjb25zdCBwYXJrZWQiKQpib2R5PWJvZHkucmVwbGFjZSgiICB9IGZpbmFsbHkgeyIsIiAgICBsYXAoJ2VuZCcpO1xuICB9IGZpbmFsbHkge1xuICAgIGNvbnN0IHsgcHJvZmlsZSB9ID0gYXdhaXQgY2RwLnNlbmQoJ1Byb2ZpbGVyLnN0b3AnKTsgKGF3YWl0IGltcG9ydCgnbm9kZTpmcycpKS53cml0ZUZpbGVTeW5jKHByb2Nlc3MuZW52LlBST0ZfT1VUIGFzIHN0cmluZywgSlNPTi5zdHJpbmdpZnkocHJvZmlsZSkpOyIsMSkKb3BlbigndGVzdHMvZ2FtZS96enByb2ZpbGUudGVzdC50cycsJ3cnKS53cml0ZShoZWFkKyJjb25zdCBIQUxGX1NFQ09ORCA9IDMwO1xuY29uc3QgTEFVTkNIX0ZSQU1FUyA9IDMyMDtcbiIrYm9keSkK | base64 -d > /tmp/mk.py; python3 /tmp/mk.py\nPROF_OUT=$PWD/results/l.cpuprofile npx vitest run --config config/testing/vitest.ts tests/game/zzprofile.test.ts > results/log.txt 2>&1; cp dist/_astro/*.js results/ ; exit 0",
+  "askedAt": 1798159548125,
   "target": "d030418ad633d4513d7ba2133d50f6b4c2ef92bc with uncommitted edits"
 }

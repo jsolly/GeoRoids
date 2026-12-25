@@ -3,7 +3,7 @@
  * The hero ships, their pads and the foundry are rasterized by the hangar's
  * software hero pass (`../hangar/hero/heroRaster.ts`) into plates a few hundred
  * pixels across and laid into the shot back to front with the rocks; the floor
- * is stroked in play's contour ink. The chosen ship is lit again every frame or two, at
+ * is stroked in play's contour ink. The chosen ship is drawn on every frame, at
  * whatever resolution the machine keeps up with; what stands far off is kept
  * and redrawn now and then, as the camera drifts round it.
  */
@@ -78,8 +78,8 @@ interface FloorBucket {
  * Lit pixels of the chosen ship's plate: raised or lowered to keep a frame under `flightMs` while
  * the ship flies, and `restMs` while it stands, when nothing moves but the camera's slow drift and
  * a sharp hull is worth more than a fast one. It starts at the least, so a slow machine never
- * opens on stalled frames. In flight it gets `flight` of its pixels, for speed hides the rest. A
- * plate also serves the next frame if that comes within `every` seconds and
+ * opens on stalled frames. In flight it gets `flight` of its pixels, for speed hides the rest. All
+ * through the launch a plate also serves the next frame if that comes within `every` seconds and
  * the hull has turned to the eye by less than `turned` of its radius: a machine drawing 60 frames
  * a second lights a steady hull on every other one, a slow one on each.
  */
@@ -281,6 +281,7 @@ class Plate {
       return;
     }
     const grown = this.box.depth / at.depth;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(
       this.ctx.canvas,
       at.x + this.box.x * grown,
@@ -288,6 +289,7 @@ class Plate {
       this.box.width * grown,
       this.box.height * grown
     );
+    ctx.imageSmoothingQuality = 'low';
   }
 
   /** The depth of what the picture shows at a CSS pixel, or Infinity where it is empty. */
@@ -330,8 +332,8 @@ export class CanvasStageRenderer {
   private readonly cloud = scratchCanvas();
   private readonly fire: CanvasFire;
   private budget: number = BUDGET.least;
-  /** The chosen ship's last plate: whose it is, the stage's seconds it was lit at, and how the hull lay. */
-  private taken: { kit: string; at: number; stance: readonly number[] } | null = null;
+  /** The chosen ship's last plate: the launch seconds it was lit at, and how the hull lay. */
+  private taken: { at: number; stance: readonly number[] } = { at: Number.NaN, stance: [] };
   private farKit: string | null = null;
 
   constructor(
@@ -352,7 +354,6 @@ export class CanvasStageRenderer {
   setShips(ships: StageShips): void {
     this.models = { ...this.models, ships };
     this.farKit = null;
-    this.taken = null;
   }
 
   draw(frame: StageFrame, dpr: number): void {
@@ -360,7 +361,8 @@ export class CanvasStageRenderer {
     const { view } = frame;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
-    ctx.imageSmoothingQuality = 'high';
+    // Sky, cloud, smoke and fire are soft already: only a sharp picture is worth the finer smoothing.
+    ctx.imageSmoothingQuality = 'low';
     const { veil } = frame;
     if (!frame.crossed) {
       this.drawStage(frame, veil !== null);
@@ -429,7 +431,7 @@ export class CanvasStageRenderer {
       this.dome.canvas.height = rows;
     }
     this.dome.putImageData(image, 0, 0);
-    this.cover(this.dome.canvas, view);
+    ctx.drawImage(this.dome.canvas, 0, 0, view.width, view.height);
     if (moon) {
       const half = moon.radius / MOON.disc;
       ctx.globalAlpha = ambient;
@@ -460,14 +462,7 @@ export class CanvasStageRenderer {
     this.cloud.canvas.width = columns;
     this.cloud.canvas.height = rows;
     this.cloud.putImageData(image, 0, 0);
-    this.cover(this.cloud.canvas, view);
-  }
-
-  /** Spread a soft picture over the whole shot; the finer smoothing would cost a slow machine a frame. */
-  private cover(picture: HTMLCanvasElement, view: StageView): void {
-    this.ctx.imageSmoothingQuality = 'low';
-    this.ctx.drawImage(picture, 0, 0, view.width, view.height);
-    this.ctx.imageSmoothingQuality = 'high';
+    this.ctx.drawImage(this.cloud.canvas, 0, 0, view.width, view.height);
   }
 
   /** Everything but the chosen ship's own light; the ship too, unless the veil comes between. */
@@ -628,15 +623,10 @@ export class CanvasStageRenderer {
     };
     const plate = hero.leads ? this.near : this.far;
     const far = away || hero.lifted ? PASSING : { pixels: FAR_PIXELS / 2, kept: FAR_KEPT };
-    const lit = { kit: hero.kit, at: frame.seconds, stance: hero.leads ? stance(view, hero) : [] };
-    const { taken } = this;
-    const since = taken ? lit.at - taken.at : 0;
-    // A shot painted again on a stopped clock has changed some other way: it is lit afresh.
+    const lit = { at: frame.launched ?? Number.NaN, stance: hero.leads ? stance(view, hero) : [] };
     const steady =
-      taken?.kit === lit.kit &&
-      since > 0 &&
-      since < BUDGET.every &&
-      lit.stance.every((v, i) => Math.abs(v - (taken.stance[i] as number)) < BUDGET.turned);
+      Math.abs(lit.at - this.taken.at) < BUDGET.every &&
+      lit.stance.every((v, i) => Math.abs(v - (this.taken.stance[i] as number)) < BUDGET.turned);
     const again = steady ? 1 : 0;
     const kept = hero.leads ? again : this.farKit !== hero.kit ? 0 : far.kept;
     const near = this.budget * (away ? BUDGET.flight : 1);

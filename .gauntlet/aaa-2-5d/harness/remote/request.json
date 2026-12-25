@@ -1,35 +1,33 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
-      "minutes": 15
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-fly-cruise",
+      "case": "phone-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-contour-lock",
+      "case": "wide-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-contour-lock",
+      "case": "phone-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4486,
-  "stackArgs": [],
-  "command": "'node' 'shots.mjs'",
-  "askedAt": 1798177721630,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p14-hud",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "e51fb86a827a11370e82d184bf6eadb5f2e9fb6b with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --pilots 1 --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798177731298,
+  "target": "402734d801e0eee1a7dba04718306f87173e0810"
 }

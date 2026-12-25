@@ -144,42 +144,23 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
     await map.waitFor({ state: 'visible' });
     return map;
   }
-  const finger = await touchRadar(page);
-  try {
-    await frames.act(() => finger.down());
-    await frames.until(() => map.isVisible(), 'the held radar opens the map', RADAR_HOLD_FRAMES);
-  } finally {
-    await frames.act(() => finger.cancel());
-  }
-  return map;
-}
-
-/** A finger over the middle of the radar, to press, lift or have taken away by the browser. */
-export async function touchRadar(
-  page: Page
-): Promise<{ down(): Promise<void>; up(): Promise<void>; cancel(): Promise<void> }> {
-  const { radar } = universeMapControls(page);
   await radar.tap({ trial: true });
   const box = await radar.boundingBox();
   assert(box, 'The radar has no on-screen box to hold');
-  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const session = await page.context().newCDPSession(page);
-  const lift = async (type: 'touchEnd' | 'touchCancel') => {
-    await session.send('Input.dispatchTouchEvent', { type, touchPoints: [] });
+  try {
+    await frames.act(() =>
+      session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] })
+    );
+    await frames.until(() => map.isVisible(), 'the held radar opens the map', RADAR_HOLD_FRAMES);
+  } finally {
+    await frames.act(() =>
+      session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+    );
     await session.detach();
-  };
-  return {
-    async down() {
-      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-    },
-    up: () => lift('touchEnd'),
-    cancel: () => lift('touchCancel'),
-  };
-}
-
-/** What the radar says it opens, on the dial. */
-export function radarTag(page: Page): Locator {
-  return page.locator('.radar-map-toggle').getByText('Open map', { exact: true });
+  }
+  return map;
 }
 
 /** Every goal of the crew's build order beside the open map, each as its name and count. */
@@ -566,11 +547,6 @@ export function headingSteps(headings: readonly number[]): number[] {
  */
 export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
-}
-
-/** What the radar has marked, such as `Radar 1.0 km: 5 rocks, 3 on screen`. */
-export async function radarReadout(page: Page): Promise<string> {
-  return (await page.locator('#radar-readout').textContent()) ?? '';
 }
 
 /** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */

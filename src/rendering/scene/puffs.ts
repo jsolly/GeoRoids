@@ -18,7 +18,7 @@ const PUFFS = PUFF_ACROSS * PUFF_DOWN;
 /** How a puff burns, takes the light and goes; shares of its life. */
 const PUFF_LOOK = {
   /** When a burning puff has gone out, and how hot it starts. */
-  outBy: 0.56,
+  outBy: 0.48,
   heat: 2.5,
   /** How much of that heat its thin rim starts with: it goes to soot from there inward. */
   rim: 0.3,
@@ -26,7 +26,7 @@ const PUFF_LOOK = {
   flame: 1.35,
   white: 2.4,
   /** How far its embers keep the fire's own color, which else falls to a deep red. */
-  ember: 0.35,
+  ember: 0.6,
   /** How much later the weak channels of its color whiten: heat runs through yellow, not pink. */
   whitens: 2.2,
   /** Light on its key side and on its far one. */
@@ -41,11 +41,12 @@ const PUFF_LOOK = {
    * leaves soot, the cold light of ice and crystal a mist of their own color.
    */
   ash: 0.5,
-  ashTint: 0.5,
-  mist: 0.85,
-  /** How far its billows tear its edge as it goes, and how solid old smoke is. */
+  ashTint: 0.28,
+  mist: 0.72,
+  /** How far its billows tear its edge as it goes, and how solid old smoke is, and old mist. */
   torn: 0.6,
   thin: 0.82,
+  thinMist: 0.5,
   /** When its edge starts to go, and how soft the edge is before and after. */
   eatenFrom: 0.12,
   crisp: 0.72,
@@ -71,7 +72,7 @@ const BILLOWS = [
   { cells: 21, bulge: 0.02 },
 ] as const;
 /** How far the billows are drawn out of round, and how ragged they make the outline. */
-const BILLOW_BEND = 0.17;
+const BILLOW_BEND = 0.07;
 const BILLOW_RAGGED = 1.7;
 /** How steeply the heap's height leans its surface. */
 const BILLOW_SLOPE = 0.4;
@@ -202,15 +203,15 @@ vec4 puffAt(vec2 n, float high, float open, float f, float burn, vec3 hue, vec2 
   float gone = smoothstep(${glslFloat(PUFF_LOOK.eatenFrom)}, 1.0, f);
   float body = high * 1.1 + (open - 0.5) * min(1.0, high * 5.0) * ${glslFloat(PUFF_LOOK.torn)};
   float edge = gone * 1.02;
+  float cold = smoothstep(0.0, 0.3, hue.b - hue.r);
   float cover = smoothstep(edge, edge + mix(${glslFloat(PUFF_LOOK.crisp)}, ${glslFloat(PUFF_LOOK.wispy)}, gone), body)
-    * (1.0 - gone * gone * gone) * mix(1.0, ${glslFloat(PUFF_LOOK.thin)}, smoothstep(0.1, 0.6, f));
+    * (1.0 - gone * gone * gone) * mix(1.0, mix(${glslFloat(PUFF_LOOK.thin)}, ${glslFloat(PUFF_LOOK.thinMist)}, cold), smoothstep(0.1, 0.6, f));
   vec3 up = vec3(n, sqrt(max(0.0, 1.0 - dot(n, n))));
   float lit = clamp(dot(up, ${glslVec3(KEY_LIGHT)}) * 0.9 + 0.12 + 0.2 * dot(away, ${glslVec3(KEY_LIGHT)}.xy), 0.0, 1.0) * mix(1.0, open, ${glslFloat(PUFF_LOOK.cleft)});
   float left = max(0.0, 1.0 - f / ${glslFloat(PUFF_LOOK.outBy)});
   // Its thick heart and its clefts stay hot longest, and the flank turned back to the heart of the burst.
   float hot = burn * ${glslFloat(PUFF_LOOK.heat)} * left * left * (0.55 + 0.55 * (1.0 - open) - 0.45 * dot(n, away)) * mix(${glslFloat(PUFF_LOOK.rim)}, 1.15, smoothstep(0.1, 0.85, high));
   float grey = dot(hue, ${glslVec3(LUMA)});
-  float cold = smoothstep(0.0, 0.3, hue.b - hue.r);
   float soot = mix(1.0, ${glslFloat(PUFF_LOOK.soot)}, smoothstep(0.0, 0.6, f));
   vec3 smoke = mix(hue * soot, mix(vec3(grey), hue, mix(${glslFloat(PUFF_LOOK.ashTint)}, 1.0, cold)) * mix(${glslFloat(PUFF_LOOK.ash)}, ${glslFloat(PUFF_LOOK.mist)}, cold) + 0.03, burn) * mix(mix(${glslFloat(PUFF_LOOK.dustFar)}, ${glslFloat(PUFF_LOOK.far)}, burn), ${glslFloat(PUFF_LOOK.key)}, lit);
   // The burst lights the side of the smoke turned back to it, deeper red as it dies.
@@ -244,8 +245,10 @@ function puffAt(
   const edge = gone * 1.02;
   const soft = L.crisp + (L.wispy - L.crisp) * gone;
   const body = high * 1.1 + (open - 0.5) * Math.min(1, high * 5) * L.torn;
+  const cold = ramp(0, 0.3, hue[2] - hue[0]);
+  const thin = L.thin + (L.thinMist - L.thin) * cold;
   const cover =
-    ramp(edge, edge + soft, body) * (1 - gone ** 3) * (1 + (L.thin - 1) * ramp(0.1, 0.6, f));
+    ramp(edge, edge + soft, body) * (1 - gone ** 3) * (1 + (thin - 1) * ramp(0.1, 0.6, f));
   const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
   const toward = nx * KEY_LIGHT[0] + ny * KEY_LIGHT[1] + nz * KEY_LIGHT[2];
   const lit = Math.min(1, Math.max(0, toward * 0.9 + 0.12)) * (1 + (open - 1) * L.cleft);
@@ -259,7 +262,6 @@ function puffAt(
     (L.rim + (1.15 - L.rim) * ramp(0.1, 0.85, high));
   const grey = hue[0] * LUMA[0] + hue[1] * LUMA[1] + hue[2] * LUMA[2];
   const soot = 1 + (L.soot - 1) * ramp(0, 0.6, f);
-  const cold = ramp(0, 0.3, hue[2] - hue[0]);
   const ashTint = L.ashTint + (1 - L.ashTint) * cold;
   const ashLight = L.ash + (L.mist - L.ash) * cold;
   const far = burn ? L.far : L.dustFar;

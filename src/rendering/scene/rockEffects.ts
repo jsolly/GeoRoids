@@ -240,7 +240,7 @@ const CLOUD = {
 } as const;
 /** How far a blast of radius `r` is a colossal rock's: 0 for an ordinary one, 1 from 90 units on. */
 function greatness(r: number): number {
-  return Math.min(1, Math.max(0, (r - 60) / 30));
+  return Math.min(1, Math.max(0, (r - 36) / 54));
 }
 
 /** Beads of light either side of the middle of the flare where two rocks knock. */
@@ -1280,7 +1280,8 @@ export class RockEffects {
         (0.6 + 0.6 * this.random()) *
         (1 - CLOUD.stays * bulk);
       const speed = Math.max(0, reach - from) * CLOUD.drag;
-      const burns = (i * 0.618) % 1 < look.fire;
+      // Out of step with the golden turn of `angle`, or all the fire would fly to one side.
+      const burns = (i * 0.7549) % 1 < look.fire;
       this.particle(
         frame,
         burns ? PARTICLE_KIND.blaze : PARTICLE_KIND.dust,

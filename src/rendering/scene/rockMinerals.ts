@@ -1,17 +1,15 @@
 /**
- * What each mineral looks like as a lit rock: how its faces take the light and
- * what burns in it. Every mineral is one solid mass: a wide hot rim and bright
- * chipped planes toward the key, falling across the body to a deep tint of its
- * own color with light left in it. They differ in what the faces are made of:
- * cyan ice is dark and clear, near black at its heart, held in a web of fine white veins
- * with a few more sunk deeper in it, and it goes white with frost as it is hurt; gold metal
- * is a hammered nugget, dented all over, that mirrors a sky (`rockLight.ts`), so glints slip
- * over it as it turns; orange
- * rubble is dark, matte and pitted, and blows light the seams in it; violet crystal is
- * a cluster of prisms with light climbing them from the root. Damage has its
- * own form in each, and a rock about to go gapes and beats with light. The shapes are cut in `rockForms.ts`. Both world backends
- * read these tables, the WebGL2 shaders through `ROCK_MINERAL_GLSL`, which is
- * string-built from the same numbers.
+ * What each mineral looks like as a lit rock: how its faces take the light and what burns in it.
+ * Every mineral is one solid mass: a wide hot rim and bright chipped planes toward the key,
+ * falling across the body to a deep tint of its own color with light left in it. They differ in
+ * what the faces are made of: cyan ice is dark and clear, near black at its heart, held in a web
+ * of fine white veins with a few more sunk deeper in it, and it goes white with frost as it is
+ * hurt; gold metal is a hammered nugget, dented all over, that mirrors a sky (`rockLight.ts`), so
+ * glints slip over it as it turns; orange rubble is dark, matte and pitted, and blows light the
+ * seams in it; violet crystal is a cluster of prisms with light climbing them from the root.
+ * Damage has its own form in each, and a rock about to go gapes and beats with light. The shapes
+ * are cut in `rockForms.ts`. Both world backends read these tables, the WebGL2 shaders through
+ * `ROCK_MINERAL_GLSL`, which is string-built from the same numbers.
  */
 
 import type { AsteroidMaterial } from '../../../shared-types';
@@ -344,10 +342,10 @@ export const ROCK_LIGHT = {
    * Past the first of these shares of lost health a rock is about to go: its joints gape, and light
    * beats in it `failBeats` times a second, between the two heats.
    */
-  failFrom: 0.74,
-  failFull: 0.8,
+  failFrom: 0.72,
+  failFull: 0.76,
   failBeats: 2,
-  failHeat: [0.12, 0.62],
+  failHeat: [0.3, 0.75],
   /** It trembles by this share of its radius. */
   failTremble: 0.014,
   /** Core pulse period, in seconds. */

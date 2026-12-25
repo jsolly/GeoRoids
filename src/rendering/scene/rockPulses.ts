@@ -82,7 +82,7 @@ interface PosedRock {
 /** A rock's pose this frame. */
 export interface RockPose {
   flash: number;
-  /** 0..1: the pit the blow burned, cooling. */
+  /** 0..1: the pit the blow burned, cooling. Under zero: the dent a knock left, -1 when fresh. */
   scorch: number;
   /** How far (radians) the blow tips the rock over, away from the side it struck. */
   tip: number;

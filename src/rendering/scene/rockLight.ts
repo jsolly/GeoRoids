@@ -66,15 +66,26 @@ const GOLD = {
 } as const;
 /**
  * A rock about to go: how wide its gaps stand open (radii), wider or narrower by mineral, and the
- * light in them where it is gold: molten metal, yellow, so it is never taken for burning rubble.
+ * light in them where it is gold: molten metal, yellow, so it is never taken for burning rubble;
+ * `root` is how far a crystal's heart lights it, in radii squared.
  */
-const FAIL = { gap: 0.034, metal: 0.8, crystal: 0.5, molten: [1.5, 0.86, 0.16] as Rgb } as const;
+const FAIL = {
+  gap: 0.034,
+  metal: 0.8,
+  crystal: 0.5,
+  root: 0.2,
+  molten: [1.5, 0.86, 0.16] as Rgb,
+} as const;
 /** Ice: how dark its middle falls, and the web of veins inside it, on a body this share of its size. */
 const ICE = {
   heart: [0.005, 0.036, 0.125] as Rgb,
   inner: 0.62,
-  innerShare: 0.4,
-  innerColor: [0.12, 0.5, 0.72] as Rgb,
+  innerShare: 0.55,
+  innerColor: [0.14, 0.56, 0.8] as Rgb,
+  /** The thin web over every face, and how much of its light the straight edges of its slabs keep. */
+  web: [0.3, 0.72, 0.92] as Rgb,
+  webShare: 0.72,
+  straight: 0.3,
 } as const;
 /** A face low on the rock is this much darker than one at the crown. */
 const FOOT_SHADE = 0.42;
@@ -516,7 +527,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
       RockChip vein = rockChip(wq * 2.1 + bend * 0.5, seed + 11u);
       float px = vein.edge / 2.1 * sizePx;
       float wide = max(0.012 * sizePx, 1.0);
-      float strong = step(vein.pair, ${f(ICE.innerShare)} + 0.5 * wear) * smoothstep(1.0, 0.7, sqrt(rr) / ${f(ICE.inner)}) * smoothstep(-0.1, 0.35, bend + 0.2 + 0.4 * wear);
+      float strong = step(vein.pair, ${f(ICE.innerShare)} + 0.5 * wear) * smoothstep(1.0, 0.7, sqrt(rr) / ${f(ICE.inner)}) * smoothstep(-0.2, 0.2, bend + 0.2 + 0.4 * wear);
       c += ${glslVec3(ICE.innerColor)} * (exp(-px * px / (wide * wide)) + 0.3 * exp(-px / (wide * 4.0))) * strong * detail;
     }
   }
@@ -540,7 +551,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     uint did = uint(int(dc.x) + 64) * 181u + uint(int(dc.y) + 64);
     vec2 dp = dq - dc - 0.2 - 0.6 * vec2(rockHash(seed, 12000u + did), rockHash(seed, 12600u + did));
     float spark = step(0.8, rockHash(seed, 13200u + did)) * exp(-dot(dp, dp) / 0.02);
-    c += mix(hot, vec3(1.0), 0.4) * spark * (0.4 + 0.9 * climb) * detail * (1.0 - dark) * alive;
+    c += mix(hot, vec3(1.0), 0.4) * spark * (0.4 + 0.9 * climb) * detail * open * (1.0 - dark) * alive;
     // The root is crusted with small points: each stands in the light or in its neighbour's shade.
     float point = fract(fineTone * 3.7 + chipTone * 2.3);
     vec3 druse = ROCK_LIT[m] * (0.1 + 0.42 * chipTone) * (0.45 + 0.75 * lit) + mix(hot, vec3(1.0), 0.3) * smoothstep(0.7, 1.0, point) * (0.25 + 0.6 * lit);
@@ -562,6 +573,17 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   c += mix(ROCK_LIT[m], ident, 0.6) * ridge * lit * (0.22 + 0.5 * chip.pair) * ROCK_BEVEL[m];
   // The real edges of its blocks are worn bright where either side is lit: the form reads first.
   float arris = (1.0 - smoothstep(0.5, 1.8, near.ridge * sizePx)) * smoothstep(10.0, 22.0, sizePx) * (1.0 - 0.7 * torn);
+  // Ice shows its web before its slabs: their long straight edges come and go, and one squeezed
+  // thinner than a pixel stays dark, or it would break into dots.
+  if (m == ${ROCK_MINERAL.ice}) {
+    float broken = mix(${f(ICE.straight)}, 1.0, smoothstep(0.45, 0.7, rockNoise(flat2 * 6.5 + 23.0, seed + 85u))) * (1.0 - sliver);
+    arris *= broken;
+    seam *= broken;
+    hair *= broken;
+    float bold = rockNoise(flat2 * 4.3 + 57.0, seed + 86u);
+    float webbed = (1.0 - smoothstep(0.25, 0.7 + 1.1 * bold, chipPx)) + 0.22 * exp(-chipPx / (0.03 * sizePx));
+    c += ${glslVec3(ICE.web)} * webbed * step(chip.pair, ${f(ICE.webShare)}) * (0.12 + 0.75 * bold * bold + 0.3 * exp(-chip.joint * 9.0)) * open * detail;
+  }
   c += mix(ROCK_LIT[m], ident, 0.7) * arris * (0.1 + 0.6 * max(lits.x, lits.y)) * ROCK_BEVEL[m] * (1.0 - 0.6 * dark) * (m == ${ROCK_MINERAL.crystal} ? 1.0 - 0.7 * wear : 1.0);
 
   // A seeded web of those edges burns: hairlines that swell to wide pools where the heat gathers.
@@ -669,13 +691,18 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     float away = chipPx / sizePx / (m == ${ROCK_MINERAL.metal} ? ${f(FAIL.metal)} : m == ${ROCK_MINERAL.crystal} ? ${f(FAIL.crystal)} : 1.0);
     float gapes = (1.0 - smoothstep(${f(FAIL.gap * 0.45)}, ${f(FAIL.gap)}, away - 0.012 * (mottle - 0.5))) * open;
     float through = 0.4 * exp(-away / ${f(FAIL.gap * 1.6)}) + 0.35 * exp(-r * r / 0.3) * chipTone * chipTone;
-    vec3 within = m == ${ROCK_MINERAL.metal} ? ${glslVec3(FAIL.molten)} : mix(hot, vec3(1.0, 0.95, 0.85), m == ${ROCK_MINERAL.crystal} ? 0.1 : 0.35);
+    vec3 within = m == ${ROCK_MINERAL.metal} ? ${glslVec3(FAIL.molten)} : mix(hot, vec3(1.0, 0.95, 0.85), m == ${ROCK_MINERAL.ice} ? 0.35 : 0.1);
     float dull = m == ${ROCK_MINERAL.metal} ? 0.42 : m == ${ROCK_MINERAL.ice} ? 0.0 : 0.3;
     c *= 1.0 - dull * failing;
     // Gold and crystal part along some of their edges only: they keep their plates and points.
     if (m == ${ROCK_MINERAL.metal} || m == ${ROCK_MINERAL.crystal}) { gapes *= step(chip.pair, 0.6); }
-    c = mix(c, within * ((m == ${ROCK_MINERAL.ice} ? 0.9 : 0.3) + 1.7 * wearHeat), gapes * failing * inside * (1.0 - 0.6 * torn));
+    c = mix(c, within * ((m == ${ROCK_MINERAL.ice} ? 0.9 : 0.3) + 1.7 * min(wearHeat, 0.7)), gapes * failing * inside * (1.0 - 0.6 * torn));
     c += within * failing * wearHeat * through * inside;
+    // A cluster burns from its root: the stubs left standing are lit through, white at the heart.
+    if (m == ${ROCK_MINERAL.crystal}) {
+      float root = exp(-r * r / ${f(FAIL.root)});
+      c += mix(hot, vec3(1.0, 0.9, 1.05), 0.6 * root) * failing * wearHeat * root * (0.25 + 1.5 * chipTone) * inside;
+    }
   }
   // The crystal's root: light at the heart of the cluster.
   c += hot * glow * exp(-r * r / 0.09) * (0.3 + 0.45 * mottle) * (1.0 - 0.8 * dark) * (1.0 - 0.85 * damage);
@@ -713,11 +740,11 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
   if (scorch < 0.0) {
     // The dent of a knock: its bottom crushed to pale powder in a dark ragged ring, hot only at first.
     vec3 pit = eye - hit;
-    float far = length(pit) * (0.75 + 0.6 * rockNoise(flat2 * 9.0, seed + 91u)) / ${f(L.scarReach)};
+    float far = length(pit) * (0.45 + 1.1 * rockNoise(flat2 * 7.0, seed + 91u) + 0.35 * chip.tone) / ${f(L.scarReach)};
     float powder = rockNoise(flat2 * 26.0, seed + 92u);
     vec3 crushed = mix(ident, ROCK_LIT[m], 0.6) * (0.55 + 0.5 * lit) * (0.45 + 0.6 * smoothstep(0.25, 0.75, powder));
-    c *= 1.0 + scorch * 0.8 * (1.0 - smoothstep(0.7, 1.0, far));
-    c = mix(c, crushed, min(1.0, -1.25 * scorch) * (1.0 - smoothstep(0.42, 0.66, far)));
+    c *= 1.0 + scorch * 0.55 * (1.0 - smoothstep(0.5, 1.0, far));
+    c = mix(c, crushed, min(0.8, -scorch) * (1.0 - smoothstep(0.3, 0.7, far)) * smoothstep(0.3, 0.55, powder + 0.25 * exp(-chip.edge * 8.0)));
     c += hot * pow(-scorch, 9.0) * ${f(L.scorchGain)} * exp(-far * far * 2.0);
   }
   if (scorch > 0.0) {

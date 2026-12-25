@@ -239,7 +239,7 @@ frames run slower than about 45 ms there is no hold. Then it bursts: a white-hot
 rock for about 90 ms, and a cloud, whose light on the
 rocks around falls from white to its mineral's color and burns low for a second and a half.
 
-A colossal rock, from 60 units up and fully at 90, throws a burst two to three of its own widths
+A big rock, from 36 units up and fully at 90, throws a burst two to three of its own widths
 across, with a wider wash of light. Light thrown by any burst only brightens a rock in that rock's own
 hue: gold beside breaking ice stays gold, never lime.
 

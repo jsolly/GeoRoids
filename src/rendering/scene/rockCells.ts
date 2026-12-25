@@ -12,7 +12,9 @@
  * `SEAM_REACH` of its middle. A line that misses a convex block near a cell
  * leaves it through an outline edge in the same reach, so a block's listed
  * faces also tell every pixel past its outline that it is outside. Only a block
- * none of whose bare surface comes that near is left out whole.
+ * none of whose bare surface comes that near is left out whole. A bite is no
+ * such block but an open cone: its few faces run on past the polygons kept of
+ * them, so a cell that lists one lists them all, or it would be bitten clean through.
  */
 
 import {
@@ -89,7 +91,10 @@ interface Part {
   readonly faces: readonly (Listed & { points: readonly number[] })[];
   /** Its corners, x, y, z in turn, each once. */
   readonly corners: Float64Array;
-  /** What of a block lies in no other block and in no bite, and the walls bites leave in it. */
+  /**
+   * What of a block lies in no other block, and the walls bites leave in it. What a bite took away
+   * still counts: the shadow is the whole rock's.
+   */
   readonly bare: readonly Bare[];
 }
 
@@ -192,7 +197,7 @@ function partsOf({ rows, count }: RockBody): Part[] {
       for (const { n, points } of sides) {
         let pieces: (readonly number[])[] = [points];
         for (const other of groups) {
-          if (other.header !== header) {
+          if (other.header !== header && !other.bite) {
             pieces = clearOf(pieces, other.faces);
           }
         }
@@ -469,10 +474,20 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
     const seen = part.faces
       .map((face) => ({ face, z: turned(turn, face.n[0], face.n[1], face.n[2])[2] }))
       .sort((a, b) => Math.abs(b.z) - Math.abs(a.z));
+    if (part.bite) {
+      near.fill(0);
+      for (const { points } of part.faces) {
+        markNear(points, turn, reach, beside);
+      }
+    }
     for (const { face, z } of seen) {
       const { points, row } = face;
-      near.fill(0);
-      const { first, end } = markNear(points, turn, reach, beside);
+      let rows: Readonly<Rows> = asked;
+      if (!part.bite) {
+        near.fill(0);
+        rows = markNear(points, turn, reach, beside);
+      }
+      const { first, end } = rows;
       for (let cell = first * GRID; cell < end * GRID; cell++) {
         if (near[cell] === 0 || needed[cell] === 0) {
           continue;

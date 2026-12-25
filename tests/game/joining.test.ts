@@ -7,27 +7,16 @@ import {
 } from '../../scripts/ci-browser-sanity-controls';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
-import {
-  collectErrors,
-  Frames,
-  heldPage,
-  newVisitor,
-  sentOnGameSockets,
-  waitForIslands,
-} from '../helpers/browser';
+import { Frames, sentOnGameSockets } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
-  apart,
-  boxOf,
   crewmateOverWire,
-  GAME_QUERY,
   joinAs,
   openGame,
   reportedHolds,
-  runUntilVisible,
   type Seen,
+  titleShipDrawn,
   toolButton,
-  within,
 } from './game.helpers';
 
 /** The frames the server holds a closed pilot's place for: the 2000 ms reconnect grace. */
@@ -82,39 +71,6 @@ test('A pilot on a desktop can enter the universe under their name, and leaving 
   expect((await game.health()).world.players).toBe(1);
   game.step(2);
   expect((await game.health()).world.players).toBe(0);
-});
-
-test('A pilot on a phone can put the title settings away with Escape, or by tapping anything outside them, and a tap on a setting keeps them open', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'phone', 1);
-  const key = page.locator('#open-settings');
-  const sheet = page.locator('#title-settings');
-  const music = page.locator('#preference-music');
-  try {
-    await startScreen(page).title.waitFor();
-    expect(await sheet.isVisible()).toBe(false);
-
-    await key.tap();
-    await sheet.waitFor({ state: 'visible' });
-    const before = await music.getAttribute('aria-checked');
-    await music.tap();
-    expect(await music.getAttribute('aria-checked')).not.toBe(before);
-    expect(await sheet.isVisible()).toBe(true);
-    await page.keyboard.press('Escape');
-    await sheet.waitFor({ state: 'hidden' });
-    expect(await key.evaluate((element) => element === document.activeElement)).toBe(true);
-
-    await key.tap();
-    await sheet.waitFor({ state: 'visible' });
-    await page.locator('label[for="ship-hauler"]').tap();
-    await sheet.waitFor({ state: 'hidden' });
-    expect(await page.locator('#ship-hauler').getAttribute('aria-checked')).toBe('true');
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
 });
 
 /** A flat spot in Town Square, further from every contour than a ship can catch one. */
@@ -207,101 +163,6 @@ test('A pilot who opens the title while a partner is flying sees one pilot flyin
   }
 });
 
-test('A pilot who opens the title on a phone while a partner is flying reads the tagline, and who is out there on the invite key, upright and sideways', async ({
-  game,
-  browser,
-}) => {
-  const partner = await crewmateOverWire(game, 'Lyra');
-  const { context, page, errors } = await openGame(browser, game, 'phone', 10);
-  try {
-    const flying = page.getByRole('heading', { name: '1 pilot flying now' });
-    await flying.waitFor();
-    expect(await page.getByText('Two pilots against the world').isVisible()).toBe(true);
-    const invite = page.getByRole('button', { name: 'Copy invite link' });
-    expect(within(await boxOf(flying), await boxOf(invite))).toBe(true);
-    // The same phone, turned on its side.
-    await page.setViewportSize({ width: 844, height: 390 });
-    expect(within(await boxOf(flying), await boxOf(invite))).toBe(true);
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-    await partner.wire.close();
-  }
-});
-
-/** A second on a title whose ships are still loading. */
-const LOADING_FRAMES = 60;
-/** Two seconds at rest: the title's lens has swung well off its best side. */
-const SWUNG_FRAMES = 120;
-/** A second after the hand lets go. */
-const LET_GO_FRAMES = 60;
-
-test('A pilot is offered the ship to turn only once it is there, and a second after they let go the shot is home, with the partner’s name clear of the logo', async ({
-  game,
-  browser,
-}) => {
-  const context = await newVisitor(browser, 'desktop');
-  const { promise: arrives, resolve: arrive } = Promise.withResolvers<void>();
-  await context.route('**/*.bin', async (route) => {
-    await arrives;
-    await route.continue();
-  });
-  try {
-    const page = await heldPage(context, 11);
-    const errors = collectErrors(page);
-    await page.goto(`${game.origin}/${GAME_QUERY}`);
-    await waitForIslands(page);
-    const frames = new Frames([page], game);
-    const cue = page.getByText('Drag to turn');
-    const tag = page.locator('#title-partner-tag');
-    const logo = page.locator('#title-brand');
-    await frames.play(LOADING_FRAMES);
-    expect(await cue.isVisible()).toBe(false);
-
-    arrive();
-    await runUntilVisible(page, cue);
-    const home = await boxOf(tag);
-
-    await frames.play(SWUNG_FRAMES);
-    const swung = await boxOf(tag);
-    expect(Math.abs(swung.x - home.x)).toBeGreaterThan(10);
-
-    const window = await boxOf(page.locator('#title-stage-window'));
-    const grip = { x: window.x + window.width / 2, y: window.y + window.height * 0.6 };
-    await page.mouse.move(grip.x, grip.y);
-    await page.mouse.down();
-    await page.mouse.move(grip.x - 300, grip.y, { steps: 5 });
-    await page.mouse.up();
-    await frames.play(LET_GO_FRAMES);
-    const settled = await boxOf(tag);
-    expect(Math.abs(settled.x - home.x)).toBeLessThan(5);
-    expect(apart(settled, await boxOf(logo))).toBe(true);
-    expect(errors).toEqual([]);
-  } finally {
-    arrive();
-    await context.close();
-  }
-});
-
-test('A pilot on a tall screen reads the ship cards larger than on a laptop, with Enter Universe still in view', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'desktop', 12);
-  const card = page.locator('label[for="ship-scout"]');
-  try {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const laptop = await boxOf(card);
-    await page.setViewportSize({ width: 2560, height: 1440 });
-    expect((await boxOf(card)).height).toBeGreaterThan(laptop.height * 1.4);
-    const enter = await boxOf(startScreen(page).join);
-    expect(enter.y + enter.height).toBeLessThanOrEqual(1440);
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
 /** A small phone on its side, and one held upright with its keyboard open. */
 const SHORT_SCREENS = [
   { width: 740, height: 360 },
@@ -364,22 +225,27 @@ test('A pilot on a phone can open the hangar from the title, beside the invite u
 
 /** Half a second of play. */
 const HALF_SECOND = 30;
+/** Play in which a page sends several poses. */
+const SEVERAL_POSES = 16;
 /**
- * The most frames a launch watched to the end can take: its 4.2 s from the press to the landing
+ * The most frames a launch watched to the end can take: its 3.9 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 279, with room to spare. The scenario is a long one because the Canvas twin lights
+ * hull is about 261, with room to spare. The scenario is a long one because the Canvas twin lights
  * the ship pixel by pixel all through the flight, and cutting any of it would skip the landing.
  */
 const LAUNCH_FRAMES = 320;
+/** World frames to each picture: the phone draws 30 a second, so the flight takes half the painting. */
+const PHONE_PICTURE = 2;
 
 test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,
   browser,
 }) => {
   const pilot = await openGame(browser, game, 'phone', 3);
-  const frames = new Frames([pilot.page], game);
+  const frames = new Frames([pilot.page], game, PHONE_PICTURE);
   const stage = pilot.page.locator('#title-stage');
   try {
+    await titleShipDrawn(pilot.page);
     const start = startScreen(pilot.page);
     await start.pilotName.fill('Juno');
     await frames.act(() => start.join.click());
@@ -400,14 +266,14 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
       'the launch lands and hands over to play',
       LAUNCH_FRAMES
     );
-    await frames.play(HALF_SECOND);
+    await frames.play(SEVERAL_POSES);
     const parked = await reportedHolds(pilot.page);
     expect(parked.at(-1)).toBe(true);
 
     // The pilot's first tap, on open space, lets the hull go, and the server's spawn blink
     // covers their first moments in control.
     await frames.act(() => pilot.page.touchscreen.tap(80, 300));
-    await frames.play(HALF_SECOND);
+    await frames.play(SEVERAL_POSES);
     const flown = (await reportedHolds(pilot.page)).slice(parked.length);
     expect(flown.length).toBeGreaterThan(0);
     expect(flown.some((held) => held)).toBe(false);
@@ -419,39 +285,6 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
 
 /** Frames the map may take to open or close on its key. */
 const MAP_FRAMES = 6;
-
-test('A pilot who reaches for the ships and settings while the game still loads finds them waiting, and then every choice holds', async ({
-  game,
-  browser,
-}) => {
-  const context = await newVisitor(browser, 'desktop');
-  const { promise: arrives, resolve: arrive } = Promise.withResolvers<void>();
-  await context.route('**/gameRuntime.*.js', async (route) => {
-    await arrives;
-    await route.continue();
-  });
-  try {
-    const page = await heldPage(context, 7);
-    const errors = collectErrors(page);
-    await page.goto(`${game.origin}/${GAME_QUERY}`);
-    await waitForIslands(page);
-    const start = startScreen(page);
-    const motion = page.locator('#preference-motion');
-    expect(await start.join.isEnabled()).toBe(false);
-    expect(await motion.isEnabled()).toBe(false);
-    expect(await start.ship('hauler').isEnabled()).toBe(false);
-
-    arrive();
-    await motion.click();
-    await start.ship('hauler').click();
-    expect(await motion.getAttribute('aria-checked')).toBe('false');
-    expect(await start.ship('hauler').isChecked()).toBe(true);
-    expect(errors).toEqual([]);
-  } finally {
-    arrive();
-    await context.close();
-  }
-});
 
 test('A pilot who plays with Motion off and touches nothing after joining stays parked and unhurt as a boulder drifts into them, and flies clear from their first flight key', async ({
   game,

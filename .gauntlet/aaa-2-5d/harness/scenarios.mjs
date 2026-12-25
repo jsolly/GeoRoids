@@ -370,6 +370,37 @@ function fieldScene(layout) {
   return { observer: crew[0], wingmen: [crew[1], crew[2]], rocks: placed };
 }
 
+/**
+ * The crew on a small circle amid rocks of every mineral, on the steep, close-lined slope
+ * south-east of Town Square: where the ground is loudest under the most to look at.
+ */
+const STEEPS = { x: 1016, y: 496, radius: 110 };
+
+function beltScene({ profile }) {
+  const phone = profile.touch === true;
+  const { radius } = STEEPS;
+  const at = (x, y) => ({ x: STEEPS.x + x, y: STEEPS.y + y });
+  const rocks = [];
+  for (const [index, [along, across, material, size, spin]] of FIELD.entries()) {
+    // Off the flown circle, however close the phone's narrower layout would put it.
+    const away = Math.hypot(along, across);
+    const out = Math.max(phone ? 0.62 : 1, (radius + HAULER_R + size + RING_GAP) / away);
+    const spot = phone ? at(across * out, along * out) : at(along * out, across * out);
+    const clear = ({ at: other, size: beside }) =>
+      Math.hypot(spot.x - other.x, spot.y - other.y) > size + beside + 16;
+    if (rocks.every(clear)) {
+      rocks.push({ name: `belt-${index}`, material, size, spin, look: index % 5, at: spot });
+    }
+  }
+  const onCircle = (turn) => at(Math.cos(turn) * radius, Math.sin(turn) * radius);
+  return {
+    observer: onCircle(-Math.PI / 2),
+    wingmen: [onCircle(Math.PI * 0.83), onCircle(Math.PI * 0.17)],
+    rocks,
+    holdField: true,
+  };
+}
+
 export const scenarios = {
   'title-rest': {
     description: 'Title at rest for eleven seconds on the Scout, then the Hauler chosen.',
@@ -493,6 +524,28 @@ export const scenarios = {
         captures: [
           { atMs: 2500, name: 'cruise-a' },
           { atMs: 6000, name: 'cruise-b' },
+        ],
+      },
+    ],
+  },
+
+  'floor-belt': {
+    description:
+      'Three pilots circle among twenty rocks of every mineral on steep, close-lined ground: ' +
+      'whether hulls and rocks lead and the floor stays under them.',
+    observerKit: 'scout',
+    stage: beltScene,
+    steps: [
+      { action: 'wingmen', mode: 'orbit', fire: false },
+      {
+        action: 'cruise',
+        ms: 7000,
+        radius: STEEPS.radius,
+        offsetY: STEEPS.radius,
+        captures: [
+          { atMs: 1200, name: 'belt-a' },
+          { atMs: 3500, name: 'belt-b' },
+          { atMs: 6000, name: 'belt-c' },
         ],
       },
     ],

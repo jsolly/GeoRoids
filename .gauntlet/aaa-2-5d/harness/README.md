@@ -206,6 +206,7 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `smash` | Hauler | 1 | ice r56 behind; metal r50 700 ahead, just off the line | `attach`, `swing`, `impact`, `debris` |
 | `take-damage` | Scout | 1 | rubble r40 420 ahead | `impact`, `after` |
 | `hud-crew` | Scout | 3 | ring at 640 | `together`, `split-a`, `split-b` |
+| `hud-distress` | Scout | 3 | ring at 640, one wingman at 4% hull, healing | `beside`, `away`, `back` |
 | `town-square` | Scout | 3 | crew 900 short of the hearth | `arrive`, `lap-a`, `lap-b`, `menu` |
 
 A rock a wingman mines has to outlast the clip, or the crew sits idle in the
@@ -326,6 +327,19 @@ clip's audio trails the cues by the capture's own lag, so it measures that lag
 after) and counts at it as well as at zero lag; it also counts onsets with no
 cue (the score, mostly). On a `mine-damage` capture under the score: 26 of 34
 cue starts heard at the measured 87 ms lag, 9 at zero lag.
+
+`sound-levels.py` is the one ruler for how loud sounds are against each other. Give it a
+stepped clip's `.wav`, with its `.cues.json` beside it:
+
+```bash
+python3 sound-levels.py OUT/wide-mine-damage/wide/clips/mine-damage.wav [more.wav ...]
+```
+
+It prints the first 200 ms and the tail of each hit, break, smash, hull blow and delivery beside
+what came just before it, and the loudness, bands, width and notes of each phrase of the score. The
+`sound-session` scenario (about four minutes: cruise, mining, two blows, a haul, a delivery, the
+hearth) is the recording to judge the score with. Record it with `--runner mac --minutes 90` (about 45
+minutes); at 0.8 s a frame an arm machine needs close to three hours. On the phone the tow can miss.
 
 ### Sound/picture offset of the capture itself
 

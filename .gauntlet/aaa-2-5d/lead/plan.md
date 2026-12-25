@@ -1061,3 +1061,250 @@ Judge yourself in greyscale first: a teal Scout and a blue Hauler on the brighte
 390 px wide and on desktop. Both outlines must read at a glance. Time the pool and lights with
 `frame-times.mjs` on a Mac. Engine sound belongs to the sound piece: a low, heavy Hauler layer
 that swells with thrust, clearly different from the Scout's.
+
+## Sound after its round 11 (2026-12-25)
+
+Round 11 won 10 of 11, its best, and scored 7.5 again. The four sections, the smash, the
+launch, the delivery and the damage all won. One bug and a few loud small sounds hold the
+score down.
+
+1. **Your own one-shot breaks play as somebody else's. This is a bug, fix it first, in a
+   commit of its own** so that the lead can take it into the running join.
+   `playRockDestroyed` in `src/audio/worldSounds.ts` calls a break yours only when
+   `chippedByPilot` saw one of your chips on that rock. A rock that dies on the first shot
+   never gives a chip, so it plays `wing-break`: -23 dB, dulled, no boom, no duck, no accent.
+   The lead confirmed it in the recorded cues: `burst-ice` and `collapse-ice` at 55.97 s and
+   56.22 s of the wide session, no crack and no `break-boom`. The critic counted 52 breaks and
+   2 booms on a phone, 63 and 3 on desktop. The server knows whose shot broke the rock: put
+   that pilot on the `asteroidDestroy` event (protocol v4, no old shape kept), read it on the
+   page, and delete the guess. A crewmate's breaks stay `wing-break`. Cover it with a
+   scenario: one shot breaks a small rock, and the event names the right pilot to both pages.
+2. **Then size the break.** With the right cue playing, a small rock of any mineral lands at
+   about -13 to -15 dB over its first 200 ms, a large one at -11, at least 6 dB over the
+   moment before, and 2 to 4 dB under the metal break and the smash. A chain of quick breaks
+   climbs or varies and does not duck the band to silence each time: check a run of ten in
+   three seconds.
+3. **Flying noise under actions.** Turn whooshes (median -16 dB) are louder than your own hits
+   on metal (-18). Bring turns and pass-bys down 4 to 6 dB, play them less often, and keep the
+   big whoosh for a hard turn at speed.
+4. **Your shot has a front.** Give it a 2 to 6 kHz edge so it stands 3 dB or more over the bed.
+5. **The delivery's count.** The number runs from +49 to +180 over 0.35 s in silence. Add a
+   rising tick tied to the number and a stamp when it lands, so the 0.8 s hole is gone.
+6. **Tow tension:** one sustained groan that follows stretch and mass, fewer repeated creaks,
+   and a real snap when the line goes taut.
+7. **Second blow in danger:** duck the danger layers 200 to 300 ms on every hull hit, so the
+   second hit stands as clear as the first.
+8. **Engines:** the Hauler gets a low, heavy layer that swells with thrust and dips on the
+   brake; a stranger tells Scout from Hauler by the engine alone. The ships' critic asked too.
+9. **Explore gets a lead.** Quote the GeoRoids motif clearly in its B phrase and add light high
+   percussion as speed or crew activity rises. The other three sections stay as they are.
+
+Harness: on the phone profile the session's tow throw misses, so it has no haul or delivery.
+Fix the scene. The critic's desktop take of `take-damage` was cut off: keep scenes short.
+
+## Rocks after their round 9 (2026-12-25)
+
+Round 9 won 8 and tied 1 of 12 and scored 7.5 again. The puffs fixed the marbled cloud, hits
+are called excellent, and gold, crystal and rubble each won their still. Two of the three
+losses and the tie are against our own approved mockup (`mockups/in-game-scout-scan-contours-2.webp`).
+The lead put them side by side. Do not touch what won: hit reactions, silhouettes, gold's
+folds, crystal's spikes, slabs shearing off.
+
+1. **Ice, first and alone.** Build it as the mockup does, not as clear blue glass:
+   - a **dark heart**: the middle of the block falls to a deep blue near 0.1, so it is darker
+     than the floor beside it, not the same;
+   - a **web of fine white-blue veins** over it that splits, joins and thins out, with two or
+     three veins inside at a second depth that shift against the outer ones as the block turns;
+   - a **broken luminous rim**, bright on the key side, ragged, never an even outline;
+   - one or two hard glints that jump from facet to facet.
+   Delete the bubbles, the straight-edged insets and the even cyan fill, code and all. Damage
+   makes ice brighter and whiter, frost and light leaking through more veins each hit, never
+   duller. Fragments carry the same heart, veins and frosted raw faces. Judge it at radius 92,
+   40 and 14, on a dark basin and on the brightest plateau.
+2. **A last stage no one can miss.** Under 25% every mineral gapes, pulses from inside about
+   twice a second, leaks dust and trembles. Intact rubble starts darker and cooler, with few
+   seams lit, so that damage lights it up: 62% and 43% must differ at a glance.
+3. **Colossal breaks.** A rock of radius 90 or more throws a burst 2 to 3 rock widths across,
+   lights nearby rocks and hulls for about 0.6 s, and leaves rolling smoke for about 1 s that
+   thins over threats and ships. Puffs get soft edges, a light side from the blast and a true
+   hot to soot run; today they still read as popcorn.
+4. **Pieces of the parent.** Large fragments are wedges: old crust on one side, bright raw
+   fracture on the other, the parent's cracks still on them.
+5. **Knocks:** on the contact frame both bodies squash *toward* the contact point and touch.
+   Replace the white disc with a flat flare along the contact plane. A hard knock leaves a scar.
+6. **Blast light keeps a mineral's hue:** gold beside breaking ice stays gold (it goes lime).
+7. **Clear the ship's surroundings:** harmless crumbs dim and shrink within 0.5 s; full rim and
+   shadow only on what can hurt. The hold before a colossal break is 30 to 60 ms (it is 83).
+
+The floor's round 10 darkens the ground in general play (ships and rocks both lose sets to
+it), so judge on `gauntlet/aaa-2-5d-p1-floor` as well when it has that commit. The name and
+health bar above the rock on a phone belong to the HUD.
+
+## Hangar after its round 8 (2026-12-25)
+
+11 of 12 and 8.7, the best score of any piece. One set stands between it and a pass:
+model craft beside the Starfield ship (`d79f1b2d8046`). The lead looked at the pair and
+agrees. Silhouette, color, engine bells, bay, cards, fitting and phone all won: leave them.
+
+**Start by merging `gauntlet/aaa-2-5d-p2-ships`** (c31ef3a8 makes the Hauler one solid machine
+in `scripts/models/hero/hauler.py`). Ask of the merge only that both ships still build. From
+there the hero models are yours again; the ships take your result.
+
+1. **Hull surface, on the Scout and the Hauler bodies.** Large plates are one flat clean fill
+   with seams of one weight. Three changes, in this order:
+   - *Each plate its own:* vary tone by 6 to 10% and roughness clearly from plate to plate, so
+     highlights break as the ship turns. Do it in the material, not in triangles.
+   - *A third, finer scale:* fasteners in rows, thin secondary seams, small stencils, latches,
+     conduit runs and shallow steps between plates. Cluster it at joints, mounts and hatches,
+     and leave some plates quiet, so the eye still rests.
+   - *Wear with a cause:* bare metal on leading edges, the canopy frame and mount sockets, heat
+     and soot behind engines and lasers, grime running aft from vents. None spread evenly.
+   This detail is for the hangar and title. The hull in play keeps its calm broad planes, which
+   the ships' critic approved: anything under about 2 px at play size stays out of the bake.
+   Total bytes for one ship's parts grow by 10% at most. Put the default hero pose at 1440x900
+   beside the reference crop, and send the picture only when you would pick ours.
+2. **The payoff is the brightest moment.** On reseat the bay dims and the hull goes near-black
+   for over a second (clip 11.5 to 12.5 s). Keep key and rim on the ship and let the room dim.
+3. **Phone tile:** "Vane Thrusters" overflows its slot and joins the Mining Laser tile. Equal
+   columns, a name that wraps or shrinks. Check every part name at 360, 390 and 430 px.
+4. **Net result of a refit:** in Systems, color the gained or lost part of each bar and show
+   the signed change against stock, as the cards do.
+5. **From above:** steep tilt frames the ship by its real bounds and adds a pool of top light.
+6. **Zoom:** wheel on desktop, pinch on touch, eased, between a macro view and the whole ship.
+7. **Hauler's exploded lasers** lift clear of the booms with their mount and axis drawn.
+8. **Hover lifts** a part visibly with a bright edge, within 120 ms.
+9. **In flight** the gold Open Refit button is muted and says "Dock at Town Square to refit".
+10. **Bay dressing:** crew with real contact shadows, not blobs; the cart's lamp throws a cone,
+    not a smeared rectangle. Inventory pictures bright enough to tell a pod from a satellite.
+
+Still yours from your own list: no empty card pictures on opening. The long first frames
+belong to the freezes job. Its critic never saw reduced motion, pressing a part on the ship
+or keyboard use: record all three.
+
+## The floor after its round 9 (2026-12-25)
+
+Round 9 won all 12 sets and scored 8.5. The relief, the two weights of line, the light from
+ships, rocks and blasts, and the instant light on a lock are the best in any set: keep them.
+Two things are missing: the ground never *moves*, and it is too bright for what flies over it.
+
+1. **Black dots, first and in a commit of their own.** The critic reports rows of near-black
+   single-pixel dots and dashes on straight edges across plateaus and lines, live on a Mac at
+   phone size: `critic-p1r9/live3/out/phone/frames/` in the lead's scratchpad, frames
+   `p3-ride1a`, `p2-ride1b`, `p-shoot11`. The lead looked and could not find them, so prove or
+   refute it: count isolated dark pixels on smooth ground over a flight on a Mac. If real, look
+   at the shared edges of contour patches first (corners that do not meet), fix the geometry,
+   and do not hide it with an overlap. Then guard it with a scenario or a harness check.
+2. **The ground takes the force.** On a lock the ridden line plucks: it and its 3 or 4
+   neighbours bow a few pixels and spring back within about 250 ms, one bright ripple crosses
+   the terraces, and sparks burst at the hull. Riding presses a moving bow wave into the
+   neighbouring lines. On release the line whips back. A large rock's break sends the same
+   ripple through the relief. At rest, slow light travels along the major contours. With
+   reduced motion only brightness changes. Do it in the shader from a short list of pulses:
+   no patch is rebuilt, and no more than +1 ms on desktop and 0 on a phone.
+3. **Darker ground, same relief.** Ships and rocks lose sets to our own mockups because the
+   ground competes with them. Whole-frame luminance, middle / 75th / 90th, and pixels over 0.25:
+
+   | Picture | Middle | 75th | 90th | Over 0.25 |
+   | --- | --- | --- | --- | --- |
+   | In-game mockups, typical | 0.034 | 0.07 | 0.15 | 4 to 6% |
+   | Round 9 cruise, desktop | 0.125 | 0.19 | 0.28 | 13 to 15% |
+   | Round 9 cruise, phone | 0.145 | 0.23 | 0.36 | 18 to 24% |
+   | Target, cruise | 0.06 to 0.08 | 0.13 or less | 0.22 or less | 8% desktop, 10% phone |
+
+   Take it out of the plateau *fill*, not out of the lines, the lips or the shadowed steps, and
+   raise saturation a little as it darkens. Round 6 was marked down for a dim flat sheet at
+   about 0.09, so relief contrast must rise as the fill falls: every cruise frame keeps one
+   clear lit form and one deep basin. Plateaus stay under about 0.25; a ridden lock may be
+   brighter. Measure away from hulls: ships carry their own dark pool from their round 12.
+   Judge with that branch (`gauntlet/aaa-2-5d-p2-ships`, 0b1cedaa) merged in.
+4. **One loud line at a time.** While a lock or a threat is live, every other line drops back.
+   The local rail stays the pilot's teal to white; red means only danger. Pink is Lyra's.
+5. **The wake hugs the contours** instead of crossing them as straight parallel stripes, and its
+   core stops short of flat white, so the relief shows through.
+6. **Town Square.** Next to `mockups/town-square-spokes-lit.webp` its arms are thin bare bars:
+   armoured, tapering sleeves with clamps, teal lamps on the docks, a deeper round well, deck
+   plates that differ in tone, a soft shadow that steps down the terraces, and warm light
+   exchanged with the ground. The ridden rail stays visible where it passes the deck.
+7. **Debug-looking marks:** the thin dashed bank-shot lines and stray ticks become lit objects or
+   go. The striped green critter waits for the creatures wave.
+
+Out of scope: the HUD covering the top and bottom of the phone (told to the HUD).
+
+## The title after its round 10 (2026-12-25)
+
+7 won and 1 tied of 12, 7.6: a step back from 8.3. The page, picker, phone layout, cloud break
+and landing won again: leave them. Every loss is a close-up. The push-in the lead asked for
+puts a toy face at the center of the screen, and ignition covers the frame with a texture.
+Look at `9259c651e77e`, `88fecdc2cc43` and `84578804280e` in the round's blind folder.
+
+1. **The cockpit shot, rebuilt for the distance it is seen from.**
+   - *No face.* The visor is down: dark, mirrored and curved, with the instruments moving across
+     it. Delete the painted face, both ships.
+   - *Dark inside, lit by its screens.* A dense tub of layered panels, levers, hoses and cables
+     round the suit, mostly in shadow, with screens that glow on the visor, chest and gloves.
+   - *Suit:* folds, harness with buckles, hose, fingered gloves. One clear act: the hand shoves
+     the throttle, and the engines answer on that frame.
+   - *Glass:* bright at grazing angles, a sliding highlight, light smudges. Real frame thickness.
+   - *Camera:* from above and ahead, as in the reference, never square to the visor; hold 0.4 s
+     and never come nearer than the detail holds. If it still loses to the reference beside it,
+     cut wider. A good shot from further off beats a poor one close.
+2. **Ignition is light, not a picture of fire.** A small white-hot core at each bell, falling
+   through orange to deep red within about one hull length; thin, clear plumes with shape behind it.
+   The burst sweeps strong orange light over pad, hull, partner ship and smoke in the same frame,
+   then eases. Smoke rolls off the pad's edge, heat bends what is behind it, a few soft lens discs
+   drift. Fire covers at most a quarter of the frame after the first 0.15 s, and the hull is never
+   hidden or bleached.
+3. **Teal stays teal.** Warm light turns the hull lime green in both lost stills. Light the paint
+   so that it warms toward cream and gold at the rim and keeps its hue in the body.
+4. **Launch rocks are the game's rocks.** The near ones are bare blocks. Use the minerals'
+   shading from `rockLight.ts` (veins, cracks, inner glow) with dust and chips, or fewer of them.
+5. **No hole in the sound.** From ignition (-10 dB) the level falls to -25 to -29 for 1.5 s, just as
+   the world appears. Wind, engine and a rising line carry through the cloud into the landing.
+   Tell the sound's builder which cue you need, and do not edit its files.
+6. **Hull near the camera** comes from the hangar, which is adding plates, small detail and wear in
+   its round 9. Merge `gauntlet/aaa-2-5d-p16-hangar` when that lands; do not model hulls here.
+7. **The furnace corner** is the brightest thing behind the ship and the least finished: give it
+   the floor's armoured forge look, or dim it.
+8. **Small faults:** at 768x1024 the Sound button covers the logo's last letter and the suggested
+   name is cut off; at 360x640 the partner ship meets the tagline; on phones the tagline needs a
+   quiet backing. A still of the hero fills the stage until the scene is ready, in place of a black
+   half. Each ship card says what it does in one short line ("Finds minerals", "Tows asteroids"),
+   phones included.
+
+Before you report, put your cockpit and ignition frames beside the references yourself. If you
+would not pick ours, the round is not finished.
+
+## The HUD after its round 9 (2026-12-25)
+
+12 of 12 again, but 7.7: the staged scenes win and the open field does not. Keep the layout, the
+panels, the threat timers, the tow line, the payout and the partner in distress. The live frames
+are in `critic-hud-r9/out-phone/live-phone/frames/` (`free--*`) in the lead's scratchpad.
+**Judge this round in the open spawn field with 50 or more rocks, not only in staged scenes.**
+
+1. **The radar ranks.** The lead asked for every rock in full color, and that made confetti. Every
+   rock stays on it, but quietly: small flat dots at 35 to 45% strength, no outline or shine, no
+   dot larger than half a crew pointer. Touching dots merge into one soft patch. Full color goes
+   only to the mineral the goal needs and to scanned ore. Crew, danger and furnace are always on top,
+   1.5 times larger, in a dark clearing of their own. Check: in the phone's field at 1.0 km both
+   partners and any danger are found within half a second, and in greyscale too.
+2. **A partner's death is the loudest crew event.** Now it is a small brown word. A red row
+   with a countdown, a marker where they fell on screen and on the radar, and a call-out once.
+3. **Stuck "Open map".** After one tap the tag and a violet ring stay on the dial for good (phone and
+   desktop). Clear them when the finger lifts or the pointer leaves, and test it.
+4. **Panels never hide a ship or a threat.** Lyra passed under the top panels, Orion under the
+   buttons, and at 360x640 the goal chip sat on her. Treat a panel as off-screen: show the edge
+   marker at the panel's edge, and fade the panel while something is behind it.
+5. **The phone's goal says what it is:** icon, "ICE", "40 to go" and its bar. Rest the credits
+   small, growing only when they change, and spend that room on hull and crew.
+6. **Threat preview is not loss.** Hatch and pulse the segments at risk and print "-25?" beside the
+   number. Solid red means already lost.
+7. **One line per hit** at the ship: "-39 HULL -110 ORE" together, small enough never to cover a
+   ship. The hull chip waits until that line has gone. World labels wait for the payout to land.
+8. **One bold moment.** At a critical hull, once per scare, a full-width "HULL CRITICAL" strike
+   across the upper third for about 0.8 s, with the sound's danger cue, then back to the corner.
+   Brightness only with reduced motion.
+9. **Large screens:** buttons scale with the panels at 2560x1440.
+10. **On a phone the mineral's name and health bar sit above the rock**, clear of chips and bolts
+    (from the rocks' critic).
+
+Still unjudged after two rounds: reduced motion and a poor network. Record both.

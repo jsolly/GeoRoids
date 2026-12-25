@@ -60,13 +60,12 @@
         <span class="card-foot">
           <span class="ship-text">
             <span class="ship-name">{ship.name}</span>
-            <span id={`ship-${ship.id}-job`} class="ship-job">{ship.job}</span>
+            <span class="ship-role">{ship.role}</span>
           </span>
           <RadioGroupItem
             id={`ship-${ship.id}`}
             value={ship.id}
             aria-label={ship.name}
-            aria-describedby={`ship-${ship.id}-job`}
             class="ship-radio after:hidden"
           />
         </span>
@@ -193,8 +192,8 @@
     opacity: 0.55;
   }
   .ship-card:focus-within:has(:focus-visible) {
-    outline: 3px solid #fcd34d;
-    outline-offset: -3px;
+    outline: 2px solid #5eead4;
+    outline-offset: -4px;
   }
   .portrait {
     position: relative;
@@ -260,7 +259,7 @@
     color: #fde68a;
     text-shadow: 0 0 14px rgb(252 211 77 / 45%);
   }
-  .ship-job {
+  .ship-role {
     color: #c3cede;
     font-size: 1rem;
     font-weight: 600;
@@ -290,30 +289,8 @@
       clip-path: inset(50%);
     }
   }
-  /* A short window: smaller pictures, and the cards speak for themselves. */
-  @media (max-height: 700px) and (min-width: 761px) {
-    .picker-legend {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-    .portrait {
-      height: 66px;
-    }
-    .ship-card {
-      padding-bottom: 5px;
-    }
-  }
-  /* An upright tablet has the height for the pictures. */
-  @media (min-width: 761px) and (max-aspect-ratio: 1 / 1) {
-    .portrait {
-      height: 128px;
-    }
-  }
   @media (max-width: 1100px) {
-    .ship-job {
+    .ship-role {
       font-size: 0.88rem;
       white-space: nowrap;
     }
@@ -336,20 +313,19 @@
       padding: 4px 8px 4px 4px;
     }
     .portrait {
-      flex: 0 1 60px;
+      flex: 0 0 72px;
       height: 46px;
     }
     .card-foot {
-      flex: 1 0 auto;
+      flex: 1;
+      min-width: 0;
     }
     .ship-name {
       font-size: 1.05rem;
       letter-spacing: 0.02em;
     }
-    .ship-job {
-      font-size: 0.8rem;
-      line-height: 1.2;
-      white-space: nowrap;
+    .ship-role {
+      display: none;
     }
     .ship-card :global(.ship-radio) {
       position: absolute;
@@ -357,17 +333,6 @@
       width: 100%;
       height: 100%;
       opacity: 0;
-    }
-  }
-  /* A small phone on its side: half its width holds both cards. */
-  @media (max-height: 520px) and (min-width: 561px) and (max-width: 760px) {
-    .portrait {
-      flex-basis: 46px;
-      height: 38px;
-    }
-    .ship-name {
-      font-size: 0.98rem;
-      letter-spacing: 0;
     }
   }
   @media (prefers-reduced-motion: reduce) {

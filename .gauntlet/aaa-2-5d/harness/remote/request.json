@@ -1,35 +1,57 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-fly-cruise",
+      "case": "phone-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-contour-lock",
+      "case": "wide-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-contour-lock",
+      "case": "phone-contour-lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-rock-field",
+      "case": "wide-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-rock-field",
+      "case": "phone-rock-field",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-town-square",
+      "case": "wide-town-square",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-town-square",
+      "case": "phone-town-square",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "port": 4490,
-  "stackArgs": [],
-  "command": "'node' 'pages.mjs' 'o' '[{\"name\":\"d\",\"w\":1440,\"h\":900},{\"name\":\"dh\",\"w\":1440,\"h\":900,\"held\":1},{\"name\":\"t\",\"w\":768,\"h\":1024},{\"name\":\"th\",\"w\":768,\"h\":1024,\"held\":1},{\"name\":\"s\",\"w\":360,\"h\":640,\"dpr\":2,\"touch\":1},{\"name\":\"p\",\"w\":390,\"h\":844,\"dpr\":2,\"touch\":1},{\"name\":\"ph\",\"w\":390,\"h\":844,\"dpr\":2,\"touch\":1,\"held\":1},{\"name\":\"l\",\"w\":844,\"h\":390,\"dpr\":2,\"touch\":1},{\"name\":\"n\",\"w\":1024,\"h\":768}]'",
-  "askedAt": 1798176388888,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/pages",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/pages"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p15-title",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "d5f7a17735cf86b04e264a85ca38161f99e80b0a with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798176507599,
+  "target": "402734d801e0eee1a7dba04718306f87173e0810"
 }

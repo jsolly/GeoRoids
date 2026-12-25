@@ -18,7 +18,7 @@ import { drawRadarGrid, drawRadarHousing, drawRadarSweep } from './radarBezel';
  */
 function warmRareMarks(ctx: CanvasRenderingContext2D, metal: CanvasGradient): void {
   ctx.save();
-  // A part-clear gradient: a rising icon's bar, and the hollow outline of a badge.
+  // A part-clear gradient: a rising icon's bar, a badge with a hollow side and one without.
   ctx.fillStyle = metal;
   ctx.globalAlpha = 0.5;
   ctx.fillRect(170.3, 80.3, 20, 9);
@@ -27,6 +27,13 @@ function warmRareMarks(ctx: CanvasRenderingContext2D, metal: CanvasGradient): vo
   ctx.lineTo(214, 100);
   ctx.lineTo(200, 92);
   ctx.lineTo(186, 100);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(200, 80);
+  ctx.lineTo(214, 90);
+  ctx.lineTo(200, 100);
+  ctx.lineTo(186, 90);
   ctx.closePath();
   ctx.fill();
   // A reward's light, which nothing clips.

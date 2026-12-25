@@ -352,7 +352,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       subscribeGameOverlay((next, previous) => {
         playCue('ui-tick');
         soundEngine.settleScore(next !== null);
-        titleStage.setCovered(next === 'hangar');
         if (previous === 'hangar' && !isPlayViewOn()) {
           refitTitle();
         }

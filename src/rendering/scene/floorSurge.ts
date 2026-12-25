@@ -17,10 +17,10 @@
  * - `RideSurge`: a contour lock sends a front down the whole rail both ways, wide enough to
  *   lift the lines beside it; the ride then charges the rail with a glow that flows ahead of
  *   the ship; a rail that breaks under the ship flares amber and shudders, where a chosen
- *   release cracks off down the line like a whip. All of it shoves the ground too (`floorHeave.ts`).
+ *   release only fades.
  * - `FloorStrikes`: every blow rings the ground. A chip, a knock, a break and a lost hull each
  *   send one ring of swell and light out through the contours near it, sized by the blow, and so
- *   does a hull catching a rail and the title launch setting its ship down.
+ *   does the title launch setting its ship down.
  *
  * Reduced motion keeps the light that stays put and drops every swell that runs.
  */
@@ -31,7 +31,6 @@ import { sampleSurface } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position } from '../../../shared-types';
-import { emitHeaveRing, emitPluck, emitPress, emitWhip } from './floorHeave';
 import { CONTOUR_LOCK_LOOK, FLOOR_LIGHT, whipReach } from './floorLook';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { pushSurge, type SceneFrame } from './sceneFrame';
@@ -82,12 +81,6 @@ export const FLOOR_SURGE = {
   inkGain: 3.4,
   inkWiden: 0.55,
 } as const;
-
-/**
- * The field `floorHeave.ts` pushes the ground by: how many times smaller than the canvas it is, and
- * the farthest its pulses shove a line (world units), for the lights that will then reach it.
- */
-export const FLOOR_HEAVE = { divisor: 8, most: 24 } as const;
 
 /**
  * How hard a hull drives the floor. Free cruise across the contours is a plain, lit wake already;
@@ -167,11 +160,11 @@ const WAKE = {
   armRadius: 0.45,
   armGrowth: 12,
   armHeight: 34,
-  armLight: 1.25,
+  armLight: 1.9,
   /** The lit furrow between them, straight behind the engines: its width, how fast that grows, its light. */
   washRadius: 0.4,
   washGrowth: 20,
-  washLight: 0.5,
+  washLight: 0.75,
   /** Cross waves: one stands in the ground every this many world units flown. */
   crossEvery: 40,
   crossHeight: 13,
@@ -269,13 +262,13 @@ const BOW = {
   pieces: 8,
   radius: 1.15,
   height: 22,
-  light: 0.85,
+  light: 1.05,
   /** The light thrown on ahead: seconds of flight it reaches, its width at each end, its strength. */
   throwSeconds: 1.5,
   throwFrom: 26,
   throwTo: 92,
   throwSteps: 7,
-  throwLight: 0.34,
+  throwLight: 0.55,
 } as const;
 
 /**
@@ -345,8 +338,6 @@ const RIDE = {
   frontRadius: 62,
   frontHeight: 30,
   frontLight: 0.72,
-  /** A hull rides at most this far (world units) from where it struck while the line still swings. */
-  struckWithin: 300,
   /** The light it drags behind it along the rail. */
   tail: 520,
   tailStep: 60,
@@ -414,9 +405,6 @@ export class RideSurge {
   /** How far the ride had charged, and at what pace, as it ended. */
   private lastCharge = 0;
   private lastPace = 0;
-  /** Where along the rail the hull struck it, and which way it drove the line (+1: to its left). */
-  private struckAt = 0;
-  private side = 1;
   /** When this ride began: hopping between lines keeps it going. */
   private ridingSince = Number.NEGATIVE_INFINITY;
   private readonly step: RideStep = { landed: false, released: false, broke: false };
@@ -448,13 +436,6 @@ export class RideSurge {
     return step;
   }
 
-  /** The hull met `rail`, flying `course` (radians), and drives it that way. */
-  strike(rail: LockedRail, course: number): void {
-    const { tx, ty } = rail.tangent;
-    this.struckAt = rail.along;
-    this.side = Math.sin(course) * tx - Math.cos(course) * ty < 0 ? -1 : 1;
-  }
-
   /** 0..1: how far the ride has charged; one let go keeps its charge while it drains. */
   charge(time: number): number {
     if (!this.locked) {
@@ -474,10 +455,10 @@ export class RideSurge {
   /** 0..1: how far the floor steps back for this ride's rail; it comes forward again as that dies. */
   hush(time: number): number {
     if (this.locked) {
-      return Math.min(1, Math.max(0, time - this.ridingSince) / CONTOUR_LOCK_LOOK.hush.seconds);
+      return this.charge(time);
     }
     const seconds = this.broke ? RIDE.breakSeconds : RIDE.drainSeconds;
-    return Math.max(0, 1 - (time - this.endedAt) / seconds);
+    return this.lastCharge * Math.max(0, 1 - (time - this.endedAt) / seconds);
   }
 
   /** Whether the rail needs finding: something of this ride still shows on the floor. */
@@ -521,9 +502,6 @@ export class RideSurge {
       const reach = RIDE.frontReach * (1 - (1 - front) ** 2);
       this.front(frame, rail, reach, 1 - front, color);
     }
-    if (!still) {
-      this.heave(frame, rail, way, pace);
-    }
     const drained = this.drained(time);
     if (this.locked || drained < 1) {
       // A rail let go keeps the pace it was ridden at; reduced motion fades it where it lies.
@@ -545,29 +523,6 @@ export class RideSurge {
       if (age >= 0 && age < 1) {
         this.shudder(frame, rail, age);
       }
-    }
-  }
-
-  /** The pushes of this hold on the ground: the strike, the ride's bow wave, the whip of letting go. */
-  private heave(frame: SceneFrame, rail: LockedRail, way: number, pace: number): void {
-    const { time } = frame;
-    if (this.locked) {
-      let ridden = this.struckAt - rail.along;
-      if (rail.loop > 0) {
-        ridden -= Math.round(ridden / rail.loop) * rail.loop;
-      }
-      // A patch redrawn since counts from another end of the line: the blow is then where the hull is.
-      const struck = Math.abs(ridden) < RIDE.struckWithin ? ridden : 0;
-      emitPluck(frame, rail, struck, time - this.engagedAt, this.side, 1);
-      emitPress(frame, rail, way, pace * (0.45 + 0.55 * this.charge(time)));
-      return;
-    }
-    const since = time - this.endedAt;
-    if (this.broke) {
-      emitPluck(frame, rail, 0, since, -this.side, 1);
-    } else if (this.drained(time) < 1) {
-      const strength = 0.55 + 0.45 * this.lastPace;
-      emitWhip(frame, rail, way, since, this.drained(time), -this.side, strength);
     }
   }
 
@@ -939,17 +894,15 @@ export function emitHopGuide(
 }
 
 /**
- * What each kind of blow, a hull catching a rail and a launch's landing send out: seconds, how far past the struck body's edge (world units),
- * the ring's width, height and light, and how far it shoves the ground as it passes. Short, so the
- * ground is calm again before the next one.
+ * What each kind of blow, and a launch's landing, sends out: seconds, how far past the struck body's edge (world units),
+ * the ring's width, height and light. Short, so the ground is calm again before the next one.
  */
 const STRIKE = {
-  hit: { seconds: 0.36, reach: 105, width: 13, height: 8, light: 0.5, push: 0 },
-  knock: { seconds: 0.42, reach: 150, width: 17, height: 13, light: 0.5, push: 4 },
-  lock: { seconds: 0.5, reach: 400, width: 24, height: 30, light: 3.4, push: 10 },
-  break: { seconds: 0.85, reach: 340, width: 32, height: 44, light: 3.8, push: 18 },
-  blast: { seconds: 0.95, reach: 500, width: 36, height: 44, light: 2.4, push: 16 },
-  land: { seconds: 0.95, reach: 430, width: 30, height: 38, light: 1.5, push: 11 },
+  hit: { seconds: 0.36, reach: 105, width: 13, height: 8, light: 0.5 },
+  knock: { seconds: 0.42, reach: 150, width: 17, height: 13, light: 0.5 },
+  break: { seconds: 0.85, reach: 340, width: 32, height: 40, light: 2.3 },
+  blast: { seconds: 0.95, reach: 500, width: 36, height: 44, light: 2.4 },
+  land: { seconds: 0.95, reach: 430, width: 30, height: 38, light: 1.5 },
 } as const;
 /**
  * A big body's end shakes more ground: its ring is `least` as wide, high and far-reaching as
@@ -1074,8 +1027,6 @@ export class FloorStrikes {
       return;
     }
     const left = (1 - age) ** 1.4 * strike.strength;
-    const push = Math.min(FLOOR_HEAVE.most, look.push * Math.sqrt(strike.scale)) * left;
-    emitHeaveRing(frame, strike.x, strike.y, out, wide, push);
     const count = Math.max(12, Math.ceil((Math.PI * 2 * out) / (wide * RING_STEP)));
     run.lift();
     for (let i = 0; i <= count; i++) {
@@ -1102,32 +1053,17 @@ export class FloorStrikes {
  * alpha (in `heightUnit`s) over the view, and `u_surgeStep` is one texel in uv and twice its
  * world size. `bowOf` is how far a swell of the given slope pushes the ground: the ink
  * moves its ends by it and the composite shades the ground it came from, so a line and its
- * terrace edge bow as one. `heaveAt` is how far the pulses of `floorHeave.ts` shove it besides, in
- * world units (`pushHeave` says which components hold them), read only while there are any.
+ * terrace edge bow as one.
  */
 const FLOOR_SURGE_GLSL = `
 uniform highp sampler2D u_surge;
 uniform highp vec4 u_surgeStep;
-uniform highp sampler2D u_heave;
-uniform bool u_heaving;
-vec2 heaveAt(vec2 uv) {
-  if (!u_heaving) { return vec2(0.0); }
-  return textureLod(u_heave, uv, 0.0).ag * vec2(${glslFloat(FLOOR_SURGE.heightUnit)}, 1.0);
-}
 // The uv that spans 'bowSpan' world units along each axis.
 vec2 surgeSpan() { return u_surgeStep.xy / u_surgeStep.zw * ${glslFloat(FLOOR_SURGE.bowSpan * 2)}; }
 vec2 bowOf(vec2 slope) {
   vec2 bow = slope * ${glslFloat(FLOOR_SURGE.bow)};
   return -bow / (1.0 + length(bow) / ${glslFloat(FLOOR_SURGE.bowMost)});
-}
-vec2 swellSlope(vec2 uv) {
-  vec2 span = surgeSpan();
-  float dx = textureLod(u_surge, uv + vec2(span.x, 0.0), 0.0).a - textureLod(u_surge, uv - vec2(span.x, 0.0), 0.0).a;
-  float dy = textureLod(u_surge, uv - vec2(0.0, span.y), 0.0).a - textureLod(u_surge, uv + vec2(0.0, span.y), 0.0).a;
-  return vec2(dx, dy) * ${glslFloat(FLOOR_SURGE.heightUnit / (FLOOR_SURGE.bowSpan * 2))};
-}
-// How far the ground at rest at 'uv' has moved.
-vec2 movedBy(vec2 uv) { return bowOf(swellSlope(uv)) + heaveAt(uv); }`;
+}`;
 
 /** For the ink alone: `u_surgeView` is the view's centre and 1 / its world size (y down). */
 export const FLOOR_SURGE_INK_GLSL = `${FLOOR_SURGE_GLSL}
@@ -1136,7 +1072,12 @@ vec2 surgeUv(vec2 world) {
   vec2 at = (world - u_surgeView.xy) * u_surgeView.zw;
   return vec2(0.5 + at.x, 0.5 - at.y);
 }
-`;
+vec2 surgeBow(vec2 uv) {
+  vec2 span = surgeSpan();
+  float dx = textureLod(u_surge, uv + vec2(span.x, 0.0), 0.0).a - textureLod(u_surge, uv - vec2(span.x, 0.0), 0.0).a;
+  float dy = textureLod(u_surge, uv - vec2(0.0, span.y), 0.0).a - textureLod(u_surge, uv + vec2(0.0, span.y), 0.0).a;
+  return bowOf(vec2(dx, dy) * ${glslFloat(FLOOR_SURGE.heightUnit / (FLOOR_SURGE.bowSpan * 2))});
+}`;
 
 /** For the ground. Expects `RELIEF_GLSL` and `FLOOR_LIGHT_GLSL` before inclusion. */
 export const FLOOR_SURGE_GROUND_GLSL = `${FLOOR_SURGE_GLSL}
@@ -1154,16 +1095,6 @@ Swell swellAt(vec2 uv) {
   return Swell(here.rgb, here.a,
     vec2(across.a, down.a) * ${glslFloat(FLOOR_SURGE.heightUnit / (FLOOR_SURGE.bowSpan * 2))},
     toward / sqrt(dot(toward, toward) + bright * bright + 1e-7));
-}
-// Where the ground now under 'world' lies at rest. 'uv' is that point's own, and 'across' the
-// world size of the view. A shove is looked up again from there, so ledges stay under their lines.
-vec2 groundUnder(Swell swell, vec2 world, vec2 uv, vec2 across) {
-  vec2 moved = bowOf(swell.slope);
-  if (!u_heaving) { return world - moved; }
-  vec2 toUv = vec2(-1.0, 1.0) / across;
-  moved += heaveAt(uv);
-  moved = movedBy(uv + moved * toUv);
-  return world - movedBy(uv + moved * toUv);
 }
 // Tilts the ground's normal by the swell under it.
 vec3 swellNormal(Swell swell, vec3 n) {

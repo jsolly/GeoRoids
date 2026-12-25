@@ -1274,6 +1274,12 @@ function fireStrength(since: number): number {
 }
 
 /**
+ * The most of the ignition the hull and the air behind it take: past this the flash would wash the
+ * paint white and the sky one flat colour, so the hit's extra light stays in the bells and the deck.
+ */
+const LIT_MOST = 1.15;
+
+/**
  * How high a spark thrown up from `high` at `lift` is after `t` seconds, over ground it bounces
  * off twice, keeping `bounce` of its speed.
  */
@@ -1994,7 +2000,7 @@ export class TitleStageScene {
             {
               a: mouth,
               b: mouth,
-              radius: width * (3.4 + 3 * burst + 0.8 * swell),
+              radius: width * (3.4 + 1.2 * burst + 0.8 * swell),
               color: LOOKS.cinder,
               intensity: 0.4 * Math.min(1.5, blaze) + 0.35 * burst,
             },
@@ -2912,7 +2918,7 @@ export class TitleStageScene {
       z + (0.26 + 0.08 * Math.sin(since * 13)) * HERO
     );
     const [r, g, b] = LOOKS.firelight;
-    const gain = strength * blaze;
+    const gain = strength * Math.min(LIT_MOST, blaze);
     return { at, color: [r * gain, g * gain, b * gain], reach };
   }
 
@@ -2939,13 +2945,13 @@ export class TitleStageScene {
         b: at,
         radius: 1.15 * HERO,
         color: LOOKS.cinder,
-        intensity: 0.26 * blaze,
+        intensity: 0.26 * Math.min(LIT_MOST, blaze),
       }
     );
     if (burst > 0.02) {
       // The flash itself, over the hull and all, for a few frames.
       streaks.push(
-        { a: at, b: at, radius: 1.9 * HERO, color: LOOKS.cinder, intensity: 0.38 * burst ** 1.6 },
+        { a: at, b: at, radius: 1.9 * HERO, color: LOOKS.cinder, intensity: 0.14 * burst ** 1.6 },
         { a: at, b: at, radius: 0.7 * HERO, color: LOOKS.ember, intensity: 0.4 * burst ** 1.6 }
       );
     }

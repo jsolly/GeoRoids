@@ -40,7 +40,7 @@ import {
   type StageEvent,
   type StageView,
 } from './hangarStage';
-import { programsLinked } from './hero/glProgram';
+import { caughtUp, programsLinked } from './hero/glProgram';
 import { type OcclusionGrid, workOutGrid } from './hero/occlusion';
 import { raiseBay, stageBay, stageTurntable } from './hero/stageSet';
 
@@ -468,27 +468,36 @@ export class HangarStageController {
     }
     this.dress(subject);
     yield true;
+    if (!this.gl) {
+      // The Canvas 2D twin has nothing to put on the GPU.
+      return;
+    }
+    const { gl, fresh, renderer } = this.gl;
+    const { spacing } = this.grid;
     const rehearsal = new HangarStage(() => true);
     rehearsal.setModel(model, 0);
+    const small = rehearsal.frame(0, REHEARSAL_PX, REHEARSAL_PX);
     for (let count = 0; count <= rehearsal.parts.length; count++) {
-      this.renderer.setParts(rehearsal.parts.slice(0, count), model.whole);
-      // The Canvas 2D twin has nothing to put on the GPU.
-      if (this.gl) {
-        this.renderer.draw(rehearsal.frame(0, REHEARSAL_PX, REHEARSAL_PX), 1, this.grid.spacing);
+      renderer.setParts(rehearsal.parts.slice(0, count), model.whole);
+      if (!fresh) {
+        renderer.draw(small, 1, spacing);
+        yield true;
+      } else if (count <= 1) {
+        // The first of each pass has its shader to build, so each has a frame of its own.
+        for (const _ of renderer.passes(small, 1, spacing)) {
+          yield* caughtUp(gl);
+        }
+        yield* caughtUp(gl);
+      } else if (count % FIRST_FIT_PIECES === 0 || count === rehearsal.parts.length) {
+        renderer.draw(small, 1, spacing);
+        yield* caughtUp(gl);
       }
-      yield this.gl?.fresh !== true || count % FIRST_FIT_PIECES !== 0;
     }
-    if (this.gl) {
-      // The full-size pictures are made here too, and not as the doors part.
-      const width = Math.max(1, this.host.clientWidth);
-      const height = Math.max(1, this.host.clientHeight);
-      this.renderer.draw(
-        rehearsal.frame(0, width, height),
-        this.density(width, height, 0),
-        this.grid.spacing
-      );
-      yield !this.gl.fresh;
-    }
+    // The full-size pictures are made here too, and not as the doors part.
+    const width = Math.max(1, this.host.clientWidth);
+    const height = Math.max(1, this.host.clientHeight);
+    renderer.draw(rehearsal.frame(0, width, height), this.density(width, height, 0), spacing);
+    yield* caughtUp(gl);
   }
 
   /** One frame's worth of fitting out; the last one brings the subject on. */

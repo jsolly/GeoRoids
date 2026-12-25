@@ -29,6 +29,23 @@ export function programsLinked(gl: WebGL2RenderingContext): boolean {
 }
 
 /**
+ * Give way a frame at a time until the graphics card has done all it was given. Asking never holds
+ * the page; handing it more data while it builds a shader does, until the shader is built.
+ */
+export function* caughtUp(gl: WebGL2RenderingContext): Generator<false, void> {
+  const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!mark) {
+    // The context is lost, and nothing is on its way.
+    return;
+  }
+  gl.flush();
+  while (!gl.isContextLost() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED) {
+    yield false;
+  }
+  gl.deleteSync(mark);
+}
+
+/**
  * Hand a program to the browser, which links it beside the page. Asking how that went holds the page
  * until it is done, so nothing asks before the program is first used; a broken one throws there.
  */

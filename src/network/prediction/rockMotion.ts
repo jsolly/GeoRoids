@@ -1203,15 +1203,10 @@ export class RockMotion {
     track.errorAngle *= ERROR_RETENTION;
   }
 
-  private wrongBy(): number {
-    const controller = (window as unknown as { gameController?: { getCurrPlayer(): { name: string } | null } }).gameController;
-    return controller?.getCurrPlayer()?.name === 'Orion' ? 20 : 0;
-  }
-
   private writeDrawn(track: RockTrack): void {
     const roid = track.roid;
     const body = track.body;
-    roid.position.x = baseX(track) + track.errorX + this.wrongBy();
+    roid.position.x = baseX(track) + track.errorX;
     roid.position.y = baseY(track) + track.errorY;
     roid.velocity.x = body.velocity.x;
     roid.velocity.y = body.velocity.y;
@@ -1226,7 +1221,7 @@ export class RockMotion {
     track.body.position.x = x;
     track.body.position.y = y;
     track.body.angle = angle;
-    track.roid.position.x = x + this.wrongBy();
+    track.roid.position.x = x;
     track.roid.position.y = y;
     track.roid.angle = angle;
   }

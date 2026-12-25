@@ -15,8 +15,8 @@
     "--loss",
     "0.02"
   ],
-  "command": "'node' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s/sync-run.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/sync-bad' '--world-renderer' 'webgl2'",
-  "askedAt": 1798159337782,
+  "command": "'node' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s/sync-run.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/sync-good' '--world-renderer' 'webgl2'",
+  "askedAt": 1798159337754,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s",
     "folders": [
@@ -24,7 +24,7 @@
     ],
     "links": [
       [
-        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/bad",
+        "/home/user/wt-speed-terrain",
         "."
       ],
       [
@@ -37,5 +37,5 @@
       ]
     ]
   },
-  "target": "cd076c162b6b00cda6540ef23815fa3fe5bcd74c with uncommitted edits"
+  "target": "cd076c162b6b00cda6540ef23815fa3fe5bcd74c"
 }

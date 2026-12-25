@@ -287,22 +287,23 @@ async function thrownByBoulder() {
   return { world, pilot, start };
 }
 
-test('A pilot thrown by a boulder cannot make the throw last by sending one pose a second', async () => {
+test('A pilot thrown by a boulder cannot make the throw last by sending three poses a second', async () => {
   const { world, pilot, start } = await thrownByBoulder();
   const { position, velocity } = start;
-  // Each pose says it is one step on from the last, but stands a whole second's flight from it: the
-  // throw fading over those sixty steps, as if it had faded by only one since the pose before.
-  const SECONDS = 10;
+  // Each pose says it is one step on from the last, but stands a third of a second's flight from it:
+  // the throw fading over those twenty steps, as if it had faded by only one since the pose before.
+  const EVERY = 20;
+  const POSES = FORGED_FRAMES / EVERY;
   let { x } = position;
   let speed = velocity.x;
-  await world.step(PER_SECOND);
+  await world.step(EVERY);
   await forgePoses(
     world,
     pilot,
-    SECONDS - 1,
+    POSES - 1,
     () => {
       speed *= PLAYER_MOTION.knockbackRetention;
-      for (let step = 0; step < PER_SECOND; step += 1) {
+      for (let step = 0; step < EVERY; step += 1) {
         x += Math.max(TRAVEL, speed * PLAYER_MOTION.knockbackRetention ** step);
       }
       return {
@@ -312,10 +313,10 @@ test('A pilot thrown by a boulder cannot make the throw last by sending one pose
         bounced: [],
       };
     },
-    PER_SECOND
+    EVERY
   );
   const flown = actor(await pilot.frame(), pilot.id).position.x - position.x;
-  expect(flown).toBeLessThan(thrownReach(velocity.x, SECONDS * PER_SECOND));
+  expect(flown).toBeLessThan(thrownReach(velocity.x));
 });
 
 test('A pilot thrown by a boulder cannot leap a whole second on at the speed it first gave them', async () => {

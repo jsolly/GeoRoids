@@ -468,11 +468,6 @@ export interface AsteroidDestroyEvent {
   consumedBy?: 'furnace';
   /** A towed rock and the rock it was swung into broke together; both carry it. */
   cause?: 'smash';
-  /**
-   * The pilot whose shot, ram or cargo broke it, for a rock that died on its first hit as for one
-   * worn down over many. Absent on a furnace intake, which no blow broke.
-   */
-  breakerId?: string;
 }
 
 /** What took part in a physical contact (`shared/physics/impact.ts`). */

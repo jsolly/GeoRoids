@@ -734,11 +734,7 @@
 </Dialog>
 
 <style>
-  /* The title's gold is the choice and the act; teal is what the ship carries. */
   :global(.hangar-dialog) {
-    --hangar-gold-hi: #fef3c7;
-    --hangar-gold: #fcd34d;
-    --hangar-gold-deep: #b45309;
     z-index: 1600;
     display: block;
     color: #e2e8f0;
@@ -827,7 +823,7 @@
   }
   .tab[aria-current='page'] {
     color: #e2e8f0;
-    border-bottom-color: var(--hangar-gold);
+    border-bottom-color: #a78bfa;
   }
   /* The way out is a quiet plate in the panels' own cut, not a floating web button. */
   .hangar-bar :global(.hangar-close) {
@@ -844,12 +840,12 @@
     box-shadow: none;
   }
   .hangar-bar :global(.hangar-close:hover) {
-    border-color: var(--hangar-gold);
-    background: linear-gradient(180deg, rgb(252 211 77 / 18%), rgb(6 10 22 / 90%));
+    border-color: #a78bfa;
+    background: linear-gradient(180deg, rgb(167 139 250 / 22%), rgb(6 10 22 / 90%));
   }
   .hangar-bar :global(.hangar-close:focus-visible) {
-    border-color: var(--hangar-gold);
-    outline: 2px solid rgb(252 211 77 / 70%);
+    border-color: #a78bfa;
+    outline: 2px solid rgb(167 139 250 / 70%);
     outline-offset: 2px;
   }
   .hangar-bar :global(.hangar-close kbd) {
@@ -867,7 +863,7 @@
     outline: none;
   }
   .hangar-stage:focus-visible {
-    box-shadow: inset 0 0 0 2px rgb(252 211 77 / 60%);
+    box-shadow: inset 0 0 0 2px rgb(167 139 250 / 60%);
   }
   .hangar-stage canvas {
     position: absolute;
@@ -1017,8 +1013,9 @@
     font-weight: 600;
     letter-spacing: 0.08em;
   }
+  /* Violet is a part on offer; teal is what the ship carries. */
   .nameplate[data-preview='true'] span {
-    color: var(--hangar-gold);
+    color: #c4b5fd;
   }
   .turn button {
     width: 2.75rem;
@@ -1031,7 +1028,7 @@
     cursor: pointer;
   }
   .turn button:hover {
-    border-color: var(--hangar-gold);
+    border-color: #a78bfa;
   }
 
   /* Lit slab: the HUD's faceted plate with an upper-left bevel and a teal rim low right. */
@@ -1105,26 +1102,12 @@
     box-shadow: inset 0 -2px 0 #5eead4;
   }
   .action {
-    border: 0;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 45%), transparent 46%),
-      linear-gradient(
-        180deg,
-        var(--hangar-gold-hi),
-        var(--hangar-gold) 38%,
-        #f59e0b 74%,
-        var(--hangar-gold-deep)
-      );
-    color: #1c1204;
-    font-weight: 700;
-    clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+    border-color: rgb(167 139 250 / 65%);
+    background: linear-gradient(180deg, rgb(167 139 250 / 22%), rgb(167 139 250 / 8%));
   }
-  .action:hover:not(:disabled) {
-    filter: brightness(1.1);
-  }
-  .action:focus-visible {
-    outline: 2px solid #0f766e;
-    outline-offset: -5px;
+  .action[aria-pressed='true'] {
+    border-color: #5eead4;
+    background: linear-gradient(180deg, rgb(94 234 212 / 22%), rgb(94 234 212 / 6%));
   }
   .action:disabled {
     opacity: 0.5;
@@ -1246,8 +1229,8 @@
       background-color 120ms ease;
   }
   .module-card.is-tried {
-    border-color: var(--hangar-gold);
-    background: rgb(252 211 77 / 12%);
+    border-color: #a78bfa;
+    background: rgb(167 139 250 / 12%);
     transform: translateY(-2px);
   }
   .module-card.is-equipped {
@@ -1265,7 +1248,7 @@
     cursor: pointer;
   }
   .module-look:focus-visible {
-    outline: 2px solid rgb(252 211 77 / 80%);
+    outline: 2px solid rgb(167 139 250 / 80%);
     outline-offset: 2px;
   }
   .module-render {
@@ -1332,10 +1315,8 @@
     place-items: center;
     min-height: 2.25rem;
     border: 0;
-    background:
-      linear-gradient(180deg, rgb(255 255 255 / 45%), transparent 46%),
-      linear-gradient(180deg, var(--hangar-gold-hi), var(--hangar-gold) 38%, #f59e0b);
-    color: #1c1204;
+    background: linear-gradient(180deg, #b9a3ff, #8b6cf0);
+    color: #0b0620;
     font-size: 0.86rem;
     font-weight: 700;
     letter-spacing: 0.18em;
@@ -1344,7 +1325,7 @@
     clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
   }
   .module-tag:hover {
-    filter: brightness(1.1);
+    background: linear-gradient(180deg, #d3c5ff, #a78bfa);
   }
   .module-tag:focus-visible {
     outline: 2px solid #f8fafc;
@@ -1354,9 +1335,6 @@
     background: rgb(148 163 184 / 22%);
     color: #cbd5e1;
     cursor: not-allowed;
-  }
-  .module-tag:disabled {
-    filter: none;
   }
   .is-equipped .module-tag {
     background: rgb(94 234 212 / 16%);

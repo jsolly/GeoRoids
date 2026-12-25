@@ -260,7 +260,7 @@ export class MeteorScene {
       const turn = rollTurn(seed, frame.time * spin + seed);
       // Cracked but whole: the outline is the size that hits.
       const form = rockForms.rock(seed, ROCK_MINERAL.slag, 0, [1, 0, 0]);
-      rockForms.face(form, turn, METEOR.radius);
+      rockForms.face(form, turn);
       pushRock(frame, x, y, METEOR.radius, turn, {
         form,
         mineral: ROCK_MINERAL.slag,

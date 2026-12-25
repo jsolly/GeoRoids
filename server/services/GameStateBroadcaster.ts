@@ -80,16 +80,12 @@ function messageType(message: unknown): string | undefined {
 type OutboundClass = 'snapshot' | 'event' | 'control';
 type OutboundSendResult = 'sent' | 'skipped-pressure' | 'closed-pressure' | 'not-open';
 const OUTBOUND_FRAME_HEADER_RESERVE_BYTES = 10;
+// Eight snapshots pipeline a 30 Hz stream through ordinary round-trip latency.
 // Applied acknowledgments bound bytes already accepted by TCP, which are absent
 // from ws.bufferedAmount. At 125,000 bytes/s, 64 KiB drains in about 524 ms.
-// What a slow link has to drain is bytes, so no count of snapshots is a bound:
-// a trip of 150 ms each way always has nine or more of them unacknowledged.
 const SNAPSHOT_APPLIED_WINDOW_BYTES = 64 * 1024;
-// A link that has acknowledged nothing for this long is sent no more. At 150 ms
-// each way, 30 ms of jitter and a lost segment's 400 ms resend on both legs, an
-// honest acknowledgment takes 1160 ms; a pilot sent nothing meanwhile would hear
-// of a knocked rock that much later.
-const SNAPSHOT_APPLIED_OFFER_MAX_AGE_MS = 1200;
+const SNAPSHOT_APPLIED_WINDOW_FRAMES = 8;
+const SNAPSHOT_APPLIED_OFFER_MAX_AGE_MS = 750;
 const SNAPSHOT_APPLIED_TIMEOUT_MS = 6000;
 const SNAPSHOT_LARGE_APPLIED_TIMEOUT_MS = 10_000;
 
@@ -476,7 +472,8 @@ export class GameStateBroadcaster {
       recipient.recoverySequence !== undefined ||
       large ||
       (!recipient.resyncRequested &&
-        (recipient.outstandingBytes >= SNAPSHOT_APPLIED_WINDOW_BYTES ||
+        (recipient.flights.length >= SNAPSHOT_APPLIED_WINDOW_FRAMES ||
+          recipient.outstandingBytes >= SNAPSHOT_APPLIED_WINDOW_BYTES ||
           (oldest && now - oldest.submittedAt >= SNAPSHOT_APPLIED_OFFER_MAX_AGE_MS)))
     ) {
       recordOutbound('snapshot', 'pressure-skipped', 0, bufferedBytes(ws));
@@ -500,7 +497,10 @@ export class GameStateBroadcaster {
       // One indivisible large frame may travel alone, never as a growing queue.
       return recipient.flights.length === 0;
     }
-    return recipient.outstandingBytes + bytes <= SNAPSHOT_APPLIED_WINDOW_BYTES;
+    return (
+      recipient.flights.length < SNAPSHOT_APPLIED_WINDOW_FRAMES &&
+      recipient.outstandingBytes + bytes <= SNAPSHOT_APPLIED_WINDOW_BYTES
+    );
   }
 
   /** Cumulative application credit belongs to the currently owning socket. */

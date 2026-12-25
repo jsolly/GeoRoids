@@ -324,7 +324,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         'laser',
         side,
         loadout.laser,
-        { at: seat(gun), axis: [0.3, 0.1, 1], travel: 0.5 },
+        { at: seat(gun), axis: [0.25, 0, 1], travel: 0.34 },
         23,
         (s) => s.within({ at: seat(gun), scale: scale * 1.45 }, () => s.cast(loadout.laser))
       )

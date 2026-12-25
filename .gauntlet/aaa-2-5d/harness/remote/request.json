@@ -1,22 +1,41 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-head",
-      "case": "head",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-base",
-      "case": "base",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 20
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; D=$PWD; if [ \"$REMOTE_CASE\" = base ]; then D=$BESIDE_DIR; fi; for i in 1 2 3; do node \"$HARNESS_DIR/stack.mjs\" start --checkout \"$D\" --client-port 4320 --netem --delay 150 --jitter 30 --loss 0.02; code=0; node \"$HARNESS_DIR/sync.mjs\" --client-port 4320 --out \"$PWD/results/$i\" > results/$i.log 2>&1 || code=$?; echo \"RUN $i exit $code\" | tee -a results/exits.txt; tail -30 results/$i.log; node \"$HARNESS_DIR/stack.mjs\" stop --client-port 4320 || true; done",
-  "askedAt": 1798161810336,
-  "target": "39df061d1948d3880e9b60f51f27333da785116e",
-  "beside": "3275ea8db8c7ebaa0089813a98d4ae417b677bca"
+  "port": 4480,
+  "stackArgs": [
+    "--netem",
+    "--delay",
+    "75",
+    "--loss",
+    "0.02"
+  ],
+  "command": "'node' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s/sync-run.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/sync-bad2' '--world-renderer' 'webgl2'",
+  "askedAt": 1798161901221,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s"
+    ],
+    "links": [
+      [
+        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/bad",
+        "."
+      ],
+      [
+        "/home/user/wt-speed-terrain/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "cd076c162b6b00cda6540ef23815fa3fe5bcd74c with uncommitted edits"
 }

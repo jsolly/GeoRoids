@@ -61,7 +61,7 @@ for (const profile of profiles) for (const kit of ['scout', 'hauler']) {
   note(JSON.stringify({ errors: closed?.errors, video: closed?.video, audio: closed?.audio?.results?.length }));
   try {
     const a = s.marks.find((m) => m.name === 'clip-start'); const b = s.marks.find((m) => m.name === 'clip-end');
-    muxClip({ video: closed.video, audio: closed.audio, videoStartEpoch: closed.videoStartEpoch, startEpoch: a.epoch, endEpoch: b.epoch, output: join(out, 'clip.mp4') });
+    muxClip({ video: closed.video, audio: closed.audio, videoStartEpoch: closed.videoStartEpoch, startEpoch: a.epoch, endEpoch: b.epoch + 300, out: join(out, 'clip.mp4'), workDir: join(out, '.work') });
   } catch (e) { note(`clip ${e.message}`); }
 }
 writeFileSync(join(HERE, 'out', 'log.json'), JSON.stringify(log, null, 1));

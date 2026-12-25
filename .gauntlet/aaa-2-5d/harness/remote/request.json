@@ -10,7 +10,7 @@
   "port": 4460,
   "stackArgs": [],
   "command": "'node' 'fly.mjs' 'desktop,phone'",
-  "askedAt": 1798172610813,
+  "askedAt": 1798172702130,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/crit-ships-r12",
     "folders": [

@@ -1762,14 +1762,14 @@
     }
     .systems :global(.stat-bars) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.5rem 0.75rem;
+      gap: 0.5rem 0.65rem;
     }
     /* A changed figure and its change stand together in half a phone's width, clear of the name. */
     .systems :global(.stat .value) {
-      gap: 0.25rem;
+      gap: 0.2rem;
     }
     .systems :global(.stat .delta) {
-      font-size: 0.78rem;
+      font-size: 0.74rem;
     }
     /* An odd count gives the hull the first row, so no row is left half empty. */
     .systems :global(.stat:first-child:nth-last-child(odd)) {

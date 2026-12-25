@@ -200,9 +200,13 @@ export function mountKey(page: Page, slot: LoadoutSlot): Locator {
   return page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`);
 }
 
-/** The lines of text on `key` that run past its left or right edge, by more than a pixel's rounding. */
+/**
+ * The lines of text on `key` that run past its left or right edge, by more than a pixel's rounding,
+ * once the page's own fonts are in: until then a stand-in of another width holds their place.
+ */
 export async function spillOver(key: Locator): Promise<string[]> {
-  return await key.evaluate((host) => {
+  return await key.evaluate(async (host) => {
+    await document.fonts.ready;
     const { left, right } = host.getBoundingClientRect();
     const spilled: string[] = [];
     const texts = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);

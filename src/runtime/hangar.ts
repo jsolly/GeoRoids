@@ -115,6 +115,7 @@ export interface HangarView {
   readonly pending: boolean;
   readonly loadout: ShipLoadout;
   readonly utility: HaulerUtilityId | null;
+  /** The ship as fitted, against the hull as it was built. */
   readonly systems: readonly HangarStatRow[];
   readonly slots: readonly HangarSlotView[];
   readonly equipment: readonly HangarItemView[];
@@ -402,7 +403,7 @@ export function readHangarView(): HangarView {
     pending: pending !== null,
     loadout,
     utility: kitId === 'hauler' && player ? haulerUtilityOf(player.ship) : null,
-    systems: freezeRows(hangarStatRows(kitId, loadout, loadout, null)),
+    systems: freezeRows(hangarStatRows(kitId, STOCK_LOADOUT, loadout, null)),
     slots: Object.freeze(slots),
     equipment: Object.freeze(readEquipment(kitId, loadout, player)),
     satellites: Object.freeze(readSatellites(player)),

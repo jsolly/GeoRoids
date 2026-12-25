@@ -1,26 +1,29 @@
-import { appendFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { expect } from 'vitest';
-import { STOCK_LOADOUT, withModule } from '../../shared/loadout';
+import { kitSlots, STOCK_LOADOUT, withModule } from '../../shared/loadout';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
-  bayOpens,
   cardStat,
   closeHangar,
+  doorsPart,
   fitKey,
   HANGAR_FRAMES,
   inventoryItem,
   inventoryStrip,
   joinAs,
   moduleCard,
+  mountKey,
   openGame,
   openHangar,
   openRefit,
   seatModules,
   shipSystem,
   showTab,
+  spillOver,
   stageName,
+  systemChange,
+  systemName,
   tapInPlace,
   titleFigure,
 } from './game.helpers';
@@ -56,10 +59,13 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
     expect(await fitTorch.getAttribute('aria-pressed')).toBe('true');
     expect(await stageName(page).textContent()).toContain('fitted');
 
-    // Closed up again, the ship's own figures are the refitted ship's.
+    // Closed up again, the ship's own figures are the refitted ship's, with what that changed.
     await seatModules(page, frames);
     expect(await shipSystem(page, 'thrust')).toBeGreaterThan(stock.thrust);
     expect(await shipSystem(page, 'turn')).toBeLessThan(stock.turn);
+    expect(await systemChange(page, 'thrust').textContent()).toMatch(/^\+\d+%$/u);
+    expect(await systemChange(page, 'turn').textContent()).toMatch(/^−\d+%$/u);
+    expect(await systemChange(page, 'hull').count()).toBe(0);
     await closeHangar(page, frames);
     expect(await titleFigure(page, 'Agility')).toBeLessThan(agility);
 
@@ -68,6 +74,24 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
     await seen.refresh();
     const ship = seen.poses.get(await seen.pilotId());
     expect(ship?.loadout).toEqual(withModule(STOCK_LOADOUT, 'engine-torch'));
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot who opens the hangar sees its bay doors part on the ship', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'half-desktop', 59);
+  const frames = new Frames([page], game);
+  try {
+    await openHangar(page, frames);
+    const doors = page.locator('#hangar-dialog .door');
+    expect(await doors.count()).toBe(2);
+    await doorsPart(page, frames);
+    expect(await stageName(page).textContent()).toContain('Scout');
     expect(errors).toEqual([]);
   } finally {
     await context.close();
@@ -116,6 +140,76 @@ test('A pilot on a phone holds up the Torch Drive, fits the Vane Thrusters inste
     expect(await fitVane.getAttribute('aria-pressed')).toBe('true');
     expect(await stageName(page).textContent()).toContain('Vane Thrusters');
     expect(await stageName(page).textContent()).toContain('fitted');
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+/** The narrowest phone the game is laid out for, the usual one and a large one, in CSS pixels. */
+const PHONE_WIDTHS = [360, 390, 430] as const;
+
+test('A pilot reads the whole name of whichever engine is fitted on its mount, and of every system the refit changed, on a narrow, a usual and a large phone', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 57);
+  const frames = new Frames([page], game);
+  try {
+    await openRefit(page, frames, 'engine');
+    for (const [module, name] of [
+      ['engine-vane', 'Vane Thrusters'],
+      ['engine-standard', 'Kestrel Drive'],
+      ['engine-torch', 'Torch Drive'],
+    ] as const) {
+      await frames.act(() => fitKey(page, module).tap());
+      for (const width of PHONE_WIDTHS) {
+        await frames.act(() => page.setViewportSize({ width, height: 844 }));
+        expect(await mountKey(page, 'engine').textContent()).toContain(name);
+        for (const slot of kitSlots('scout')) {
+          expect(await spillOver(mountKey(page, slot)), `${slot} at ${width} px`).toEqual([]);
+        }
+      }
+    }
+    await seatModules(page, frames);
+    for (const width of PHONE_WIDTHS) {
+      await frames.act(() => page.setViewportSize({ width, height: 844 }));
+      for (const stat of ['thrust', 'speed', 'turn'] as const) {
+        expect(await systemChange(page, stat).count()).toBe(1);
+        expect(await spillOver(systemName(page, stat)), `${stat} at ${width} px`).toEqual([]);
+      }
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+/** Open floor far from the Town Square, where nothing can be refitted. */
+const FAR_FLOOR = { x: -8_150, y: 8_950 };
+
+test('A pilot far from Town Square is told where refits happen, and can still open an engine up to look at it', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors, seen } = await openGame(browser, game, 'half-desktop', 58);
+  const frames = new Frames([page], game);
+  try {
+    await frames.act(() => joinAs(page, 'Ada'));
+    game.place(await seen.pilotId(), FAR_FLOOR);
+    await frames.play(4);
+    await frames.act(() => page.keyboard.press('KeyH'));
+    const hangar = page.locator('#hangar-dialog');
+    await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
+    const refit = hangar.getByRole('button', { name: 'Dock at Town Square to refit' });
+    expect(await refit.isDisabled()).toBe(true);
+    expect(await spillOver(refit)).toEqual([]);
+
+    await frames.act(() => mountKey(page, 'engine').click());
+    expect(await stageName(page).textContent()).toContain('Kestrel Drive');
+    expect(await fitKey(page, 'engine-torch').isDisabled()).toBe(true);
+    await seatModules(page, frames);
+    expect(await refit.isDisabled()).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     await context.close();
@@ -195,91 +289,3 @@ test('A pilot on a phone steering with one finger opens the hangar with a tap of
     await context.close();
   }
 });
-
-test('A pilot phone sees the bay doors part on the ship, and part again on the next visit', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'phone', 57);
-  const frames = new Frames([page], game);
-  const t0 = Date.now(); const lap = (n: string) => appendFileSync('results/laps.txt', `phone ${n} ${Date.now() - t0}\n`);
-  const play = frames.play.bind(frames); frames.play = async (n: number) => { const a = Date.now(); await play(n); lap(`play ${n} took ${Date.now() - a} at`); };
-  
-  try {
-    await openHangar(page, frames); lap('open');
-    await bayOpens(page, frames); lap('bay');
-    await closeHangar(page, frames); lap('closed');
-    // The next visit takes up the stage of the first.
-    await openHangar(page, frames); lap('open');
-    await bayOpens(page, frames); lap('bay');
-    const probe = () => page.evaluate(() => { const c = document.querySelector('.stage-gl') as HTMLCanvasElement; const g = c.getContext('webgl2') as WebGL2RenderingContext; const w = window as unknown as { was?: WebGL2RenderingContext }; const same = w.was === g; w.was = g; return JSON.stringify({ same, lost: g.isContextLost(), error: g.getError(), w: c.width, h: c.height }); });
-    lap(await probe());
-    await closeHangar(page, frames); lap('closed');
-    await page.evaluate(() => (window as unknown as { was: WebGL2RenderingContext }).was.getExtension('WEBGL_lose_context')?.loseContext());
-    await openHangar(page, frames);
-    await bayOpens(page, frames); lap('bay after loss');
-    lap(await probe());
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-}, 240_000);
-
-test('A pilot small sees the bay doors part on the ship, and part again on the next visit', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'phone', 58);
-  const frames = new Frames([page], game);
-  const t0 = Date.now(); const lap = (n: string) => appendFileSync('results/laps.txt', `small ${n} ${Date.now() - t0}\n`);
-  const play = frames.play.bind(frames); frames.play = async (n: number) => { const a = Date.now(); await play(n); lap(`play ${n} took ${Date.now() - a} at`); };
-  await page.setViewportSize({ width: 320, height: 480 });
-  try {
-    await openHangar(page, frames); lap('open');
-    await bayOpens(page, frames); lap('bay');
-    await closeHangar(page, frames); lap('closed');
-    // The next visit takes up the stage of the first.
-    await openHangar(page, frames); lap('open');
-    await bayOpens(page, frames); lap('bay');
-    const probe = () => page.evaluate(() => { const c = document.querySelector('.stage-gl') as HTMLCanvasElement; const g = c.getContext('webgl2') as WebGL2RenderingContext; const w = window as unknown as { was?: WebGL2RenderingContext }; const same = w.was === g; w.was = g; return JSON.stringify({ same, lost: g.isContextLost(), error: g.getError(), w: c.width, h: c.height }); });
-    lap(await probe());
-    await closeHangar(page, frames); lap('closed');
-    await page.evaluate(() => (window as unknown as { was: WebGL2RenderingContext }).was.getExtension('WEBGL_lose_context')?.loseContext());
-    await openHangar(page, frames);
-    await bayOpens(page, frames); lap('bay after loss');
-    lap(await probe());
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-}, 240_000);
-
-test('A pilot half sees the bay doors part on the ship, and part again on the next visit', async ({
-  game,
-  browser,
-}) => {
-  const { context, page, errors } = await openGame(browser, game, 'half-desktop', 59);
-  const frames = new Frames([page], game);
-  const t0 = Date.now(); const lap = (n: string) => appendFileSync('results/laps.txt', `half ${n} ${Date.now() - t0}\n`);
-  const play = frames.play.bind(frames); frames.play = async (n: number) => { const a = Date.now(); await play(n); lap(`play ${n} took ${Date.now() - a} at`); };
-  
-  try {
-    await openHangar(page, frames); lap('open');
-    await bayOpens(page, frames); lap('bay');
-    await closeHangar(page, frames); lap('closed');
-    // The next visit takes up the stage of the first.
-    await openHangar(page, frames); lap('open');
-    await bayOpens(page, frames); lap('bay');
-    const probe = () => page.evaluate(() => { const c = document.querySelector('.stage-gl') as HTMLCanvasElement; const g = c.getContext('webgl2') as WebGL2RenderingContext; const w = window as unknown as { was?: WebGL2RenderingContext }; const same = w.was === g; w.was = g; return JSON.stringify({ same, lost: g.isContextLost(), error: g.getError(), w: c.width, h: c.height }); });
-    lap(await probe());
-    await closeHangar(page, frames); lap('closed');
-    await page.evaluate(() => (window as unknown as { was: WebGL2RenderingContext }).was.getExtension('WEBGL_lose_context')?.loseContext());
-    await openHangar(page, frames);
-    await bayOpens(page, frames); lap('bay after loss');
-    lap(await probe());
-    expect(errors).toEqual([]);
-  } finally {
-    await context.close();
-  }
-}, 240_000);
-

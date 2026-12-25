@@ -2,14 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-hangar",
-      "case": "hangar",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command-wide-hangar",
+      "case": "wide-hangar",
+      "runner": "macos-15",
+      "minutes": 30
+    },
+    {
+      "id": "command-phone-hangar-hands",
+      "case": "phone-hangar-hands",
+      "runner": "macos-15",
+      "minutes": 30
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && (npx vitest run --config config/testing/vitest.ts tests/game/hangar.test.ts -t \"bay doors\" > results/out.txt; grep -v version results/out.txt | tail -40 > results/tail.txt; rm results/out.txt)",
-  "askedAt": 1798180359316,
-  "target": "e56be839787fc084e9788109237cd31df86d7308 with uncommitted edits"
+  "collect": "sout",
+  "command": "P=${REMOTE_CASE%%-*}; R=; if [ \"$P\" = calm ]; then P=wide; R=--reduced-motion; fi; node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles $P --scenarios ${REMOTE_CASE#*-} --settle 4 $R",
+  "askedAt": 1798180518771,
+  "target": "546f9c1cc7dc9e4742c9a978e1718b30edb306c1"
 }

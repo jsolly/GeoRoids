@@ -174,19 +174,11 @@ export interface HangarStatRow {
   readonly stockFill: number | null;
 }
 
-/** A number's writer for each count of decimals: making one takes far longer than using it. */
-const WRITERS = new Map<number, Intl.NumberFormat>();
-
 function format(value: number, digits: number): string {
-  let writer = WRITERS.get(digits);
-  if (!writer) {
-    writer = new Intl.NumberFormat('en-US', {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    });
-    WRITERS.set(digits, writer);
-  }
-  return writer.format(value);
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
 }
 
 function compareRow(

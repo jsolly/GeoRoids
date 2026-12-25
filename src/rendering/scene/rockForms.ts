@@ -224,6 +224,23 @@ class RockForms {
     }
   }
 
+  /**
+   * Cut rocks before anything draws them, until `until` (a `performance.now()` time); true once
+   * none is left. The title's launch spends its covered frames on the rocks it lands among.
+   */
+  cutUntil(rocks: Iterable<{ seed: number; mineral: number }>, until: number): boolean {
+    for (const { seed, mineral } of rocks) {
+      if (this.cuts.has(seed * 8 + mineral)) {
+        continue;
+      }
+      if (performance.now() >= until) {
+        return false;
+      }
+      this.cut(seed, mineral);
+    }
+    return true;
+  }
+
   private cut(seed: number, mineral: number): RockCut {
     const rock = seed * 8 + mineral;
     let cut = this.cuts.get(rock);

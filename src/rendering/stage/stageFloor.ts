@@ -12,7 +12,6 @@ import { TERRAIN } from '../../../shared/terrainConfig';
 import type { ShipKitId } from '../../../shared-types';
 import { marchHeightGrid, traceContourRails } from '../../physics/terrain/contours';
 import {
-  CONTOUR_INK,
   type ContourInkStyle,
   contourInk,
   type FloorLightSample,
@@ -36,6 +35,10 @@ export interface StageInk {
   readonly ringRadius: number;
   readonly ringWidth: number;
   readonly ringStrength: number;
+  /** A pool of quiet floor behind the hero, so its outline stands clear of the lines. */
+  readonly shadeX: number;
+  readonly shadeY: number;
+  readonly shadeRadius: number;
   readonly alpha: number;
   /** Play's floor-light rows (`FLOOR_LIGHT_ROW` floats each): the ships light the floor around them. */
   readonly lights: Float32Array;
@@ -91,9 +94,15 @@ export const FLOOR_INK = {
   ringColor: hexToRgb('#CCFBF1'),
   ringGain: 1.1,
   /** Share of the ink left far from the turntable. */
-  farFloor: 0.16,
-  /** Widest a floor line reaches from its core, in CSS pixels (index lines are the widest). */
-  reach: CONTOUR_INK.indexHalfWidth + CONTOUR_INK.indexGlow * 2.5 + 1,
+  farFloor: 0.1,
+  /** Share of the ink the quiet pool behind the hero takes at its middle. */
+  shade: 0.82,
+  /** How far a line's glow is drawn, in glow radii: past this nothing of it shows. */
+  glowReach: 2.5,
+  /** Lines keep play's width this far down the camera's view, past where a launch lands; beyond it they thin with distance, or their glow would smear the horizon. */
+  full: 1100,
+  /** Core half width no line goes under, in CSS pixels: from there it fades instead. */
+  finest: 0.5,
 } as const;
 
 export const CHANNELS = [0, 1, 2] as const;
@@ -117,13 +126,15 @@ export function floorInk(
   litInk(line, lightSample, out);
   const fade = Math.hypot(x - ink.focusX, y - ink.focusY) / ink.fadeRadius;
   const near = FLOOR_INK.farFloor + (1 - FLOOR_INK.farFloor) * Math.exp(-fade * fade);
+  const sd = Math.hypot(x - ink.shadeX, y - ink.shadeY) / ink.shadeRadius;
+  const quiet = 1 - FLOOR_INK.shade * Math.exp(-sd * sd);
   const rd = (Math.hypot(x - ink.ringX, y - ink.ringY) - ink.ringRadius) / ink.ringWidth;
   const ring = Math.exp(-rd * rd) * ink.ringStrength;
   const flash = Math.min(1, ring);
   for (const c of CHANNELS) {
     out.color[c] += (FLOOR_INK.ringColor[c] - out.color[c]) * flash;
   }
-  out.alpha = (out.alpha * near + ring * FLOOR_INK.ringGain) * ink.alpha;
+  out.alpha = (out.alpha * near * quiet + ring * FLOOR_INK.ringGain) * ink.alpha;
   return out;
 }
 
@@ -138,10 +149,12 @@ float floorInk(vec2 p, inout vec3 color, float alpha) {
   alpha *= pocket;
   float fade = length(p - u_ink[0].xy) / u_ink[0].z;
   float near = ${glslFloat(FLOOR_INK.farFloor)} + ${glslFloat(1 - FLOOR_INK.farFloor)} * exp(-fade * fade);
+  float sd = length(p - u_ink[2].yz) / u_ink[2].w;
+  float quiet = 1.0 - ${glslFloat(FLOOR_INK.shade)} * exp(-sd * sd);
   float rd = (length(p - u_ink[1].xy) - u_ink[1].z) / u_ink[1].w;
   float ring = exp(-rd * rd) * u_ink[2].x;
   color = mix(color, ${glslVec3(FLOOR_INK.ringColor)}, min(1.0, ring));
-  return (alpha * near + ring * ${glslFloat(FLOOR_INK.ringGain)}) * u_ink[0].w;
+  return (alpha * near * quiet + ring * ${glslFloat(FLOOR_INK.ringGain)}) * u_ink[0].w;
 }`;
 
 /** How much of play's rim a stage rock's edge-on facet takes. */
@@ -191,9 +204,9 @@ export function packInk(ink: StageInk, out: Float32Array): Float32Array {
     ink.ringRadius,
     ink.ringWidth,
     ink.ringStrength,
-    0,
-    0,
-    0,
+    ink.shadeX,
+    ink.shadeY,
+    ink.shadeRadius,
   ]);
   return out;
 }

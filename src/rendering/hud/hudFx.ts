@@ -1,6 +1,11 @@
 import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
-import { playPayoutLanded } from '../../audio/worldSounds';
+import {
+  playPayoutCount,
+  playPayoutFlight,
+  playPayoutLanded,
+  playPayoutStamp,
+} from '../../audio/worldSounds';
 import { formatPoints } from '../../utils/formatPoints';
 import { localHit } from '../localHit';
 import { payoutMoment } from '../payoutMoment';
@@ -24,11 +29,13 @@ const GATHER_RUN_UP_MAX_MS = 6500;
 /** The figure's pop-in at the source, and the punch each later installment gives it. */
 const POP_MS = 260;
 const BUMP_MS = 200;
-/** A delivered rock's figure counts up from nothing over this long, while it pops. */
+/** A delivered rock's figure counts up from nothing over this long, while it pops, and is stamped as it arrives. */
 const COUNT_UP_MS = 340;
-/** The word over a rich haul slams down this long after the figure, over this long. */
-const STAMP_AT_MS = 150;
+/** The word over a rich haul slams down over this long, and lands with the full amount. */
 const STAMP_MS = 150;
+const STAMP_AT_MS = COUNT_UP_MS - STAMP_MS;
+/** Steps the figure is heard counting up in. */
+const COUNT_STEPS = 7;
 /** What each crewmate earned stays over their ship this long. */
 const SHARE_MS = 1500;
 /** The figure's flight on its arc into the credits counter. */
@@ -69,7 +76,7 @@ const TIERS = [
   { from: 3000, size: 1.6, hold: 1300, pieces: 2.4, glow: 1, word: 'MOTHER LODE' },
   { from: 1000, size: 1.4, hold: 1050, pieces: 1.9, glow: 0.8, word: 'BIG HAUL' },
   { from: 100, size: 1.15, hold: 620, pieces: 1.3, glow: 0.4, word: null },
-  { from: 0, size: 0.9, hold: 260, pieces: 0.7, glow: 0.15, word: null },
+  { from: 0, size: 0.9, hold: 400, pieces: 0.7, glow: 0.15, word: null },
 ] as const;
 type Tier = (typeof TIERS)[number];
 
@@ -101,6 +108,8 @@ interface Payout {
   banked: boolean;
   /** The crewmates the furnace paid for the rock too; any at all makes it a crew haul. */
   shares: readonly CrewShare[];
+  /** Of `COUNT_STEPS`, how many of its count's steps have been heard. */
+  counted: number;
   born: number;
   lastRise: number;
   /** When it left for the counter; NaN while it gathers at its source. */
@@ -261,6 +270,11 @@ function payoutCaption(beat: Payout): string {
   return words.toUpperCase();
 }
 
+/** The share of its amount a furnace's figure shows `age` ms after it burst. */
+function countedShare(age: number): number {
+  return 1 - (1 - Math.min(1, age / COUNT_UP_MS)) ** 2;
+}
+
 function captionPx(tier: Tier, compact: boolean): number {
   return (compact ? 14 : 18) * Math.max(1, tier.size * 0.85);
 }
@@ -353,6 +367,9 @@ export class HudFx {
     this.claimDelivery(now);
 
     const beat = this.gathering;
+    if (beat?.furnace === true) {
+      this.voiceCount(beat, now);
+    }
     // A rock still on its way in joins the cargo already banked, so the pair is one payout.
     const runUp = pilot.tow !== null && pilot.tow.distance < RUN_UP_RANGE;
     const hold = rewardTier(beat?.amount ?? 0).hold;
@@ -363,6 +380,9 @@ export class HudFx {
       beat.from.x = Number.NaN;
       this.flying.push(beat);
       this.gathering = null;
+      if (beat.furnace) {
+        playPayoutFlight();
+      }
     }
     for (let index = this.flying.length - 1; index >= 0; index--) {
       const flyer = this.flying[index] as Payout;
@@ -441,6 +461,20 @@ export class HudFx {
     }
   }
 
+  /** A coin for every step the figure climbs, and the stamp on the frame it shows the whole amount. */
+  private voiceCount(beat: Payout, now: number): void {
+    const step = Math.floor(countedShare(now - beat.born) * COUNT_STEPS);
+    if (step <= beat.counted) {
+      return;
+    }
+    beat.counted = step;
+    if (step === COUNT_STEPS) {
+      playPayoutStamp(rewardTier(beat.amount).glow);
+    } else {
+      playPayoutCount(step / COUNT_STEPS);
+    }
+  }
+
   private gather(amount: number, ship: HudFxShip, now: number): void {
     const beat = this.gathering;
     if (beat) {
@@ -463,6 +497,7 @@ export class HudFx {
       material: claim?.material ?? null,
       banked: claim === null && ship.intake !== null,
       shares: claim?.shares ?? [],
+      counted: 0,
       born: now,
       lastRise: now,
       flyAt: Number.NaN,
@@ -716,7 +751,7 @@ export class HudFx {
       this.burst(ctx, p0.x, p0.y, big * 0.8, 1 - bumpAge / BUMP_MS, ink);
     }
     // Counted out as it bursts; an installment that joins later shows at once, with its punch.
-    const counted = beat.furnace ? 1 - (1 - Math.min(1, age / COUNT_UP_MS)) ** 2 : 1;
+    const counted = beat.furnace ? countedShare(age) : 1;
     const shown = Math.max(1, Math.round(beat.amount * counted));
     this.figure(ctx, `+${formatPoints(shown)}`, p0.x, p0.y, big * (pop + bump), 1);
     if (beat.furnace) {

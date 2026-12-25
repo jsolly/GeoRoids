@@ -2,20 +2,50 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-a",
-      "case": "a",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     },
     {
-      "id": "command-b",
-      "case": "b",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-tools",
+      "case": "tools",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-multiplayer",
+      "case": "multiplayer",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-universe-map",
+      "case": "universe-map",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
+    },
+    {
+      "id": "command-server",
+      "case": "server",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "collect": "results",
-  "command": "set -u\nH=.gauntlet/aaa-2-5d/harness\nmkdir -p results\nnode $H/stack.mjs start --checkout . --client-port 4330 --server-port 4331 --netem --netem-port 4332 --delay 150 --jitter 30 --loss 0.02 > results/stack.log 2>&1 || { tail -40 results/stack.log; exit 90; }\nnode $H/sync.mjs --client-port 4330 --out results/sync > results/sync.log 2>&1; code=$?\ntail -60 results/sync.log\nnode $H/stack.mjs stop --client-port 4330 >> results/stack.log 2>&1\nexit $code",
-  "askedAt": 1798174327084,
-  "target": "3275ea8db8c7ebaa0089813a98d4ae417b677bca"
+  "collect": "results.json",
+  "command": "if [ $REMOTE_CASE = server ]; then TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results.json; else npm run build && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results.json tests/game/$REMOTE_CASE.test.ts; fi",
+  "askedAt": 1798174358618,
+  "target": "02431611d66ddc878ebd011cc3ee7836097c8335"
 }

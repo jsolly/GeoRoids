@@ -4,6 +4,7 @@ import { STOCK_LOADOUT, withModule } from '../../shared/loadout';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
+  bayOpens,
   cardStat,
   closeHangar,
   fitKey,
@@ -188,6 +189,28 @@ test('A pilot on a phone steering with one finger opens the hangar with a tap of
     await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
     await touch('touchEnd', [steering]);
     expect(await hangar.isVisible()).toBe(true);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+// The slowest of these: each picture of the ship takes seconds without a graphics card, so the phone
+// is a small one on its side, whose stage has the fewest pixels to draw.
+test('A pilot on a small phone sees the bay doors part on the ship, and part again on the next visit', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone', 57);
+  const frames = new Frames([page], game);
+  try {
+    await frames.act(() => page.setViewportSize({ width: 568, height: 320 }));
+    await openHangar(page, frames);
+    await bayOpens(page, frames);
+    await closeHangar(page, frames);
+    // The next visit takes up the stage of the first.
+    await openHangar(page, frames);
+    await bayOpens(page, frames);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

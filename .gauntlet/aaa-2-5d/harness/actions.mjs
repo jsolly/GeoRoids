@@ -1220,15 +1220,6 @@ export const actions = {
    * screen's own data attributes (data-backend, -exploded, -selected, -loadout, -snaps) and on
    * the stage standing still (data-motion).
    */
-  async leaveHangar(ctx) {
-    await ctx.observer.press('#hangar-close');
-    for (const [name, ms] of [['leaving-a', 60], ['leaving-b', 250], ['left', 1200]]) {
-      await sleep(ms);
-      await captureIf(ctx, name);
-    }
-    return { achieved: true };
-  },
-
   async hangar(ctx, step) {
     const { observer } = ctx;
     const { page } = observer;
@@ -1237,10 +1228,10 @@ export const actions = {
     const slot = step.slot ?? 'engine';
     const timeout = 20_000;
     const root = page.locator('[data-hangar]');
-    if (step.sound !== undefined && !step.inPlay && ctx.session.options.sound) {
+    if (step.sound !== undefined && ctx.session.options.sound) {
       await observer.setPreference(UI.soundToggle, step.sound);
     }
-    await observer.press(step.inPlay ? (observer.touch ? '#hangar-chip' : '#hangar-dock') : '#open-hangar');
+    await observer.press('#open-hangar');
     await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
     await sleep(step.heroMs ?? 2200);
     await hangarStill(page);

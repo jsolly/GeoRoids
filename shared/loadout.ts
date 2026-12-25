@@ -18,6 +18,8 @@ interface ModuleEffect {
   readonly mass?: number;
   readonly thrust?: number;
   readonly turn?: number;
+  /** Top speed, in free cruise and on a rail alike. */
+  readonly speed?: number;
   /** Time between sustained shots. Above 1 fires slower. */
   readonly fireInterval?: number;
   readonly rockDamage?: number;
@@ -69,15 +71,15 @@ const MODULE_LIST = [
     id: 'engine-torch',
     slot: 'engine',
     name: 'Torch Drive',
-    role: 'Hard acceleration for hauling runs; wide turns.',
-    effect: { thrust: 1.35, turn: 0.82 },
+    role: 'Fast off the mark and on the long run; wide turns.',
+    effect: { thrust: 1.35, turn: 0.82, speed: 1.12 },
   },
   {
     id: 'engine-vane',
     slot: 'engine',
     name: 'Vane Thrusters',
     role: 'Pivots on the spot for dogfights and tight fields.',
-    effect: { thrust: 0.88, turn: 1.35 },
+    effect: { thrust: 0.88, turn: 1.35, speed: 0.95 },
   },
   {
     id: 'laser-standard',

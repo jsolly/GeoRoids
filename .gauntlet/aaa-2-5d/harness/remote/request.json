@@ -1,39 +1,40 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-new-0",
-      "case": "new-0",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-new-200",
-      "case": "new-200",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-new-3000",
-      "case": "new-3000",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-new-12000",
-      "case": "new-12000",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
-    },
-    {
-      "id": "command-old-200",
-      "case": "old-200",
-      "runner": "ubuntu-24.04",
-      "minutes": 20
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 25
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export LATE=${REMOTE_CASE#*-}; case $REMOTE_CASE in old-*) export OLDWAY=1;; esac; npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json tests/game/joining.test.ts -t \"whole launch\" > results/out.txt 2>&1; echo exit $? >> results/out.txt; tail -30 results/out.txt",
-  "askedAt": 1798159450567,
-  "target": "cd076c162b6b00cda6540ef23815fa3fe5bcd74c with uncommitted edits"
+  "port": null,
+  "stackArgs": [],
+  "command": "'bash' 'both.sh' 'opt'",
+  "askedAt": 1798159487258,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/jsmoke",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/look",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/lookf",
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/gb/out/same"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "d030418ad633d4513d7ba2133d50f6b4c2ef92bc with uncommitted edits"
 }

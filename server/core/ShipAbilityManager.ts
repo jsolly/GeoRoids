@@ -45,7 +45,7 @@ interface ShipAbilityInputs {
   actors: Pick<EntityManager, 'tickAbilityState' | 'getAllEntities' | 'getEntity'>;
   rocks: Pick<
     AsteroidManager,
-    'spatialIndex' | 'getAsteroid' | 'boostedAsteroids' | 'getAllAsteroids' | 'noteBoost' | 'taken'
+    'spatialIndex' | 'getAsteroid' | 'boostedAsteroids' | 'getAllAsteroids' | 'noteBoost'
   >;
   pickups: Pick<SatellitePickupManager, 'countOrbitingFor'>;
   spiders: Pick<TerrainSpiderManager, 'getBody' | 'extractSilk' | 'getBodies' | 'provoke'>;
@@ -369,7 +369,6 @@ export class ShipAbilityManager {
     if (activation.activated && priorTargetId != null && priorTargetId !== '') {
       const ignited = this.inputs.rocks.getAsteroid(priorTargetId);
       if (ignited?.boost?.phase === 'burning') {
-        this.inputs.rocks.taken(ignited);
         for (const ownerId of boostOwnerIds(ignited.boost)) {
           const owner = this.inputs.actors.getEntity(ownerId);
           if (owner) {

@@ -1133,9 +1133,11 @@ export class GlSceneRenderer {
     gl.uniform4f(pu.u_view as WebGLUniformLocation, centerX, centerY, viewX, viewY);
     gl.uniform1f(pu.u_time as WebGLUniformLocation, frame.time);
     gl.uniform1i(pu.u_low as WebGLUniformLocation, low ? 1 : 0);
-    gl.activeTexture(gl.TEXTURE0);
+    // Unit 1, as `bindForms` does: the mesh passes on either side keep the atlas on unit 0.
+    gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.puffs);
-    gl.uniform1i(pu.u_puffs as WebGLUniformLocation, 0);
+    gl.uniform1i(pu.u_puffs as WebGLUniformLocation, 1);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(this.particleArray);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.particleCapacity);
   }

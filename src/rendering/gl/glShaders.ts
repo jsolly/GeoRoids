@@ -22,8 +22,7 @@ import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../s
 import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headlights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
-import { GLINT_WINK_GLSL, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
-import { PUFF_ACROSS, PUFF_DOWN, PUFF_FLUNG, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
+import { DUST_LOOK, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
@@ -36,6 +35,7 @@ import {
   FACET_HASH_GLSL,
   glslFloat,
   glslVec3,
+  KEY_LIGHT,
   MATERIAL_GLSL,
   SHADING,
   SHADING_GLSL,
@@ -326,7 +326,7 @@ void main() {
 const ROCK_ROW = `layout(location = 0) in vec4 i_a; // x, y, size, lift
 layout(location = 1) in vec4 i_b; // form row, seed, flash, alpha
 layout(location = 2) in vec4 i_c; // hit x, y, z (view axes), squash
-layout(location = 3) in vec4 i_d; // mineral, core glow, damage, heat (under zero: dim litter)
+layout(location = 3) in vec4 i_d; // mineral, core glow, damage, heat
 layout(location = 4) in vec4 i_e; // struck x, y, z (first blow, body axes), scorch
 layout(location = 5) in vec4 i_f; // turn, body to view
 // A point of the rock's view to the world. Pressed flatter along the blow: only ever inward.
@@ -354,8 +354,7 @@ out vec2 v_local;
 void main() {
   v_form = int(i_b.x + 0.5);
   v_turn = i_f;
-  v_alpha = i_b.w * mix(${glslFloat(ROCK_SHADOW.small)}, 1.0, smoothstep(${glslFloat(ROCK_SHADOW.smallFrom)}, ${glslFloat(ROCK_SHADOW.smallTo)}, i_a.z))
-    * step(0.0, i_d.w); // litter casts none
+  v_alpha = i_b.w * mix(${glslFloat(ROCK_SHADOW.small)}, 1.0, smoothstep(${glslFloat(ROCK_SHADOW.smallFrom)}, ${glslFloat(ROCK_SHADOW.smallTo)}, i_a.z));
   v_cast = u_shadowDir * (i_a.w + ${glslFloat(ROCK_SHADOW.reach)});
   // As long as the two discs the shadow fills, one near the foot and one cast, and no wider.
   float far = length(v_cast);
@@ -407,6 +406,7 @@ flat out vec4 v_c;
 flat out vec4 v_d;
 flat out vec4 v_e;
 flat out vec4 v_turn;
+flat out int v_struckRow;
 out vec2 v_local;
 out vec2 v_world;
 ${ROCK_FORM_GLSL}
@@ -418,6 +418,7 @@ void main() {
   v_d = i_d;
   v_e = i_e;
   v_turn = i_f;
+  v_struckRow = i_b.z > 0.0 ? rockShape(int(i_b.x + 0.5), i_c.xy * 0.7).row : -1;
   v_local = rockCorner() * (1.0 + u_pixel / max(i_a.z, 1e-3));
   v_world = rockWorld(v_local);
   gl_Position = clipAt(v_world, (i_a.w + 0.3) * i_a.z);
@@ -431,6 +432,7 @@ flat in vec4 v_c;
 flat in vec4 v_d;
 flat in vec4 v_e;
 flat in vec4 v_turn;
+flat in int v_struckRow;
 in vec2 v_local;
 in vec2 v_world;
 uniform float u_pixel; // world units per device pixel
@@ -448,12 +450,11 @@ void main() {
   if (dot(v_local, v_local) > 1.0 + 4.0 * u_pixel / v_a.z) { discard; }
   rockTurn(v_turn);
   vec4 lit = rockPixel(int(v_b.x + 0.5), v_local, v_a.z / u_pixel, int(v_d.x + 0.5), uint(v_b.y),
-                       v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_e.w,
+                       v_d.z, clamp(v_d.w, 0.0, 1.0), v_d.y, v_b.z, v_c.xyz, v_struckRow, v_e.w,
                        v_e.xyz, v_world, v_a.z);
   float cover = lit.a;
   if (cover <= 0.0) { discard; }
-  // Heat under zero is litter gone cold: it only dims.
-  vec3 light = lit.rgb * (1.0 + min(v_d.w, 0.0));
+  vec3 light = lit.rgb;
   // A half-covered pixel of a rim brighter than white must still read as half.
   light *= mix(1.0 / max(1.0, max(light.r, max(light.g, light.b))), 1.0, cover);
   outColor = vec4(light * cover, cover) * v_b.w;
@@ -611,14 +612,10 @@ flat out vec4 v_kind;
 out float v_progress;
 flat out float v_stretch;
 flat out vec2 v_axis;
-out vec2 v_puff; // where on the tile of puffs
-flat out vec2 v_away; // the way it was thrown
-uniform bool u_low; // the puffs, which lie under every body, or all the rest
 ${PARTICLE_MOTION_GLSL}
 void main() {
   float age = u_time - p_b.x;
-  bool low = p_d.x == ${PARTICLE_KIND.dust}.0 || p_d.x == ${PARTICLE_KIND.blaze}.0;
-  if (age < 0.0 || age > p_b.y || p_b.y <= 0.0 || low != u_low) { ${OFFSCREEN} }
+  if (age < 0.0 || age > p_b.y || p_b.y <= 0.0) { ${OFFSCREEN} }
   float progress = age / p_b.y;
   float drag = p_d.y;
   vec2 position = vec2(particleAxis(p_a.x, p_a.z, drag, age), particleAxis(p_a.y, p_a.w, drag, age));
@@ -640,12 +637,6 @@ void main() {
   } else {
     float spin = p_d.w * 6.2831853 + age * (fract(p_d.w * 7.0) - 0.5) * 1.5;
     axis = vec2(cos(spin), sin(spin));
-    if (low && length(p_a.zw) > ${glslFloat(PUFF_FLUNG.from)}) {
-      // A puff flung out of a burst is drawn out along its way while it flies, and rounds as it stops.
-      axis = normalize(p_a.zw);
-      float flung = clamp((length(velocity) - ${glslFloat(PUFF_FLUNG.from)}) / ${glslFloat(PUFF_FLUNG.full)}, 0.0, 1.0);
-      extent = size * vec2(1.0 + ${glslFloat(PUFF_FLUNG.longer)} * flung, 1.0 - ${glslFloat(PUFF_FLUNG.thinner)} * flung);
-    }
   }
   vec2 side = vec2(-axis.y, axis.x);
   v_axis = axis;
@@ -653,11 +644,8 @@ void main() {
   v_color = p_c;
   v_kind = p_d;
   v_progress = progress;
-  float thrown = length(p_a.zw);
-  v_away = thrown > 1e-3 ? p_a.zw / thrown : vec2(0.0);
-  float puff = floor(fract(p_d.w * 13.0) * ${PUFF_ACROSS * PUFF_DOWN}.0);
-  v_puff = (vec2(mod(puff, ${PUFF_ACROSS}.0), floor(puff / ${PUFF_ACROSS}.0)) + a_corner * ${(0.5 - 1 / PUFF_SIZE).toFixed(5)} + 0.5) / vec2(${PUFF_ACROSS}.0, ${PUFF_DOWN}.0);
-  gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, ${EFFECT_HEIGHT}.0);
+  float height = p_d.x == ${PARTICLE_KIND.dust}.0 ? ${glslFloat(DUST_LOOK.height)} : ${EFFECT_HEIGHT}.0;
+  gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, height);
 }`;
 
 export const PARTICLE_FRAGMENT = `${HEADER}
@@ -667,12 +655,17 @@ flat in vec4 v_kind;
 in float v_progress;
 flat in float v_stretch;
 flat in vec2 v_axis;
-in vec2 v_puff;
-flat in vec2 v_away;
-uniform sampler2D u_puffs;
 out vec4 outColor;
-${PUFF_GLSL}
-${GLINT_WINK_GLSL}
+float dustCell(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 t = p - cell;
+  t = t * t * (3.0 - 2.0 * t);
+  vec4 h = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + cell.x + cell.y * 57.0) * 9143.17);
+  return mix(mix(h.x, h.y, t.x), mix(h.z, h.w, t.x), t.y);
+}
+float dustBillow(vec2 p) {
+  return dustCell(p) * 0.62 + dustCell(p * 2.3 + 11.0) * 0.38;
+}
 void main() {
   float kind = v_kind.x;
   float f = v_progress;
@@ -695,24 +688,32 @@ void main() {
     float m = smoothstep(1.0, 0.15, r) * noise;
     a = m * v_color.a * (1.0 - f) * smoothstep(0.0, 0.12, f);
     c = v_color.rgb * a;
-  } else if (kind == ${PARTICLE_KIND.dust}.0 || kind == ${PARTICLE_KIND.blaze}.0) {
-    vec4 heap = texture(u_puffs, v_puff);
+  } else if (kind == ${PARTICLE_KIND.dust}.0) {
+    vec2 key = normalize(${glslVec3(KEY_LIGHT)}.xy);
     vec2 side = vec2(-v_axis.y, v_axis.x);
-    vec2 n = heap.rg * 2.0 - 1.0;
-    n = v_axis * n.x + side * n.y;
-    vec4 light = puffAt(n, heap.b, heap.a, f, kind == ${PARTICLE_KIND.blaze}.0 ? 1.0 : 0.0, v_color.rgb, v_away) * v_color.a;
-    c = light.rgb;
-    a = light.a;
+    vec2 p = v_uv * 1.9 + v_kind.w * vec2(83.0, 61.0);
+    float billow = dustBillow(p);
+    // Thicker here than one step toward the light: this flank of the billow faces it.
+    float toward = billow - dustBillow(p + 0.34 * vec2(dot(key, v_axis), dot(key, side)));
+    float fray = smoothstep(${glslFloat(DUST_LOOK.frayFrom)}, 1.0, f);
+    float body = 1.0 - r * r + (billow - 0.5) * 1.5 - fray * 1.35;
+    a = smoothstep(0.0, 0.75, body) * v_color.a * smoothstep(0.0, 0.04, f) * (1.0 - fray * fray);
+    float across = dot(v_axis * v_uv.x + side * v_uv.y, key);
+    float lit = clamp(0.5 + 0.42 * across + 1.5 * toward, 0.0, 1.0);
+    float glow = 1.0 - smoothstep(0.0, ${glslFloat(DUST_LOOK.coolBy)}, f);
+    // It burns in the billow's own color, deepened, white-hot only where it is thickest, and
+    // leaves its hollows dark: a structured fire, which goes out from the hollows inward.
+    float thick = smoothstep(0.3 + 0.35 * (1.0 - glow), 0.9, billow + 0.18 * (1.0 - r));
+    vec3 burning = mix(v_color.rgb * v_color.rgb, mix(vec3(1.0, 0.95, 0.88), v_color.rgb, 0.45), thick * thick * glow * glow * 0.8)
+      * (${glslFloat(DUST_LOOK.glow)} * glow * thick);
+    float soot = mix(1.0, ${glslFloat(DUST_LOOK.soot)}, smoothstep(0.08, ${glslFloat(DUST_LOOK.sootBy)}, f));
+    c = a * (v_color.rgb * soot * mix(${glslFloat(DUST_LOOK.far)}, ${glslFloat(DUST_LOOK.key)}, lit) + burning * v_color.a);
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
     float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;
   } else if (kind == ${PARTICLE_KIND.ring}.0) {
     float m = smoothstep(0.12, 0.0, abs(r - 0.85)) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;
-  } else if (kind == ${PARTICLE_KIND.glint}.0) {
-    vec2 q = abs(v_uv);
-    float star = max(0.0, 1.0 - r) * (0.05 / (0.05 + q.x * q.y * 14.0)) + exp(-r * r * 40.0);
-    c = mix(v_color.rgb, vec3(1.0), 0.5) * star * glintWink(v_kind.w, f) * (1.0 - f * f) * 1.8 * v_color.a;
   } else {
     float m = exp(-r * r * 5.0) * (1.0 - f * f);
     c = v_color.rgb * m * v_color.a;
@@ -879,7 +880,7 @@ void main() {
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));
-  c = screenFinish(c, v_uv, u_aspect, scene.a);
+  c = screenFinish(c, v_uv, u_aspect);
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   outColor = vec4(c, 1.0);
 }`;

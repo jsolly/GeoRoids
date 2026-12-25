@@ -2,50 +2,20 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-rock-field",
-      "case": "wide-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "command-phone-sound-session",
+      "case": "phone-sound-session",
+      "runner": "macos-15",
+      "minutes": 90
     },
     {
-      "id": "command-phone-rock-field",
-      "case": "phone-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-wide-mine-damage",
-      "case": "wide-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-phone-mine-damage",
-      "case": "phone-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-wide-smash",
-      "case": "wide-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-phone-smash",
-      "case": "phone-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
-    },
-    {
-      "id": "command-wide-mine-chain",
-      "case": "wide-mine-chain",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 60
+      "id": "command-wide-sound-session",
+      "case": "wide-sound-session",
+      "runner": "macos-15",
+      "minutes": 90
     }
   ],
-  "collect": "out",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out out --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-}",
-  "askedAt": 1798171381160,
-  "target": "d777b62f7927ab33e07fe6026e87b99c8cc1d38d with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798171383397,
+  "target": "96736a3ad6fabf12d1a7ac8b66d15cf2d9948f60 with uncommitted edits"
 }

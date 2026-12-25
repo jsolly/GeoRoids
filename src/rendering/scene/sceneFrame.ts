@@ -288,7 +288,7 @@ export function pushMesh(
   d[o] = x;
   d[o + 1] = y;
   const bank = look.bank ?? 0;
-  d[o + 2] = ((look.hero ? 1.1 : 1) * scale) / bankedReach(mesh, bank);
+  d[o + 2] = scale / bankedReach(mesh, bank);
   d[o + 3] = angle;
   d[o + 4] = mesh.base;
   d[o + 5] = mesh.count;

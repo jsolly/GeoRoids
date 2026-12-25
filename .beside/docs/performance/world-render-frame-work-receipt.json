@@ -1,0 +1,477 @@
+{
+  "note": "Per-run summaries for docs/performance/world-render-frame-work.md. Harness framework: 3 pilots, observer Scout 390x844 DPR 3 touch, 4x CDP CPU throttle, 25 s window from ?performance=collect, each run under flock on the shared harness lock, branch and baseline alternated. SwiftShader (no GPU).",
+  "branch": {
+    "checkout": "gauntlet/aaa-2-5d-render",
+    "commit": "0969db5"
+  },
+  "baseline": {
+    "checkout": "gauntlet/aaa-2-5d",
+    "commit": "0f1a221"
+  },
+  "runs": [
+    {
+      "run": 1,
+      "checkout": "baseline",
+      "loadAverage1m": [8.47, 7.18],
+      "env": {
+        "dpr": 3,
+        "w": 390,
+        "h": 844
+      },
+      "backend": "canvas",
+      "droppedRows": null,
+      "frameCpuMs": {
+        "n": 81,
+        "p50": 14.9,
+        "p95": 29.7,
+        "p99": 37.1,
+        "max": 37.1,
+        "mean": 15.867
+      },
+      "updateMs": {
+        "n": 81,
+        "p50": 3.6,
+        "p95": 8.2,
+        "p99": 9.4,
+        "max": 9.4,
+        "mean": 3.86
+      },
+      "renderMs": {
+        "n": 81,
+        "p50": 10.9,
+        "p95": 26.6,
+        "p99": 34.6,
+        "max": 34.6,
+        "mean": 12.006
+      },
+      "frameIntervalMs": {
+        "n": 81,
+        "p50": 316.6,
+        "p95": 400,
+        "p99": 433.3,
+        "max": 433.3,
+        "mean": 315.626
+      }
+    },
+    {
+      "run": 1,
+      "checkout": "branch",
+      "loadAverage1m": [7.76, 5.98],
+      "env": {
+        "dpr": 3,
+        "w": 390,
+        "h": 844
+      },
+      "backend": "webgl2",
+      "droppedRows": {
+        "meshes": 0,
+        "rocks": 0,
+        "lines": 0
+      },
+      "frameCpuMs": {
+        "n": 123,
+        "p50": 11.5,
+        "p95": 35.2,
+        "p99": 51.8,
+        "max": 75,
+        "mean": 14.421
+      },
+      "updateMs": {
+        "n": 123,
+        "p50": 3,
+        "p95": 12.9,
+        "p99": 29.6,
+        "max": 34.7,
+        "mean": 4.315
+      },
+      "renderMs": {
+        "n": 123,
+        "p50": 7.7,
+        "p95": 26.7,
+        "p99": 44.4,
+        "max": 45.4,
+        "mean": 10.107
+      },
+      "frameIntervalMs": {
+        "n": 123,
+        "p50": 199.9,
+        "p95": 366.7,
+        "p99": 433.2,
+        "max": 433.3,
+        "mean": 212.863
+      },
+      "sceneBuildMs": {
+        "n": 123,
+        "p50": 1.1,
+        "p95": 11.1,
+        "p99": 30.8,
+        "max": 34.4,
+        "mean": 3.249
+      },
+      "worldSubmitMs": {
+        "n": 123,
+        "p50": 0.6,
+        "p95": 3,
+        "p99": 5.2,
+        "max": 5.8,
+        "mean": 0.837
+      },
+      "hudPaintMs": {
+        "n": 123,
+        "p50": 4.3,
+        "p95": 15.2,
+        "p99": 26.3,
+        "max": 34.6,
+        "mean": 5.463
+      }
+    },
+    {
+      "run": 2,
+      "checkout": "baseline",
+      "loadAverage1m": [6.97, 7.4],
+      "env": {
+        "dpr": 3,
+        "w": 390,
+        "h": 844
+      },
+      "backend": "canvas",
+      "droppedRows": null,
+      "frameCpuMs": {
+        "n": 95,
+        "p50": 15,
+        "p95": 39.4,
+        "p99": 77.1,
+        "max": 77.1,
+        "mean": 17.835
+      },
+      "updateMs": {
+        "n": 95,
+        "p50": 2.7,
+        "p95": 14.6,
+        "p99": 30.8,
+        "max": 30.8,
+        "mean": 4.187
+      },
+      "renderMs": {
+        "n": 95,
+        "p50": 11.6,
+        "p95": 32.5,
+        "p99": 68.9,
+        "max": 68.9,
+        "mean": 13.647
+      },
+      "frameIntervalMs": {
+        "n": 95,
+        "p50": 250,
+        "p95": 466.6,
+        "p99": 550.1,
+        "max": 550.1,
+        "mean": 277.534
+      }
+    },
+    {
+      "run": 2,
+      "checkout": "branch",
+      "loadAverage1m": [6.56, 5.62],
+      "env": {
+        "dpr": 3,
+        "w": 390,
+        "h": 844
+      },
+      "backend": "webgl2",
+      "droppedRows": {
+        "meshes": 0,
+        "rocks": 0,
+        "lines": 0
+      },
+      "frameCpuMs": {
+        "n": 151,
+        "p50": 8.7,
+        "p95": 17,
+        "p99": 21.1,
+        "max": 21.9,
+        "mean": 8.98
+      },
+      "updateMs": {
+        "n": 151,
+        "p50": 2.5,
+        "p95": 5.8,
+        "p99": 9.9,
+        "max": 17.9,
+        "mean": 2.659
+      },
+      "renderMs": {
+        "n": 151,
+        "p50": 6.2,
+        "p95": 11,
+        "p99": 16.2,
+        "max": 18.5,
+        "mean": 6.321
+      },
+      "frameIntervalMs": {
+        "n": 151,
+        "p50": 183.3,
+        "p95": 266.6,
+        "p99": 283.3,
+        "max": 300,
+        "mean": 178.911
+      },
+      "sceneBuildMs": {
+        "n": 151,
+        "p50": 0.7,
+        "p95": 3.4,
+        "p99": 4.1,
+        "max": 6.6,
+        "mean": 0.909
+      },
+      "worldSubmitMs": {
+        "n": 151,
+        "p50": 0.2,
+        "p95": 3.1,
+        "p99": 3.4,
+        "max": 4.5,
+        "mean": 0.672
+      },
+      "hudPaintMs": {
+        "n": 151,
+        "p50": 4.3,
+        "p95": 8.6,
+        "p99": 13,
+        "max": 13.3,
+        "mean": 4.451
+      }
+    },
+    {
+      "run": 3,
+      "checkout": "baseline",
+      "loadAverage1m": [7.65, 6.86],
+      "env": {
+        "dpr": 3,
+        "w": 390,
+        "h": 844
+      },
+      "backend": "canvas",
+      "droppedRows": null,
+      "frameCpuMs": {
+        "n": 92,
+        "p50": 11.7,
+        "p95": 21.7,
+        "p99": 32.8,
+        "max": 32.8,
+        "mean": 12.141
+      },
+      "updateMs": {
+        "n": 92,
+        "p50": 2.4,
+        "p95": 5.9,
+        "p99": 16,
+        "max": 16,
+        "mean": 2.71
+      },
+      "renderMs": {
+        "n": 92,
+        "p50": 7.8,
+        "p95": 18.6,
+        "p99": 30.7,
+        "max": 30.7,
+        "mean": 9.432
+      },
+      "frameIntervalMs": {
+        "n": 92,
+        "p50": 283.3,
+        "p95": 350,
+        "p99": 516.7,
+        "max": 516.7,
+        "mean": 286.221
+      }
+    },
+    {
+      "run": 3,
+      "checkout": "branch",
+      "loadAverage1m": [6.16, 5.22],
+      "env": {
+        "dpr": 3,
+        "w": 390,
+        "h": 844
+      },
+      "backend": "webgl2",
+      "droppedRows": {
+        "meshes": 0,
+        "rocks": 0,
+        "lines": 0
+      },
+      "frameCpuMs": {
+        "n": 149,
+        "p50": 9.2,
+        "p95": 17.8,
+        "p99": 25.8,
+        "max": 44.3,
+        "mean": 9.648
+      },
+      "updateMs": {
+        "n": 149,
+        "p50": 2.6,
+        "p95": 7.3,
+        "p99": 12.1,
+        "max": 36.4,
+        "mean": 3.057
+      },
+      "renderMs": {
+        "n": 149,
+        "p50": 6.6,
+        "p95": 13.7,
+        "p99": 18.9,
+        "max": 19.6,
+        "mean": 6.591
+      },
+      "frameIntervalMs": {
+        "n": 149,
+        "p50": 166.7,
+        "p95": 233.3,
+        "p99": 250,
+        "max": 316.7,
+        "mean": 175.719
+      },
+      "sceneBuildMs": {
+        "n": 149,
+        "p50": 0.7,
+        "p95": 3.6,
+        "p99": 4.9,
+        "max": 6.6,
+        "mean": 0.972
+      },
+      "worldSubmitMs": {
+        "n": 149,
+        "p50": 0.3,
+        "p95": 2.3,
+        "p99": 4.5,
+        "max": 9.8,
+        "mean": 0.693
+      },
+      "hudPaintMs": {
+        "n": 149,
+        "p50": 4.5,
+        "p95": 9.4,
+        "p99": 14.3,
+        "max": 16.8,
+        "mean": 4.564
+      }
+    },
+    {
+      "run": 4,
+      "checkout": "baseline",
+      "loadAverage1m": [6.61, 6.08],
+      "env": {
+        "dpr": 3,
+        "w": 390,
+        "h": 844
+      },
+      "backend": "canvas",
+      "droppedRows": null,
+      "frameCpuMs": {
+        "n": 124,
+        "p50": 12.4,
+        "p95": 29.7,
+        "p99": 83.4,
+        "max": 84.9,
+        "mean": 14.888
+      },
+      "updateMs": {
+        "n": 124,
+        "p50": 2,
+        "p95": 9.7,
+        "p99": 35.5,
+        "max": 41.6,
+        "mean": 3.377
+      },
+      "renderMs": {
+        "n": 124,
+        "p50": 10.1,
+        "p95": 20.9,
+        "p99": 49.4,
+        "max": 78.6,
+        "mean": 11.51
+      },
+      "frameIntervalMs": {
+        "n": 124,
+        "p50": 200,
+        "p95": 350,
+        "p99": 433.4,
+        "max": 466.7,
+        "mean": 213.029
+      }
+    },
+    {
+      "run": 4,
+      "checkout": "branch",
+      "loadAverage1m": [6.05, 5.08],
+      "env": {
+        "dpr": 3,
+        "w": 390,
+        "h": 844
+      },
+      "backend": "webgl2",
+      "droppedRows": {
+        "meshes": 0,
+        "rocks": 0,
+        "lines": 0
+      },
+      "frameCpuMs": {
+        "n": 163,
+        "p50": 7.7,
+        "p95": 18.6,
+        "p99": 35.2,
+        "max": 59.5,
+        "mean": 9.174
+      },
+      "updateMs": {
+        "n": 163,
+        "p50": 1.9,
+        "p95": 6.9,
+        "p99": 10.1,
+        "max": 11.2,
+        "mean": 2.46
+      },
+      "renderMs": {
+        "n": 163,
+        "p50": 5.7,
+        "p95": 14.2,
+        "p99": 33.6,
+        "max": 58.6,
+        "mean": 6.715
+      },
+      "frameIntervalMs": {
+        "n": 163,
+        "p50": 166.6,
+        "p95": 216.6,
+        "p99": 266.6,
+        "max": 266.7,
+        "mean": 158.889
+      },
+      "sceneBuildMs": {
+        "n": 163,
+        "p50": 0.6,
+        "p95": 6.4,
+        "p99": 18.7,
+        "max": 25.6,
+        "mean": 1.64
+      },
+      "worldSubmitMs": {
+        "n": 163,
+        "p50": 0.2,
+        "p95": 2.9,
+        "p99": 5.5,
+        "max": 6.1,
+        "mean": 0.627
+      },
+      "hudPaintMs": {
+        "n": 163,
+        "p50": 3.9,
+        "p95": 8.8,
+        "p99": 32.1,
+        "max": 33.1,
+        "mean": 4.094
+      }
+    }
+  ]
+}

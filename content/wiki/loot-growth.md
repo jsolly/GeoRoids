@@ -33,11 +33,11 @@ Shoot a shard, Tap canister, or silk drop from nearby to detonate it and push sm
 
 ## Spider silk
 
-Tap a spider for silk, or a rubble rock for salvaged fiber, and collect it. The [hangar's](/wiki/#hangar) Cargo tab shows your stored silk. Silk adds no score and has no crafting use yet.
+Tap a spider for silk, or a rubble rock for salvaged fiber, and collect it. Your stored silk shows under your points in the HUD's pilot panel once you have any. Silk adds no score and has no crafting use yet.
 
 ## Pickup melody
 
-With Sound Effects on, quick pickups climb a scale, one note at a time. Tap extraction supplies lower notes. Returning for the remainder of a points drop plays a new pickup note and local haptic.
+With Sound Effects on, quick pickups climb a scale in the music's own chord, one note at a time. Tap extraction supplies lower notes. Returning for the remainder of a points drop plays a new pickup note and local haptic.
 
 ## Cargo and banks
 

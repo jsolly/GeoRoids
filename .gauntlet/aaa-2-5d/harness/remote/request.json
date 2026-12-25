@@ -2,14 +2,38 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-hud-spawn-field",
-      "case": "wide-hud-spawn-field",
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-fly-turns",
+      "case": "wide-fly-turns",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-fly-cruise",
+      "case": "phone-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-smash",
+      "case": "phone-smash",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-mine",
+      "case": "wide-mine",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles wide --scenarios hud-spawn-field --settle 4 --dpr 2 --clip-seconds 9",
-  "askedAt": 1798161256698,
-  "target": "af873e560a70e8af965bb83cda69bb861e26e647"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798161283921,
+  "target": "c2f50a5251ebc4a9a9be6b4669a07aa064cdada4 with uncommitted edits"
 }

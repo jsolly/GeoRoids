@@ -7,11 +7,15 @@ import {
   settlementRecipe,
 } from '../../../shared/economy';
 import { CIVIC_LOTS } from '../../../shared/furnaces';
+import { abilityRechargeLeft } from '../../../shared/shipAbilities';
 import { getShipKit } from '../../../shared/shipKits';
+import { haulerUtilityOf, scoutUtilityOf } from '../../../shared/shipUtilities';
 import type { AsteroidMaterial, HazardPhase, Position, ShipKitId } from '../../../shared-types';
 import { GameStateManager } from '../../core/services/GameStateManager';
 import type { Player } from '../../entities/player/Player';
 import type { Roid } from '../../entities/roid/Roid';
+import { HAULER_UTILITY } from '../../entities/ship/haulerUtility';
+import { SCOUT_UTILITY } from '../../entities/ship/scoutUtility';
 import { getWorldCampaign } from '../../network/worldCampaign';
 import { getSettlement, worldFurnaces } from '../../network/worldExploration';
 import { crewCallsigns } from '../crewCallsigns';
@@ -43,10 +47,6 @@ export interface HudRequirement {
 export interface HudEvent {
   id: string;
   icon: 'meteors' | 'swarm';
-  /** What it is in one word, and its clock. */
-  name: string;
-  clock: string;
-  /** The whole of it in words, for the screen-reader readout. */
   text: string;
   /** Under way, not only on its way. */
   active: boolean;
@@ -68,6 +68,7 @@ export interface HudCrewMember {
   id: string;
   name: string;
   color: string;
+  kitId: ShipKitId;
   you: boolean;
   health: number;
   /** Out of hull but waiting for a crew rescue; never also `dead`. */
@@ -92,25 +93,23 @@ export interface HudMarker {
   id: string;
   /**
    * `ping` (a find a partner flagged on the star chart) and `discovery` (a signal or derelict at
-   * the scanner's edge) are the slots the exploring pieces fill; edge markers already draw either
-   * as a chevron in the marker's color.
+   * the scanner's edge) are the slots the exploring pieces fill; edge markers already draw any
+   * kind but a destination as a chevron in the marker's color.
    */
-  kind: 'partner' | 'downed-partner' | 'ping' | 'discovery';
+  kind: 'partner' | 'downed-partner' | 'destination' | 'ping' | 'discovery';
+  label: string;
   color: string;
   position: Position;
-  /** Whose it is, so a mark at the screen's edge can carry their initial. */
-  name: string;
-  /** 0..1 of a partner's hull left. */
-  health: number;
-  /** World radius of what stands there, such as a partner's hull. */
+  /** World radius of what stands there: a partner's hull, a furnace's ring. */
   radius: number;
   distance: number;
 }
 
 export interface HudPilot {
+  name: string;
   kitId: ShipKitId;
+  kitName: string;
   color: string;
-  /** Whole points of hull, rounded up as the server counts them: every figure, bar and ring reads this. */
   health: number;
   maxHealth: number;
   /** 0..1 spawn shield still up, from the server's protection countdown; 0 when down. */
@@ -118,19 +117,25 @@ export interface HudPilot {
   cargo: number;
   cargoCapacity: number;
   points: number;
+  /** Stored spider silk; it has no crafting use yet. */
+  silk: number;
   alive: boolean;
   /** Downed in a campaign world: the hull is out and only a crew rescue brings it back. */
   downed: boolean;
+  /** The equipped tool's own name. */
+  toolName: string;
+  /** 0..1 of the equipped tool's recharge, with the fitted parts, still to go; 0 when ready. */
+  abilityCooldown: number;
+  abilityActive: boolean;
   tow: HudTow | null;
 }
 
-export interface HudTow {
+interface HudTow {
   /** The towed rock's surveyed mineral, when the crew knows it. */
   material: AsteroidMaterial | null;
+  destination: string;
   /** World units the rock itself still has to cover to reach the intake. */
   distance: number;
-  /** Canvas bearing from the ship to the furnace. */
-  bearing: number;
   /** The ship is over the intake: only the rock behind it is still to come. */
   inZone: boolean;
 }
@@ -149,14 +154,8 @@ export const HULL_CRITICAL = 0.35;
 /** Below this share every hull gauge turns amber, and below `HULL_CRITICAL` red. */
 export const HULL_WORN = 0.55;
 
-/** Below this share a partner is about to go down: the HUD calls for help in red, wherever it marks them. */
-export const HULL_FAILING = 0.25;
-
-/** A crewmate's hull: amber once it is worn, red once they are about to go down. */
+/** A crewmate's hull: amber once it is worn. Red on the screen is always the pilot's own danger. */
 export function crewHullInk(ratio: number, sound: string = HUD_INK.health): string {
-  if (ratio < HULL_FAILING) {
-    return HUD_INK.danger;
-  }
   return ratio < HULL_WORN ? HUD_INK.warning : sound;
 }
 
@@ -178,14 +177,11 @@ function hazardEvent(phase: HazardPhase | undefined, now: number): HudEvent | nu
   const warning = phase.phase === 'warning';
   const target = warning ? phase.startsAt : phase.endsAt;
   const seconds = Math.max(0, Math.ceil((target - now) / 1000));
-  const clock = seconds < 100 ? `${seconds}s` : formatClock(seconds);
   const span = warning ? 5 * 60_000 : phase.endsAt - phase.startsAt;
   return {
     id: `hazard:${phase.kind}:${phase.startsAt}`,
     icon: phase.kind === 'swarm' ? 'swarm' : 'meteors',
-    name: phase.kind === 'swarm' ? 'Spiders' : 'Meteors',
-    clock: warning ? `in ${clock}` : clock,
-    text: `${name} ${warning ? 'in' : 'ends in'} ${clock}`,
+    text: `${name} ${warning ? 'in' : 'ends in'} ${seconds < 100 ? `${seconds}s` : formatClock(seconds)}`,
     active: !warning,
     remaining: span > 0 ? Math.max(0, Math.min(1, (target - now) / span)) : null,
   };
@@ -203,6 +199,10 @@ export function furnaceShortName(id: string, name: string): string {
 function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
   const ship = player.ship;
   const kit = getShipKit(ship.kitId);
+  const tool =
+    kit.id === 'scout'
+      ? SCOUT_UTILITY[scoutUtilityOf(ship)]
+      : HAULER_UTILITY[haulerUtilityOf(ship)];
   const towing = ship.harpoonTargetId !== null && ship.harpoonTargetId !== '';
   let tow: HudTow | null = null;
   if (towing) {
@@ -212,13 +212,10 @@ function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
     const { x, y } = rock?.position ?? ship.position;
     tow = {
       material: rock?.surveyedBy?.length ? (rock.material ?? null) : null,
+      destination: furnaceShortName(destination.id, destination.name),
       distance: Math.max(
         0,
         Math.hypot(destination.position.x - x, destination.position.y - y) - destination.radius
-      ),
-      bearing: Math.atan2(
-        destination.position.y - ship.position.y,
-        destination.position.x - ship.position.x
       ),
       inZone:
         Math.hypot(
@@ -229,16 +226,22 @@ function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
     };
   }
   return {
+    name: player.name,
     kitId: kit.id,
+    kitName: kit.name,
     color: player.color,
-    health: Math.ceil(Math.max(0, ship.health)),
+    health: Math.max(0, ship.health),
     maxHealth: Math.max(1, ship.maxHealth),
     shield: Math.max(0, Math.min(1, player.serverSpawnProtectionTimer / SPAWN_SHIELD_FRAMES)),
     cargo: Math.max(0, player.cargo),
     cargoCapacity: cargoCapacity(kit.id),
     points: Math.max(0, player.score),
+    silk: Math.max(0, player.silk),
     alive: !ship.exploding && ship.health > 0,
     downed: Boolean(ship.downedUntil),
+    toolName: tool.name,
+    abilityCooldown: abilityRechargeLeft(ship),
+    abilityActive: ship.abilityActiveFrames > 0,
     tow,
   };
 }
@@ -293,6 +296,7 @@ function readCrew(local: Player, players: readonly Player[], now: number): HudCr
       id: player.id,
       name: player.name,
       color: crewCallsigns.colorOf(player.id, player.color),
+      kitId: player.ship.kitId,
       you,
       health: Math.max(0, Math.min(1, player.ship.health / Math.max(1, player.ship.maxHealth))),
       downed: rescue !== null,
@@ -309,7 +313,12 @@ function readCrew(local: Player, players: readonly Player[], now: number): HudCr
   );
 }
 
-function readMarkers(crew: readonly HudCrewMember[], players: readonly Player[]): HudMarker[] {
+function readMarkers(
+  crew: readonly HudCrewMember[],
+  players: readonly Player[],
+  local: Player,
+  pilot: HudPilot
+): HudMarker[] {
   const markers: HudMarker[] = [];
   for (const member of crew) {
     const player = players.find((candidate) => candidate.id === member.id);
@@ -319,12 +328,23 @@ function readMarkers(crew: readonly HudCrewMember[], players: readonly Player[])
     markers.push({
       id: member.id,
       kind: member.downed ? 'downed-partner' : 'partner',
+      label: member.name,
       color: member.color,
       position: player.ship.position,
-      name: member.name,
-      health: member.health,
       radius: player.ship.r,
       distance: member.distance,
+    });
+  }
+  if (pilot.tow) {
+    const hearth = worldFurnaces.nearest(local.ship.position);
+    markers.push({
+      id: `destination:${hearth.id}`,
+      kind: 'destination',
+      label: furnaceShortName(hearth.id, hearth.name),
+      color: HUD_INK.furnace,
+      position: hearth.position,
+      radius: hearth.radius,
+      distance: pilot.tow.distance,
     });
   }
   return markers;
@@ -339,7 +359,7 @@ export function readHudModel(
 ): HudModel {
   const pilot = readPilot(local, roids);
   const crew = readCrew(local, players, now);
-  const markers = readMarkers(crew, players);
+  const markers = readMarkers(crew, players, local, pilot);
 
   const events: HudEvent[] = [];
   const hazard = hazardEvent(getWorldCampaign()?.hazard, now);
@@ -377,7 +397,7 @@ export function compassPoint(bearing: number) {
 }
 
 /**
- * The HUD's crew roster and world event as words, for the screen-reader readout beside the canvas:
+ * The HUD's crew roster and event line as words, for the screen-reader readout beside the canvas:
  * each partner nearest first with their callsign color, hull, range and compass point, and the
  * world event counting down.
  */

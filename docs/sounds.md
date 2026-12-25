@@ -277,9 +277,9 @@ drums in. A wingman's laser (`wing-shot`) is 14 dB and chips (`wing-hit`) 9 dB
 under them, dulled by a low-pass of their own (`toneHz`) before distance takes
 more, spread over 3 semitones and 4 dB either way, and held back by up to 80 ms at
 random (`swayMs`), so a crewmate firing on a steady trigger reads as company and
-never as a clock. Breaks follow the chip: each chip's
-`shooterId` marks whether the pilot landed the rock's last blow
-(`noteRockChip`), and a rock the pilot did not break plays `wing-break`: burst and
+never as a clock. A break is the pilot's own when the server says so: `asteroidDestroy`
+names who broke the rock (`breakerId`), on its first hit or its last, by shot, ram or swung
+cargo. A rock the pilot did not break plays `wing-break`: burst and
 fall only, about 12 dB under the pilot's own, dulled, at least 45% to the side it is on (`side`),
 two at once at most, with no boom, duck or stinger. A towed-rock smash is everyone's moment
 and always plays in front, attenuated only by distance.

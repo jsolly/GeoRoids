@@ -24,8 +24,8 @@ globalThis.ready=async(files)=>{
 globalThis.shot=(o)=>{
   const key=[o.backend,o.width,o.height,o.dpr].join();
   if(!r||r.key!==key){ document.body.replaceChildren(); const c=document.createElement('canvas'); c.width=o.width*o.dpr;c.height=o.height*o.dpr; document.body.append(c);
-   const gl=o.backend==='gl'?c.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true}):null;
-   r={key,c,x:gl?new GlStageRenderer(gl,models,stageFloorLines(),stageGrids(),stageStars()):new CanvasStageRenderer(c.getContext('2d'),models,stageFloorLines(),stageGrids(),stageStars())}; }
+   const gl=o.backend==='gl'?c.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true,stencil:true}):null;
+   if(gl)console.log('DEPTH',gl.getParameter(gl.DEPTH_BITS)); r={key,c,x:gl?new GlStageRenderer(gl,models,stageFloorLines(),stageGrids(),stageStars()):new CanvasStageRenderer(c.getContext('2d'),models,stageFloorLines(),stageGrids(),stageStars())}; }
   const vp={width:o.width,height:o.height,hero:o.hero,compact:o.compact};
   const t0=o.t??4; const id=JSON.stringify([o.kit,t0,vp,o.pick,o.turn,o.crew]);
   let f;

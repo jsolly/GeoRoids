@@ -1618,7 +1618,6 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     + identity * (held ? 0.0 : min(highlight, 1.0) * ${g(L.highlightEdge)} + max(highlight - 1.0, 0.0) * ${g(L.pointedEdge)}) * (away * away * away + line * 0.8)
     + ${glslVec3(L.flashColor)} * flash
     + cabinShows(material, toneIn, p, 2.0 * facing * world - view, turn, spot, plate, identity) * (1.0 - fresnel);
-  if (u_seated > 0.5) { if (material == ${HERO.mech}) return vec3(1.0,0.0,1.0); if (material == ${HERO.ceramic}) return vec3(0.0,1.0,0.0); if (material == ${HERO.slate}) return vec3(0.0,0.0,1.0); }
   if (held) {
     float behind = highlight - ${g(HELD)} - p.x;
     float rim = away * away;

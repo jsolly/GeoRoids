@@ -1,33 +1,38 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-desktop-title-screen",
-      "case": "desktop-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 28
-    },
-    {
-      "id": "command-phone-title-screen",
-      "case": "phone-title-screen",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 28
-    },
-    {
-      "id": "command-desktop-title-launch-hauler",
-      "case": "desktop-title-launch-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 28
-    },
-    {
-      "id": "command-phone-title-launch-hauler",
-      "case": "phone-title-launch-hauler",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 28
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "rec",
-  "command": "node \"$HARNESS_DIR/stepped.mjs\" --out rec --profiles \"${REMOTE_CASE%%-*}\" --scenarios \"${REMOTE_CASE#*-}\"",
-  "askedAt": 1798177189815,
-  "target": "9ff6375bde34375344035fd178bcd5835c7f919f"
+  "port": 4310,
+  "stackArgs": [
+    "--mode",
+    "dev"
+  ],
+  "command": "'bash' '/tmp/claude-0/s/855914813762/scratchpad/p2r13/probe/canvas2d.sh'",
+  "askedAt": 1798177194942,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r13/probe",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r13/probe"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p2-ships",
+        "."
+      ],
+      [
+        "/tmp/claude-0/s/855914813762/scratchpad/p2r13/hh/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "90033e22f07a80782c9578cbca94020f71230b2c"
 }

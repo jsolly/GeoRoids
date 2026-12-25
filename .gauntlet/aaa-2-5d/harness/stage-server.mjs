@@ -7,9 +7,8 @@
 //                  60th of a second for each POST /harness/frame (stepped.mjs)
 //
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
-//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor, cargo, hulls }
+//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor, cargo, health }
 //                                              after the crew joined: place everything, now
-//   POST /harness/wreck  { pilot }             destroy that pilot's ship by one blow, as a rock does
 //   POST /harness/crew   { pilots }            where the server has each named pilot, and the
 //                                              bodies its hull touches
 //
@@ -424,11 +423,9 @@ function applyStage(stage) {
     if (stage.cargo?.[name] !== undefined) {
       engine.updatePlayer(actor.id, { cargo: stage.cargo[name] });
     }
-    // Optional `hulls {name: share}`: how much of that pilot's hull is left (0 to 1).
-    if (stage.hulls?.[name] !== undefined) {
-      engine.updatePlayer(actor.id, {
-        health: Math.max(1, Math.round((actor.maxHealth ?? 100) * stage.hulls[name])),
-      });
+    // Optional `health {name: points}`: what is left of that pilot's hull.
+    if (stage.health?.[name] !== undefined) {
+      engine.updatePlayer(actor.id, { health: stage.health[name] });
     }
     pilots[name] = { id: actor.id, x: at.x, y: at.y };
   }
@@ -556,21 +553,10 @@ async function playFrame({ sent }) {
   };
 }
 
-/** One blow no hull survives. In a world with its crew campaign on, that downs the pilot instead. */
-function wreckPilot({ pilot }) {
-  const { id } = humanByName(pilot);
-  engine.updatePlayer(id, { spawnProtectionTimer: 0 });
-  if (!engine.shipDamage.apply(id, 'asteroid', 10_000).applied) {
-    throw new Error(`${pilot} took no damage`);
-  }
-  return { pilot };
-}
-
 const ROUTES = {
   '/harness/scene': applyScene,
   '/harness/stage': applyStage,
   '/harness/crew': readCrew,
-  '/harness/wreck': wreckPilot,
   ...(stepped ? { '/harness/frame': playFrame } : {}),
 };
 if (stepped) {

@@ -61,8 +61,13 @@ export interface ShipBake {
  * height for a little more slides the spine and pods across the wings, so the ship plainly leans.
  */
 export const HULL_DEPTH = 1.1;
+/**
+ * The side a roll raises comes toward the eye and the side it drops goes away: drawn size gained per
+ * model unit of that height. The inside wing of a turn narrows and the outside one widens.
+ */
+export const HULL_LOOM = 0.48;
 /** The deepest roll `ShipBake.reach` covers: 25 degrees, the art canon's limit for a hull. */
 export const HULL_ROLL = (25 * Math.PI) / 180;
 
 /** The Hauler's cargo lids: one plane in the pilot's colour, until a load's crates cover it. */
-export const HAULER_DECK = { x0: -0.571, x1: -0.269, half: 0.219 } as const;
+export const HAULER_DECK = { x0: -0.555, x1: -0.265, half: 0.225 } as const;

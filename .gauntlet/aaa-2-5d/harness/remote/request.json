@@ -1,39 +1,39 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-base",
-      "case": "base",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-smooth",
-      "case": "smooth",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-rest",
-      "case": "rest",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-small",
-      "case": "small",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-nohero",
-      "case": "nohero",
-      "runner": "ubuntu-24.04-arm",
+      "id": "play",
+      "runner": "macos-15",
       "minutes": 30
     }
   ],
-  "collect": "results",
-  "command": "\nF=src/rendering/stage/canvasStageRenderer.ts\ncase $REMOTE_CASE in\n smooth) sed -i \"s/ctx.imageSmoothingQuality = .high./ctx.imageSmoothingQuality = \\\"low\\\"/\" $F;;\n rest) sed -i \"s/at: frame.launched ?? Number.NaN, stance/at: frame.launched ?? performance.now() \\/ 1000, stance/\" $F;;\n small) sed -i \"s/least: 30_000/least: 18_000/\" $F;;\n nohero) sed -i \"s/    this.shade(scene, starts, pixels, width, height);//\" src/rendering/hangar/hero/heroRaster.ts;;\nesac\ngit diff --stat; mkdir -p results; export TEST_SUITE=e2e; npm run build >/dev/null || exit 1\nfor i in 1 2 3; do npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"whole launch\" --reporter=json --outputFile.json=results/r$i.json; done; exit 0",
-  "askedAt": 1798158211259,
-  "target": "0a79a3311491b1465e452ebb6ed44ebcea27bc3e"
+  "port": 4310,
+  "stackArgs": [
+    "--mode",
+    "dev"
+  ],
+  "command": "'bash' 'bounds.sh'",
+  "askedAt": 1798158348235,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p2r12/probe",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r12/probe",
+      "/tmp/claude-0/s/855914813762/scratchpad/p2r12/probe/out"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p2-ships",
+        "."
+      ],
+      [
+        "/tmp/claude-0/s/855914813762/scratchpad/p2r12/hh/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "1b83bbba3eba8186039d6f109afc8104ca1a5287"
 }

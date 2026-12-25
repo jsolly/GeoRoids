@@ -31,7 +31,7 @@ import { WireClient } from '../helpers/wire-client';
  * The game page's query: its Canvas 2D world renderer, the supported fallback that paints the same
  * scene on every machine, so no scenario depends on the GPU, its driver or WebGL2 support.
  */
-export const GAME_QUERY = '?worldRenderer=canvas2d';
+const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
@@ -578,11 +578,6 @@ export function headingSteps(headings: readonly number[]): number[] {
  */
 export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
-}
-
-/** What the radar has marked, such as `Radar 1.0 km: 5 rocks, 3 on screen`. */
-export async function radarReadout(page: Page): Promise<string> {
-  return (await page.locator('#radar-readout').textContent()) ?? '';
 }
 
 /** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */

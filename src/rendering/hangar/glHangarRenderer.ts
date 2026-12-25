@@ -39,11 +39,10 @@ void main() {
 
 const BAY_FRAGMENT = `${HEADER}
 uniform sampler2D u_bay;
-uniform float u_light;
 in vec2 v_uv;
 out vec4 outColor;
 void main() {
-  outColor = vec4(texture(u_bay, v_uv).rgb * u_light, 1.0);
+  outColor = vec4(texture(u_bay, v_uv).rgb, 1.0);
 }`;
 
 const GLOW_VERTEX = `${HEADER}
@@ -152,7 +151,7 @@ export class GlHangarRenderer {
     private look: HangarLook
   ) {
     this.pass = new HeroPass(gl);
-    this.bay = linkProgram(gl, BAY_VERTEX, BAY_FRAGMENT, ['u_bay', 'u_light', 'u_shake']);
+    this.bay = linkProgram(gl, BAY_VERTEX, BAY_FRAGMENT, ['u_bay', 'u_shake']);
     this.glow = linkProgram(gl, GLOW_VERTEX, GLOW_FRAGMENT, [
       'u_viewProjection',
       'u_viewport',
@@ -203,7 +202,7 @@ export class GlHangarRenderer {
     this.mirrored = parts.map((part) => ({
       ...coarser(part, 'far'),
       seam: part.seam,
-      alone: null,
+      alone: part.alone,
     }));
     this.whole = whole;
     this.release();
@@ -274,7 +273,6 @@ export class GlHangarRenderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.bayImage.texture);
       gl.uniform1i(this.bay.at.u_bay, 0);
-      gl.uniform1f(this.bay.at.u_light, frame.bay);
       gl.uniform2f(this.bay.at.u_shake, ...shake);
       gl.bindVertexArray(this.cornerVao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -297,7 +295,7 @@ export class GlHangarRenderer {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       const image = { ...body, parts: this.mirrored };
       this.pass.layDepth(camera, image, true);
-      this.pass.draw(camera, { ...show, mirror: { share: 0.3, fade: 3.4 } }, image);
+      this.pass.draw(camera, { ...show, mirror: true }, image);
       gl.disable(gl.BLEND);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     }

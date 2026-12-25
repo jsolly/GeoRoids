@@ -838,7 +838,7 @@ export function framesAfter(pilot: Pilot, afterTick: number): AppliedFrame[] {
 }
 
 /** Moves pilots to `spots` with the named test hook, so a scene does not wait on flying there. */
-export function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>): void {
+function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>): void {
   for (const [pilot, spot] of spots) {
     if (!engine.playerMotion.placeActorForTesting(pilot.id, spot, engine.getServerTime())) {
       throw new Error(`${pilot.id} could not be placed`);
@@ -1171,6 +1171,7 @@ export async function drawnShot(
     ribbonSegments: 256,
     particles: 256,
     surges: 256,
+    heaves: 256,
   });
   const effects = new RockEffects(() => 0.5);
   const drawn: Array<number | null> = [];

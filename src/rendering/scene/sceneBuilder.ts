@@ -12,13 +12,10 @@ import { laserDamagesShips } from '../../../shared/combat';
 import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { canHopContour, contourLockSpeed, contourRailVelocity } from '../../../shared/contourLock';
 import { cargoCapacity } from '../../../shared/economy';
-import { loadoutCruise } from '../../../shared/loadoutStats';
-import { METEOR } from '../../../shared/meteors';
 import { rockTakesRam } from '../../../shared/physics/shipContact';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
 import { isResourceTapUtility } from '../../../shared/shipUtilities';
 import { TERRAIN } from '../../../shared/terrainConfig';
-import { SPIDER } from '../../../shared/terrainSpider';
 import type {
   AsteroidMaterial,
   ImpactEvent,
@@ -42,19 +39,17 @@ import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import type { FallingMeteor } from '../../network/meteorField';
 import { getWorldRemains, worldFurnaces } from '../../network/worldExploration';
-import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
-import { blowBearing } from '../blowBearing';
 import type { CollisionThreat } from '../collisionCourse';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
 import { BOLT_LENGTH, pushBolt } from './bolts';
 import {
   CONTOUR_LOCK_LOOK,
-  dustStreak,
   FLOOR_LIGHT,
   floorReliefFor,
-  localFloorColor,
+  idleRun,
+  railLight,
   sheenDrift,
   whipReach,
 } from './floorLook';
@@ -67,7 +62,7 @@ import {
   RAIL_BREAK_COLOR,
   RideSurge,
 } from './floorSurge';
-import { emitFurnaces } from './furnaceScene';
+import { emitFurnaces, underTownSquare } from './furnaceScene';
 import { HEADLIGHT, writeHeadlight } from './headlights';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
@@ -133,8 +128,6 @@ interface SceneEvents {
 /** The title launch's touchdown: dust off the floor, and how much harder every hearth burns, for how long. */
 const LANDING = { dust: 34, flare: 3, flareSeconds: 1.1, hearthReach: 900 } as const;
 
-/** World units beyond the screen's edge at which a pilot's hull is asked for: seconds of flight. */
-const HULL_AHEAD = 1500;
 const BOUNDARY_COLOR = hexToRgb('#FB923C');
 const CABLE_LOOK = {
   color: hexToRgb(PALETTE.LOOT),
@@ -172,31 +165,25 @@ const KNOCK_LEAST = 0.2;
 const FLAME_RATE = 34;
 const BOUNDARY_SEGMENTS = 256;
 const COURT_COLOR = hexToRgb(WIRE_PALETTE.REMOTE);
-const COURT_FIELD = {
+/** The light a court panel's blade throws along the ground beside it, and how it is drawn. */
+const COURT_GLOW = {
   color: COURT_COLOR,
-  halfWidth: 7,
-  glow: 0,
-  alpha: 0.09,
+  halfWidth: 1.5,
+  glow: 16,
+  alpha: 0.22,
   occlusion: 0,
 } as const;
-const COURT_BEAM = {
-  color: COURT_COLOR,
-  halfWidth: 0.75,
-  glow: 4,
-  alpha: 0.75,
-  occlusion: 0,
-} as const;
-const COURT_EMITTER = {
-  color: COURT_COLOR,
-  halfWidth: 3,
-  glow: 5,
-  alpha: 0.8,
-  occlusion: 0,
+const COURT_PANEL = {
+  identity: COURT_COLOR,
+  gloss: 0.7,
+  albedo: 0.5,
+  glow: 0.9,
+  lift: 0.03,
+  // Ships fly through every panel, over it.
+  depthBias: -60,
 } as const;
 const BLAST_RING = { color: FIRE, halfWidth: 1.2, glow: 6, alpha: 0.9, occlusion: 0 };
 const BLAST_SEGMENTS = 40;
-const COURT_DASH = 10;
-const COURT_GAP = 5;
 
 /** Shards of at least this mass are dense metal and carry a core diamond. */
 const DENSE_SHARD_MASS = 0.5;
@@ -341,6 +328,18 @@ const REFUSAL = {
  * The flash where a lock strikes: how long, how far it lights the floor and the hull and how
  * brightly, and the size of its white-hot spot on the line itself (world units).
  */
+/**
+ * A ridden rail seen through Town Square's deck: how finely and how far each way along it is
+ * looked at, how near a hull it stops (world units), and how much of its light comes through.
+ */
+const DECK_RAIL = { step: 8, reach: 900, clear: 34, alpha: 0.8 } as const;
+const deckRailLook = {
+  color: [0, 0, 0] as Rgb,
+  halfWidth: 1.8,
+  glow: 9,
+  alpha: 0,
+  occlusion: 0,
+};
 const LOCK_STRIKE = {
   seconds: 0.1,
   reach: 150,
@@ -361,16 +360,6 @@ function turnBetween(a: number, b: number): number {
 function ridePace(ship: Ship): number {
   const top = contourLockSpeed(SHIP.MAX_VELOCITY);
   return Math.min(1, Math.hypot(ship.velocity.x, ship.velocity.y) / top);
-}
-
-/** 0..1 how far `ship` lies over the pilot's own: 1 while their hulls touch, 0 a hull's width clear. */
-function crowding(ship: Ship, own: Ship): number {
-  if (!shouldDrawShipHull(own)) {
-    return 0;
-  }
-  const apart = Math.hypot(ship.position.x - own.position.x, ship.position.y - own.position.y);
-  const touching = ship.r + own.r;
-  return Math.max(0, Math.min(1, 2 - apart / touching));
 }
 
 /** Live state the builder remembers between frames to notice new events. */
@@ -406,7 +395,6 @@ export class SceneBuilder {
   /** Each pilot's course last frame and whether they were on a rail: a lock turns a hull at once. */
   private readonly courses = new Map<string, { course: number; locked: boolean }>();
   /** Where the camera was last frame, for the star dust's speed streak. */
-  private readonly lastCamera = { seen: false, x: 0, y: 0 };
   /** The local pilot's hold on the contours: a new lock pulses, a released or broken one fades. */
   private ride = new RideSurge();
   /** Every partner's, by pilot. */
@@ -414,6 +402,7 @@ export class SceneBuilder {
   private readonly partnerRail = new LockedRail();
   private readonly lockedRail = new LockedRail();
   private readonly railPoint: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
+  private readonly deckLight = { light: 0, danger: 0 };
   private grindCarry = 0;
   /** Rocks close enough to stand on the rail ahead, rebuilt each frame. */
   private readonly nearRocks: Roid[] = [];
@@ -523,7 +512,6 @@ export class SceneBuilder {
     this.pendingBreaks.length = 0;
     this.flameCarry = 0;
     this.streamlines.clear();
-    this.lastCamera.seen = false;
     this.grindCarry = 0;
     this.ride = new RideSurge();
     this.partnerRides.clear();
@@ -544,7 +532,7 @@ export class SceneBuilder {
     events.localExploded = false;
     this.still = !cameraMotionAllowed();
     const local = inputs.localPlayer.ship;
-    this.floor(frame, local, inputs);
+    this.floor(frame, inputs);
     this.partnerLocks(frame, inputs);
     this.headlights(frame, inputs);
     this.wakes(frame, inputs);
@@ -566,6 +554,7 @@ export class SceneBuilder {
     const flames = Math.floor(this.flameCarry);
     this.flameCarry -= flames;
     emitFurnaces(frame, inputs.nowMs, flames, this.randomSource);
+    this.railOverDeck(frame, inputs.players);
     emitTerrainSpiders(frame);
     this.loot(frame, inputs.loot, inputs.nowMs);
     this.pickups(frame, inputs.pickups);
@@ -580,34 +569,16 @@ export class SceneBuilder {
     return events;
   }
 
-  private floor(
-    frame: SceneFrame,
-    ship: SceneInputs['localPlayer']['ship'],
-    { contourFocus, dtMs, roids }: SceneInputs
-  ): void {
-    const camera = this.lastCamera;
-    if (camera.seen) {
-      dustStreak(
-        frame.view.centerX - camera.x,
-        frame.view.centerY - camera.y,
-        dtMs / 1000,
-        frame.dustStreak
-      );
-    } else {
-      frame.dustStreak[0] = 0;
-      frame.dustStreak[1] = 0;
-    }
-    camera.seen = true;
-    camera.x = frame.view.centerX;
-    camera.y = frame.view.centerY;
+  private floor(frame: SceneFrame, inputs: SceneInputs): void {
     const view = frame.view;
     const viewport = { width: view.width / view.zoom, height: view.height / view.zoom };
     const viewCenter = { x: view.centerX, y: view.centerY };
     frame.contours = visibleContourLayers(viewCenter, viewport, 1);
     sheenDrift(this.still ? 0 : frame.time, frame.sheenDrift);
+    frame.idleRun = idleRun(this.still ? 0 : frame.time);
     const terrain = currentTerrainFloor();
     frame.floor = terrain ? floorReliefFor(terrain.heights) : null;
-    this.lockFocus(frame, ship, contourFocus, roids, dtMs / 1000);
+    this.lockFocus(frame, inputs);
     this.boundary(frame);
   }
 
@@ -619,24 +590,25 @@ export class SceneBuilder {
    */
   private lockFocus(
     frame: SceneFrame,
-    ship: SceneInputs['localPlayer']['ship'],
-    focus: SceneInputs['contourFocus'],
-    roids: SceneInputs['roids'],
-    seconds: number
+    { localPlayer, contourFocus: focus, roids, threats, dtMs }: SceneInputs
   ): void {
+    const { ship } = localPlayer;
     const look = CONTOUR_LOCK_LOOK;
     const ride = this.ride;
     const time = frame.time;
     const out = frame.contourFocus;
     const { x, y } = ship.position;
     const level = focus === null ? null : Math.round(focus.height / TERRAIN.CONTOUR_INTERVAL);
-    const step = ride.note(time, focus?.locked ? level : null, ship.contourLockBroke);
+    const step = ride.note(time, focus?.locked === true ? level : null, ship.contourLockBroke);
     const ended = (time - ride.endedAt) / (ride.broke ? look.breakSeconds : look.releaseSeconds);
     // A broken rail stutters as it dies; one let go fades smoothly.
     const stutter = ride.broke && !this.still ? 0.55 + 0.45 * Math.cos(ended * Math.PI * 9) : 1;
     const dying = ride.broke ? (1 - ended) ** 2 * stutter : 1 - ended;
     const fading = !ride.locked && ended >= 0 && ended < 1 ? dying : 0;
     let strength = 0;
+    // One loud line at a time: a threat hushes the floor as a ride does.
+    const threat = threats.reduce((most, { urgency }) => Math.max(most, urgency), 0);
+    out.hush = Math.max(ride.hush(time), look.hush.threat * threat);
     out.dark = this.still ? 0 : ride.dark(time);
     out.darkShare = 0;
     if (ride.locked) {
@@ -671,7 +643,6 @@ export class SceneBuilder {
     const course = ship.velocity.x * rail.tangent.tx + ship.velocity.y * rail.tangent.ty;
     const nose = Math.cos(ship.angle) * rail.tangent.tx - Math.sin(ship.angle) * rail.tangent.ty;
     out.way = (Math.abs(course) > 0.1 ? course : nose) < 0 ? -1 : 1;
-    out.hush = ride.hush(time);
     // The light starts where the hull struck the line and runs out along it from there.
     const { reach: struckReach, seconds: struckSeconds } = look.struck;
     const struck = ride.locked ? Math.max(0, 1 - (time - ride.engagedAt) / struckSeconds) ** 2 : 0;
@@ -716,12 +687,16 @@ export class SceneBuilder {
         }
       }
     }
+    if (step.landed) {
+      ride.strike(rail, this.courseBefore(localPlayer.id));
+    }
     if (out.level === ride.level) {
       const pace = ridePace(ship);
       ride.emit(frame, rail, out.way, pace, CREW_LOOK.local.identity, this.still, out.blocked);
       this.lockStrike(frame, rail.tangent, (time - ride.engagedAt) / LOCK_STRIKE.seconds);
     }
     if (step.landed) {
+      this.strikes.add('lock', rail.tangent, 0, 1, CREW_LOOK.local.identity);
       this.particle(
         frame,
         PARTICLE_KIND.flash,
@@ -750,8 +725,53 @@ export class SceneBuilder {
       );
     }
     if (ride.locked) {
-      this.grindRail(frame, ship, out.way, seconds);
+      this.grindRail(frame, ship, out.way, dtMs / 1000);
     }
+  }
+
+  /**
+   * Town Square stands over the lines it was built on: a ridden rail shines on through its deck and
+   * arms, short of every hull, which flies above them.
+   */
+  private railOverDeck(frame: SceneFrame, players: SceneInputs['players']): void {
+    const focus = frame.contourFocus;
+    if (frame.cast.radius <= 0 || focus.strength <= 0) {
+      return;
+    }
+    const { step, reach, clear } = DECK_RAIL;
+    const look = deckRailLook;
+    const next = this.railPoint;
+    const most = focus.loop > 0 ? Math.min(reach, focus.loop / 2) : reach;
+    // Each way from the ship outward, as `pointAt` likes to be asked.
+    for (let way = -1; way <= 1; way += 2) {
+      let covered = false;
+      let x = 0;
+      let y = 0;
+      for (let s = clear; s <= most && this.lockedRail.pointAt(way * s, next); s += step) {
+        const hidden =
+          underTownSquare(next.x, next.y) &&
+          !players.some(
+            ({ ship }) => Math.hypot(ship.position.x - next.x, ship.position.y - next.y) < clear
+          );
+        if (hidden && covered) {
+          const { light, danger } = railLight(focus, focus.along + way * s, this.deckLight);
+          look.alpha = Math.min(1, light) * DECK_RAIL.alpha;
+          for (let c = 0; c < 3; c++) {
+            const own = focus.color[c] as number;
+            look.color[c] = own + ((CONTOUR_LOCK_LOOK.block.color[c] as number) - own) * danger;
+          }
+          pushLine(frame, 'air', x, y, next.x, next.y, look);
+        }
+        covered = hidden;
+        x = next.x;
+        y = next.y;
+      }
+    }
+  }
+
+  /** The way (radians) a hull flew last frame, before a line it has just caught turned it. */
+  private courseBefore(id: string): number {
+    return this.courses.get(id)?.course ?? 0;
   }
 
   /** The lock's hit where the hull meets its line, `age` 0..1 of it gone: a hot flash on hull and floor. */
@@ -791,7 +811,7 @@ export class SceneBuilder {
     if (near.length === 0) {
       return 0;
     }
-    const speed = contourLockSpeed(loadoutCruise(ship));
+    const speed = contourLockSpeed(SHIP.MAX_VELOCITY);
     const point = this.railPoint;
     const { step, ahead } = RAIL_BLOCK;
     // The places looked at stay put on the rail as the hull moves, so the light's end does too.
@@ -841,7 +861,7 @@ export class SceneBuilder {
       return;
     }
     const { stride, steps, least, from, full } = HOP_AHEAD;
-    const speed = contourLockSpeed(loadoutCruise(ship));
+    const speed = contourLockSpeed(SHIP.MAX_VELOCITY);
     let clearest: Position[] = [];
     for (const side of [1, -1]) {
       const next = { ...lock, height: lock.height + side * TERRAIN.CONTOUR_INTERVAL };
@@ -931,7 +951,7 @@ export class SceneBuilder {
         this.partnerRides.set(player.id, ride);
       }
       // Snapshots do not say why a partner's hold ended, so theirs only ever fades.
-      ride.note(
+      const step = ride.note(
         time,
         height === null ? null : Math.round(height / TERRAIN.CONTOUR_INTERVAL),
         false
@@ -950,6 +970,10 @@ export class SceneBuilder {
         const crew = pilotColor(player, false);
         for (let c = 0; c < 3; c++) {
           partnerLight[c] = (crew[c] as number) * PARTNER_RIDE_LIGHT;
+        }
+        if (step.landed) {
+          ride.strike(rail, this.courseBefore(player.id));
+          this.strikes.add('lock', rail.tangent, 0, PARTNER_RIDE_LIGHT, crew);
         }
         ride.emit(frame, rail, way, ridePace(ship), partnerLight, this.still);
       }
@@ -976,7 +1000,7 @@ export class SceneBuilder {
     const { tx, ty } = this.lockedRail.tangent;
     for (let i = 0; i < look.sparks; i++) {
       const way = oneWay !== 0 ? oneWay : i % 2 === 0 ? 1 : -1;
-      const sideways = (this.random() - 0.5) * (oneWay !== 0 ? 0.22 : 0.5);
+      const sideways = (this.random() - 0.5) * (oneWay !== 0 ? 0.22 : 1.1);
       const speed = look.sparkSpeed * pace * (0.5 + this.random() * 0.7);
       this.particle(
         frame,
@@ -985,10 +1009,10 @@ export class SceneBuilder {
         y,
         (tx * way - ty * sideways) * speed,
         (ty * way + tx * sideways) * speed,
-        0.22 + this.random() * 0.2,
-        1.9,
-        0.4,
-        i < 4 ? RAIL_CORE : color,
+        0.24 + this.random() * 0.26,
+        2.8,
+        0.5,
+        i < 10 ? RAIL_CORE : color,
         1,
         5
       );
@@ -1130,8 +1154,7 @@ export class SceneBuilder {
         ship.position.x,
         ship.position.y,
         ship.r,
-        color,
-        isLocal ? localFloorColor(color) : color
+        color
       );
       if (riding !== null) {
         this.streaks.emit(
@@ -1177,31 +1200,26 @@ export class SceneBuilder {
     }
   }
 
-  /** The ricochet court's reflector panels: a faint field, a dashed beam and hollow emitters. */
+  /** The ricochet court's reflector panels: mirror walls with a lit blade, glowing on the ground. */
   private court(frame: SceneFrame): void {
     const { center, radius } = RICOCHET_COURT;
     if (!frame.isVisible(center.x, center.y, radius + 40)) {
       return;
     }
+    const mesh = meshAtlas().entries['court-panel'];
     for (const { start, end } of COURT_REFLECTORS) {
-      pushLine(frame, 'floor', start.x, start.y, end.x, end.y, COURT_FIELD);
-      const length = Math.hypot(end.x - start.x, end.y - start.y);
-      const ux = length > 0 ? (end.x - start.x) / length : 0;
-      const uy = length > 0 ? (end.y - start.y) / length : 0;
-      for (let along = 0; along < length; along += COURT_DASH + COURT_GAP) {
-        const to = Math.min(length, along + COURT_DASH);
-        pushLine(
-          frame,
-          'floor',
-          start.x + ux * along,
-          start.y + uy * along,
-          start.x + ux * to,
-          start.y + uy * to,
-          COURT_BEAM
-        );
-      }
-      pushLine(frame, 'floor', start.x, start.y, start.x, start.y, COURT_EMITTER);
-      pushLine(frame, 'floor', end.x, end.y, end.x, end.y, COURT_EMITTER);
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      pushLine(frame, 'floor', start.x, start.y, end.x, end.y, COURT_GLOW);
+      pushMesh(
+        frame,
+        mesh,
+        (start.x + end.x) / 2,
+        (start.y + end.y) / 2,
+        Math.hypot(dx, dy) / 2,
+        Math.atan2(dy, dx),
+        COURT_PANEL
+      );
     }
   }
 
@@ -1282,18 +1300,6 @@ export class SceneBuilder {
       still ??= !cameraMotionAllowed();
       return still;
     };
-    // Only a hull that just lost health asks where the blow came from.
-    const blowFrom = (ship: Ship): number =>
-      blowBearing(
-        ship.position,
-        ship.r,
-        [
-          { bodies: inputs.meteors, radius: METEOR.radius },
-          { bodies: getSpiderField().spiders, radius: SPIDER.HIT_RADIUS },
-          { bodies: inputs.roids, radius: 0 },
-        ],
-        inputs.nowMs
-      );
     // The local hull goes first: the earliest hull takes the first hero slot and is drawn on top.
     const order = this.hullOrder;
     order.length = 0;
@@ -1306,9 +1312,6 @@ export class SceneBuilder {
     }
     for (const player of order) {
       const ship = player.ship;
-      if (frame.isVisible(ship.position.x, ship.position.y, HULL_AHEAD)) {
-        this.shipScene.expect(ship);
-      }
       const isLocal = player.id === localId;
       const crew: CrewRole = isLocal
         ? 'local'
@@ -1339,14 +1342,12 @@ export class SceneBuilder {
       }
       // Every hull lights the floor around it in its pilot's color and sits in a contact shadow.
       const pool = isLocal ? FLOOR_LIGHT.localShip : FLOOR_LIGHT.crewShip;
-      const reach = pool.reach * shipPoolShare(frame);
       pushFloorLight(frame, ship.position.x, ship.position.y, {
-        color: isLocal ? localFloorColor(color) : color,
-        reach,
+        color,
+        reach: pool.reach * shipPoolShare(frame),
         intensity: pool.intensity,
-        // A light ends at its reach, and a shadow cut off there would show its edge. A ridden rail
-        // lights the ground under its hull, which stands off it in a deeper pocket.
-        shadow: Math.min(ship.r * pool.shadow * (ship.contourLock === null ? 1 : 1.2), reach),
+        // A ridden rail lights the ground under its hull, which stands off it in a deeper pocket.
+        shadow: ship.r * pool.shadow * (ship.contourLock === null ? 1 : 1.2),
       });
       if (isLocal && inputs.launchingLocal) {
         continue;
@@ -1359,13 +1360,11 @@ export class SceneBuilder {
           crew,
           color,
           mark: crewCallsigns.markOf(player.id),
-          yields: isLocal ? 0 : crowding(ship, inputs.localPlayer.ship),
           cargo: player.cargo / cargoCapacity(ship.kitId),
         },
         inputs.dtMs,
         inputs.nowMs,
-        isStill,
-        blowFrom
+        isStill
       );
     }
     this.shipScene.endFrame();

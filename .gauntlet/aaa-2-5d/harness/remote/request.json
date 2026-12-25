@@ -3,12 +3,12 @@
   "jobs": [
     {
       "id": "command",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "runner": "macos-15",
+      "minutes": 75
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; npm run build > results/build.log 2>&1; T() { TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"watches the whole launch|offered the ship to turn\" 2>&1 | grep -v \"^{\\\"version\\\"\" > results/$1.log; }; T small1; T small2; sed -i \"/setViewportSize(LAUNCH_WINDOW)/d\" tests/game/joining.test.ts; T full1",
-  "askedAt": 1798192326654,
-  "target": "6e4c92b88c01558b6ac88af93fa16818ebcdc70d with uncommitted edits"
+  "command": "cd .gauntlet/aaa-2-5d/harness; node stack.mjs start --checkout ../../.. --client-port 4470 --live-minutes 400 || exit 1; i=0; i=$((i+1)); CAPTURE_QUERY='' node capture.mjs --client-port 4470 --out ../../../results/landscape$i --profiles landscape --scenarios title-launch-hauler,hud-spawn-field,mine-damage,contour-lock,hud-dodge,hud-rescue,hud-haul,hangar-play --max-clip-s 40; i=$((i+1)); CAPTURE_QUERY='&worldRenderer=canvas2d' node capture.mjs --client-port 4470 --out ../../../results/desktop$i --profiles desktop --scenarios title-screen,title-launch-hauler,hud-spawn-field,mine-damage,contour-lock,hud-dodge,hud-rescue,hud-haul,hangar-play --max-clip-s 40; node stack.mjs stop --client-port 4470; exit 0",
+  "askedAt": 1798192363471,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26"
 }

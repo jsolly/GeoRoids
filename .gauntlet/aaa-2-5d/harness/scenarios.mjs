@@ -222,9 +222,6 @@ function openScene(layout) {
  */
 const RAILS = { x: 2380, y: 1000 };
 
-/** Flat ground on the default seed's terrain with its nearest contour about 70 away: past a lock's reach. */
-const NO_RAIL = { x: -650, y: -600 };
-
 /** The crew at rest on the rail band, wingmen behind and either side, all heading east. */
 function railScene(layout) {
   const spread = layout.profile.followDistance;
@@ -639,34 +636,6 @@ export const scenarios = {
           ],
           release: 'release',
         },
-      },
-    ],
-  },
-
-  'lock-refused': {
-    description:
-      'At rest just out of reach of a contour: the nearest line shows faintly, and a Contour Lock ' +
-      'press that is refused burns it once in red.',
-    observerKit: 'scout',
-    stage: (layout) => ({
-      observer: { ...NO_RAIL },
-      wingmen: [
-        { x: NO_RAIL.x - 150, y: NO_RAIL.y - layout.profile.followDistance },
-        { x: NO_RAIL.x - 150, y: NO_RAIL.y + layout.profile.followDistance },
-      ],
-      rocks: [],
-    }),
-    steps: [
-      { action: 'wingmen', mode: 'hold', fire: false },
-      { action: 'wait', ms: 900 },
-      { action: 'capture', name: 'near' },
-      {
-        action: 'lockPress',
-        ms: 1100,
-        captures: [
-          { atMs: 60, name: 'refused' },
-          { atMs: 300, name: 'refused-late' },
-        ],
       },
     ],
   },
@@ -1149,6 +1118,51 @@ export const scenarios = {
       { action: 'cruise', ms: 4000, radius: 320 },
       { action: 'wreck', pilot: 'Lyra' },
       { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 700, name: 'lost-far' }] },
+    ],
+  },
+
+  'overlap-spin': {
+    description: 'Ships on top of each other, at rest and flying, beside small spinning rocks.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    stage: (layout) => ({
+      observer: layout.at(0),
+      wingmen: [layout.at(38, 14), layout.at(-34, -22)],
+      rocks: [
+        { name: 'a', material: 'rubble', size: 14, spin: 0.03, at: layout.at(120, 60) },
+        { name: 'b', material: 'ice', size: 14, spin: 0.03, at: layout.at(120, -60) },
+        { name: 'c', material: 'metal', size: 14, spin: 0.03, look: 2, at: layout.at(-120, 70) },
+        { name: 'd', material: 'crystal', size: 14, spin: 0.03, at: layout.at(-120, -80) },
+        { name: 'e', material: 'rubble', size: 22, spin: 0.02, at: layout.at(170, 0) },
+      ],
+    }),
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: false },
+      { action: 'capture', name: 'rest', delayMs: 1500 },
+      { action: 'wait', ms: 1500 },
+      { action: 'wingmen', mode: 'follow', fire: false, spread: [0.3, 0.3] },
+      { action: 'cruise', ms: 4000, radius: 300, captures: [{ atMs: 2500, name: 'fly' }] },
+    ],
+  },
+
+  'hangar-play': {
+    description: 'In play at Town Square: open the hangar, swap the engine, leave it and fly on.',
+    observerKit: 'scout',
+    stage: (layout) => {
+      const town = layoutFor(layout.profile, TOWN);
+      return openScene({ ...town, at: (along, across) => town.at(along - 420, across) });
+    },
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: false },
+      { action: 'capture', name: 'before', delayMs: 300 },
+      {
+        action: 'hangar', inPlay: true, slot: 'engine', module: 'engine-torch', settleMs: 1500,
+        swapSettleMs: 1500, tailMs: 600,
+        captures: { hero: 'hero', exploded: 'exploded', selected: 'selected', preview: 'preview', swapped: 'swapped', reassembled: 'reassembled' },
+      },
+      { action: 'leaveHangar' },
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'cruise', ms: 4000, radius: 420, captures: [{ atMs: 3000, name: 'flying' }] },
     ],
   },
 

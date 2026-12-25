@@ -1639,25 +1639,34 @@ test('A pilot leaning on a boulder flies on when a stray rock slams into its far
   }
 });
 
+/**
+ * A stray rock about to strike the boulder a Scout parked at `FIELD` leans on. A page that hears of it
+ * six ticks sooner than it did says how the blow threw its hull before the server gets there, and the
+ * server holds that word until it does.
+ */
+const STRUCK_WHILE_LEANT_ON = [
+  {
+    id: 'boulder',
+    material: 'metal',
+    size: 30,
+    at: { x: FIELD.x + hullRadiusForKit('scout') + 32, y: FIELD.y },
+  },
+  {
+    id: 'stray',
+    material: 'metal',
+    size: 30,
+    at: { x: FIELD.x + hullRadiusForKit('scout') + 292, y: FIELD.y },
+    velocity: { x: -9, y: 0 },
+  },
+] as const;
+
 test('A pilot who takes their ship over on another page flies on from where that page has it, whatever the old one had said and the server had yet to judge', async () => {
-  // The old page has a stray rock strike the boulder it leans on, and says how that threw it, six
-  // ticks before the server gets there: the server holds that word until then.
-  const boulder = { x: FIELD.x + hullRadiusForKit('scout') + 32, y: FIELD.y };
   for (const lost of ['taken over', 'dropped'] as const) {
     const world = await testWorld({
       seed: 61,
       scene: {
         pilots: [{ name: 'Leaning', kit: 'scout', at: FIELD }],
-        rocks: [
-          { id: 'boulder', material: 'metal', size: 30, at: boulder },
-          {
-            id: 'stray',
-            material: 'metal',
-            size: 30,
-            at: { x: boulder.x + 260, y: FIELD.y },
-            velocity: { x: -9, y: 0 },
-          },
-        ],
+        rocks: STRUCK_WHILE_LEANT_ON,
         joinProtection: false,
       },
     });
@@ -1675,6 +1684,31 @@ test('A pilot who takes their ship over on another page flies on from where that
     const after = actor(await pilot.frame(), pilot.id);
     expect(gap(after.position, before.position), lost).toBe(0);
     expect(after.playerMotion?.ack, lost).toBe(before.playerMotion?.ack);
+  }
+});
+
+test('A crewmate sees the engine of a pilot whose page has closed go out and stay out, whatever that page had said and the server had yet to judge', async () => {
+  const world = await testWorld({
+    seed: 61,
+    scene: {
+      pilots: [
+        { name: 'Leaning', kit: 'scout', at: FIELD },
+        { name: 'Crewmate', kit: 'scout', at: { x: FIELD.x, y: FIELD.y + 300 } },
+      ],
+      rocks: STRUCK_WHILE_LEANT_ON,
+      joinProtection: false,
+    },
+  });
+  const [leaning, crewmate] = [world.pilot('Leaning'), world.pilot('Crewmate')];
+  const client = new PredictingClient(leaning, await leaning.frame(), ONE_WAY_FRAMES);
+  await flyTogether(world, [client], 14, () => cruise(0));
+  client.quicken(ONE_WAY_FRAMES - 6);
+  await flyTogether(world, [client], 13, () => cruise(0));
+  expect(actor(await crewmate.frame(), leaning.id).thrusting).toBe(true);
+  await leaning.drop();
+  for (let frame = 0; frame < 2 * ONE_WAY_FRAMES; frame++) {
+    expect(actor(await crewmate.frame(), leaning.id).thrusting, `frame ${frame}`).toBe(false);
+    await world.step(1);
   }
 });
 

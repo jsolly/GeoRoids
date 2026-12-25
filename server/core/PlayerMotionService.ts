@@ -679,6 +679,8 @@ export class PlayerMotionService {
     this.sockets.delete(socket);
     session.socket = undefined;
     delete session.actor.ws;
+    // The hull coasts from where it is: nobody is left to answer for a pose still waiting.
+    session.early = [];
     session.disconnectedUntil = now + PLAYER_MOTION.reconnectGraceMs;
     session.actor.thrusting = false;
     if (session.actor.contourTransit) {

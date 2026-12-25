@@ -14,7 +14,6 @@ import {
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
   contourInk,
-  type DustLayer,
   type DustStar,
   dustShift,
   dustStarAt,
@@ -286,56 +285,31 @@ export class CanvasSceneRenderer {
 
   /** The deep star dust the GL composite lays per pixel, painted per visible lattice cell. */
   private paintStarDust(ctx: SceneCanvasContext, frame: SceneFrame, scale: number): void {
-    for (const layer of STAR_DUST.layers) {
-      this.paintDustLayer(ctx, frame, scale, layer);
-    }
-  }
-
-  private paintDustLayer(
-    ctx: SceneCanvasContext,
-    frame: SceneFrame,
-    scale: number,
-    layer: DustLayer
-  ): void {
     const view = frame.view;
-    const { cell } = layer;
+    const { cell } = STAR_DUST;
     const halfWidth = view.width / (2 * view.zoom);
     const halfHeight = view.height / (2 * view.zoom);
     const cssWorld = 1 / view.zoom;
     const devicePixel = 1 / scale;
-    const shiftX = dustShift(layer, view.centerX);
-    const shiftY = dustShift(layer, view.centerY);
-    const streakX = frame.dustStreak[0] * layer.streak;
-    const streakY = frame.dustStreak[1] * layer.streak;
-    const streak = Math.hypot(streakX, streakY);
+    const shiftX = dustShift(view.centerX);
+    const shiftY = dustShift(view.centerY);
     const x0 = Math.floor((view.centerX - shiftX - halfWidth) / cell);
     const x1 = Math.floor((view.centerX - shiftX + halfWidth) / cell);
     const y0 = Math.floor((view.centerY - shiftY - halfHeight) / cell);
     const y1 = Math.floor((view.centerY - shiftY + halfHeight) / cell);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
-        if (!dustStarAt(layer, cx, cy, dust)) {
+        if (!dustStarAt(cx, cy, dust)) {
           continue;
         }
         const [r, g, b] = dust.warm ? STAR_DUST.warm : STAR_DUST.cool;
         const size = Math.max(dust.radius * 2 * cssWorld, devicePixel);
-        // Sub-pixel stars keep their light as coverage, like the GL core; a streak spreads it.
+        // Sub-pixel stars keep their light as coverage, like the GL core.
         const coverage = Math.min(1, (dust.radius * 2 * cssWorld) / devicePixel);
-        const spread = size / (size + 2 * streak);
-        const style = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage * spread));
         const x = dust.x + shiftX;
         const y = dust.y + shiftY;
-        if (streak > 0) {
-          ctx.strokeStyle = style;
-          ctx.lineWidth = size;
-          ctx.beginPath();
-          ctx.moveTo(x - streakX, y - streakY);
-          ctx.lineTo(x + streakX, y + streakY);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = style;
-          ctx.fillRect(x - size / 2, y - size / 2, size, size);
-        }
+        ctx.fillStyle = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage));
+        ctx.fillRect(x - size / 2, y - size / 2, size, size);
       }
     }
   }

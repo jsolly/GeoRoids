@@ -125,7 +125,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Furnace flame | `#FDE68A` over `#E8D5A3` | Golden flame tongues, emissive |
 | Furnace ring | `#C4B5FD` | Intake ring around the hearth |
 | Conduits | `#F43F5E` under `#FDE68A`, core `#E8D5A3` | Orange fire conduits from a lit furnace to Town Square |
-| Town Square | `#55647A` on `#111C2B`, lamps and channels `#FF6B1A` | Docking station: a bowl of dark plates round the hearth, molten channels and docking arms |
+| Town Square | `#55647A` on `#111C2B`, channels `#FF6B1A`, dock lamps `#1FEBDB` | Docking station: a bowl of dark plates round the hearth, molten channels and docking arms; the same teal lamps mark a dark lot's kerb |
 | EO satellites | `#C4B5FD` | The six lilac Earth-observation pickups |
 | Tow cable | `#E8D5A3`, tip `#FDE68A` | Hauler tow cable and latch |
 | Loot | `#E8D5A3` | Shard and salvage pickups |
@@ -298,7 +298,7 @@ rings, rubble scatters.
   the lit rail, banking, in under half a second. As the ride charges the other lines
   and the brightest ground ease down a step, so nothing competes with it; the
   hot spot under the hull stays low so the hull's silhouette and rim read on
-  top of the rail. Streamlines are three light ribbons a side at the wing, bent along the path
+  top of the rail. Streamlines are two light ribbons a side at the wing, bent along the path
   flown, and beyond them light that streams back down the contours themselves, opening
   outward line by line as the ride goes on, so none ever crosses a line: hot and narrow at the hull, fullest a moment later, then
   tapering and fading in a little over half a second; faster flight lays
@@ -343,19 +343,33 @@ rings, rubble scatters.
   it narrows to the plain contour, rounded, or runs red up to the rock that blocks it. Overlapping floor lights never add up
   to white or grey: their sum has a ceiling, past which it only deepens the color and brightens the
   terrace lips, so the dark side of every step survives.
-  Star dust lies deep under the floor and drifts at about 0.86 of the
-  camera's motion, and sparse motes adrift over it stream by at 1.2; both
-  stretch along the motion with speed, so fast and slow flight read differently.
+  Star dust lies deep under the floor as still points that drift at about 0.86 of the
+  camera's motion. Nothing on the floor is a loose tick or a thin dashed line: a mark is
+  a lit object, a contour or light on the ground.
+  **The ground takes force.** A lock plucks the ridden line: it and the lines beside it bow the way the
+  hull flew and spring back within a quarter of a second while a bright ripple crosses the
+  terraces and sparks burst at the hull. A ride presses the lines beside it aside in a moving bow
+  wave, a release whips the line back, and a big break shoves the same ripple out through the
+  relief. Reduced motion keeps the light and moves nothing.
+  **The ground is dark.** Level tops stay a deep, saturated blue well below the hulls and rocks
+  over them; brows, lips and step shadows carry the form, so every view keeps one clear lit form and
+  one deep basin. While a rail is ridden or a rock threatens, every other line steps back. At
+  rest a slow light travels along every fourth line.
 - **Town Square.** A solid, lit forge: an octagon of dark plates stepping down like a shallow bowl
   to an open well, low over the ground on a cast shadow. Every plate is slate with a hair of worn
   edge, a tone and a tilt of its own and a dark joint to its neighbours, and leans toward the fire,
-  so it wears amber on that side. Molten channels run in through the docking arms and the middle of
-  each side to the glowing lip; steel bands and a clamp with two lamps finish each arm. Inside the
-  lip lie black coals with fire between them. All of it burns lower than the flame: orange-edged
+  so it wears amber on that side; some were relaid in darker, bluer slate. Molten channels run in
+  through the docking arms and the middle of each side to the well, whose round steel mouth steps
+  down in collars, fire in their joints, to black coals. The arms are armoured sleeves
+  that taper off the deck under steel clamps to a wide dock with two teal lamps and a pair of jaws,
+  and a tender with a teal cell lies moored between each two. The deck's soft shadow breaks at every
+  terrace it falls down. All of it burns lower than the flame: orange-edged
   tongues that sway and never repeat, a gold body and a small white heart, never a white blob. Its
   light turns the near terraces and their lips amber and warms hulls that pass.
-- **Vector structures.** Town Square spokes, orange conduits,
-  the furnace intake ring, tow cables, scan rings, surge rings and the fiery
+- **Hearths and the court.** A furnace's intake is ringed by a low kerb of worn stones, every
+  fifth a steel post with a teal lamp; an unbuilt lot is the kerb alone, its lamps low. Ricochet
+  Court's panels are mirror walls: a cyan blade of light between steel rails, a pylon at each end.
+- **Vector structures.** Orange conduits, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and
   bloom.
 - **Remains.** Wrecks and nest ruins stay unfilled broken ribs: a ghost of what
@@ -825,7 +839,7 @@ and phone widths, on the WebGL2 renderer and on the Canvas 2D twin.
 | Weapons | Lit core, glow |
 | Ship death | Lit debris |
 | Tow cable | Line |
-| Furnace and Town Square | Lit hearth, line spokes and conduits |
+| Furnace and Town Square | Lit hearth, deck, arms and kerbs; line conduits |
 | Pickups and EO satellites | Lit |
 | Tools, scan and surge rings | Line, emissive |
 | Creatures | Lit bodies, line legs |

@@ -47,6 +47,10 @@ export const MESH_MATERIAL = {
   seam: 12,
   /** The gold livery bands painted round a menu-stage hull. */
   livery: 13,
+  /** Town Square's teal dock lamps and the studs on a dark lot's kerb. */
+  lamp: 14,
+  /** `paint` on a building's plates, which lie on a body that casts the shadow for them. */
+  slate: 15,
 } as const;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 
@@ -380,7 +384,7 @@ export function addSheet(
 /**
  * One deck plate over a convex outline: a dark face at the height `top` gives, with an edge of
  * `edge` `wear` wide falling away from it all round. `tone` is where it lies in its material's
- * range, 0..1. Ten triangles for four corners: a deck takes many.
+ * range, 0..1. Ten triangles for four corners: a deck takes many. `face` is what it is cut from.
  */
 export function addPlate(
   builder: MeshBuilder,
@@ -388,7 +392,8 @@ export function addPlate(
   wear: number,
   top: (p: Point2) => number,
   tone: number,
-  edge: MeshMaterial
+  edge: MeshMaterial,
+  face: MeshMaterial = MESH_MATERIAL.panel
 ): void {
   const points = cleanOutline(outline);
   const turn = Math.sign(signedArea(points));
@@ -403,7 +408,7 @@ export function addPlate(
     const side = [foot[i], foot[j], brow[j], brow[i]] as Vertex3[];
     addFace(builder, side, edge, tone);
   }
-  addFace(builder, brow, MESH_MATERIAL.panel, tone);
+  addFace(builder, brow, face, tone);
 }
 
 /** The low edge of a body: a flat quad whose first two corners lie on the outline, so its shadow is soft there. */

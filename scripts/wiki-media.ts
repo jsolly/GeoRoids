@@ -157,6 +157,7 @@ function createWorldFrame(): SceneFrame {
     lines: 4096,
     ribbonSegments: 4096,
     surges: 1024,
+    heaves: 256,
     particles: 2000,
   });
 }

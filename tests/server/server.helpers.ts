@@ -1171,6 +1171,7 @@ export async function drawnShot(
     ribbonSegments: 256,
     particles: 256,
     surges: 256,
+    heaves: 256,
   });
   const effects = new RockEffects(() => 0.5);
   const drawn: Array<number | null> = [];

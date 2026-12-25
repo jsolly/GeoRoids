@@ -106,8 +106,11 @@ function glStage(canvas: HTMLCanvasElement): GlStage | null {
   return gl && { gl, fresh: true, renderer: new GlHangarRenderer(gl, HANGAR_LOOK) };
 }
 
-/** How long one frame may go on fitting out the stage behind its closed doors. */
-const FIT_SLICE_MS = 8;
+/**
+ * How long one frame may go on fitting out the stage behind its closed doors: this share of the frame
+ * before it, within these ends. Short slices of a page that is slow anyway would only be a long wait.
+ */
+const FIT_SLICE = { share: 0.4, leastMs: 8, mostMs: 40 } as const;
 /** Pieces a stage with nothing on the GPU yet puts there in one frame. */
 const FIRST_FIT_PIECES = 2;
 /** Side of the picture each piece is first drawn in: enough to put it on the GPU, and no more. */
@@ -489,8 +492,9 @@ export class HangarStageController {
   }
 
   /** One frame's worth of fitting out; the last one brings the subject on. */
-  private fit(subject: HangarSubject): void {
-    const end = performance.now() + FIT_SLICE_MS;
+  private fit(subject: HangarSubject, frameMs: number): void {
+    const { share, leastMs, mostMs } = FIT_SLICE;
+    const end = performance.now() + Math.min(mostMs, Math.max(leastMs, frameMs * share));
     let step = this.fitting?.next();
     while (step?.value === true && performance.now() < end) {
       step = this.fitting?.next();
@@ -689,7 +693,7 @@ export class HangarStageController {
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
     if (this.fitting && this.subject) {
-      this.fit(this.subject);
+      this.fit(this.subject, page - this.lastFrameAt);
       this.lastFrameAt = page;
       return;
     }

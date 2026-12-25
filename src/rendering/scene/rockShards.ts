@@ -53,8 +53,8 @@ const ROCK_SHARD = {
   /** Speeds under this (world units per second) carry a shard into no bounce worth drawing. */
   bounceSpeed: 25,
   /** A big chunk crumbles into this many crumbs, this share of its size, and a puff of dust. */
-  crumbs: 7,
-  crumb: [0.12, 0.42],
+  crumbs: 9,
+  crumb: [0.16, 0.46],
   /** Hot motes a chunk or middling shard leaves along its path, and the seconds they span. */
   trail: 9,
   trailSeconds: 0.34,
@@ -84,7 +84,7 @@ const SHARD_THROW: Readonly<Record<RockMineralId, ShardThrow>> = {
   [ROCK_MINERAL.slag]: COARSE,
 };
 
-/** Chips a laser knocks off the struck face: tiny, quick, short-lived. */
+/** Chips a laser or a knock breaks off the struck face: tiny, quick, gone in a second. */
 const ROCK_CHIP = {
   sizeMin: 0.05,
   sizeMax: 0.09,
@@ -93,8 +93,8 @@ const ROCK_CHIP = {
   kickMax: 290,
   /** Radians either side of the face's normal. */
   spread: 0.7,
-  lifeMin: 0.4,
-  lifeMax: 0.75,
+  lifeMin: 0.6,
+  lifeMax: 1.15,
 } as const;
 
 /** How long the chunk a rock loses to damage tumbles. */
@@ -350,8 +350,8 @@ export class RockShards {
         r: tint[0] * lit,
         g: tint[1] * lit,
         b: tint[2] * lit,
-        a: 0.34,
-        kind: PARTICLE_KIND.smoke,
+        a: 0.6,
+        kind: PARTICLE_KIND.dust,
         drag: 1.4,
         seed: this.random(),
       });
@@ -457,7 +457,7 @@ export class RockShards {
       const waning = Math.max(0, progress - ROCK_SHARD.shrinkFrom) / (1 - ROCK_SHARD.shrinkFrom);
       // Splinters dwindle to nothing; a chunk only crumbles, so it keeps its bulk.
       const size =
-        (d[o + 8] as number) * (d[o + 16] === 1 ? 1 - 0.12 * waning : 1 - waning * waning);
+        (d[o + 8] as number) * (d[o + 16] === 1 ? 1 - 0.3 * waning * waning : 1 - waning * waning);
       if (!frame.isVisible(x, y, size)) {
         continue;
       }

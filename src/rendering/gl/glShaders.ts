@@ -60,7 +60,7 @@ vec4 clipAt(vec2 world, float height) {
 const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
 
 /**
- * Instanced SDF capsules: contours, stars, conduits, spokes, shots and cables.
+ * Instanced SDF capsules: contours, stars, conduits, shots and cables.
  * `u_widthScale` converts row widths to world units: 1 for world-sized lines,
  * world units per CSS pixel for the contour floor, whose ink is sized on screen.
  * Contour rows carry their level and rail in `i_tail.w` (`contourRowKey`; a hairline's level

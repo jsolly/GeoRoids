@@ -95,7 +95,7 @@ export const SURGE_ROW = 12;
 export interface SceneCapacity {
   meshes: number;
   rocks: number;
-  /** Floor lines (stars, conduits, spokes, the boundary, legs) draw under every body. */
+  /** Floor lines (stars, conduits, the boundary, legs) draw under every body. */
   floorLines: number;
   /** Air lines (shots, cables) draw over bodies at effect height. */
   lines: number;

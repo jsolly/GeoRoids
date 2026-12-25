@@ -95,10 +95,6 @@ export class Session {
       }
     }
     await Promise.all([this.observer, ...this.wingmen].map((pilot) => pilot.title()));
-    const began = Date.now();
-    await Promise.all([this.observer, ...this.wingmen].map((pilot) => pilot.page.waitForFunction(() => document.getElementById('title-stage')?.dataset.painted, null, { timeout: 400_000, polling: 500 })));
-    console.log(`TITLES PAINTED after ${Date.now() - began} ms`);
-    for (const pilot of [this.observer, ...this.wingmen]) pilot.page.setDefaultTimeout(180_000);
     await this.muteTitle();
     return this;
   }

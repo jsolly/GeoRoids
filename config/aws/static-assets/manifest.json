@@ -2,486 +2,94 @@
   "version": 1,
   "assets": [
     {
-      "path": "/audio/music/score-danger-bed-1.mp3",
-      "sha256": "cf2f846aa1ad47b3217f2de99feab0618ff335fd3a38a79364c2e835f83c9934",
-      "bytes": 186012,
-      "key": "sha256/cf2f846aa1ad47b3217f2de99feab0618ff335fd3a38a79364c2e835f83c9934/audio/music/score-danger-bed-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-bed-2.mp3",
-      "sha256": "9ebd334c57c0338792c069fecc00e61bd879f009085c7c607a4529c80f13fda9",
-      "bytes": 193068,
-      "key": "sha256/9ebd334c57c0338792c069fecc00e61bd879f009085c7c607a4529c80f13fda9/audio/music/score-danger-bed-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-bed-3.mp3",
-      "sha256": "99ecffd2e8466c3847ab2d441437590d3ecf66c3546ea1b1654d9ee4c08dfe59",
-      "bytes": 192276,
-      "key": "sha256/99ecffd2e8466c3847ab2d441437590d3ecf66c3546ea1b1654d9ee4c08dfe59/audio/music/score-danger-bed-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-bed-4.mp3",
-      "sha256": "8ab21b3ce1aa893ad75184419b60ee1dc71dc961d49f167107b494f7aa75cd8e",
-      "bytes": 192960,
-      "key": "sha256/8ab21b3ce1aa893ad75184419b60ee1dc71dc961d49f167107b494f7aa75cd8e/audio/music/score-danger-bed-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-kit-1.mp3",
-      "sha256": "e3f6e6669dde31bae6820fb11c3f2663eb2f05a4667f9cff5c5ffe9f26d9d69c",
-      "bytes": 131760,
-      "key": "sha256/e3f6e6669dde31bae6820fb11c3f2663eb2f05a4667f9cff5c5ffe9f26d9d69c/audio/music/score-danger-kit-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-kit-2.mp3",
-      "sha256": "88465c5baaed75c5196e726461ee92a2e6b73eaf89aee3546b0ac978613f7207",
-      "bytes": 132264,
-      "key": "sha256/88465c5baaed75c5196e726461ee92a2e6b73eaf89aee3546b0ac978613f7207/audio/music/score-danger-kit-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-kit-3.mp3",
-      "sha256": "4b4da6486ca513671eb80fbad8f4efd993b44066cdb99aadd2e46c480556e9f2",
-      "bytes": 131724,
-      "key": "sha256/4b4da6486ca513671eb80fbad8f4efd993b44066cdb99aadd2e46c480556e9f2/audio/music/score-danger-kit-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-kit-4.mp3",
-      "sha256": "ba01cb570f74ad1e509b1092d4c839984662c0285b21edcd208dabcf0e1b8c3d",
-      "bytes": 131328,
-      "key": "sha256/ba01cb570f74ad1e509b1092d4c839984662c0285b21edcd208dabcf0e1b8c3d/audio/music/score-danger-kit-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-lift-1.mp3",
-      "sha256": "7c7eb15412f4ccf212b6b9c8ffd86421956892c0f396e5c8c16480bf3697a18a",
-      "bytes": 249624,
-      "key": "sha256/7c7eb15412f4ccf212b6b9c8ffd86421956892c0f396e5c8c16480bf3697a18a/audio/music/score-danger-lift-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-lift-2.mp3",
-      "sha256": "9cb41e926ee95373a780f571667cb420b10f15ea6605c6d1fb0087bef27b472a",
-      "bytes": 251820,
-      "key": "sha256/9cb41e926ee95373a780f571667cb420b10f15ea6605c6d1fb0087bef27b472a/audio/music/score-danger-lift-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-lift-3.mp3",
-      "sha256": "00f199b7d9fd2951592963b79c533ab80d41a167f6fb1a2e45c9dac58ab87da4",
-      "bytes": 253044,
-      "key": "sha256/00f199b7d9fd2951592963b79c533ab80d41a167f6fb1a2e45c9dac58ab87da4/audio/music/score-danger-lift-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-danger-lift-4.mp3",
-      "sha256": "d8208a8e47bdcd0d773c122d30c42a46d5e5d563a6efe8e2677a3b2a322af9e2",
-      "bytes": 251460,
-      "key": "sha256/d8208a8e47bdcd0d773c122d30c42a46d5e5d563a6efe8e2677a3b2a322af9e2/audio/music/score-danger-lift-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-bed-1.mp3",
-      "sha256": "1f4fc5451d921daa72530a183bd99414c3d7733371d98c606dc9ed22e3abe59a",
-      "bytes": 217440,
-      "key": "sha256/1f4fc5451d921daa72530a183bd99414c3d7733371d98c606dc9ed22e3abe59a/audio/music/score-explore-bed-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-bed-2.mp3",
-      "sha256": "28023fbfe8069b2d399d9d74755e71a0952b66898732ffe9646a88c55ec2d57c",
-      "bytes": 226584,
-      "key": "sha256/28023fbfe8069b2d399d9d74755e71a0952b66898732ffe9646a88c55ec2d57c/audio/music/score-explore-bed-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-bed-3.mp3",
-      "sha256": "f2c48895caa9c85877228a500b6304125150bd2ce8bbd1fdd9b76a4dfd8bba72",
-      "bytes": 212004,
-      "key": "sha256/f2c48895caa9c85877228a500b6304125150bd2ce8bbd1fdd9b76a4dfd8bba72/audio/music/score-explore-bed-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-bed-4.mp3",
-      "sha256": "adc819637489a59c2b6b270c9ef56cb03366927bed093536f4dc7260436e5626",
-      "bytes": 221184,
-      "key": "sha256/adc819637489a59c2b6b270c9ef56cb03366927bed093536f4dc7260436e5626/audio/music/score-explore-bed-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-kit-1.mp3",
-      "sha256": "812d7983ff340ff382c1fd5e7076fbf9bd02b7fa25b15f9d0014d046af5cdbde",
-      "bytes": 128880,
-      "key": "sha256/812d7983ff340ff382c1fd5e7076fbf9bd02b7fa25b15f9d0014d046af5cdbde/audio/music/score-explore-kit-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-kit-2.mp3",
-      "sha256": "17cb740287bf7f0b1afff82355d2231882d869c1f50b389ac9c48e47806db951",
-      "bytes": 128232,
-      "key": "sha256/17cb740287bf7f0b1afff82355d2231882d869c1f50b389ac9c48e47806db951/audio/music/score-explore-kit-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-kit-3.mp3",
-      "sha256": "90f281826a3ba9c48135344ebb5f2908d5dfb32818db5200ee186d5dee2d21d4",
-      "bytes": 127188,
-      "key": "sha256/90f281826a3ba9c48135344ebb5f2908d5dfb32818db5200ee186d5dee2d21d4/audio/music/score-explore-kit-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-kit-4.mp3",
-      "sha256": "8e35a9f19d1cfb1c9120c892b3da30fb5ceb9e1b6ca17fc49f452694372edbd7",
-      "bytes": 127080,
-      "key": "sha256/8e35a9f19d1cfb1c9120c892b3da30fb5ceb9e1b6ca17fc49f452694372edbd7/audio/music/score-explore-kit-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-lift-1.mp3",
-      "sha256": "9091d1821a59bf0797ad7bc21a6fdafbc902e99372fc2774fa06b8bc2230a8a9",
-      "bytes": 249624,
-      "key": "sha256/9091d1821a59bf0797ad7bc21a6fdafbc902e99372fc2774fa06b8bc2230a8a9/audio/music/score-explore-lift-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-lift-2.mp3",
-      "sha256": "718db1cc844e2424fa2d988220700f0a4b3bdbc0aaab30910a343fbf49813b54",
-      "bytes": 249732,
-      "key": "sha256/718db1cc844e2424fa2d988220700f0a4b3bdbc0aaab30910a343fbf49813b54/audio/music/score-explore-lift-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-lift-3.mp3",
-      "sha256": "b20232de301d53f59d58fa6b19f6fd03b7136f9e3864105c7e444648e8378b8f",
-      "bytes": 241452,
-      "key": "sha256/b20232de301d53f59d58fa6b19f6fd03b7136f9e3864105c7e444648e8378b8f/audio/music/score-explore-lift-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-explore-lift-4.mp3",
-      "sha256": "c57430876dadc786df6a26368c27bebd5c95594014d1e23f869418a48d5b2cba",
-      "bytes": 243324,
-      "key": "sha256/c57430876dadc786df6a26368c27bebd5c95594014d1e23f869418a48d5b2cba/audio/music/score-explore-lift-4.mp3",
+      "path": "/audio/music/score-cruise-1.mp3",
+      "sha256": "54bc50a5aabec72760f09e2f37f9b4b728cc2914fa64adc5fbc0989e9950ff56",
+      "bytes": 627528,
+      "key": "sha256/54bc50a5aabec72760f09e2f37f9b4b728cc2914fa64adc5fbc0989e9950ff56/audio/music/score-cruise-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-fill-1.mp3",
-      "sha256": "b4c5021af0bbf6c467dcd36e51d79c09024a26c14bc4561a08c07b3e04334185",
-      "bytes": 41136,
-      "key": "sha256/b4c5021af0bbf6c467dcd36e51d79c09024a26c14bc4561a08c07b3e04334185/audio/music/score-fill-1.mp3",
+      "sha256": "36b616ec680d31690a0843fba4588c3472bd5570993c5658665239839e534617",
+      "bytes": 59256,
+      "key": "sha256/36b616ec680d31690a0843fba4588c3472bd5570993c5658665239839e534617/audio/music/score-fill-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
-      "path": "/audio/music/score-fill-2.mp3",
-      "sha256": "5d6e457157ffddb9041b0dec0dd02607d92475ff81068564e8e7d87a39e6b652",
-      "bytes": 41256,
-      "key": "sha256/5d6e457157ffddb9041b0dec0dd02607d92475ff81068564e8e7d87a39e6b652/audio/music/score-fill-2.mp3",
+      "path": "/audio/music/score-flow-1.mp3",
+      "sha256": "9b629d4f11011ca2dba4166ac340175fb5bf11143a367584956375b591df4890",
+      "bytes": 567456,
+      "key": "sha256/9b629d4f11011ca2dba4166ac340175fb5bf11143a367584956375b591df4890/audio/music/score-flow-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
-      "path": "/audio/music/score-fill-3.mp3",
-      "sha256": "fadd8a7173476eec1d16e90abda18adc2ee786f9ea90dc0969a61347ea424518",
-      "bytes": 41400,
-      "key": "sha256/fadd8a7173476eec1d16e90abda18adc2ee786f9ea90dc0969a61347ea424518/audio/music/score-fill-3.mp3",
+      "path": "/audio/music/score-peak-1.mp3",
+      "sha256": "9447e6765678c548124376dc0b20aaeb78334911b803ebde63ed5245e1cea361",
+      "bytes": 639528,
+      "key": "sha256/9447e6765678c548124376dc0b20aaeb78334911b803ebde63ed5245e1cea361/audio/music/score-peak-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
-      "path": "/audio/music/score-haul-bed-1.mp3",
-      "sha256": "c7a1105cb12f443d5e0cc7955c4c5cb70e4f518381e2e4f1008a676357b48bac",
-      "bytes": 200988,
-      "key": "sha256/c7a1105cb12f443d5e0cc7955c4c5cb70e4f518381e2e4f1008a676357b48bac/audio/music/score-haul-bed-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-bed-2.mp3",
-      "sha256": "d0985d41ba8b83f3634310db70e43d78ff05b04d8d2abd5062d28e12e0f9e7b3",
-      "bytes": 202572,
-      "key": "sha256/d0985d41ba8b83f3634310db70e43d78ff05b04d8d2abd5062d28e12e0f9e7b3/audio/music/score-haul-bed-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-bed-3.mp3",
-      "sha256": "bb4be801350cab13c92bf594d893ab5d7efd1fc86221fcb5bf62169e673248d5",
-      "bytes": 196740,
-      "key": "sha256/bb4be801350cab13c92bf594d893ab5d7efd1fc86221fcb5bf62169e673248d5/audio/music/score-haul-bed-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-bed-4.mp3",
-      "sha256": "36ea2a3e635d05bdac7eca7609114f95f5abf570cc5e1c3794249125c99b3c89",
-      "bytes": 197064,
-      "key": "sha256/36ea2a3e635d05bdac7eca7609114f95f5abf570cc5e1c3794249125c99b3c89/audio/music/score-haul-bed-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-kit-1.mp3",
-      "sha256": "546b6a9f15368ec1dc2339a35df534486db466e3f079a882924278f5c83c2635",
-      "bytes": 133848,
-      "key": "sha256/546b6a9f15368ec1dc2339a35df534486db466e3f079a882924278f5c83c2635/audio/music/score-haul-kit-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-kit-2.mp3",
-      "sha256": "59b0b3591348ecfaa97d16e67cd0ac57d940bef855db0e6e7027be5e2553d135",
-      "bytes": 134316,
-      "key": "sha256/59b0b3591348ecfaa97d16e67cd0ac57d940bef855db0e6e7027be5e2553d135/audio/music/score-haul-kit-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-kit-3.mp3",
-      "sha256": "3f790ab1d8e540a9317fb2916a64c3021ef70a905dd75bea1e8059bfa073107c",
-      "bytes": 132588,
-      "key": "sha256/3f790ab1d8e540a9317fb2916a64c3021ef70a905dd75bea1e8059bfa073107c/audio/music/score-haul-kit-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-kit-4.mp3",
-      "sha256": "17dbe4cad813a462a2ff6f6a3d8d0eb0a7d9a350972173786c743524d2779029",
-      "bytes": 119232,
-      "key": "sha256/17dbe4cad813a462a2ff6f6a3d8d0eb0a7d9a350972173786c743524d2779029/audio/music/score-haul-kit-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-lift-1.mp3",
-      "sha256": "d929e3a2f6b5eeba28cf6007bcc6aab0c075e0ceebaa3302590cafc1f784365d",
-      "bytes": 240588,
-      "key": "sha256/d929e3a2f6b5eeba28cf6007bcc6aab0c075e0ceebaa3302590cafc1f784365d/audio/music/score-haul-lift-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-lift-2.mp3",
-      "sha256": "60278ccd69c48c6ebbf4143c218e063b87bc1e5505a141c8d26bf554b4ba007d",
-      "bytes": 240732,
-      "key": "sha256/60278ccd69c48c6ebbf4143c218e063b87bc1e5505a141c8d26bf554b4ba007d/audio/music/score-haul-lift-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-lift-3.mp3",
-      "sha256": "a2142614dfb497a81500da9671360b85daea3b992c601ec856db81cb0fa5624e",
-      "bytes": 242676,
-      "key": "sha256/a2142614dfb497a81500da9671360b85daea3b992c601ec856db81cb0fa5624e/audio/music/score-haul-lift-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-haul-lift-4.mp3",
-      "sha256": "8cbd58db6a795cc3cd955298562b4c6f75cb7481bb954b786c7cf9c290324cfd",
-      "bytes": 244188,
-      "key": "sha256/8cbd58db6a795cc3cd955298562b4c6f75cb7481bb954b786c7cf9c290324cfd/audio/music/score-haul-lift-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-bed-1.mp3",
-      "sha256": "41833564cbc4079be3eb1cc71d7e899127a4736cec5399f872865413cac72fc5",
-      "bytes": 231228,
-      "key": "sha256/41833564cbc4079be3eb1cc71d7e899127a4736cec5399f872865413cac72fc5/audio/music/score-home-bed-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-bed-2.mp3",
-      "sha256": "bc9bed7212dcdfedded12c508e7d4ef8a3f0f093c3d0569a7f719b48f08505ee",
-      "bytes": 236700,
-      "key": "sha256/bc9bed7212dcdfedded12c508e7d4ef8a3f0f093c3d0569a7f719b48f08505ee/audio/music/score-home-bed-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-bed-3.mp3",
-      "sha256": "1be2583821ac421a4f4614cb591d9d63b5414b74c8dc96d5d230c318daf435b8",
-      "bytes": 241956,
-      "key": "sha256/1be2583821ac421a4f4614cb591d9d63b5414b74c8dc96d5d230c318daf435b8/audio/music/score-home-bed-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-bed-4.mp3",
-      "sha256": "6a926ebb80bf5a07382ba000c320355e81f27401231c719120fb345b47cfcf52",
-      "bytes": 241956,
-      "key": "sha256/6a926ebb80bf5a07382ba000c320355e81f27401231c719120fb345b47cfcf52/audio/music/score-home-bed-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-kit-1.mp3",
-      "sha256": "795430d69c8a64df54fb937c37e286094cb4d355b15c1dd8642dceffd3db8a51",
-      "bytes": 128736,
-      "key": "sha256/795430d69c8a64df54fb937c37e286094cb4d355b15c1dd8642dceffd3db8a51/audio/music/score-home-kit-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-kit-2.mp3",
-      "sha256": "43a53215768a558088cbf3ceeda2217749da1f686353bbe928f539322b229246",
-      "bytes": 127440,
-      "key": "sha256/43a53215768a558088cbf3ceeda2217749da1f686353bbe928f539322b229246/audio/music/score-home-kit-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-kit-3.mp3",
-      "sha256": "c73901049791f3cd0c1da8879e104d485aa0cd48edfc723e542db7659cebe1c0",
-      "bytes": 128988,
-      "key": "sha256/c73901049791f3cd0c1da8879e104d485aa0cd48edfc723e542db7659cebe1c0/audio/music/score-home-kit-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-kit-4.mp3",
-      "sha256": "d3e3d9ec6bc10f0cf2212a67cb98cf3be8d4faad28ce0d5195f004f2eb745f92",
-      "bytes": 127548,
-      "key": "sha256/d3e3d9ec6bc10f0cf2212a67cb98cf3be8d4faad28ce0d5195f004f2eb745f92/audio/music/score-home-kit-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-lift-1.mp3",
-      "sha256": "14be5a11364c46f5a4551df285f4516e315e8bc06f4ac7dd7b69c09f22553cf0",
-      "bytes": 237348,
-      "key": "sha256/14be5a11364c46f5a4551df285f4516e315e8bc06f4ac7dd7b69c09f22553cf0/audio/music/score-home-lift-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-lift-2.mp3",
-      "sha256": "b509b872a59235ce8ed4d0142a8ee998e4b2b078836699eec8ac409b65ae2d45",
-      "bytes": 237564,
-      "key": "sha256/b509b872a59235ce8ed4d0142a8ee998e4b2b078836699eec8ac409b65ae2d45/audio/music/score-home-lift-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-lift-3.mp3",
-      "sha256": "a951550e5ad7699b6dd9218687338b1f2f73c45d0cd24a22b91046a8e39e0910",
-      "bytes": 237888,
-      "key": "sha256/a951550e5ad7699b6dd9218687338b1f2f73c45d0cd24a22b91046a8e39e0910/audio/music/score-home-lift-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-home-lift-4.mp3",
-      "sha256": "e8b3a4c347ffc690ecdf6836ca23eabf8ceaaaffe14f8799337c4dfefc6eb966",
-      "bytes": 237204,
-      "key": "sha256/e8b3a4c347ffc690ecdf6836ca23eabf8ceaaaffe14f8799337c4dfefc6eb966/audio/music/score-home-lift-4.mp3",
+      "path": "/audio/music/score-pulse-1.mp3",
+      "sha256": "127c88dd1d89c6934f783dabdd88bcee7091905857797aa57e35bab6f54d329d",
+      "bytes": 638016,
+      "key": "sha256/127c88dd1d89c6934f783dabdd88bcee7091905857797aa57e35bab6f54d329d/audio/music/score-pulse-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-slam-1.mp3",
-      "sha256": "b9f3e12bbb61c40244f3c4efd0c37cf859d1ffebf839e6ca24ddbfe4230f8a7e",
-      "bytes": 33624,
-      "key": "sha256/b9f3e12bbb61c40244f3c4efd0c37cf859d1ffebf839e6ca24ddbfe4230f8a7e/audio/music/score-slam-1.mp3",
+      "sha256": "4767afd6715fc01862951f8173f463099bed8af6f2825cd875659367c2908626",
+      "bytes": 51888,
+      "key": "sha256/4767afd6715fc01862951f8173f463099bed8af6f2825cd875659367c2908626/audio/music/score-slam-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
-      "path": "/audio/music/score-work-bed-1.mp3",
-      "sha256": "d2c966ef13fea70f0f84eb6d5446579070f6d382f422aa09eb722647599871b9",
-      "bytes": 206640,
-      "key": "sha256/d2c966ef13fea70f0f84eb6d5446579070f6d382f422aa09eb722647599871b9/audio/music/score-work-bed-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-bed-2.mp3",
-      "sha256": "33de483af195c173f167822bb0606c0a5495a3ba213fb7e4b2e519a7dd4aa995",
-      "bytes": 206388,
-      "key": "sha256/33de483af195c173f167822bb0606c0a5495a3ba213fb7e4b2e519a7dd4aa995/audio/music/score-work-bed-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-bed-3.mp3",
-      "sha256": "89b6ca3803eeb25a6173a4395fe2e99ac928f3b43b19e1b3d577555a87c5697b",
-      "bytes": 213336,
-      "key": "sha256/89b6ca3803eeb25a6173a4395fe2e99ac928f3b43b19e1b3d577555a87c5697b/audio/music/score-work-bed-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-bed-4.mp3",
-      "sha256": "54c469e30771c31cb0e1e63ec1e487544bc03bc573d0bbe8b38bf7820d265275",
-      "bytes": 211248,
-      "key": "sha256/54c469e30771c31cb0e1e63ec1e487544bc03bc573d0bbe8b38bf7820d265275/audio/music/score-work-bed-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-kit-1.mp3",
-      "sha256": "4183c4c8077343edcf7243db448b94e4595bb07b2e2c8a287665061fb663f27f",
-      "bytes": 137736,
-      "key": "sha256/4183c4c8077343edcf7243db448b94e4595bb07b2e2c8a287665061fb663f27f/audio/music/score-work-kit-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-kit-2.mp3",
-      "sha256": "e163efc1e78b899b4848998edff1efb132c5128718896b91e372aec5743f6cf5",
-      "bytes": 136152,
-      "key": "sha256/e163efc1e78b899b4848998edff1efb132c5128718896b91e372aec5743f6cf5/audio/music/score-work-kit-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-kit-3.mp3",
-      "sha256": "2a7555bec13128960c3b2ef1981dd91564f7f4697e991714f36b18ab777934df",
-      "bytes": 140796,
-      "key": "sha256/2a7555bec13128960c3b2ef1981dd91564f7f4697e991714f36b18ab777934df/audio/music/score-work-kit-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-kit-4.mp3",
-      "sha256": "26f9aaa3a1582abc9377ee0547414b905ab24b1520c800ec73ebf45a45c14d13",
-      "bytes": 139392,
-      "key": "sha256/26f9aaa3a1582abc9377ee0547414b905ab24b1520c800ec73ebf45a45c14d13/audio/music/score-work-kit-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-lift-1.mp3",
-      "sha256": "cdebad503c848e5dee36dbaca228b26fc50b71fb7ba4adfbc81ff8fa97a87e06",
-      "bytes": 239580,
-      "key": "sha256/cdebad503c848e5dee36dbaca228b26fc50b71fb7ba4adfbc81ff8fa97a87e06/audio/music/score-work-lift-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-lift-2.mp3",
-      "sha256": "2a5131d2c0332cef8f8e50c79eae9a1b3f038c8cdeef49ffa45ab375a40e4945",
-      "bytes": 242820,
-      "key": "sha256/2a5131d2c0332cef8f8e50c79eae9a1b3f038c8cdeef49ffa45ab375a40e4945/audio/music/score-work-lift-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-lift-3.mp3",
-      "sha256": "e7c4914de3ea725410c9e04c10c711e6bde639a2f6c53080d963ad955f3cb816",
-      "bytes": 241128,
-      "key": "sha256/e7c4914de3ea725410c9e04c10c711e6bde639a2f6c53080d963ad955f3cb816/audio/music/score-work-lift-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/score-work-lift-4.mp3",
-      "sha256": "e321692f360e6545c8a9685b7cd125e88c47031c3cfd301dbd372a57038d2bbd",
-      "bytes": 243468,
-      "key": "sha256/e321692f360e6545c8a9685b7cd125e88c47031c3cfd301dbd372a57038d2bbd/audio/music/score-work-lift-4.mp3",
+      "path": "/audio/music/score-work-1.mp3",
+      "sha256": "9a2ef9f90973a94d9f2f232f8599c782fbac9bab0beb979eaf329a5b5270f6b0",
+      "bytes": 632712,
+      "key": "sha256/9a2ef9f90973a94d9f2f232f8599c782fbac9bab0beb979eaf329a5b5270f6b0/audio/music/score-work-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-break-1.mp3",
-      "sha256": "c4ba00f37580b7f4cac9a4eb746b48660c60bbac3eb6015254b7f9b9b29da026",
-      "bytes": 37944,
-      "key": "sha256/c4ba00f37580b7f4cac9a4eb746b48660c60bbac3eb6015254b7f9b9b29da026/audio/music/stinger-break-1.mp3",
+      "sha256": "40ecece95fb13b0ff5077c3ba2acb93b79a95e8b856b80c9a6455843081c7672",
+      "bytes": 41136,
+      "key": "sha256/40ecece95fb13b0ff5077c3ba2acb93b79a95e8b856b80c9a6455843081c7672/audio/music/stinger-break-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-break-2.mp3",
-      "sha256": "36a0c64c9108cd96c46ff1d552b2a4483fa947a40c7a61a8da0b4de913ad43cc",
-      "bytes": 36408,
-      "key": "sha256/36a0c64c9108cd96c46ff1d552b2a4483fa947a40c7a61a8da0b4de913ad43cc/audio/music/stinger-break-2.mp3",
+      "sha256": "ee5c7582630199271edd3b71b8f3cac90866d12203b60d6e4750e1f1f675da1a",
+      "bytes": 42288,
+      "key": "sha256/ee5c7582630199271edd3b71b8f3cac90866d12203b60d6e4750e1f1f675da1a/audio/music/stinger-break-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-break-3.mp3",
-      "sha256": "5cb0a5bedddddf2d812f583c5e74a0a0a8fa08972f648d404932cc96ff83fbff",
-      "bytes": 37656,
-      "key": "sha256/5cb0a5bedddddf2d812f583c5e74a0a0a8fa08972f648d404932cc96ff83fbff/audio/music/stinger-break-3.mp3",
+      "sha256": "62e78861f00ec1beacff312043d02f0406f0bc4e47aeb9085fe109e2d6893509",
+      "bytes": 43200,
+      "key": "sha256/62e78861f00ec1beacff312043d02f0406f0bc4e47aeb9085fe109e2d6893509/audio/music/stinger-break-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-break-4.mp3",
-      "sha256": "5c0a6cd983de92f52a2c18577b0eff2c2b4ad8607eadac189292c1327c00450a",
-      "bytes": 39048,
-      "key": "sha256/5c0a6cd983de92f52a2c18577b0eff2c2b4ad8607eadac189292c1327c00450a/audio/music/stinger-break-4.mp3",
+      "sha256": "a74497f8a2bd3feb515ffd4d342ca6b87947cd0c3ef869694c9227132715dc7e",
+      "bytes": 43008,
+      "key": "sha256/a74497f8a2bd3feb515ffd4d342ca6b87947cd0c3ef869694c9227132715dc7e/audio/music/stinger-break-4.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/music/stinger-break-5.mp3",
+      "sha256": "a42dab1e729e19d504ca99cefbdec14e5633980c5c643a063ef8196f866a492e",
+      "bytes": 41904,
+      "key": "sha256/a42dab1e729e19d504ca99cefbdec14e5633980c5c643a063ef8196f866a492e/audio/music/stinger-break-5.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-build-1.mp3",
-      "sha256": "c44939b0b065b439481b032c67f9ca092aafead96c9e92d2b02d7cb9eb46d066",
-      "bytes": 108744,
-      "key": "sha256/c44939b0b065b439481b032c67f9ca092aafead96c9e92d2b02d7cb9eb46d066/audio/music/stinger-build-1.mp3",
+      "sha256": "4112fcfa3708f6e3e1b2ace6250473f3458e4495d028bd924fbc51c6231489e8",
+      "bytes": 98064,
+      "key": "sha256/4112fcfa3708f6e3e1b2ace6250473f3458e4495d028bd924fbc51c6231489e8/audio/music/stinger-build-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -493,30 +101,37 @@
     },
     {
       "path": "/audio/music/stinger-delivery-1.mp3",
-      "sha256": "163fe67b4ab0d0aca9a2fec81006a833b9be39da7222099e78d0c5030a4e6dcb",
-      "bytes": 84960,
-      "key": "sha256/163fe67b4ab0d0aca9a2fec81006a833b9be39da7222099e78d0c5030a4e6dcb/audio/music/stinger-delivery-1.mp3",
+      "sha256": "620df248d9203f9e132b38b81c37aa3617ec257720ef90de8e9e5f42541f6802",
+      "bytes": 78600,
+      "key": "sha256/620df248d9203f9e132b38b81c37aa3617ec257720ef90de8e9e5f42541f6802/audio/music/stinger-delivery-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-delivery-2.mp3",
-      "sha256": "867ca1f7aeb763d8f7b10a5b1998a3efca1b75131103bd2cf9e6beb6814d92a3",
-      "bytes": 79032,
-      "key": "sha256/867ca1f7aeb763d8f7b10a5b1998a3efca1b75131103bd2cf9e6beb6814d92a3/audio/music/stinger-delivery-2.mp3",
+      "sha256": "769005bb18563caf1bdccde69b875c5cceacdde294a259c5ebd053785a348ea5",
+      "bytes": 76752,
+      "key": "sha256/769005bb18563caf1bdccde69b875c5cceacdde294a259c5ebd053785a348ea5/audio/music/stinger-delivery-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-delivery-3.mp3",
-      "sha256": "7aa8630f9fe62ca571a2647f9061a10919c7a7676317de61fbae598a62979e12",
-      "bytes": 82056,
-      "key": "sha256/7aa8630f9fe62ca571a2647f9061a10919c7a7676317de61fbae598a62979e12/audio/music/stinger-delivery-3.mp3",
+      "sha256": "03ebae8762bc75bb87e91bd4dab100b8072dc763c688ec16516f4a5712c482ea",
+      "bytes": 80952,
+      "key": "sha256/03ebae8762bc75bb87e91bd4dab100b8072dc763c688ec16516f4a5712c482ea/audio/music/stinger-delivery-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-delivery-4.mp3",
-      "sha256": "d55b7d0dcd1fdd4bed66c23c9dd833031e72052a053ab631a300fe88b4e9dc78",
-      "bytes": 81312,
-      "key": "sha256/d55b7d0dcd1fdd4bed66c23c9dd833031e72052a053ab631a300fe88b4e9dc78/audio/music/stinger-delivery-4.mp3",
+      "sha256": "bea4ea339859f49e90689647809879dbc8bf31c6ecd8815b29763fc01dede690",
+      "bytes": 80592,
+      "key": "sha256/bea4ea339859f49e90689647809879dbc8bf31c6ecd8815b29763fc01dede690/audio/music/stinger-delivery-4.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/music/stinger-delivery-5.mp3",
+      "sha256": "07ea568873cf35e132be81f3cfab64a21421305caacda9fa9d9efdaeeda8b23a",
+      "bytes": 75888,
+      "key": "sha256/07ea568873cf35e132be81f3cfab64a21421305caacda9fa9d9efdaeeda8b23a/audio/music/stinger-delivery-5.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -528,107 +143,121 @@
     },
     {
       "path": "/audio/music/stinger-discovery-2.mp3",
-      "sha256": "cdedfcb86039938257f1492f1d5ac819f5a7fcc832c6c9356e0b7a0f0fb70190",
-      "bytes": 93432,
-      "key": "sha256/cdedfcb86039938257f1492f1d5ac819f5a7fcc832c6c9356e0b7a0f0fb70190/audio/music/stinger-discovery-2.mp3",
+      "sha256": "ab2b42fdcae3146d7b51012175a876185bfe5ac4f32f56e6fd5cf8a8bf756d07",
+      "bytes": 92880,
+      "key": "sha256/ab2b42fdcae3146d7b51012175a876185bfe5ac4f32f56e6fd5cf8a8bf756d07/audio/music/stinger-discovery-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-discovery-3.mp3",
-      "sha256": "42840c92b6cb5bc11b66b60b42c75c3da355fa6d1d881d9b08a7d77d5795a6f7",
-      "bytes": 94632,
-      "key": "sha256/42840c92b6cb5bc11b66b60b42c75c3da355fa6d1d881d9b08a7d77d5795a6f7/audio/music/stinger-discovery-3.mp3",
+      "sha256": "9af480fdb33eddd1ddcda7342a1d265efaf08fe0848581f8ce6b785659eb83b5",
+      "bytes": 94464,
+      "key": "sha256/9af480fdb33eddd1ddcda7342a1d265efaf08fe0848581f8ce6b785659eb83b5/audio/music/stinger-discovery-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-discovery-4.mp3",
-      "sha256": "f5dc913213878a26dae32a37cb2e0b4788889514c8b412098796769927460273",
-      "bytes": 93408,
-      "key": "sha256/f5dc913213878a26dae32a37cb2e0b4788889514c8b412098796769927460273/audio/music/stinger-discovery-4.mp3",
+      "sha256": "ccc223d72838662da649dc7a5a026930c02939f3de8e3859b27b386be90acfe5",
+      "bytes": 94440,
+      "key": "sha256/ccc223d72838662da649dc7a5a026930c02939f3de8e3859b27b386be90acfe5/audio/music/stinger-discovery-4.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/music/stinger-discovery-5.mp3",
+      "sha256": "04705bb34117ef735a5954917e7c1b03bb6149856e25406dc0d33a37abc2fddf",
+      "bytes": 94608,
+      "key": "sha256/04705bb34117ef735a5954917e7c1b03bb6149856e25406dc0d33a37abc2fddf/audio/music/stinger-discovery-5.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-hurt-1.mp3",
-      "sha256": "d8ed9d70328c62ae2a959a743d4428262e807eeba9e33aff2ca5e34cce232f09",
-      "bytes": 28680,
-      "key": "sha256/d8ed9d70328c62ae2a959a743d4428262e807eeba9e33aff2ca5e34cce232f09/audio/music/stinger-hurt-1.mp3",
+      "sha256": "6c6819e22728bf2170e4775eab805571e38b895802e6a6ea6319ca90582dba3c",
+      "bytes": 27960,
+      "key": "sha256/6c6819e22728bf2170e4775eab805571e38b895802e6a6ea6319ca90582dba3c/audio/music/stinger-hurt-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-hurt-2.mp3",
-      "sha256": "dff2b7b989a94cb376499cb1c0176410035a273679b0e9d6ceb2b403b68f189a",
-      "bytes": 29376,
-      "key": "sha256/dff2b7b989a94cb376499cb1c0176410035a273679b0e9d6ceb2b403b68f189a/audio/music/stinger-hurt-2.mp3",
+      "sha256": "8c32b1f482a4342f927e67ba5a5998e344bd7cd1f6cfccf79409dfb1203534d4",
+      "bytes": 27576,
+      "key": "sha256/8c32b1f482a4342f927e67ba5a5998e344bd7cd1f6cfccf79409dfb1203534d4/audio/music/stinger-hurt-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-hurt-3.mp3",
-      "sha256": "42e704d82e1f509766ff4947e645d2cf308ca6714b0af460195b443dbfbaaae4",
-      "bytes": 29352,
-      "key": "sha256/42e704d82e1f509766ff4947e645d2cf308ca6714b0af460195b443dbfbaaae4/audio/music/stinger-hurt-3.mp3",
+      "sha256": "215b4921afc93d50cc26e23b230dc08b6409a57d9b548eb156c75619ef713871",
+      "bytes": 27576,
+      "key": "sha256/215b4921afc93d50cc26e23b230dc08b6409a57d9b548eb156c75619ef713871/audio/music/stinger-hurt-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-hurt-4.mp3",
-      "sha256": "f2a328f7264467b84247df7cae41f73ba180ddb21dfa81ba23829e962c22377a",
-      "bytes": 27960,
-      "key": "sha256/f2a328f7264467b84247df7cae41f73ba180ddb21dfa81ba23829e962c22377a/audio/music/stinger-hurt-4.mp3",
+      "sha256": "75d4df1fb5bcf6709f865c1f828d73edf05f9aa45715634ded0cfcc32beeaa66",
+      "bytes": 28248,
+      "key": "sha256/75d4df1fb5bcf6709f865c1f828d73edf05f9aa45715634ded0cfcc32beeaa66/audio/music/stinger-hurt-4.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/music/stinger-hurt-5.mp3",
+      "sha256": "1e1a0a43f53ea6e22db4940da1973f0d89186b87c1d218822eeca06b8c1191c6",
+      "bytes": 27264,
+      "key": "sha256/1e1a0a43f53ea6e22db4940da1973f0d89186b87c1d218822eeca06b8c1191c6/audio/music/stinger-hurt-5.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-launch-1.mp3",
-      "sha256": "b0446a91480110961e4f19b306520765053dbb92132cb4962e1453897e693583",
-      "bytes": 76800,
-      "key": "sha256/b0446a91480110961e4f19b306520765053dbb92132cb4962e1453897e693583/audio/music/stinger-launch-1.mp3",
+      "sha256": "223b7fb7818968380cb69fde104c720ce0482966192b5bb4f4824a93385d5dd5",
+      "bytes": 79944,
+      "key": "sha256/223b7fb7818968380cb69fde104c720ce0482966192b5bb4f4824a93385d5dd5/audio/music/stinger-launch-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-milestone-1.mp3",
-      "sha256": "98866ca1fb125a6d72b3dc158f3533976f4cfcb3e3361e729b101c5fc27c6684",
-      "bytes": 108072,
-      "key": "sha256/98866ca1fb125a6d72b3dc158f3533976f4cfcb3e3361e729b101c5fc27c6684/audio/music/stinger-milestone-1.mp3",
+      "sha256": "95b1f49e37c209c4f7986e24e74c549495291e88bf01e859a376b1cf215df177",
+      "bytes": 105936,
+      "key": "sha256/95b1f49e37c209c4f7986e24e74c549495291e88bf01e859a376b1cf215df177/audio/music/stinger-milestone-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-smash-1.mp3",
-      "sha256": "0a28b2cfa05488ce7218af5c5971c503558229b38eeb6b519ab8bbfb822dd188",
-      "bytes": 45312,
-      "key": "sha256/0a28b2cfa05488ce7218af5c5971c503558229b38eeb6b519ab8bbfb822dd188/audio/music/stinger-smash-1.mp3",
+      "sha256": "6a5138da21b2f274a2f8fcdf6be99e9d398015c8d4ca751a7893815475b5e443",
+      "bytes": 56952,
+      "key": "sha256/6a5138da21b2f274a2f8fcdf6be99e9d398015c8d4ca751a7893815475b5e443/audio/music/stinger-smash-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-smash-2.mp3",
-      "sha256": "83bc971d7485555916223c69b53c1c1b26481e0ec47af42957485f3f58926ed7",
-      "bytes": 44856,
-      "key": "sha256/83bc971d7485555916223c69b53c1c1b26481e0ec47af42957485f3f58926ed7/audio/music/stinger-smash-2.mp3",
+      "sha256": "8b0870b8f7935010be3cb324eba5e64c6676479b52a3738c6bde7e57a1beb02f",
+      "bytes": 56400,
+      "key": "sha256/8b0870b8f7935010be3cb324eba5e64c6676479b52a3738c6bde7e57a1beb02f/audio/music/stinger-smash-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-smash-3.mp3",
-      "sha256": "f061b3bb8c571cb39e7a7150c3f353df2193f90d640e16f6419e4c8d860dc20f",
-      "bytes": 45432,
-      "key": "sha256/f061b3bb8c571cb39e7a7150c3f353df2193f90d640e16f6419e4c8d860dc20f/audio/music/stinger-smash-3.mp3",
+      "sha256": "d2bbac04460f97ada16090055d4c33344f8c6520b25be8443e185cb9c62ebf6e",
+      "bytes": 56928,
+      "key": "sha256/d2bbac04460f97ada16090055d4c33344f8c6520b25be8443e185cb9c62ebf6e/audio/music/stinger-smash-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-smash-4.mp3",
-      "sha256": "41f7e032bed1a61cc185787a5aebdda453fa58e4d7f23d5838386187129b9517",
-      "bytes": 44808,
-      "key": "sha256/41f7e032bed1a61cc185787a5aebdda453fa58e4d7f23d5838386187129b9517/audio/music/stinger-smash-4.mp3",
+      "sha256": "fd06b399e0b6e8264c9f7723e50f3803eb0da49ce71befd055f8e1df58a8806a",
+      "bytes": 56592,
+      "key": "sha256/fd06b399e0b6e8264c9f7723e50f3803eb0da49ce71befd055f8e1df58a8806a/audio/music/stinger-smash-4.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/music/stinger-smash-5.mp3",
+      "sha256": "7600925e1dc36fe30549d601d78fc84ea201593821ad2fccf9355c4c0762c86c",
+      "bytes": 56784,
+      "key": "sha256/7600925e1dc36fe30549d601d78fc84ea201593821ad2fccf9355c4c0762c86c/audio/music/stinger-smash-5.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/title-1.mp3",
-      "sha256": "ade83528f4dcd7caac6e48fe6e5293ebd3c7299ebc96f93a8f23c05ecdfe58c0",
-      "bytes": 1553280,
-      "key": "sha256/ade83528f4dcd7caac6e48fe6e5293ebd3c7299ebc96f93a8f23c05ecdfe58c0/audio/music/title-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/music/title-hit-1.mp3",
-      "sha256": "d7514ed0e1fb721b77b897e3899597b4911423ae890dc2eab7df76762963eadd",
-      "bytes": 61128,
-      "key": "sha256/d7514ed0e1fb721b77b897e3899597b4911423ae890dc2eab7df76762963eadd/audio/music/title-hit-1.mp3",
+      "sha256": "58bff353b70900a83bd70e1d67fe1ce8ab46fbe56b68ac861085b71e6af5f328",
+      "bytes": 1518720,
+      "key": "sha256/58bff353b70900a83bd70e1d67fe1ce8ab46fbe56b68ac861085b71e6af5f328/audio/music/title-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -996,115 +625,87 @@
       "contentType": "audio/mpeg"
     },
     {
-      "path": "/audio/sfx/chip-thump-1.mp3",
-      "sha256": "e84ae23acf6603b883019a94054db2aabb14675b7be4274f6ea36c1ed3336a33",
-      "bytes": 1608,
-      "key": "sha256/e84ae23acf6603b883019a94054db2aabb14675b7be4274f6ea36c1ed3336a33/audio/sfx/chip-thump-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/chip-thump-2.mp3",
-      "sha256": "3eef02d7c422f00a76a4ed31a000c55419f89759375ab8fd575730d0d5c46cd3",
-      "bytes": 1584,
-      "key": "sha256/3eef02d7c422f00a76a4ed31a000c55419f89759375ab8fd575730d0d5c46cd3/audio/sfx/chip-thump-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/chip-thump-3.mp3",
-      "sha256": "aff6c6860118c00208b0a1cf5fb03688821009e50bf2839700f6c4472a9125ae",
-      "bytes": 1608,
-      "key": "sha256/aff6c6860118c00208b0a1cf5fb03688821009e50bf2839700f6c4472a9125ae/audio/sfx/chip-thump-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/chip-thump-4.mp3",
-      "sha256": "be7902d30e8e10cf06e0776fe6cd7ddb874dd455dee101ac35c2dec8e14c8768",
-      "bytes": 1608,
-      "key": "sha256/be7902d30e8e10cf06e0776fe6cd7ddb874dd455dee101ac35c2dec8e14c8768/audio/sfx/chip-thump-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
       "path": "/audio/sfx/collapse-crystal-1.mp3",
-      "sha256": "fd1484c7b038c0cba65f3f3a916259f4af1073c724bfeefda5b84a66009854b9",
-      "bytes": 40584,
-      "key": "sha256/fd1484c7b038c0cba65f3f3a916259f4af1073c724bfeefda5b84a66009854b9/audio/sfx/collapse-crystal-1.mp3",
+      "sha256": "05383c49e2a1656e03d656a796079c70563cbc430b8279d7108a437b6f6651fa",
+      "bytes": 40680,
+      "key": "sha256/05383c49e2a1656e03d656a796079c70563cbc430b8279d7108a437b6f6651fa/audio/sfx/collapse-crystal-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-crystal-2.mp3",
-      "sha256": "b2f65bc71ddde3bd737822a7f5cae09126897cda1dff3290f1575fb480afd96a",
-      "bytes": 41328,
-      "key": "sha256/b2f65bc71ddde3bd737822a7f5cae09126897cda1dff3290f1575fb480afd96a/audio/sfx/collapse-crystal-2.mp3",
+      "sha256": "b4c3f77ee537d056db92344098d503116f93177ee464dc618fcfa35997987ca3",
+      "bytes": 41640,
+      "key": "sha256/b4c3f77ee537d056db92344098d503116f93177ee464dc618fcfa35997987ca3/audio/sfx/collapse-crystal-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-crystal-3.mp3",
-      "sha256": "ce2e39f3ece0e3a4969e95e7bc5e5c3263c80c35e839327fea67fe500f158433",
-      "bytes": 42000,
-      "key": "sha256/ce2e39f3ece0e3a4969e95e7bc5e5c3263c80c35e839327fea67fe500f158433/audio/sfx/collapse-crystal-3.mp3",
+      "sha256": "17f7941240ee1f8de4793071f2c38e18c445128a7cdd96b35cc2c4670567a5e7",
+      "bytes": 42144,
+      "key": "sha256/17f7941240ee1f8de4793071f2c38e18c445128a7cdd96b35cc2c4670567a5e7/audio/sfx/collapse-crystal-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-ice-1.mp3",
-      "sha256": "061161fe543c54ddf9597a196dec58aac4cf252d34b79162b29b6c4e75985aeb",
-      "bytes": 41832,
-      "key": "sha256/061161fe543c54ddf9597a196dec58aac4cf252d34b79162b29b6c4e75985aeb/audio/sfx/collapse-ice-1.mp3",
+      "sha256": "57e19634678b0570873554c2fafaab5558ac33e880107cafec1825585fd21aaa",
+      "bytes": 42144,
+      "key": "sha256/57e19634678b0570873554c2fafaab5558ac33e880107cafec1825585fd21aaa/audio/sfx/collapse-ice-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-ice-2.mp3",
-      "sha256": "5020781e3a9aa5d0f8cad787725cdcaa6618b11f012499dfefe3d81021c7d54a",
-      "bytes": 42192,
-      "key": "sha256/5020781e3a9aa5d0f8cad787725cdcaa6618b11f012499dfefe3d81021c7d54a/audio/sfx/collapse-ice-2.mp3",
+      "sha256": "65bb0ddb8f5a295b71513b040bab988cbce5cc69e75dc5c8a8f4465d950252b9",
+      "bytes": 42480,
+      "key": "sha256/65bb0ddb8f5a295b71513b040bab988cbce5cc69e75dc5c8a8f4465d950252b9/audio/sfx/collapse-ice-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-ice-3.mp3",
-      "sha256": "1cc920ba079fbe1d4421ee338fd9ab7a6c1132221427d836ddda4936e5318c0a",
-      "bytes": 40944,
-      "key": "sha256/1cc920ba079fbe1d4421ee338fd9ab7a6c1132221427d836ddda4936e5318c0a/audio/sfx/collapse-ice-3.mp3",
+      "sha256": "fdf2e8734bb530e55954df3166daab57d318412e9cf4a44bc9aa95e87835eed3",
+      "bytes": 41088,
+      "key": "sha256/fdf2e8734bb530e55954df3166daab57d318412e9cf4a44bc9aa95e87835eed3/audio/sfx/collapse-ice-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-metal-1.mp3",
-      "sha256": "4e885591948c11c04913cc32819d7ca878014ed15852bb563c9bf2c2b62d2a68",
-      "bytes": 40368,
-      "key": "sha256/4e885591948c11c04913cc32819d7ca878014ed15852bb563c9bf2c2b62d2a68/audio/sfx/collapse-metal-1.mp3",
+      "sha256": "d78937f8b8939132fc17c50e346660cc736114abb14ef8cbae47ad5e5d316b82",
+      "bytes": 40608,
+      "key": "sha256/d78937f8b8939132fc17c50e346660cc736114abb14ef8cbae47ad5e5d316b82/audio/sfx/collapse-metal-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-metal-2.mp3",
-      "sha256": "5b5d87c8e02480629b50c31a0f1bf6558ee772099ffbc8e04e23ef0857a78873",
-      "bytes": 40248,
-      "key": "sha256/5b5d87c8e02480629b50c31a0f1bf6558ee772099ffbc8e04e23ef0857a78873/audio/sfx/collapse-metal-2.mp3",
+      "sha256": "8a5366161b0080e03750884b3c32e84bd916428150121028483b07a0c043a25a",
+      "bytes": 40944,
+      "key": "sha256/8a5366161b0080e03750884b3c32e84bd916428150121028483b07a0c043a25a/audio/sfx/collapse-metal-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-metal-3.mp3",
-      "sha256": "626dd90ebfff097caa099b1d2ecd415589176f306386d3833e33dabc5d31915e",
-      "bytes": 40848,
-      "key": "sha256/626dd90ebfff097caa099b1d2ecd415589176f306386d3833e33dabc5d31915e/audio/sfx/collapse-metal-3.mp3",
+      "sha256": "2dc532f8a46eff620a4ffadac458b889d47b3f1b1ee8837bc3cc08129008d426",
+      "bytes": 41592,
+      "key": "sha256/2dc532f8a46eff620a4ffadac458b889d47b3f1b1ee8837bc3cc08129008d426/audio/sfx/collapse-metal-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-rubble-1.mp3",
-      "sha256": "4ac870242b24f1c4234c79334693972e46adff09a089e6fab2090634dc52f639",
-      "bytes": 38832,
-      "key": "sha256/4ac870242b24f1c4234c79334693972e46adff09a089e6fab2090634dc52f639/audio/sfx/collapse-rubble-1.mp3",
+      "sha256": "9282f0d1ee8687f2233c11326b462deabd4b3ea77c5a9fe02526f87307fa4238",
+      "bytes": 39072,
+      "key": "sha256/9282f0d1ee8687f2233c11326b462deabd4b3ea77c5a9fe02526f87307fa4238/audio/sfx/collapse-rubble-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-rubble-2.mp3",
-      "sha256": "252f3c1d3b45b9a5f0e3c62be88f60c9e44dd8a778ccde4de2c437e69e211b84",
-      "bytes": 37968,
-      "key": "sha256/252f3c1d3b45b9a5f0e3c62be88f60c9e44dd8a778ccde4de2c437e69e211b84/audio/sfx/collapse-rubble-2.mp3",
+      "sha256": "843fa2f2781592579af449e2a02934438a9ee6d00ca60bcf5ef51cac7d4de5af",
+      "bytes": 38640,
+      "key": "sha256/843fa2f2781592579af449e2a02934438a9ee6d00ca60bcf5ef51cac7d4de5af/audio/sfx/collapse-rubble-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/collapse-rubble-3.mp3",
-      "sha256": "28fb9ce1166ac30b4d6dbf78a28480653de7a64a22e6fa7815acdf075366c9a6",
-      "bytes": 38256,
-      "key": "sha256/28fb9ce1166ac30b4d6dbf78a28480653de7a64a22e6fa7815acdf075366c9a6/audio/sfx/collapse-rubble-3.mp3",
+      "sha256": "db05c0cab00c4b205c83713be48372ea9ff14f76f1b387b7fde9c1d1ea50ea3a",
+      "bytes": 38328,
+      "key": "sha256/db05c0cab00c4b205c83713be48372ea9ff14f76f1b387b7fde9c1d1ea50ea3a/audio/sfx/collapse-rubble-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -1147,20 +748,6 @@
       "sha256": "89b874135d7bb3dcb59c893824a1742f04efd50c626d717a565c056a5f0ad03c",
       "bytes": 17856,
       "key": "sha256/89b874135d7bb3dcb59c893824a1742f04efd50c626d717a565c056a5f0ad03c/audio/sfx/contour-release-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/count-tick-1.mp3",
-      "sha256": "ffc6b16a614f005077178726bebf301f86b5c20011435f49f38f5cfd0d7f7448",
-      "bytes": 7632,
-      "key": "sha256/ffc6b16a614f005077178726bebf301f86b5c20011435f49f38f5cfd0d7f7448/audio/sfx/count-tick-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/count-tick-2.mp3",
-      "sha256": "8d8ae0b2be2d4a05c64d34fd9ba9394e9b5c0f942e2010df2dc0e4fed6b69df2",
-      "bytes": 7584,
-      "key": "sha256/8d8ae0b2be2d4a05c64d34fd9ba9394e9b5c0f942e2010df2dc0e4fed6b69df2/audio/sfx/count-tick-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -1277,23 +864,16 @@
     },
     {
       "path": "/audio/sfx/engine-hauler-1.mp3",
-      "sha256": "5daa831f9dacdf541c2289f1771fbbed7515620d2f74b93b5ed30983e7aaa23d",
-      "bytes": 62208,
-      "key": "sha256/5daa831f9dacdf541c2289f1771fbbed7515620d2f74b93b5ed30983e7aaa23d/audio/sfx/engine-hauler-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/engine-heft-1.mp3",
-      "sha256": "1f6276d2975e66dc40f53827527ef47c579afc0952ca27fefa96eecc19da3104",
-      "bytes": 49680,
-      "key": "sha256/1f6276d2975e66dc40f53827527ef47c579afc0952ca27fefa96eecc19da3104/audio/sfx/engine-heft-1.mp3",
+      "sha256": "f64f134d739a58c17ab68bc6f04c72190de058dc5eedbd71c22c6f42c1a9dce7",
+      "bytes": 54192,
+      "key": "sha256/f64f134d739a58c17ab68bc6f04c72190de058dc5eedbd71c22c6f42c1a9dce7/audio/sfx/engine-hauler-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/engine-scout-1.mp3",
-      "sha256": "169a0d5f9d1b126c627a5b14e28937194b5795750460bbd7ac96df21719fa5b9",
-      "bytes": 57024,
-      "key": "sha256/169a0d5f9d1b126c627a5b14e28937194b5795750460bbd7ac96df21719fa5b9/audio/sfx/engine-scout-1.mp3",
+      "sha256": "a0f55b7e5e7b66342ea8e7c1f2da7c36726242edce4cd694d9be5ad4fd0a6e1a",
+      "bytes": 54000,
+      "key": "sha256/a0f55b7e5e7b66342ea8e7c1f2da7c36726242edce4cd694d9be5ad4fd0a6e1a/audio/sfx/engine-scout-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -1584,27 +1164,6 @@
       "contentType": "audio/mpeg"
     },
     {
-      "path": "/audio/sfx/hull-shard-1.mp3",
-      "sha256": "f967944ddab3183034b4d32880c2cadae92fb889d44388830b129f41bfa6374b",
-      "bytes": 15912,
-      "key": "sha256/f967944ddab3183034b4d32880c2cadae92fb889d44388830b129f41bfa6374b/audio/sfx/hull-shard-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/hull-shard-2.mp3",
-      "sha256": "5c75be6ad8b8471e4c2c6225f30b5211b449790a5482d8cbec115c60ed423f0e",
-      "bytes": 15768,
-      "key": "sha256/5c75be6ad8b8471e4c2c6225f30b5211b449790a5482d8cbec115c60ed423f0e/audio/sfx/hull-shard-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/hull-shard-3.mp3",
-      "sha256": "d53fa5c08abef749f8227f0456481f7c8c21b3c302b373c19b607accd93f0c40",
-      "bytes": 14880,
-      "key": "sha256/d53fa5c08abef749f8227f0456481f7c8c21b3c302b373c19b607accd93f0c40/audio/sfx/hull-shard-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
       "path": "/audio/sfx/impact-crack-1.mp3",
       "sha256": "c5e346d7946812c99cdff906ae65ecbfb2b85d55e164646192ec76d0d8fc161e",
       "bytes": 8880,
@@ -1647,34 +1206,6 @@
       "contentType": "audio/mpeg"
     },
     {
-      "path": "/audio/sfx/impact-front-1.mp3",
-      "sha256": "8dadbfe6025b5098f14e30eaa60115e571a54314da7ddec7781ade4db32cffe9",
-      "bytes": 2592,
-      "key": "sha256/8dadbfe6025b5098f14e30eaa60115e571a54314da7ddec7781ade4db32cffe9/audio/sfx/impact-front-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/impact-front-2.mp3",
-      "sha256": "109031600f56283d01ccd0787decebf7f7653f5d1481ce3c08b12b0744f7f122",
-      "bytes": 2400,
-      "key": "sha256/109031600f56283d01ccd0787decebf7f7653f5d1481ce3c08b12b0744f7f122/audio/sfx/impact-front-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/impact-front-3.mp3",
-      "sha256": "d14f678f24ff6a610b328ee9f6bef7ca5343c6c6ecfe34bc26cf339c9c4610d6",
-      "bytes": 2448,
-      "key": "sha256/d14f678f24ff6a610b328ee9f6bef7ca5343c6c6ecfe34bc26cf339c9c4610d6/audio/sfx/impact-front-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/impact-front-4.mp3",
-      "sha256": "cf22648edcf116a775b431bf65f276410f8c15a127b8339f6da310ce68636cc1",
-      "bytes": 2496,
-      "key": "sha256/cf22648edcf116a775b431bf65f276410f8c15a127b8339f6da310ce68636cc1/audio/sfx/impact-front-4.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
       "path": "/audio/sfx/impact-sub-1.mp3",
       "sha256": "c54b8ff018e53cdc6cdcf04539b34c07b48563209504be99ee92b74e1d843add",
       "bytes": 2088,
@@ -1704,58 +1235,58 @@
     },
     {
       "path": "/audio/sfx/laser-hauler-1.mp3",
-      "sha256": "983afc29217b910b7d450d96322e0dbdfcf68c5f10a660f1eb629c578115eb31",
-      "bytes": 7656,
-      "key": "sha256/983afc29217b910b7d450d96322e0dbdfcf68c5f10a660f1eb629c578115eb31/audio/sfx/laser-hauler-1.mp3",
+      "sha256": "be2eb0428eb3d59935b1fddcd7c5638cc3068b1e7982af819763581e3abda89e",
+      "bytes": 11160,
+      "key": "sha256/be2eb0428eb3d59935b1fddcd7c5638cc3068b1e7982af819763581e3abda89e/audio/sfx/laser-hauler-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/laser-hauler-2.mp3",
-      "sha256": "87a35d93d1828ecad179b1be9cdbe3bd6df3682389786a2501f430136259d96f",
-      "bytes": 7488,
-      "key": "sha256/87a35d93d1828ecad179b1be9cdbe3bd6df3682389786a2501f430136259d96f/audio/sfx/laser-hauler-2.mp3",
+      "sha256": "14f86fdb6b96b81d9dd18dc352cdef2bc92b2ab2c91c3c8e578a550511b57626",
+      "bytes": 11160,
+      "key": "sha256/14f86fdb6b96b81d9dd18dc352cdef2bc92b2ab2c91c3c8e578a550511b57626/audio/sfx/laser-hauler-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/laser-hauler-3.mp3",
-      "sha256": "231d08477fac8b1c0322a737915873e2a4b68f47191454787c3fc6c5fe4ae69a",
-      "bytes": 7344,
-      "key": "sha256/231d08477fac8b1c0322a737915873e2a4b68f47191454787c3fc6c5fe4ae69a/audio/sfx/laser-hauler-3.mp3",
+      "sha256": "d9a72d1a48de2cc35ea5d1e3c2fc69c01afbbbd8683df6d7f5cc068bf75b0bed",
+      "bytes": 11136,
+      "key": "sha256/d9a72d1a48de2cc35ea5d1e3c2fc69c01afbbbd8683df6d7f5cc068bf75b0bed/audio/sfx/laser-hauler-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/laser-hauler-4.mp3",
-      "sha256": "5fa6a03e5db08a54f62203425fe23d22d370a5201eb0528bd803b098ad06160b",
-      "bytes": 7632,
-      "key": "sha256/5fa6a03e5db08a54f62203425fe23d22d370a5201eb0528bd803b098ad06160b/audio/sfx/laser-hauler-4.mp3",
+      "sha256": "cb215290bdca070a86e459c2e461b32008ba8449bd3616650f66ab6577cde4c4",
+      "bytes": 11160,
+      "key": "sha256/cb215290bdca070a86e459c2e461b32008ba8449bd3616650f66ab6577cde4c4/audio/sfx/laser-hauler-4.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/laser-scout-1.mp3",
-      "sha256": "748d93490566d70137da813692bacd369d81c31c9cd83179b1380eafb7a63a8a",
-      "bytes": 6480,
-      "key": "sha256/748d93490566d70137da813692bacd369d81c31c9cd83179b1380eafb7a63a8a/audio/sfx/laser-scout-1.mp3",
+      "sha256": "2d14938d319b1e1ba9995113714411b1675c4b97abdda0b00fb4e2648720a9ec",
+      "bytes": 9192,
+      "key": "sha256/2d14938d319b1e1ba9995113714411b1675c4b97abdda0b00fb4e2648720a9ec/audio/sfx/laser-scout-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/laser-scout-2.mp3",
-      "sha256": "7ef2fd3725136911f7eb94ef6180bbe0e8baa75e5496dcb7bfd2269710895292",
-      "bytes": 6456,
-      "key": "sha256/7ef2fd3725136911f7eb94ef6180bbe0e8baa75e5496dcb7bfd2269710895292/audio/sfx/laser-scout-2.mp3",
+      "sha256": "10b6812014c4b8dcf4c0a19a6bca7cdeee8abe0c24e6121359bf4274a2f04b37",
+      "bytes": 9216,
+      "key": "sha256/10b6812014c4b8dcf4c0a19a6bca7cdeee8abe0c24e6121359bf4274a2f04b37/audio/sfx/laser-scout-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/laser-scout-3.mp3",
-      "sha256": "90443f208824e6a03dffe3bdb26cfbd584dba20f1e0b9c3cf3e63cc55af6144e",
-      "bytes": 6312,
-      "key": "sha256/90443f208824e6a03dffe3bdb26cfbd584dba20f1e0b9c3cf3e63cc55af6144e/audio/sfx/laser-scout-3.mp3",
+      "sha256": "5b19f76904e03794bd21744771d951c7bcfd3d2b4a5777632ab7a81ce5835afa",
+      "bytes": 9192,
+      "key": "sha256/5b19f76904e03794bd21744771d951c7bcfd3d2b4a5777632ab7a81ce5835afa/audio/sfx/laser-scout-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/laser-scout-4.mp3",
-      "sha256": "6c4bb70960fcd35b1ce77b1a09721321552ae062cb6731250eb34287d983052c",
-      "bytes": 6504,
-      "key": "sha256/6c4bb70960fcd35b1ce77b1a09721321552ae062cb6731250eb34287d983052c/audio/sfx/laser-scout-4.mp3",
+      "sha256": "45526f6f084901f3f5db570cfa3de6e56f7b1e9fce9fc728a5b6d9e997552560",
+      "bytes": 9312,
+      "key": "sha256/45526f6f084901f3f5db570cfa3de6e56f7b1e9fce9fc728a5b6d9e997552560/audio/sfx/laser-scout-4.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -1847,27 +1378,6 @@
       "sha256": "218f88de3ec8eaf16df540e381daf893a699fc470b821659a4e43c8ec1a14f1a",
       "bytes": 23304,
       "key": "sha256/218f88de3ec8eaf16df540e381daf893a699fc470b821659a4e43c8ec1a14f1a/audio/sfx/pass-by-6.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/payout-flight-1.mp3",
-      "sha256": "a88853c9d64dc5bab88cca70d358fc521a799cbdee8248b2e3eab8da51e53901",
-      "bytes": 16416,
-      "key": "sha256/a88853c9d64dc5bab88cca70d358fc521a799cbdee8248b2e3eab8da51e53901/audio/sfx/payout-flight-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/payout-stamp-1.mp3",
-      "sha256": "aa245a9fe2a0084d05f7a235ab456f70a44a553bb1b626cbbcbc850f7b04d76c",
-      "bytes": 24936,
-      "key": "sha256/aa245a9fe2a0084d05f7a235ab456f70a44a553bb1b626cbbcbc850f7b04d76c/audio/sfx/payout-stamp-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/payout-stamp-2.mp3",
-      "sha256": "a03e5771fe2722b68bda2931f284b6d8b2ade1c74757bd8d554a15065e9151e3",
-      "bytes": 24576,
-      "key": "sha256/a03e5771fe2722b68bda2931f284b6d8b2ade1c74757bd8d554a15065e9151e3/audio/sfx/payout-stamp-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -1990,90 +1500,6 @@
       "contentType": "audio/mpeg"
     },
     {
-      "path": "/audio/sfx/shatter-crystal-1.mp3",
-      "sha256": "55e68bc187b4e5f81d5d6680e45d124882b79417fee6b216d61e2070035582f2",
-      "bytes": 37752,
-      "key": "sha256/55e68bc187b4e5f81d5d6680e45d124882b79417fee6b216d61e2070035582f2/audio/sfx/shatter-crystal-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-crystal-2.mp3",
-      "sha256": "56adba0985daa1d11e5318b6dc96d3492f468f84a7aeba9dac2a08b0a146cab9",
-      "bytes": 40128,
-      "key": "sha256/56adba0985daa1d11e5318b6dc96d3492f468f84a7aeba9dac2a08b0a146cab9/audio/sfx/shatter-crystal-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-crystal-3.mp3",
-      "sha256": "5c5649a9e3a287b17d10cdebbe80898dd9523e2e2dd6be07d216b02022fc34fd",
-      "bytes": 35832,
-      "key": "sha256/5c5649a9e3a287b17d10cdebbe80898dd9523e2e2dd6be07d216b02022fc34fd/audio/sfx/shatter-crystal-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-ice-1.mp3",
-      "sha256": "f79ac8ac0208688a05dedc36a49a5cf71aff01db18c05f3eeff252d8b4b7c8d8",
-      "bytes": 25344,
-      "key": "sha256/f79ac8ac0208688a05dedc36a49a5cf71aff01db18c05f3eeff252d8b4b7c8d8/audio/sfx/shatter-ice-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-ice-2.mp3",
-      "sha256": "ea3a632773d5981065da5f2cc29a39af30969b1c694e16beb449c7d5f23f799b",
-      "bytes": 24168,
-      "key": "sha256/ea3a632773d5981065da5f2cc29a39af30969b1c694e16beb449c7d5f23f799b/audio/sfx/shatter-ice-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-ice-3.mp3",
-      "sha256": "86cf1a1a0e5e0bcb29f3eca5cdce40d968cae9f786d1a09be5205401b0073f2a",
-      "bytes": 26040,
-      "key": "sha256/86cf1a1a0e5e0bcb29f3eca5cdce40d968cae9f786d1a09be5205401b0073f2a/audio/sfx/shatter-ice-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-metal-1.mp3",
-      "sha256": "555d30537d45d4dd3b338ccf9e1be19077b6cf3bbefb36b51a635ee50351ccfe",
-      "bytes": 17328,
-      "key": "sha256/555d30537d45d4dd3b338ccf9e1be19077b6cf3bbefb36b51a635ee50351ccfe/audio/sfx/shatter-metal-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-metal-2.mp3",
-      "sha256": "4b479f1b6ac993c8e94c43e33f7dedad01bead39db4a51cd8704f0eaebcb202a",
-      "bytes": 17376,
-      "key": "sha256/4b479f1b6ac993c8e94c43e33f7dedad01bead39db4a51cd8704f0eaebcb202a/audio/sfx/shatter-metal-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-metal-3.mp3",
-      "sha256": "96b9b60cb718d61b2d521091204565a4a0a410119eb974c96538850ed6c8b640",
-      "bytes": 16704,
-      "key": "sha256/96b9b60cb718d61b2d521091204565a4a0a410119eb974c96538850ed6c8b640/audio/sfx/shatter-metal-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-rubble-1.mp3",
-      "sha256": "63b092294000956f745e1fbe518aab91afa7f8e13b2a2b3fe55879b95a5915c0",
-      "bytes": 19248,
-      "key": "sha256/63b092294000956f745e1fbe518aab91afa7f8e13b2a2b3fe55879b95a5915c0/audio/sfx/shatter-rubble-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-rubble-2.mp3",
-      "sha256": "4663115d93bd3a69db07df69598e0ab2dcb5f3f217c9f6197dea90c713df7fa5",
-      "bytes": 18336,
-      "key": "sha256/4663115d93bd3a69db07df69598e0ab2dcb5f3f217c9f6197dea90c713df7fa5/audio/sfx/shatter-rubble-2.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/shatter-rubble-3.mp3",
-      "sha256": "aa9f0cc980c28192b31eca9678859ebb5816c4dc97992d4c74316d4ede139f6b",
-      "bytes": 18288,
-      "key": "sha256/aa9f0cc980c28192b31eca9678859ebb5816c4dc97992d4c74316d4ede139f6b/audio/sfx/shatter-rubble-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
       "path": "/audio/sfx/ship-collapse-1.mp3",
       "sha256": "3067500793da75baa1574d0b7c29d2b9d7c852698975ab70e945e4856764856d",
       "bytes": 49344,
@@ -2089,23 +1515,23 @@
     },
     {
       "path": "/audio/sfx/smash-drop-1.mp3",
-      "sha256": "a59c790ec737f6403821c88788ea43c3a3c56a9d9417fe5b1297f19ac7e9b129",
-      "bytes": 8088,
-      "key": "sha256/a59c790ec737f6403821c88788ea43c3a3c56a9d9417fe5b1297f19ac7e9b129/audio/sfx/smash-drop-1.mp3",
+      "sha256": "a79b168aae587b66bfa77bbe419516e4e1683a7d7c510f267e42105d013113cb",
+      "bytes": 8112,
+      "key": "sha256/a79b168aae587b66bfa77bbe419516e4e1683a7d7c510f267e42105d013113cb/audio/sfx/smash-drop-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/smash-drop-2.mp3",
-      "sha256": "9faa4f6f181078d209d51d55fb9a5a6ac660b8f8daf895303032fb90cc7ae30f",
+      "sha256": "841ce740a45785603086bd89791afd5406933d72a4cf2d7fe4270103e9b9ea51",
       "bytes": 7872,
-      "key": "sha256/9faa4f6f181078d209d51d55fb9a5a6ac660b8f8daf895303032fb90cc7ae30f/audio/sfx/smash-drop-2.mp3",
+      "key": "sha256/841ce740a45785603086bd89791afd5406933d72a4cf2d7fe4270103e9b9ea51/audio/sfx/smash-drop-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/smash-drop-3.mp3",
-      "sha256": "1c0042a468ed6eb864e8e417db659c8f3352e0bca5c73052d6b19a421e9adeda",
-      "bytes": 8064,
-      "key": "sha256/1c0042a468ed6eb864e8e417db659c8f3352e0bca5c73052d6b19a421e9adeda/audio/sfx/smash-drop-3.mp3",
+      "sha256": "bca60d17c50772d8c37f684ab361145aa111977741b7ef00c14840328acb1c6f",
+      "bytes": 8136,
+      "key": "sha256/bca60d17c50772d8c37f684ab361145aa111977741b7ef00c14840328acb1c6f/audio/sfx/smash-drop-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -2292,9 +1718,9 @@
     },
     {
       "path": "/audio/sfx/tow-strain-1.mp3",
-      "sha256": "fc92cea953c8d82df21b14b4104b74e5646f97be6a8dc002a333298c985672d3",
-      "bytes": 135552,
-      "key": "sha256/fc92cea953c8d82df21b14b4104b74e5646f97be6a8dc002a333298c985672d3/audio/sfx/tow-strain-1.mp3",
+      "sha256": "0fd937e8a651b00491108c2dd86ad00aeb2f6ffd69218a627de6edf4cdce823a",
+      "bytes": 131520,
+      "key": "sha256/0fd937e8a651b00491108c2dd86ad00aeb2f6ffd69218a627de6edf4cdce823a/audio/sfx/tow-strain-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -2397,30 +1823,30 @@
     },
     {
       "path": "/wiki/media/hauler.gif",
-      "sha256": "9321417007ea5181439bda28a2d1b133e1d695d0459da0b0e0e67027e98f2a91",
-      "bytes": 943739,
-      "key": "sha256/9321417007ea5181439bda28a2d1b133e1d695d0459da0b0e0e67027e98f2a91/wiki/media/hauler.gif",
+      "sha256": "65bf3d554fcfc698b87a7b09d02fcba10e7cee8d506568de845667db70d617bc",
+      "bytes": 942924,
+      "key": "sha256/65bf3d554fcfc698b87a7b09d02fcba10e7cee8d506568de845667db70d617bc/wiki/media/hauler.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/hauler.png",
-      "sha256": "c8eb688520f9cc4c6c1dfa2d177d2d29c465bda4455f3eaaaf5e09306da2e1b7",
-      "bytes": 91969,
-      "key": "sha256/c8eb688520f9cc4c6c1dfa2d177d2d29c465bda4455f3eaaaf5e09306da2e1b7/wiki/media/hauler.png",
+      "sha256": "5f2a5c942d39bfa7ab312983c9fd051b79e8b1db45a65184d01ec08b955cb948",
+      "bytes": 92000,
+      "key": "sha256/5f2a5c942d39bfa7ab312983c9fd051b79e8b1db45a65184d01ec08b955cb948/wiki/media/hauler.png",
       "contentType": "image/png"
     },
     {
       "path": "/wiki/media/loot.gif",
-      "sha256": "e8114aab3f8a27f2bb5431e6b256504f1775cd861bdad0358c87a3cf6b40986b",
-      "bytes": 578906,
-      "key": "sha256/e8114aab3f8a27f2bb5431e6b256504f1775cd861bdad0358c87a3cf6b40986b/wiki/media/loot.gif",
+      "sha256": "bad8038e381d8d0eb435c78ba729b038cf46dfd882610ea25c9ae1040317c949",
+      "bytes": 579250,
+      "key": "sha256/bad8038e381d8d0eb435c78ba729b038cf46dfd882610ea25c9ae1040317c949/wiki/media/loot.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/loot.png",
-      "sha256": "858b171d08457517a4e10a5ee0de914ab0d9d8d2171ee546bb37d5a3f7498c1d",
-      "bytes": 44192,
-      "key": "sha256/858b171d08457517a4e10a5ee0de914ab0d9d8d2171ee546bb37d5a3f7498c1d/wiki/media/loot.png",
+      "sha256": "44e241eb7e0b1f7ec66673d55423010f0f5a8dfaccd9fc806e9387a0bb0d6ce6",
+      "bytes": 44214,
+      "key": "sha256/44e241eb7e0b1f7ec66673d55423010f0f5a8dfaccd9fc806e9387a0bb0d6ce6/wiki/media/loot.png",
       "contentType": "image/png"
     },
     {
@@ -2453,16 +1879,16 @@
     },
     {
       "path": "/wiki/media/reflection.gif",
-      "sha256": "333bca02d69edc582b3fef4568ef28018a8461137b3709c6df0c847bc3097853",
-      "bytes": 610103,
-      "key": "sha256/333bca02d69edc582b3fef4568ef28018a8461137b3709c6df0c847bc3097853/wiki/media/reflection.gif",
+      "sha256": "5948828525e90fd48eaf48bdf7b53a51b0375a8da975ea7347e1c9990b48263a",
+      "bytes": 608857,
+      "key": "sha256/5948828525e90fd48eaf48bdf7b53a51b0375a8da975ea7347e1c9990b48263a/wiki/media/reflection.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/reflection.png",
-      "sha256": "c8442e772b33f90cf108df4932b69495c2ced387d9989d9962fb80e44ea7013e",
-      "bytes": 53890,
-      "key": "sha256/c8442e772b33f90cf108df4932b69495c2ced387d9989d9962fb80e44ea7013e/wiki/media/reflection.png",
+      "sha256": "918ef5820f584700009c3cadaef2966b64013bfff02559da87632b3880f60fc0",
+      "bytes": 53911,
+      "key": "sha256/918ef5820f584700009c3cadaef2966b64013bfff02559da87632b3880f60fc0/wiki/media/reflection.png",
       "contentType": "image/png"
     },
     {
@@ -2495,9 +1921,9 @@
     },
     {
       "path": "/wiki/media/surge.gif",
-      "sha256": "5a16fdc3be5796e414186e6c3c4985cc1494280b4e5b0a7e34205c629ca987cd",
-      "bytes": 800401,
-      "key": "sha256/5a16fdc3be5796e414186e6c3c4985cc1494280b4e5b0a7e34205c629ca987cd/wiki/media/surge.gif",
+      "sha256": "8ada7efefaa3607720240f8d028e429dce6e66c3e720d091012e1ddcf69c7d4e",
+      "bytes": 800353,
+      "key": "sha256/8ada7efefaa3607720240f8d028e429dce6e66c3e720d091012e1ddcf69c7d4e/wiki/media/surge.gif",
       "contentType": "image/gif"
     },
     {
@@ -2509,30 +1935,30 @@
     },
     {
       "path": "/wiki/media/survival.gif",
-      "sha256": "e7d52a00f0c493ec6a21486c49a05216c3ea42ff56034ecb7da7809c892dc46d",
-      "bytes": 647190,
-      "key": "sha256/e7d52a00f0c493ec6a21486c49a05216c3ea42ff56034ecb7da7809c892dc46d/wiki/media/survival.gif",
+      "sha256": "a0661f727160d8acd492f5e9aececaee49a6bcf28dcb57079764d58eeec26491",
+      "bytes": 649839,
+      "key": "sha256/a0661f727160d8acd492f5e9aececaee49a6bcf28dcb57079764d58eeec26491/wiki/media/survival.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/survival.png",
-      "sha256": "1e574839c68b20787584a8a608acebc2b79effbf5eb6c7826bbe13848cf69aa8",
-      "bytes": 49743,
-      "key": "sha256/1e574839c68b20787584a8a608acebc2b79effbf5eb6c7826bbe13848cf69aa8/wiki/media/survival.png",
+      "sha256": "b2c3a73b97820d52f989ca1b91bb091876c2558921d15d037bc8e04d3b13246e",
+      "bytes": 49825,
+      "key": "sha256/b2c3a73b97820d52f989ca1b91bb091876c2558921d15d037bc8e04d3b13246e/wiki/media/survival.png",
       "contentType": "image/png"
     },
     {
       "path": "/wiki/media/terrain.gif",
-      "sha256": "51d566c076a19be154afc1e0719e839b2a6e62651d314862548703a3a3fd9b38",
-      "bytes": 1557660,
-      "key": "sha256/51d566c076a19be154afc1e0719e839b2a6e62651d314862548703a3a3fd9b38/wiki/media/terrain.gif",
+      "sha256": "edf60078536b61b0178bc8f02499922931cef914b4c3709e271209397d7b590d",
+      "bytes": 1539424,
+      "key": "sha256/edf60078536b61b0178bc8f02499922931cef914b4c3709e271209397d7b590d/wiki/media/terrain.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/terrain.png",
-      "sha256": "058dfc4b6cd7c68fda53bf5dc72a1f1c42fd08dcc07d1ae56a5025c90fd1fb39",
-      "bytes": 191700,
-      "key": "sha256/058dfc4b6cd7c68fda53bf5dc72a1f1c42fd08dcc07d1ae56a5025c90fd1fb39/wiki/media/terrain.png",
+      "sha256": "4867a2a40c615b7200eef193ab7d15277c07d6d9e5055334d233efff5da40eca",
+      "bytes": 189808,
+      "key": "sha256/4867a2a40c615b7200eef193ab7d15277c07d6d9e5055334d233efff5da40eca/wiki/media/terrain.png",
       "contentType": "image/png"
     },
     {

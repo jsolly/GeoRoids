@@ -14,18 +14,12 @@ import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { createMp3Encoder } from 'wasm-media-encoders';
 import {
-  SCORE_LAYERS,
-  SCORE_LEAD_SECONDS,
-  SCORE_SECTIONS,
-  type ScoreSection,
-} from '../../src/audio/scoreSheet';
-import {
   type AssetId,
   assetSpec,
   assetUrl,
   LOOP_PAD_SECONDS,
   MUSIC_ASSETS,
-  phraseAsset,
+  SCORE_STEMS,
   SFX_ASSETS,
   type SfxAssetId,
   variantCount,
@@ -43,8 +37,7 @@ import {
   samples,
 } from './dsp';
 import { integratedLufs, momentaryMaxLufs } from './loudness';
-import { STINGER_RECIPES, TITLE_RECIPE } from './music';
-import { renderSection } from './score';
+import { renderScoreStems, STINGER_RECIPES, TITLE_RECIPE } from './music';
 import { SFX_RECIPES } from './sfx';
 
 /** One-shots are levelled by their loudest 400 ms; the engine mixes them from there. */
@@ -96,11 +89,11 @@ function clearSubsonic(bus: Stereo, floorHz = IMPACT_FLOOR_HZ): Stereo {
 /**
  * Who may speak below 100 Hz. The sub is the weight a player feels, so it is
  * kept for the layers that should feel heavy: the boom under every break, a
- * smash's own drop, the push of the pilot's own blow on a rock, a big blast, the hull struck or lost, the furnace
+ * smash's own drop, a big blast, the hull struck or lost, the furnace
  * swallowing cargo, a tow line taking its load or parting, and a contour rail
  * catching the hull. The material bodies keep their punch above 70 Hz;
- * everything else (a chip's voice and its knock, crack, burst, debris, shots, tow launch,
- * pickups, the interface) is cut at 110 Hz, so a crew's nineteen chips never pile up a
+ * everything else (mining chips, crack, burst, debris, shots, tow launch,
+ * pickups, the interface) is cut at 110 Hz, so nineteen chips never pile up a
  * sub block that the break then has to climb over.
  */
 const IMPACT_FLOOR_HZ = 34;
@@ -114,9 +107,7 @@ function lowEndFloor(
     return BODY_FLOOR_HZ;
   }
   const impacts: readonly SfxAssetId[] = [
-    'impact-front',
     'impact-sub',
-    'chip-thump',
     'break-boom',
     'boom',
     'smash-drop',
@@ -199,28 +190,17 @@ function padLoop(bus: Stereo): Stereo {
   return out;
 }
 
-type Encoding = { channels: 1 | 2; vbrQuality: number };
-
-/** The score's drums are mono, and its pads and rooms forgive a coarser coder than a hit does. */
-function encodingOf(id: AssetId): Encoding {
-  if (id in SFX_ASSETS) {
-    return { channels: 2, vbrQuality: 2 };
-  }
-  if (assetSpec(id).kind === 'phrase') {
-    return { channels: id.endsWith('-kit') ? 1 : 2, vbrQuality: 7 };
-  }
-  return { channels: 2, vbrQuality: 4 };
-}
-
-async function encode(bus: Stereo, { channels, vbrQuality }: Encoding): Promise<Uint8Array> {
+async function encode(bus: Stereo, music: boolean): Promise<Uint8Array> {
   const encoder = await createMp3Encoder();
-  encoder.configure({ sampleRate: SAMPLE_RATE, channels, vbrQuality });
+  encoder.configure({ sampleRate: SAMPLE_RATE, channels: 2, vbrQuality: music ? 4 : 2 });
   const chunks: Uint8Array[] = [];
   const block = 1152 * 16;
   for (let start = 0; start < bus.left.length; start += block) {
-    const left = bus.left.subarray(start, start + block);
-    const right = bus.right.subarray(start, start + block);
-    chunks.push(encoder.encode(channels === 1 ? [left] : [left, right]).slice());
+    chunks.push(
+      encoder
+        .encode([bus.left.subarray(start, start + block), bus.right.subarray(start, start + block)])
+        .slice()
+    );
   }
   chunks.push(encoder.finalize().slice());
   const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
@@ -262,40 +242,6 @@ interface Rendered {
   bus: Stereo;
 }
 
-/**
- * A section's phrases, all with one gain so the composed balance between its phrases
- * and layers survives, each behind its short lead of silence.
- */
-function* renderScoreSection(section: ScoreSection): Generator<Rendered> {
-  const phrases = renderSection(section);
-  const joined = (side: keyof Stereo): Float32Array => {
-    const layers = phrases.flatMap((phrase) => SCORE_LAYERS.map((layer) => phrase[layer][side]));
-    const length = layers[0]?.length ?? 0;
-    const out = new Float32Array(length * phrases.length);
-    for (const [index, layer] of layers.entries()) {
-      const start = Math.floor(index / SCORE_LAYERS.length) * length;
-      for (let k = 0; k < length; k++) {
-        out[start + k] = (out[start + k] ?? 0) + (layer[k] ?? 0);
-      }
-    }
-    return out;
-  };
-  const level = integratedLufs({ left: joined('left'), right: joined('right') });
-  const lead = samples(SCORE_LEAD_SECONDS);
-  for (const [index, phrase] of phrases.entries()) {
-    for (const layer of SCORE_LAYERS) {
-      const mastered = master(clearSubsonic(phrase[layer]), level, SCORE_TARGET_LUFS, false);
-      const padded: Stereo = {
-        left: new Float32Array(mastered.left.length + lead),
-        right: new Float32Array(mastered.right.length + lead),
-      };
-      padded.left.set(mastered.left, lead);
-      padded.right.set(mastered.right, lead);
-      yield { id: phraseAsset(section, layer), variant: index + 1, bus: padded };
-    }
-  }
-}
-
 function* renderAll(options: Options): Generator<Rendered> {
   const wanted = (id: string) => options.only === null || options.only.has(id);
   for (const id of Object.keys(SFX_ASSETS) as Array<keyof typeof SFX_ASSETS>) {
@@ -325,9 +271,20 @@ function* renderAll(options: Options): Generator<Rendered> {
       bus: padLoop(master(raw, integratedLufs(raw), SCORE_TARGET_LUFS - 1, true)),
     };
   }
-  for (const section of SCORE_SECTIONS) {
-    if (SCORE_LAYERS.some((layer) => wanted(phraseAsset(section, layer)))) {
-      yield* renderScoreSection(section);
+  if (SCORE_STEMS.some(wanted)) {
+    const rendered = renderScoreStems();
+    const stems = SCORE_STEMS.map((id) => clearLoopSubsonic(rendered[id]));
+    const mixdown = (side: keyof Stereo): Float32Array =>
+      Float32Array.from({ length: stems[0]?.[side].length ?? 0 }, (_, i) =>
+        stems.reduce((sum, stem) => sum + (stem[side][i] ?? 0), 0)
+      );
+    // One gain for all five keeps the composed balance between stems.
+    const level = integratedLufs({ left: mixdown('left'), right: mixdown('right') });
+    for (const [index, id] of SCORE_STEMS.entries()) {
+      const stem = stems[index];
+      if (stem && wanted(id)) {
+        yield { id, variant: 1, bus: padLoop(master(stem, level, SCORE_TARGET_LUFS, true)) };
+      }
     }
   }
   for (const id of Object.keys(STINGER_RECIPES) as Array<keyof typeof STINGER_RECIPES>) {
@@ -347,13 +304,7 @@ function* renderAll(options: Options): Generator<Rendered> {
 
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
-  const known = new Set<string>([
-    ...Object.keys(SFX_ASSETS),
-    ...Object.keys(MUSIC_ASSETS),
-    ...SCORE_SECTIONS.flatMap((section) =>
-      SCORE_LAYERS.map((layer) => phraseAsset(section, layer))
-    ),
-  ]);
+  const known = new Set<string>([...Object.keys(SFX_ASSETS), ...Object.keys(MUSIC_ASSETS)]);
   for (const id of options.only ?? []) {
     if (!known.has(id)) {
       throw new Error(`Unknown asset: ${id}`);
@@ -363,7 +314,7 @@ async function main(): Promise<void> {
   for (const { id, variant, bus } of renderAll(options)) {
     const url = assetUrl(id, variant);
     const file = join(root, 'public', url);
-    const bytes = await encode(bus, encodingOf(id));
+    const bytes = await encode(bus, id in MUSIC_ASSETS);
     const summary = `${url}  ${(bus.left.length / SAMPLE_RATE).toFixed(2)} s  limited ${lastReduction.toFixed(1)} dB  ${(bytes.length / 1024).toFixed(0)} KiB`;
     if (options.verify) {
       let existing: Buffer | null = null;

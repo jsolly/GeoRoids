@@ -54,9 +54,8 @@ export function localHullRams(ship: Ship, spawnProtectionFrames: number): boolea
  * stays where the server, which never pushes it for this hull, will put it. A
  * hull on a contour rail is not eased at all: the push would take it off the
  * rail its pose claims, which the server refuses. The bounce is the ship's
- * own motion, so the speed it leaves with is let past the cruise cap while it
- * bleeds off, as a server knockback is; a rail ride ends on the blow. Returns
- * how many rocks the hull hit.
+ * own motion, flown until it fades as a server knockback is (`Ship.takeBlow`),
+ * and a rail ride ends on it. Returns how many rocks the hull hit.
  */
 export function resolveLocalShipContacts(
   ship: Ship,
@@ -88,11 +87,7 @@ export function resolveLocalShipContacts(
       continue;
     }
     body.angularVelocity = rock.spin;
-    ship.knockbackVelocityLimit = Math.max(
-      ship.knockbackVelocityLimit,
-      Math.hypot(ship.velocity.x, ship.velocity.y)
-    );
-    ship.releaseContourLock(true);
+    ship.takeBlow();
     rocks.noteBounce(roid.id);
     diagnostics.noteLocalContact();
     hits += 1;

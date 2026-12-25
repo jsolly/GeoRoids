@@ -1,5 +1,5 @@
 /**
- * Synth voices and arrangement helpers for the score and stingers; the drums are in `drums.ts`.
+ * Synth voices, drums and arrangement helpers for the score and stingers.
  */
 import {
   envelope,
@@ -97,11 +97,10 @@ export const bassVoice: Voice = (note, rng) => {
   const hz = midiHz(note.midi);
   const saw = oscillator(seconds, hz, 'saw', rng.next());
   const sub = oscillator(seconds, hz / 2, 'sine', 0);
-  // Its harmonics stay open to 400 Hz and over, so the line is still a line on a phone.
-  filter(saw, 'lowpass', (t) => 430 + 1100 * Math.exp(-t / 0.09), 1.1);
+  filter(saw, 'lowpass', (t) => 240 + 900 * Math.exp(-t / 0.09), 1.1);
   const out = sum(seconds, [
-    [saw, 0.75],
-    [sub, 0.42],
+    [saw, 0.6],
+    [sub, 0.75],
   ]);
   saturate(out, 1.6);
   return shape(
@@ -139,155 +138,98 @@ export const stabVoice: Voice = (note, rng) => {
 };
 
 // ---------------------------------------------------------------------------
-// The band: the voices the title, the score and the stingers share
+// Drums
 // ---------------------------------------------------------------------------
 
-/** Bright singing lead: detuned saws, a square an octave down, a breath on the attack. */
-export function hookVoice(note: Note, rng: Rng): Mono {
-  const seconds = note.length + 0.35;
-  const hz = midiHz(note.midi);
-  const swell = (t: number) => Math.min(1, Math.max(0, (t - 0.18) / 0.2));
-  const vibrato = (t: number) => hz * (1 + 0.007 * Math.sin(2 * Math.PI * 5.4 * t) * swell(t));
-  const body = supersaw(seconds, vibrato, 5, 11, rng);
-  const square = oscillator(seconds, (t) => vibrato(t) / 2, 'square', rng.next());
-  const breath = noise(0.06, rng);
-  filter(breath, 'bandpass', Math.min(12000, hz * 4), 1.2);
-  shape(breath, strike(0.001, 0.015));
-  const out = sum(seconds, [
-    [body, 0.55],
-    [square, 0.2],
-    [breath, 0.15],
+export function kick(rng: Rng, weight = 1): Mono {
+  const seconds = 0.55;
+  const body = oscillator(seconds, (t) => 46 + 130 * Math.exp(-t / 0.035), 'sine', 0.25);
+  shape(body, (t) => Math.exp(-t / (0.22 * weight)));
+  saturate(body, 1.8);
+  const click = noise(seconds, rng);
+  filter(click, 'bandpass', 3500, 0.8);
+  shape(click, strike(0.0005, 0.006));
+  return sum(seconds, [
+    [body, 0.95],
+    [click, 0.35],
   ]);
-  filter(out, 'lowpass', (t) => 3600 + 5200 * Math.exp(-t / 0.18), 1.1);
-  return shape(out, (t) => {
-    if (t < 0.008) {
-      return t / 0.008;
-    }
-    if (t < note.length) {
-      return 1 - 0.2 * Math.min(1, t / 0.6);
-    }
-    return Math.max(0, 0.8 * (1 - (t - note.length) / 0.35));
-  });
 }
 
-/** Short glassy pluck for arpeggios and runs. */
-export function glassPluck(note: Note, rng: Rng): Mono {
+export function snare(rng: Rng, tight = false): Mono {
   const seconds = 0.45;
-  const hz = midiHz(note.midi);
-  const tone = fm(seconds, hz, 2, (t) => 2.2 * Math.exp(-t / 0.04) + 0.15);
-  const saw = oscillator(seconds, hz * 1.003, 'saw', rng.next());
-  filter(saw, 'lowpass', (t) => 1100 + 9000 * Math.exp(-t / 0.05), 1.6);
-  const out = sum(seconds, [
-    [tone, 0.5],
-    [saw, 0.35],
+  const rattle = noise(seconds, rng);
+  filter(rattle, 'highpass', 900, 0.7);
+  filter(rattle, 'peak', 4200, 1, 5);
+  shape(rattle, strike(0.001, tight ? 0.07 : 0.13));
+  const tone = oscillator(seconds, (t) => 175 + 70 * Math.exp(-t / 0.02), 'triangle', 0);
+  shape(tone, strike(0.001, 0.06));
+  return sum(seconds, [
+    [rattle, 0.6],
+    [tone, 0.55],
   ]);
-  return shape(out, strike(0.001, 0.11));
 }
 
-/** The cruise's lead: a round, breathy horn, dark enough to sit behind a laser and warm enough to sing. */
-export function hornVoice(note: Note, rng: Rng): Mono {
-  const seconds = note.length + 0.5;
-  const hz = midiHz(note.midi - 12);
-  const settle = (t: number) => Math.min(1, Math.max(0, (t - 0.25) / 0.3));
-  const pitch = (t: number) =>
-    hz * (1 - 0.018 * Math.exp(-t / 0.03) + 0.005 * Math.sin(2 * Math.PI * 4.8 * t) * settle(t));
-  const out = sum(seconds, [
-    [supersaw(seconds, pitch, 3, 8, rng), 0.5],
-    [oscillator(seconds, pitch, 'triangle', rng.next()), 0.5],
-    [oscillator(seconds, (t) => 2 * pitch(t), 'triangle', rng.next()), 0.3],
-  ]);
-  filter(out, 'lowpass', (t) => 900 + 2600 * Math.min(1, t / 0.07) * Math.exp(-t / 0.9), 1);
-  return shape(out, (t) =>
-    t < note.length
-      ? Math.min(1, t / 0.03) * (1 - 0.25 * Math.min(1, t / 0.9))
-      : Math.max(0, 0.75 * (1 - (t - note.length) / 0.5))
-  );
-}
-
-/** A round fretless bass: a sine over its own sub octave, with a felt pluck and no buzz. */
-export function feltBass(note: Note, rng: Rng): Mono {
-  const seconds = note.length + 0.2;
-  const hz = midiHz(note.midi);
-  const glide = (t: number) => hz * (1 - 0.03 * Math.exp(-t / 0.025));
-  const reed = oscillator(seconds, glide, 'saw', rng.next());
-  filter(reed, 'lowpass', (t) => 460 + 900 * note.velocity * Math.exp(-t / 0.07), 1.2);
-  const out = sum(seconds, [
-    [oscillator(seconds, glide, 'sine', 0), 0.65],
-    [oscillator(seconds, (t) => glide(t) / 2, 'sine', 0), 0.4],
-    [reed, 0.8],
-  ]);
-  saturate(out, 1.7);
-  return shape(out, (t) =>
-    t < note.length
-      ? Math.min(1, t / 0.006) * (0.55 + 0.45 * Math.exp(-t / 0.25))
-      : Math.max(0, 0.55 * (1 - (t - note.length) / 0.2))
-  );
-}
-
-/** The flight run's pluck: a saw and a hollow square whose filter snaps shut, wider open the harder it is struck. */
-export function runVoice(note: Note, rng: Rng): Mono {
-  const seconds = 0.3;
-  const hz = midiHz(note.midi);
-  const out = sum(seconds, [
-    [supersaw(seconds, hz, 3, 7, rng), 0.6],
-    [oscillator(seconds, hz * 0.999, 'square', rng.next()), 0.25],
-    [fm(seconds, hz, 3, (t) => 1.6 * Math.exp(-t / 0.02)), 0.3],
-  ]);
-  filter(out, 'lowpass', (t) => 700 + 6800 * note.velocity ** 2 * Math.exp(-t / 0.045), 1.7);
-  filter(out, 'highpass', 260, 0.7);
-  return shape(out, strike(0.001, 0.075));
-}
-
-/** The driving ostinato: a saw whose filter snaps shut on every eighth, with nothing under 120 Hz. */
-export function driveVoice(note: Note, rng: Rng): Mono {
-  const seconds = note.length + 0.1;
-  const hz = midiHz(note.midi);
-  const saw = supersaw(seconds, hz, 3, 9, rng);
-  filter(saw, 'lowpass', (t) => 420 + 2600 * note.velocity * Math.exp(-t / 0.06), 1.8);
-  filter(saw, 'highpass', 120, 0.7);
-  saturate(saw, 1.8);
-  return shape(saw, (t) => Math.min(1, t / 0.003) * Math.exp(-t / 0.16));
-}
-
-/**
- * A brass section voice for the payoff: a detuned saw stack whose filter
- * blooms open over the first 80 ms (the "bwah" of a horn section), with a
- * square an octave down for chest and a breathy attack.
- */
-export function brassVoice(note: Note, rng: Rng): Mono {
-  const seconds = note.length + 0.6;
-  const hz = midiHz(note.midi);
-  const body = supersaw(seconds, hz, 7, 14, rng);
-  const chest = oscillator(seconds, hz / 2, 'square', rng.next());
-  const breath = noise(0.09, rng);
-  filter(breath, 'bandpass', Math.min(10000, hz * 3), 1);
-  shape(breath, strike(0.002, 0.03));
-  const out = sum(seconds, [
-    [body, 0.6],
-    [chest, 0.18],
-    [breath, 0.2],
-  ]);
-  filter(
-    out,
-    'lowpass',
-    (t) => 900 + 5200 * Math.min(1, t / 0.08) * (0.7 + 0.3 * Math.exp(-t / 0.25)),
-    1.4
-  );
-  saturate(out, 1.6);
-  return shape(out, (t) => {
-    if (t < 0.012) {
-      return t / 0.012;
+export function clap(rng: Rng): Mono {
+  const seconds = 0.35;
+  const out = new Float32Array(samples(seconds));
+  for (const offset of [0, 0.011, 0.022, 0.034]) {
+    const burst = noise(seconds - offset, rng);
+    filter(burst, 'bandpass', 1300, 1.2);
+    shape(burst, strike(0.0006, offset === 0.034 ? 0.11 : 0.008));
+    const start = samples(offset);
+    for (let index = 0; index < burst.length && start + index < out.length; index++) {
+      out[start + index] = (out[start + index] ?? 0) + (burst[index] ?? 0);
     }
-    if (t < note.length) {
-      return 1 - 0.3 * Math.min(1, t / 0.8);
-    }
-    return Math.max(0, 0.7 * (1 - (t - note.length) / 0.6));
-  });
+  }
+  return out;
 }
 
-// ---------------------------------------------------------------------------
-// Swells and drops
-// ---------------------------------------------------------------------------
+export function hat(rng: Rng, open = false): Mono {
+  const seconds = open ? 0.4 : 0.09;
+  const metal = sum(
+    seconds,
+    [2.0, 3.0, 4.16, 5.43, 6.79, 8.21].map(
+      (ratio) => [oscillator(seconds, 330 * ratio, 'square', rng.next()), 0.25] as const
+    )
+  );
+  const hiss = noise(seconds, rng);
+  const out = sum(seconds, [
+    [metal, 0.5],
+    [hiss, 0.6],
+  ]);
+  filter(out, 'highpass', 7200, 0.8, 0, 2);
+  return shape(out, strike(0.0008, open ? 0.14 : 0.022));
+}
+
+export function shaker(rng: Rng): Mono {
+  const seconds = 0.12;
+  const out = noise(seconds, rng);
+  filter(out, 'bandpass', 6500, 1.5);
+  return shape(out, (t) => Math.sin(Math.min(1, t / 0.12) * Math.PI) ** 2);
+}
+
+export function tom(rng: Rng, pitch: number): Mono {
+  const seconds = 0.6;
+  const body = oscillator(seconds, (t) => pitch * (1 + 0.6 * Math.exp(-t / 0.03)), 'sine', 0);
+  shape(body, (t) => Math.exp(-t / 0.22));
+  const skin = noise(seconds, rng);
+  filter(skin, 'bandpass', pitch * 3, 1.5);
+  shape(skin, strike(0.001, 0.04));
+  return saturate(
+    sum(seconds, [
+      [body, 0.9],
+      [skin, 0.3],
+    ]),
+    1.3
+  );
+}
+
+export function crash(rng: Rng, seconds = 2.4): Mono {
+  const out = noise(seconds, rng);
+  filter(out, 'highpass', 3800, 0.6);
+  filter(out, 'peak', 9000, 0.8, 4);
+  return shape(out, strike(0.002, seconds * 0.3));
+}
 
 /** Noise swell rising into a downbeat. */
 export function riser(rng: Rng, seconds: number): Mono {

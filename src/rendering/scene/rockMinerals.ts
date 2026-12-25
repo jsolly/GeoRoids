@@ -153,7 +153,7 @@ const SURFACES: readonly RockSurface[] = [
     litFrom: 0.36,
     litTo: 0.88,
     veinColor: [1, 0.7, 0.22],
-    depth: [1.5, 0.86, 0.16],
+    depth: [1.42, 0.76, 0.1],
     vein: 0.95,
     hairline: 0.3,
     veinShare: 0.2,

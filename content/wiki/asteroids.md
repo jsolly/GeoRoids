@@ -25,7 +25,7 @@ Ordinary ice and crystal rocks break on the first laser hit, whatever their size
 
 ## Break fragments
 
-A big rock breaks into a few tumbling fragments that keep its drift and spin, fly apart, and bounce off rocks and hulls before fading out after about three seconds. Every pilot nearby sees the same pieces. A hard blow from one can hurt your hull, so each flies in a heavy black outline with a burning rim; anything without one is harmless debris. Fragments hold no ore, pay nothing, and no tool latches onto them.
+A big rock breaks into a few tumbling fragments that keep its drift and spin, fly apart, and bounce off rocks and hulls before fading out after about three seconds. Every pilot nearby sees the same pieces. A hard blow from one can hurt your hull, so each flies in a black outline with a burning rim; anything without one is harmless debris. Fragments hold no ore, pay nothing, and no tool latches onto them.
 
 ## Mining sound
 

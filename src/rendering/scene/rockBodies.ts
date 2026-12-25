@@ -2,7 +2,7 @@
  * The solid shape of a rock: a few convex blocks run together, each the space
  * under its own flat planes. Every mineral has families of builds, so no two
  * minerals share an outline or a relief and no two rocks of one mineral look
- * stamped: ice is split slabs, metal stepped plates, rubble fused boulders,
+ * stamped: ice is round chunky bergs, metal stepped plates, rubble fused boulders,
  * crystal crossing prisms. A rock is solid all the way round, because it rolls:
  * it turns about its own z axis, which leans away from the viewer
  * (`rockLean`), so its faces rise over one edge, cross the light and sink.
@@ -33,7 +33,7 @@ export const BITE_HEADER = 2000;
 export const ROCK_MATRIX_TAG = 1;
 /** Broken faces, of a bite or a snapped crystal, add this. */
 export const ROCK_BITE_TAG = 2;
-/** The nearest an intact outline comes to its centre, the canon's band: long rocks (ice, crystal) go slimmer. */
+/** The nearest an intact outline comes to its centre, the canon's band: long rocks (crystal) go slimmer. */
 const OUTLINE_FLOOR = { stout: 0.7, long: 0.62 };
 /** A cleft may cut deeper than the floor when it is narrower than this either way (radians). */
 const CLEFT_REACH = 0.3;

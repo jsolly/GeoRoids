@@ -18,7 +18,7 @@ const PUFFS = PUFF_ACROSS * PUFF_DOWN;
 /** How a puff burns, takes the light and goes; shares of its life. */
 const PUFF_LOOK = {
   /** When a burning puff has gone out, and how hot it starts. */
-  outBy: 0.62,
+  outBy: 0.7,
   heat: 2.2,
   /** How much of that heat its thin rim starts with: it goes to soot from there inward. */
   rim: 0.3,
@@ -48,7 +48,7 @@ const PUFF_LOOK = {
   mist: 0.72,
   /** How far its billows tear its edge as it goes, and how solid old smoke is, and old mist. */
   torn: 0.6,
-  thin: 0.9,
+  thin: 0.74,
   thinMist: 0.5,
   /** When its edge starts to go, and how soft the edge is before and after. */
   eatenFrom: 0.34,
@@ -62,7 +62,7 @@ const PUFF_LOOK = {
 } as const;
 
 /** A puff thrown faster than `from` (world units per second) is stretched along its way, fully `full` above that. */
-export const PUFF_FLUNG = { from: 40, full: 260, longer: 0.55, thinner: 0.22 } as const;
+export const PUFF_FLUNG = { from: 40, full: 260, longer: 0.3, thinner: 0.12 } as const;
 
 /**
  * The sizes of billow a puff is heaped from: how many cells of them cross it, and how far they

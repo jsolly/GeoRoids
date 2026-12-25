@@ -60,6 +60,8 @@ export const SMOKE = hexToRgb('#3B3F4F');
 const WHITE_HOT: Rgb = [1.7, 1.65, 1.55];
 /** Torn metal burns deep orange, so its gold shards stand out of the fire. */
 const METAL_FIRE: Rgb = [1, 0.36, 0.06];
+/** Rubble burns redder, though not so red as the seams in it. */
+const RUBBLE_FIRE: Rgb = [1, 0.29, 0.045];
 /** Ice goes up as a pale blue mist: its own cyan in shade would turn sea green. */
 const FROST: Rgb = [0.6, 1.08, 1.3];
 const VAPOUR: Rgb = [0.62, 0.72, 0.8];
@@ -185,7 +187,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     glints: 0,
   },
   [ROCK_MINERAL.rubble]: {
-    fire: 0.62,
+    fire: 0.84,
     dust: 0.9,
     pure: 0.24,
     sparks: 0.5,
@@ -248,11 +250,17 @@ const CLOUD = {
   /** How much less far the biggest of them go. */
   stays: 0.35,
   /** A colossal rock's (`greatness`): so many more puffs, that much bigger, flung farther, for longer. */
-  greatPuffs: 18,
-  greatSpan: 0.95,
-  greatReach: 0.8,
+  greatPuffs: 24,
+  greatSpan: 1.05,
+  greatReach: 0.55,
   greatLife: 0.35,
+  /** How a puff's place runs from the rim to the middle: over 1, more of them stay in the heart. */
+  heart: 1.35,
+  /** Out of a fire soot comes this many seconds after it, never beside it from the start. */
+  sootAfter: [0.1, 0.34],
 } as const;
+/** The soft light in the air round a fire: seconds, reach in radii at its start and end, and strength. */
+const BLAZE_GLOW = { life: 0.75, greatLife: 0.4, from: 1.7, to: 2.5, alpha: 0.34 } as const;
 /** How far a blast of radius `r` is a colossal rock's: 0 for an ordinary one, 1 from 90 units on. */
 function greatness(r: number): number {
   return Math.min(1, Math.max(0, (r - 36) / 54));
@@ -362,6 +370,9 @@ function dustOf(surface: Readonly<{ identity: Rgb; veinColor: Rgb }>, share: num
 function fireOf(mineral: RockMineralId): Rgb {
   if (mineral === ROCK_MINERAL.metal) {
     return METAL_FIRE;
+  }
+  if (mineral === ROCK_MINERAL.rubble) {
+    return RUBBLE_FIRE;
   }
   return mineral === ROCK_MINERAL.ice ? FROST : lifted(rockSurface(mineral).veinColor, 0.05);
 }
@@ -1135,6 +1146,20 @@ export class RockEffects {
       0,
       0
     );
+    // A fire lights the air round it for as long as it burns, which holds its billows together.
+    const burning = blast.minerals.find((mineral) => BURST_LOOK[mineral].linger > 1);
+    if (burning !== undefined) {
+      this.particle(
+        ...core,
+        BLAZE_GLOW.life + BLAZE_GLOW.greatLife * great,
+        r * BLAZE_GLOW.from * wash,
+        r * BLAZE_GLOW.to * wash,
+        fireOf(burning),
+        BLAZE_GLOW.alpha,
+        0,
+        0
+      );
+    }
     for (const mineral of blast.minerals) {
       this.throwSparks(frame, blast, mineral);
     }
@@ -1283,7 +1308,7 @@ export class RockEffects {
       const look = BURST_LOOK[mineral];
       const angle = turn + (i + 0.5 * this.random()) * 2.4;
       // How far out this puff ends up, from the rim in.
-      const share = 1 - (i / puffs) * 0.8;
+      const share = 0.2 + 0.8 * (1 - i / puffs) ** CLOUD.heart;
       const ux = Math.cos(angle);
       const uy = Math.sin(angle);
       const from = r * 0.45 * share;
@@ -1316,7 +1341,9 @@ export class RockEffects {
           : scaled(dustOf(rockSurface(mineral), look.pure), 0.8 + 0.4 * this.random()),
         burns ? 1 : look.dust,
         CLOUD.drag,
-        this.spread()
+        burns || look.linger === 1
+          ? this.spread()
+          : -(CLOUD.sootAfter[0] + (CLOUD.sootAfter[1] - CLOUD.sootAfter[0]) * this.random())
       );
     }
   }

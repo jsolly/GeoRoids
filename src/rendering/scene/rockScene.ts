@@ -20,7 +20,7 @@ const ROCK_LIFT = { min: 0.17, range: 0.12, fullRadius: 84 } as const;
  * heats, inside a heavy black outline this share of its radius wide. Debris that only looks like
  * one has neither.
  */
-const ROCK_THREAT = { heat: [0.42, 0.7], beats: 3, outline: 0.14 } as const;
+const ROCK_THREAT = { heat: [0.42, 0.7], beats: 3, outline: 0.1 } as const;
 
 interface MineralRock {
   x: number;

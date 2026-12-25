@@ -158,7 +158,7 @@ builds, so no two match:
   soft: a narrow one draws a line in every dent, and gold covered in fine lines is wood. The whole nugget has a
   dark side, deepest on a small one: bright all over, it is crumpled foil.
 - **Rubble** is boulders fused into a lobed lump: a dark, matte, pitted skin with few seams lit
-  while it is whole, thin and joined to each other, and a faint cool light under its shadow side. It is
+  while it is whole, a few thick ones branching into threads, never even cells, and a faint cool light under its shadow side. It is
   damage that lights it.
 - **Crystal** is a few bold spars: a burst, a sheaf, one great spar with small ones
   round it, a geode's dark cracked shell with points bursting out of it, or blades
@@ -222,8 +222,8 @@ of it there is follows the lighter rock's mass as well as the speed they met at.
 A rock keeps its body to the end: at every health its lit side, its dark side and its rim are the
 strongest things in it, at least half of every face is whole, and in greyscale it still shows three planes. Damage
 opens **fissures** (`rockRifts.ts`). Two to four of them run out, one after another, from where the rock
-was first struck, jagged and tapering, never an even net. Each is a real cut: walls that go down into shade, the
-mineral's hot light deep between them, a chipped lip, and the floor showing through where it reaches the
+was first struck, jagged and tapering, never an even net. Each is a real cut: two walls that go down into
+shade and redden, the mineral's hot light clear only at the bottom, broken by crust, a chipped lip, and the floor showing through where it reaches the
 outline. The light stays in the depth and only touches the edges. Away from them the skin has thin
 hairlines at most, and its seams go out as the light drains into the wounds.
 
@@ -247,10 +247,12 @@ A big rock, from 36 units up and fully at 90, throws a burst two to three of its
 across, with a wider wash of light. Light thrown by any burst only brightens a rock in that rock's own
 hue: gold beside breaking ice stays gold, never lime.
 
-The cloud is a heap of 13 to 48 puffs of different sizes (`puffs.ts`), never one flat body or a
+The cloud is a heap of 13 to 54 puffs of different sizes (`puffs.ts`), never one flat body or a
 stain on the floor. Each puff is a small lit ball of billows, bright toward the key and dark away
 from it, thrown out with the chunks; it slows, swells and is eaten away from its thin edge inward,
-so the last of it is a wisp. Burning ones go from white through the mineral's color to dark smoke, the
+so the last of it is a wisp. Most stay near the middle, so it holds together as one blast and never
+flies apart in petals; round a fire the air glows for as long as it burns, and soot comes out of it a
+tenth of a second or more later, never beside it from the start. Burning ones go from white through the mineral's color to dark smoke, the
 thick heart last: a dark crust closes over each while fire still shows down in its clefts, with a sooty rim and no hard edge; the side turned back to the burst is lit
 by it. One flung out fast is drawn out along its way until it slows. Warm fire whitens through yellow, never pink, and its white heart lights itself. After the first tenth of a second the cloud is darker than the chunks. It is drawn
 under every rock, chunk, pickup and ship, so it hides no danger and no pilot. Two rocks that break against each other
@@ -263,8 +265,8 @@ mineral goes its own way (`BURST_LOOK`, `SHARD_THROW`):
 - **Metal** tears: white-hot sparks racing out, a few heavy pieces that stay hot
   longest, out of an orange fire that rolls, crusts over and hangs as smoke for about two seconds. Its big
   pieces drag burning trails; rubble's do too.
-- **Rubble** slumps: slow boulders, a spill of embers and brown-black ash, with fire in some three fifths of
-  it, so its glowing chunks stand out. No ring.
+- **Rubble** slumps: slow boulders, a spill of embers and a red-orange fire that goes to brown-black ash with
+  its dark chunks standing out of it. No ring.
 - **Crystal** goes off point by point: five small bursts chase each other round it,
   each throwing its own spines of light, in violet dust that sparkles.
 
@@ -275,7 +277,7 @@ velocity and spin plus a kick that is faster for smaller pieces. They trail hot
 motes, bounce off the rocks around them, cool, and end by shrinking away or, the
 big ones, crumbling to grit; no piece ever turns see-through. A big piece is a wedge of its parent, crust on one
 side and torn, still-cracked raw faces on the other; the server's own fragments show the same bites and
-cracks. A hard blow from one of those hurts, and each looks it: it flies in a heavy black outline out to its hit size, with a rim that burns and
+cracks. A hard blow from one of those hurts, and each looks it: it flies in a black outline a tenth of its radius wide, out to its hit size, with a rim that burns and
 beats. Nothing else in a break hurts: debris has no outline, is born lit and hot like its parent, goes dim as it cools and casts no
 shadow. Crumbs last 300 to 500 ms, splinters about as long, and the last chunk is gone within 1.2 seconds. The cloud
 burns for one to two seconds, longest for metal and rubble, while embers drift, a third of them

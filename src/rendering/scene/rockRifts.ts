@@ -287,11 +287,13 @@ RockRift rockRift(vec3 at, uint seed, float damage, float failing, vec3 struck) 
     rift.thick = thick;
     vec3 square = u * across.x + v * across.y;
     rift.lip = square * (past ? -1.0 : 1.0);
-    // The eye slides across the cut as it goes down it, till one wall or the closing of both stops it.
+    // The eye slides across the cut as it goes down it, till it meets the nearer of its two walls:
+    // the one ahead of its slide, or the one behind where that closes in faster than the eye leaves it.
     float slide = dot(seen, across);
-    float wall = slide > 0.0 ? 1.0 : -1.0;
-    rift.deep = max(0.0, thick + wall * aside) / (abs(slide) + ${f(RIFT.closes)});
-    rift.wall = square * wall;
+    float left = (thick + aside) / max(${f(RIFT.closes)} + slide, 1e-3);
+    float right = (thick - aside) / max(${f(RIFT.closes)} - slide, 1e-3);
+    rift.deep = max(0.0, min(left, right));
+    rift.wall = square * (left < right ? 1.0 : -1.0);
   }
   return rift;
 }

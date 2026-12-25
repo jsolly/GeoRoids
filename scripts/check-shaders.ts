@@ -42,7 +42,7 @@ import { stageModels } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/sta
 import { stageStars } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
 import { GlHangarRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/glHangarRenderer.ts'))};
 import { STOCK_LOADOUT } from ${JSON.stringify(join(ROOT, 'shared/loadout.ts'))};
-import { loadHeroMeshes } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hero/loadHeroMeshes.ts'))};
+import { loadHeroMeshes } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hero/heroMeshes.ts'))};
 import { HANGAR_LOOK } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hangarFloor.ts'))};
 
 globalThis.georoidsShaderCheck = async () => {
@@ -97,8 +97,7 @@ globalThis.georoidsShaderCheck = async () => {
       stageGrids(),
       stageStars()
     ).dispose();
-    // So does the hangar's. Nothing asks whether its programs linked until one is used, and
-    // disposing of them uses every one: a broken program throws here.
+    // So does the hangar's.
     new GlHangarRenderer(document.createElement('canvas').getContext('webgl2'), HANGAR_LOOK).dispose();
   } catch (failure) {
     error = String(failure?.message ?? failure);

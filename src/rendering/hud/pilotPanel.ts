@@ -1,15 +1,17 @@
 import { hexToRgba } from '../../utils/colorUtils';
 import { formatPoints } from '../../utils/formatPoints';
 import type { CollisionThreat } from '../collisionCourse';
+import { HULL_CRITICAL } from '../localHit';
 import { drawFurnaceMapMark } from './furnaceMapMark';
 import type { HudFx } from './hudFx';
 import { crateIcon, kitGlyph, oreIcon, pointsIcon, towIcon } from './hudIcons';
 import type { HudPilot, HudTow } from './hudModel';
-import { HULL_CRITICAL, hullInk } from './hudModel';
+import { hullInk } from './hudModel';
 import type { HudMotion } from './hudMotion';
 import {
   chevron,
   drawHullPlate,
+  drawKeylined,
   drawValue,
   formatRange,
   HUD_INK,
@@ -34,7 +36,9 @@ interface PanelMetrics {
   hullPx: number;
   oreH: number;
   orePx: number;
+  /** The credits' figure while they are being paid, and small at rest. */
   creditsPx: number;
+  restingPx: number;
   /** The words that name the hold and the credits. */
   wordPx: number;
   towPx: number;
@@ -53,7 +57,8 @@ const DESKTOP: PanelMetrics = {
   hullPx: 32,
   oreH: 11,
   orePx: 20,
-  creditsPx: 18,
+  creditsPx: 20,
+  restingPx: 15,
   wordPx: 14,
   towPx: 16,
   segments: 10,
@@ -66,19 +71,20 @@ const PHONE: PanelMetrics = {
   iconX: 16.5,
   icon: 7.5,
   barX: 29,
-  rowYs: { hull: 18, ore: 40.5, credits: 59, tow: 77 },
-  hullH: 15,
-  hullPx: 25,
-  oreH: 8,
-  orePx: 15.5,
-  creditsPx: 14.5,
-  wordPx: 11.5,
-  towPx: 13,
+  rowYs: { hull: 20, ore: 44, credits: 62, tow: 78.5 },
+  hullH: 18,
+  hullPx: 30,
+  oreH: 9,
+  orePx: 16.5,
+  creditsPx: 16.5,
+  restingPx: 12,
+  wordPx: 12.5,
+  towPx: 13.5,
   segments: 8,
   oreSegments: 5,
 };
 
-/** What a blow on its way would take blinks this often: three times a second at the very most. */
+/** What a blow on its way would take pulses this often: three times a second at the very most. */
 const BITE_MS = 340;
 
 /**
@@ -99,6 +105,12 @@ export function pilotPanelAnchors(
   out.ore.y = rect.y + m.rowYs.ore;
 }
 
+/** Where the hull's figure stands, for the warning that ends in it. */
+export function pilotPanelHull(rect: HudRect, compact: boolean): { x: number; y: number } {
+  const m = compact ? PHONE : DESKTOP;
+  return { x: rect.x + rect.width - m.pad - m.hullPx * 0.8, y: rect.y + m.rowYs.hull };
+}
+
 /** The tow's row folds away while the cable holds nothing. */
 export function pilotPanelFold(compact: boolean, open: number): number {
   const rows = (compact ? PHONE : DESKTOP).rowYs;
@@ -111,8 +123,8 @@ function oreWordRoom(ctx: CanvasRenderingContext2D, m: PanelMetrics): number {
   return ctx.measureText('ORE').width + 7;
 }
 
-/** Credits that are not moving step back, so the hull is what the panel says first. */
-const IDLE_CREDITS = 0.75;
+/** Credits that are not moving step back, small as well, so the hull is what the panel says first. */
+const IDLE_CREDITS = 0.8;
 
 /**
  * A payout landing on the counter: gold light blooms behind the digits and the star the figure flew
@@ -165,7 +177,8 @@ function creditFlare(
 
 /**
  * The pilot panel: your hull first and largest, your hold, your credits, and the tow while there is
- * one. What a called blow would take blinks at the end of the bar it would come off. Once the hull
+ * one. What a called blow would take is hatched at the end of the bar it would come off, with the
+ * amount and a question mark beside the figure it threatens. Once the hull
  * is critical its figure takes the same red plate here as on the ship itself (`ShipTags`), in the
  * place it always has. The tool's charge is on its own key.
  */
@@ -250,6 +263,8 @@ export function drawPilotPanel(
     ctx.globalAlpha = 1;
   }
 
+  drawRisk(ctx, crash?.stakes.hull ?? 0, hullRight, hullY, compact ? 11.5 : m.hullH * 0.78);
+
   // Ore in the hold.
   const oreY = y + rowYs.ore;
   const full = pilot.cargo >= pilot.cargoCapacity;
@@ -274,6 +289,7 @@ export function drawPilotPanel(
       bite: bite(crash?.stakes.ore ?? 0, pilot.cargoCapacity),
     }
   );
+  drawRisk(ctx, crash?.stakes.ore ?? 0, hullRight, oreY, compact ? 11.5 : m.orePx * 0.8);
   if (pulse > 0) {
     // Each piece landing in the hold rings the gauge in its own color.
     const grow = 3 * (1 - pulse);
@@ -304,13 +320,14 @@ export function drawPilotPanel(
   const creditsY = y + rowYs.credits;
   const text = formatPoints(motion.points());
   const flash = fx.creditFlash(now);
-  const px = m.creditsPx * (1 + 0.42 * flash);
+  const earning = fx.earningShare(now);
+  const px = (m.restingPx + (m.creditsPx - m.restingPx) * earning) * (1 + 0.42 * flash);
   if (flash > 0) {
     ctx.font = valueFont(px, 700);
     creditFlare(ctx, iconX, barX + ctx.measureText(text).width, creditsY, m.creditsPx, flash);
   }
-  ctx.globalAlpha = fx.earning(now) ? 1 : IDLE_CREDITS;
-  pointsIcon(ctx, iconX, creditsY, m.icon * 0.78);
+  ctx.globalAlpha = IDLE_CREDITS + (1 - IDLE_CREDITS) * earning;
+  pointsIcon(ctx, iconX, creditsY, m.icon * (0.62 + 0.18 * earning));
   drawValue(
     ctx,
     text,
@@ -321,10 +338,12 @@ export function drawPilotPanel(
     'left',
     700
   );
-  const digits = ctx.measureText(text).width;
-  ctx.font = valueFont(m.wordPx, 700);
-  if (barX + digits + 8 + ctx.measureText('CREDITS').width <= right) {
-    drawValue(ctx, 'CREDITS', right, creditsY + 0.5, m.wordPx, HUD_INK.label, 'right', 700);
+  if (!compact) {
+    const digits = ctx.measureText(text).width;
+    ctx.font = valueFont(m.wordPx, 700);
+    if (barX + digits + 8 + ctx.measureText('CREDITS').width <= right) {
+      drawValue(ctx, 'CREDITS', right, creditsY + 0.5, m.wordPx, HUD_INK.label, 'right', 700);
+    }
   }
 
   ctx.globalAlpha = Math.max(0, motion.towRow() * 2 - 1);
@@ -332,6 +351,23 @@ export function drawPilotPanel(
     drawTow(ctx, pilot.tow, m, { x, right, y: y + rowYs.tow });
   }
   ctx.restore();
+}
+
+/** What a coming blow might take, on the end of the bar next to the figure it would come off. */
+function drawRisk(
+  ctx: CanvasRenderingContext2D,
+  amount: number,
+  right: number,
+  y: number,
+  px: number
+): void {
+  if (amount < 0.5) {
+    return;
+  }
+  const text = `\u2212${Math.round(amount)}?`;
+  ctx.font = valueFont(px, 900);
+  const middle = right - ctx.measureText(text).width / 2 - 3;
+  drawKeylined(ctx, text, middle, y + px * 0.06, px, '#FFE4E8');
 }
 
 /**

@@ -2,14 +2,68 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-p",
-      "case": "p",
-      "runner": "macos-15",
+      "id": "command-universe-map",
+      "case": "universe-map",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-tools",
+      "case": "tools",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-multiplayer",
+      "case": "multiplayer",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-joining",
+      "case": "joining",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-1",
+      "case": "server-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-2",
+      "case": "server-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-3",
+      "case": "server-3",
+      "runner": "ubuntu-24.04",
       "minutes": 40
     }
   ],
   "collect": "results",
-  "command": "\nmkdir -p results; git cat-file -e 76bba24130737cf8423e5c3a473e1d569290856e || git fetch --depth 1 origin 76bba24130737cf8423e5c3a473e1d569290856e; npm run build > results/build.txt 2>&1 || exit 1; mkdir -p $HOME/l; cp -R dist $HOME/l/dist-new\ngit worktree add $HOME/l/base 76bba24130737cf8423e5c3a473e1d569290856e && ln -s $PWD/node_modules $HOME/l/base/node_modules && (cd $HOME/l/base && npm run build > /dev/null && cp -R dist $HOME/l/dist-base)\necho Ly8gbG9hZC5tanMgRElTVFMgT1VUIDogaG93IGxvbmcgdGhlIHRpdGxlIHRha2VzIHRvIGFycml2ZSwgYnVpbGQgYWdhaW5zdCBidWlsZCwgYSBuZXcgYnJvd3NlciBlYWNoIHRpbWUKaW1wb3J0IHsgY3JlYXRlU2VydmVyIH0gZnJvbSAnbm9kZTpodHRwJzsKaW1wb3J0IHsgcmVhZEZpbGVTeW5jLCBleGlzdHNTeW5jLCB3cml0ZUZpbGVTeW5jLCBta2RpclN5bmMgfSBmcm9tICdub2RlOmZzJzsKaW1wb3J0IHsgZXh0bmFtZSwgam9pbiB9IGZyb20gJ25vZGU6cGF0aCc7CmNvbnN0IFtkaXN0cywgb3V0LCByb3VuZHMgPSAnMyddID0gcHJvY2Vzcy5hcmd2LnNsaWNlKDIpOwpta2RpclN5bmMob3V0LCB7IHJlY3Vyc2l2ZTogdHJ1ZSB9KTsKY29uc3QgSCA9IHByb2Nlc3MuZW52LkhBUk5FU1NfRElSOwpjb25zdCB7IGxhdW5jaEJyb3dzZXIgfSA9IGF3YWl0IGltcG9ydChgJHtIfS9icm93c2VyLm1qc2ApOwpjb25zdCB0eXBlcyA9IHsgJy5odG1sJzogJ3RleHQvaHRtbCcsICcuanMnOiAndGV4dC9qYXZhc2NyaXB0JywgJy5jc3MnOiAndGV4dC9jc3MnLCAnLnN2Zyc6ICdpbWFnZS9zdmcreG1sJywgJy5qc29uJzogJ2FwcGxpY2F0aW9uL2pzb24nLCAnLndvZmYyJzogJ2ZvbnQvd29mZjInIH07CmNvbnN0IG5hbWVzID0gZGlzdHMuc3BsaXQoJywnKTsKY29uc3Qgc2VydmVycyA9IG5hbWVzLm1hcCgoZCwgaSkgPT4gY3JlYXRlU2VydmVyKChxLCByKSA9PiB7IGxldCBwID0gZGVjb2RlVVJJQ29tcG9uZW50KHEudXJsLnNwbGl0KCc/JylbMF0pOyBpZiAocC5lbmRzV2l0aCgnLycpKSBwICs9ICdpbmRleC5odG1sJzsgY29uc3QgZiA9IGpvaW4oZCwgcCk7IGlmICghZXhpc3RzU3luYyhmKSkgeyByLndyaXRlSGVhZCg0MDQpOyByZXR1cm4gci5lbmQoKTsgfSByLndyaXRlSGVhZCgyMDAsIHsgJ2NvbnRlbnQtdHlwZSc6IHR5cGVzW2V4dG5hbWUoZildID8/ICdhcHBsaWNhdGlvbi9vY3RldC1zdHJlYW0nIH0pOyByLmVuZChyZWFkRmlsZVN5bmMoZikpOyB9KS5saXN0ZW4oNDYwMCArIGksICcxMjcuMC4wLjEnKSk7CmNvbnN0IHJvd3MgPSBbXTsKZm9yIChsZXQgcm91bmQgPSAwOyByb3VuZCA8IE51bWJlcihyb3VuZHMpOyByb3VuZCsrKSBmb3IgKGNvbnN0IFtsYWJlbCwgdywgaCwgZHByLCBwaG9uZV0gb2YgW1snZGVza3RvcCcsIDE0NDAsIDkwMCwgMSwgZmFsc2VdLCBbJ3Bob25lJywgMzkwLCA4NDQsIDIsIHRydWVdXSkgewogIGNvbnN0IG9yZGVyID0gbmFtZXMubWFwKChfLCBpKSA9PiAoaSArIHJvdW5kKSAlIG5hbWVzLmxlbmd0aCk7CiAgZm9yIChjb25zdCBpIG9mIG9yZGVyKSB7CiAgICBjb25zdCB7IGJyb3dzZXIgfSA9IGF3YWl0IGxhdW5jaEJyb3dzZXIoe30pOwogICAgY29uc3QgY3R4ID0gYXdhaXQgYnJvd3Nlci5uZXdDb250ZXh0KHsgdmlld3BvcnQ6IHsgd2lkdGg6IHcsIGhlaWdodDogaCB9LCBkZXZpY2VTY2FsZUZhY3RvcjogZHByLCBpc01vYmlsZTogcGhvbmUsIGhhc1RvdWNoOiBwaG9uZSB9KTsKICAgIGNvbnN0IHBhZ2UgPSBhd2FpdCBjdHgubmV3UGFnZSgpOwogICAgYXdhaXQgcGFnZS5hZGRJbml0U2NyaXB0KCgpID0+IHsKICAgICAgY29uc3QgTCA9IChnbG9iYWxUaGlzLkxPQUQgPSB7IHBhaW50ZWQ6IG51bGwsIGdhcHM6IFtdLCBsb25nOiBbXSwgZnJhbWVzOiAwIH0pOyBsZXQgbGFzdCA9IDA7CiAgICAgIGNvbnN0IHRpY2sgPSAodCkgPT4geyBpZiAobGFzdCAmJiB0IC0gbGFzdCA+IDEyMCkgTC5nYXBzLnB1c2goW01hdGgucm91bmQobGFzdCksIE1hdGgucm91bmQodCAtIGxhc3QpXSk7IGxhc3QgPSB0OyBMLmZyYW1lcysrOyBjb25zdCBjID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3RpdGxlLXN0YWdlJyk7IGlmICghTC5wYWludGVkICYmIGM/LmRhdGFzZXQucGFpbnRlZCkgTC5wYWludGVkID0gTWF0aC5yb3VuZChwZXJmb3JtYW5jZS5ub3coKSk7IHJlcXVlc3RBbmltYXRpb25GcmFtZSh0aWNrKTsgfTsKICAgICAgcmVxdWVzdEFuaW1hdGlvbkZyYW1lKHRpY2spOwogICAgICBuZXcgUGVyZm9ybWFuY2VPYnNlcnZlcigobCkgPT4geyBmb3IgKGNvbnN0IGUgb2YgbC5nZXRFbnRyaWVzKCkpIEwubG9uZy5wdXNoKFtNYXRoLnJvdW5kKGUuc3RhcnRUaW1lKSwgTWF0aC5yb3VuZChlLmR1cmF0aW9uKV0pOyB9KS5vYnNlcnZlKHsgZW50cnlUeXBlczogWydsb25ndGFzayddIH0pOwogICAgICBjb25zdCBQID0gV2ViR0wyUmVuZGVyaW5nQ29udGV4dC5wcm90b3R5cGU7IEwuZ2wgPSB7fTsKICAgICAgZm9yIChjb25zdCBuIG9mIFsnZ2V0UHJvZ3JhbVBhcmFtZXRlcicsICdnZXRTaGFkZXJQYXJhbWV0ZXInLCAndGV4SW1hZ2UyRCcsICd0ZXhTdWJJbWFnZTJEJywgJ2J1ZmZlckRhdGEnLCAncmVhZFBpeGVscycsICdmaW5pc2gnLCAnbGlua1Byb2dyYW0nXSkgeyBjb25zdCBkID0gUFtuXTsgUFtuXSA9IGZ1bmN0aW9uICguLi5hKSB7IGNvbnN0IHQgPSBwZXJmb3JtYW5jZS5ub3coKTsgY29uc3QgciA9IGQuYXBwbHkodGhpcywgYSk7IEwuZ2xbbl0gPSAoTC5nbFtuXSA/PyAwKSArIHBlcmZvcm1hbmNlLm5vdygpIC0gdDsgcmV0dXJuIHI7IH07IH0KICAgIH0pOwogICAgY29uc3QgdDAgPSBEYXRlLm5vdygpOyBsZXQgYXQgPSBudWxsOwogICAgdHJ5IHsgYXdhaXQgcGFnZS5nb3RvKGBodHRwOi8vMTI3LjAuMC4xOiR7NDYwMCArIGl9L2ApOyBhd2FpdCBwYWdlLndhaXRGb3JGdW5jdGlvbigoKSA9PiBMT0FELnBhaW50ZWQsIG51bGwsIHsgdGltZW91dDogOTAwMDAsIHBvbGxpbmc6IDIwMCB9KTsgYXQgPSBEYXRlLm5vdygpIC0gdDA7IGF3YWl0IHBhZ2Uud2FpdEZvclRpbWVvdXQoNjAwMCk7IH0gY2F0Y2ggKGUpIHsgY29uc29sZS5sb2coJ0VSUicsIGUubWVzc2FnZS5zbGljZSgwLCAyMDApKTsgfQogICAgY29uc3QgciA9IGF3YWl0IHBhZ2UuZXZhbHVhdGUoKCkgPT4gTE9BRCkuY2F0Y2goKCkgPT4gbnVsbCk7CiAgICBjb25zdCByb3cgPSB7IGxhYmVsLCBidWlsZDogbmFtZXNbaV0uc3BsaXQoJy0nKS5wb3AoKSwgcm91bmQsIGF0LCBwYWludGVkOiByPy5wYWludGVkLCBmcmFtZXM6IHI/LmZyYW1lcywgd29yc3Q6IHI/LmdhcHMuc29ydCgoYSwgYikgPT4gYlsxXSAtIGFbMV0pLnNsaWNlKDAsIDYpLCBsb25nOiByPy5sb25nLnNvcnQoKGEsIGIpID0+IGJbMV0gLSBhWzFdKS5zbGljZSgwLCA2KSwgZ2w6IHIgJiYgT2JqZWN0LmZyb21FbnRyaWVzKE9iamVjdC5lbnRyaWVzKHIuZ2wpLm1hcCgoW2ssIHZdKSA9PiBbaywgTWF0aC5yb3VuZCh2KV0pKSB9OwogICAgcm93cy5wdXNoKHJvdyk7IGNvbnNvbGUubG9nKEpTT04uc3RyaW5naWZ5KHJvdykpOwogICAgYXdhaXQgcGFnZS5zY3JlZW5zaG90KHsgcGF0aDogYCR7b3V0fS8ke2xhYmVsfS0ke3Jvdy5idWlsZH0tJHtyb3VuZH0ucG5nYCB9KS5jYXRjaCgoKSA9PiB7fSk7CiAgICBhd2FpdCBicm93c2VyLmNsb3NlKCk7CiAgfQp9CndyaXRlRmlsZVN5bmMoYCR7b3V0fS9sb2FkLmpzb25gLCBKU09OLnN0cmluZ2lmeShyb3dzKSk7IHNlcnZlcnMuZm9yRWFjaCgocykgPT4gcy5jbG9zZSgpKTsgcHJvY2Vzcy5leGl0KDApOwo= | base64 -d > $HOME/l/load.mjs; HARNESS_DIR=$PWD/.gauntlet/aaa-2-5d/harness node $HOME/l/load.mjs $HOME/l/dist-base,$HOME/l/dist-new results 3; exit 0",
-  "askedAt": 1798160744062,
-  "target": "7f48372aa799015c3ceb8db76e6a6cf3fe8ec208 with uncommitted edits"
+  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
+  "askedAt": 1798160932829,
+  "target": "39df061d1948d3880e9b60f51f27333da785116e"
 }

@@ -179,6 +179,7 @@ export class GameEngine {
     () => this.asteroidManager.updateMotion(this.toolFlights.hasOutboundFlight()),
     () => this.beltPhysics.advance(),
     () => this.asteroidManager.advanceFragments((rock) => this.asteroidLifecycle.remove(rock.id)),
+    (_frame, now) => this.playerMotion.settleEarlyPoses(now),
     (frame, now) => this.hives.advance(frame, now),
     (frame) => this.rolyPolys.advance(frame),
     (frame) => this.glowtoys.advance(frame),
@@ -186,7 +187,7 @@ export class GameEngine {
     () => this.resolveToolFlights(),
     () => this.furnaceDeliveries.advance(),
     (frame) => this.asteroidField.advanceFixtureSeeding(frame),
-    (_frame, now) => this.asteroidHitFeedback.emit(this.laserCombat.advance(now)),
+    () => this.asteroidHitFeedback.emit(this.laserCombat.advance()),
     () => this.contactCombat.advance(),
     (_frame, now) => this.surgeRings.advance(now),
     () => this.cargoOffload.advance(),
@@ -227,6 +228,7 @@ export class GameEngine {
       spatialIndex: () => this.asteroidManager.spatialIndex(),
       getAsteroid: (id) => this.asteroidManager.getAsteroid(id),
       recordMiningHit: (id, owner) => this.asteroidManager.recordMiningHit(id, owner),
+      turn: (rocks, change) => this.asteroidManager.turn(rocks, change),
     },
     mining: {
       damageFor: (owner) => this.asteroidMining.damageFor(owner),
@@ -234,24 +236,18 @@ export class GameEngine {
       apply: (id, owner, cause, damage) => this.asteroidMining.apply(id, owner, cause, damage),
     },
     probes: {
-      targetsIn: (hosts) => this.surveyProbeManager.targetsIn(hosts),
       damage: (id, damage) => this.surveyProbeManager.damage(id, damage),
     },
     terrain: {
       getBodies: () => this.spiderManager.getBodies(),
-      findLaserHit: (start, end) => this.spiderManager.findLaserHit(start, end),
-      getBody: (id) => this.spiderManager.getBody(id),
-      resolveLaserHit: (start, end, damage) =>
-        this.spiderManager.resolveLaserHit(start, end, damage),
+      strike: (id, damage) => this.spiderManager.strike(id, damage),
     },
     crawlers: {
-      findLaserHit: (start, end) => this.beltCrawlers.findLaserHit(start, end),
-      getBody: (id) => this.beltCrawlers.getBody(id),
-      resolveLaserHit: (start, end, damage) =>
-        this.beltCrawlers.resolveLaserHit(start, end, damage),
+      boltTargets: () => this.beltCrawlers.boltTargets(),
+      strike: (id, damage) => this.beltCrawlers.strike(id, damage),
     },
     hives: {
-      targetsNear: (position, radius) => this.hives.targetsNear(position, radius),
+      boltBodiesNear: (position, radius) => this.hives.boltBodiesNear(position, radius),
       hit: (id, owner, damage, now) => this.hives.hit(id, owner, damage, now),
     },
     pickups: {
@@ -277,6 +273,8 @@ export class GameEngine {
     (id, from, source, target, count) =>
       this.contourBridges.noteHop(id, from, source, target, count, this.gameTime),
     {
+      flownFor: (tick, behind) => this.contactCombat.flownFor(tick, behind),
+      ran: (tick) => tick <= this.gameTime,
       probe: (actor, pose, incoming, tick) =>
         this.contactCombat.poseContact(actor, pose, incoming, tick, false),
       commit: (actor, pose, incoming, tick) => {
@@ -325,7 +323,6 @@ export class GameEngine {
     this.townArrivals = new TownArrivals({
       actors: () => this.entityManager.getAllEntities(),
       rocks: () => this.asteroidManager.spatialIndex(),
-      level: () => this.settlementLedger.current().level,
     });
     this.entityManager = new EntityManager(
       this.rngService,

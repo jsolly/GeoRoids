@@ -101,14 +101,10 @@
     );
     box-shadow: 0 0 3.5rem 0.4rem rgb(45 212 191 / 26%);
     pointer-events: none;
+    transition: opacity 450ms ease-out;
   }
-  /* It goes with the frame the ship arrives in, never over it. */
   #title-stage[data-painted] ~ #gameWrapper .stage-window::before {
-    display: none;
-  }
-  /* Nothing to turn yet. */
-  #title-stage:not([data-painted]) ~ #gameWrapper .stage-window .turn-cue {
-    visibility: hidden;
+    opacity: 0;
   }
 
   /* Ensure the game wrapper doesn't create black areas */

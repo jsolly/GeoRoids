@@ -2,13 +2,44 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-wide-sound-session",
+      "case": "wide-sound-session",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-mine-chain",
+      "case": "wide-mine-chain",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-cruise",
+      "case": "wide-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-tow",
+      "case": "wide-tow",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-sound-session",
+      "case": "phone-sound-session",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-tow",
+      "case": "phone-tow",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; nproc > results/cpu; npm run build > results/build.log 2>&1; for i in 1 2 3 4; do TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts --shard=$i/4 > results/raw 2>&1; echo \"exit $?\" >> results/raw; grep -v \"^{\\\"version\\\"\" results/raw > results/t$i.log; done; rm -f results/raw",
-  "askedAt": 1798191092695,
-  "target": "a9dca7d484d5ca4bdacea065ddbc1f56010808af"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798191115140,
+  "target": "d822e512142111bf55716b6f9ee57f8ec9be70a4 with uncommitted edits"
 }

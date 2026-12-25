@@ -9,9 +9,15 @@ import { unpackHeroPart } from './heroMeshes';
 import bayCrew from './meshes/bay-crew.bin?url';
 import bayTug from './meshes/bay-tug.bin?url';
 import bayWelder from './meshes/bay-welder.bin?url';
+import crewGrip from './meshes/crew-grip.bin?url';
+import crewHead from './meshes/crew-head.bin?url';
+import crewLever from './meshes/crew-lever.bin?url';
+import crewReach from './meshes/crew-reach.bin?url';
 import engineStandard from './meshes/engine-standard.bin?url';
 import engineTorch from './meshes/engine-torch.bin?url';
 import engineVane from './meshes/engine-vane.bin?url';
+import haulerCabin from './meshes/hauler-cabin.bin?url';
+import haulerCanopy from './meshes/hauler-canopy.bin?url';
 import haulerCore from './meshes/hauler-core.bin?url';
 import haulerFrameBastion from './meshes/hauler-frame-bastion.bin?url';
 import haulerFrameGossamer from './meshes/hauler-frame-gossamer.bin?url';
@@ -26,6 +32,8 @@ import nacelleVane from './meshes/nacelle-vane.bin?url';
 import scanDeep from './meshes/scan-deep.bin?url';
 import scanQuick from './meshes/scan-quick.bin?url';
 import scanStandard from './meshes/scan-standard.bin?url';
+import scoutCabin from './meshes/scout-cabin.bin?url';
+import scoutCanopy from './meshes/scout-canopy.bin?url';
 import scoutCore from './meshes/scout-core.bin?url';
 import scoutFrameBastion from './meshes/scout-frame-bastion.bin?url';
 import scoutFrameGossamer from './meshes/scout-frame-gossamer.bin?url';
@@ -41,6 +49,8 @@ import towStandard from './meshes/tow-standard.bin?url';
 const FILES = {
   'scout-core': scoutCore,
   'scout-gear': scoutGear,
+  'scout-cabin': scoutCabin,
+  'scout-canopy': scoutCanopy,
   'scout-frame-standard': scoutFrameStandard,
   'scout-frame-bastion': scoutFrameBastion,
   'scout-frame-gossamer': scoutFrameGossamer,
@@ -61,12 +71,18 @@ const FILES = {
   'tow-longline': towLongline,
   'hauler-core': haulerCore,
   'hauler-gear': haulerGear,
+  'hauler-cabin': haulerCabin,
+  'hauler-canopy': haulerCanopy,
   'hauler-frame-standard': haulerFrameStandard,
   'hauler-frame-bastion': haulerFrameBastion,
   'hauler-frame-gossamer': haulerFrameGossamer,
   'tool-boost_coupling': toolBoostCoupling,
   'tool-tow_cable': toolTowCable,
   'tool-resource_tap': toolResourceTap,
+  'crew-head': crewHead,
+  'crew-reach': crewReach,
+  'crew-grip': crewGrip,
+  'crew-lever': crewLever,
   'bay-crew': bayCrew,
   'bay-welder': bayWelder,
   'bay-tug': bayTug,

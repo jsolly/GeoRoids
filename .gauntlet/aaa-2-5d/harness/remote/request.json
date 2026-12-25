@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 20
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "port": 4500,
+  "port": null,
   "stackArgs": [],
-  "command": "'node' 'fly.mjs' 'desktop'",
-  "askedAt": 1798192930670,
+  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"h0\",\"kit\":\"hauler\",\"launch\":1.21},{\"name\":\"h1\",\"kit\":\"hauler\",\"launch\":1.245},{\"name\":\"h2\",\"kit\":\"hauler\",\"launch\":1.29},{\"name\":\"s0\",\"launch\":1.21},{\"name\":\"s1\",\"launch\":1.245},{\"name\":\"p0\",\"launch\":1.21,\"phone\":true}]'",
+  "askedAt": 1798192957655,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r9/play2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r9/play2"
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
     ],
     "links": [
       [
-        "/home/user/wt-p16-hangar",
+        "/home/user/wt-p15-title",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "546f9c1cc7dc9e4742c9a978e1718b30edb306c1"
+  "target": "6e4c92b88c01558b6ac88af93fa16818ebcdc70d with uncommitted edits"
 }

@@ -1,57 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-phone-hud-spawn-field",
-      "case": "phone-hud-spawn-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-spawn-field",
-      "case": "desktop-hud-spawn-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-lost",
-      "case": "phone-hud-lost",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-lost",
-      "case": "desktop-hud-lost",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-haul",
-      "case": "phone-hud-haul",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-desktop-hud-busy",
-      "case": "desktop-hud-busy",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-spill-crew",
-      "case": "phone-hud-spill-crew",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
-    },
-    {
-      "id": "command-phone-hud-distress",
-      "case": "phone-hud-distress",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 50
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
-  "askedAt": 1798175345743,
-  "target": "e51fb86a827a11370e82d184bf6eadb5f2e9fb6b with uncommitted edits"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"r1z\",\"t\":4,\"dpr\":2,\"crop\":[860,0,580,330],\"scale\":2},{\"name\":\"r1\",\"t\":4},{\"name\":\"r1c\",\"t\":4,\"gl\":false}]'",
+  "askedAt": 1798175366693,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "17d7e36a4a6542d00acfd197ccf971f9068c1be8 with uncommitted edits"
 }

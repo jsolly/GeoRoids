@@ -12,7 +12,8 @@
  * `SEAM_REACH` of its middle. A line that misses a convex block near a cell
  * leaves it through an outline edge in the same reach, so a block's listed
  * faces also tell every pixel past its outline that it is outside. Only a block
- * none of whose bare surface comes that near is left out whole.
+ * none of whose bare surface comes that near is left out whole. A bite is an
+ * open pit, not a closed block: a cell near any wall of one lists them all.
  */
 
 import {
@@ -443,26 +444,39 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
   bitten.fill(0);
   depths.fill(Number.NEGATIVE_INFINITY);
   for (const part of all) {
-    needed.fill(part.bite ? 1 : 0);
     asked.first = 0;
     asked.end = GRID;
     spans.fill(-1);
-    if (!part.bite) {
-      near.fill(0);
-      let first: number = GRID;
-      let end = 0;
-      for (const { n, points } of part.bare) {
-        if (turned(turn, n[0], n[1], n[2])[2] > -swing) {
-          const rows = markNear(points, turn, reach, reach);
-          first = Math.min(first, rows.first);
-          end = Math.max(end, rows.end);
+    near.fill(0);
+    if (part.bite) {
+      // A pit has no far end to leave it by, so a cell lists all its walls or none: with one
+      // missing, a pixel beside the pit would read as inside it, a square hole in the rock.
+      for (const { points } of part.faces) {
+        markNear(points, turn, beside, beside);
+      }
+      for (let cell = 0; cell < CELLS; cell++) {
+        if (near[cell] === 1) {
+          bitten[cell] = 1;
+          if (!add(cell, part.header) || !part.faces.every(({ row }) => add(cell, row))) {
+            return false;
+          }
         }
       }
-      needed.set(near);
-      measureInside(part, turn);
-      asked.first = first;
-      asked.end = end;
+      continue;
     }
+    let first: number = GRID;
+    let end = 0;
+    for (const { n, points } of part.bare) {
+      if (turned(turn, n[0], n[1], n[2])[2] > -swing) {
+        const rows = markNear(points, turn, reach, reach);
+        first = Math.min(first, rows.first);
+        end = Math.max(end, rows.end);
+      }
+    }
+    needed.set(near);
+    measureInside(part, turn);
+    asked.first = first;
+    asked.end = end;
     opened.fill(0);
     // The flattest face first: the walk bounds the outline by each pair of faces it passes, and
     // where a steep one came first it would hide the pair that cuts a corner off.
@@ -472,22 +486,14 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
     for (const { face, z } of seen) {
       const { points, row } = face;
       near.fill(0);
-      const { first, end } = markNear(points, turn, reach, beside);
-      for (let cell = first * GRID; cell < end * GRID; cell++) {
+      const marked = markNear(points, turn, reach, beside);
+      for (let cell = marked.first * GRID; cell < marked.end * GRID; cell++) {
         if (near[cell] === 0 || needed[cell] === 0) {
           continue;
         }
         // Deep inside its outline a block's far side bounds nothing, unless a bite cuts down to it.
-        if (
-          !part.bite &&
-          z < -swing &&
-          (spans[cell] as number) > reach &&
-          (bitten[cell] as number) === 0
-        ) {
+        if (z < -swing && (spans[cell] as number) > reach && bitten[cell] === 0) {
           continue;
-        }
-        if (part.bite) {
-          bitten[cell] = 1;
         }
         if (opened[cell] === 0) {
           opened[cell] = 1;

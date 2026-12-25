@@ -11,7 +11,7 @@
 
 import { PARTICLE_KIND, type ParticleRing, particlePositionAt } from './particles';
 import { rollTurn } from './rockBodies';
-import { ROCK_SHARD_VARIANTS, ROCK_WEDGE_VARIANTS, rockForms } from './rockForms';
+import { ROCK_SHARD_VARIANTS, rockForms } from './rockForms';
 import { ROCK_MINERAL, type RockMineralId, rockSurface } from './rockMinerals';
 import { pushRock, type SceneFrame } from './sceneFrame';
 
@@ -43,12 +43,7 @@ const ROCK_SHARD = {
   /** Seconds each kind of piece lives: big chunks tumble longest, splinters vanish first. */
   chunkLife: [0.85, 1.25],
   mediumLife: [0.8, 1.3],
-  smallLife: [0.35, 0.6],
-  /**
-   * Small pieces, chips and crumbs hurt nobody: once their heat is gone they are this dim, and cast
-   * no shadow, so what can hurt stands out of them.
-   */
-  litter: 0.55,
+  smallLife: [0.5, 1],
   /** A shard is white-hot for this long after it is thrown, then cools. */
   hotSeconds: 0.7,
   /** Fraction of its life after which a shard shrinks away to nothing, cold; it never turns see-through. */
@@ -98,8 +93,8 @@ const ROCK_CHIP = {
   kickMax: 290,
   /** Radians either side of the face's normal. */
   spread: 0.7,
-  lifeMin: 0.3,
-  lifeMax: 0.5,
+  lifeMin: 0.6,
+  lifeMax: 1.15,
 } as const;
 
 /** How long the chunk a rock loses to damage tumbles. */
@@ -112,8 +107,8 @@ const ROCK_FLAKE = {
   floor: 1.6,
   kickMin: 18,
   kickMax: 55,
-  lifeMin: 0.35,
-  lifeMax: 0.5,
+  lifeMin: 0.5,
+  lifeMax: 0.9,
 } as const;
 
 /** The broken rock, as it was on the frame it broke. */
@@ -131,8 +126,8 @@ export interface ShatteredRock {
   seed: number;
 }
 
-/** x, y, vx, vy | angle, turn, born, life | size, mineral, seed, variant | heat, damage, flown, rest | chunk, litter */
-const SHARD_FLOATS = 18;
+/** x, y, vx, vy | angle, turn, born, life | size, mineral, seed, variant | heat, damage, flown, rest, chunk */
+const SHARD_FLOATS = 17;
 
 /** A rock standing in the way of flying shards. */
 export interface ShardObstacle {
@@ -209,24 +204,12 @@ export class RockShards {
         }
       );
       const row = (this.head + ROCK_SHARD.capacity - 1) % ROCK_SHARD.capacity;
-      if (chunk) {
-        this.makeWedge(row);
-      }
-      if (i >= mediumUntil) {
-        this.rows[row * SHARD_FLOATS + 17] = 1;
-      }
+      this.rows[row * SHARD_FLOATS + 16] = chunk ? 1 : 0;
       this.deflect(row, obstacles);
       if (i < mediumUntil) {
         this.trail(row, particles);
       }
     }
-  }
-
-  /** Row `index` is a big piece: a wedge of the parent, which crumbles in the end. */
-  private makeWedge(index: number): void {
-    const o = index * SHARD_FLOATS;
-    this.rows[o + 11] = Math.floor(ROCK_WEDGE_VARIANTS * this.random());
-    this.rows[o + 16] = 1;
   }
 
   /**
@@ -328,7 +311,7 @@ export class RockShards {
     const d = this.rows;
     const mineral = d[o + 9] as RockMineralId;
     const size = d[o + 8] as number;
-    const tint = rockSurface(mineral).lit;
+    const tint = rockSurface(mineral).identity;
     const from: ShatteredRock = {
       x,
       y,
@@ -367,7 +350,7 @@ export class RockShards {
         r: tint[0] * lit,
         g: tint[1] * lit,
         b: tint[2] * lit,
-        a: 0.4,
+        a: 0.6,
         kind: PARTICLE_KIND.dust,
         drag: 1.4,
         seed: this.random(),
@@ -378,7 +361,6 @@ export class RockShards {
   /** The chunk damage knocked out of a rock, tumbling off along `direction` (radians) from (x, y). */
   chunk(rock: ShatteredRock, direction: number, time: number, lead: number): void {
     this.spawn(rock, time - lead * 0.5, direction, 0, 70, rock.size * 0.34, 0.55, ROCK_CHUNK);
-    this.makeWedge((this.head + ROCK_SHARD.capacity - 1) % ROCK_SHARD.capacity);
     for (let i = 0; i < 4; i++) {
       const aside = direction + (this.random() - 0.5) * 1.6;
       const size = Math.max(ROCK_CHIP.floor, rock.size * (0.08 + 0.08 * this.random()));
@@ -494,9 +476,9 @@ export class RockShards {
         seed: d[o + 10] as number,
         glow: rockSurface(mineral).core * 0.6 * (1 - progress),
         lift: ROCK_SHARD.liftStart + (ROCK_SHARD.liftEnd - ROCK_SHARD.liftStart) * progress,
-        damage: d[o + 13] as number,
-        // Its torn faces cool as it flies; litter goes dull after.
-        heat: d[o + 17] === 1 && heat < 0.15 ? -ROCK_SHARD.litter : heat,
+        // The broken faces glow in the mineral's color and cool as the shard flies.
+        damage: (d[o + 13] as number) * (1 - progress),
+        heat,
         alpha: 1,
       });
     }
@@ -539,14 +521,12 @@ export class RockShards {
     d[o + 8] = size;
     d[o + 9] = rock.mineral;
     d[o + 10] = (rock.seed * 31 + index * 7 + 1) % 2 ** 24;
-    d[o + 11] =
-      ROCK_WEDGE_VARIANTS + Math.floor((ROCK_SHARD_VARIANTS - ROCK_WEDGE_VARIANTS) * this.random());
+    d[o + 11] = Math.floor(ROCK_SHARD_VARIANTS * this.random());
     d[o + 12] = heat;
-    d[o + 13] = heat > 0 ? 0.6 : 0.35;
+    d[o + 13] = heat > 0 ? 0.7 : 0.35;
     d[o + 14] = 0;
     d[o + 15] = 0;
     d[o + 16] = 0;
-    d[o + 17] = lives === ROCK_FLAKE || lives === ROCK_CHIP ? 1 : 0;
     this.live += 1;
   }
 }

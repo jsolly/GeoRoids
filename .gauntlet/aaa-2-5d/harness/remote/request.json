@@ -1,69 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-flight",
-      "case": "flight",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-hangar",
-      "case": "hangar",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-joining",
-      "case": "joining",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-tools",
-      "case": "tools",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-universe-map",
-      "case": "universe-map",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-wiki",
-      "case": "wiki",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-server-1",
-      "case": "server-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-server-2",
-      "case": "server-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-server-3",
-      "case": "server-3",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 60
     }
   ],
-  "collect": "res",
-  "command": "mkdir -p res; R=\"--reporter=default --reporter=json --outputFile=res/results.json\"; case $REMOTE_CASE in server-*) TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --shard ${REMOTE_CASE#server-}/3 $R;; wiki) npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/wiki $R;; *) npm run build >/dev/null && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/$REMOTE_CASE.test.ts $R;; esac",
-  "askedAt": 1798172203017,
-  "target": "a5d3260c03996865154cdfce8b2517dc976c4ff2"
+  "port": 4470,
+  "stackArgs": [],
+  "command": "'bash' 'both.sh'",
+  "askedAt": 1798172273532,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/join-r8/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/join-r8/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-join-r5",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "08a3c72da1995ea2afc637a5cbc74e38a33433f7 with uncommitted edits"
 }

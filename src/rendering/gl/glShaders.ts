@@ -25,7 +25,6 @@ import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { GLINT_WINK_GLSL, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { PUFF_ACROSS, PUFF_DOWN, PUFF_FLUNG, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
-import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
 import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
@@ -441,7 +440,6 @@ ${ROCK_HASH_GLSL}
 ${ROCK_MINERAL_GLSL}
 ${ROCK_FORM_GLSL}
 ${ROCK_FACE_GLSL}
-${ROCK_CRACK_GLSL}
 ${BURST_LIGHT_GLSL}
 ${ROCK_PIXEL_GLSL}
 void main() {

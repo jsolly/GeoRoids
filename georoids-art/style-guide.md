@@ -51,7 +51,7 @@ it too.
   not.
 - **Rocks.** A rock is solid and rolls, and its farthest point is exactly `size`
   at some turn. At every turn a fresh rock's drawn outline aims for `0.7 × size`
-  or more in every direction (`0.62` for the long minerals, ice and crystal), except in a cleft too narrow to shoot into and
+  or more in every direction (`0.62` for crystal), except in a cleft too narrow to shoot into and
   between two points of a crystal, and never passes `size`. Bolts and tools stop
   at the `size` circle, the same circle a ram uses. Only damage cuts deeper, and
   only inward. A mirror rock is the one exception: its flat faces throw bolts
@@ -145,12 +145,12 @@ Each mineral has its own outlines, relief and shading, so it reads in greyscale 
 all the way round. Each is cut once from its seed in one of its mineral's five
 builds, so no two match:
 
-- **Ice** is long slabs cleaved along one grain, stepped, slipped past each other
-  or split at an end, their corners calved off. Its heart is deep blue, darker than the floor
-  beside it, inside a web of fine white-blue veins that splits, joins and thins out; a few more
-  veins lie deeper and slide against the outer ones as it rolls. Its rim is bright and broken on the
-  key side, never an even outline, and one or two hard glints jump from facet to facet. Never bubbles,
-  insets or a flat cyan fill. Most roll about their own length.
+- **Ice** is a chunky berg, nearly round, of a few broad flat faces: alone, two or three frozen
+  together, split by a wedge or stepped. Its lit top falls off gradually to a deep blue shadow side
+  that still shows its planes, inside a web of white-blue veins from a hair to a thread wide, few of
+  them thick; more veins lie deeper and slide against the outer ones as it rolls. Its rim runs all the
+  way round, uneven, near white on the key side and over a darker edge, so it stands out on bright
+  ground too. Never bubbles, insets or a flat cyan fill.
 - **Metal** is a hammered gold nugget: a few heavy squared blocks grown together,
   their corners worn, every face beaten into dents with bright worn ridges between
   them. It has no grain and no planks. It mirrors a sky, so hard glints slip from
@@ -158,14 +158,16 @@ builds, so no two match:
   soft: a narrow one draws a line in every dent, and gold covered in fine lines is wood. The whole nugget has a
   dark side, deepest on a small one: bright all over, it is crumpled foil.
 - **Rubble** is boulders fused into a lobed lump: a dark, matte, pitted skin with few seams lit
-  while it is whole, so that it is damage that lights it.
+  while it is whole, thin and joined to each other, and a faint cool light under its shadow side. It is
+  damage that lights it.
 - **Crystal** is a few bold spars: a burst, a sheaf, one great spar with small ones
   round it, a geode's dark cracked shell with points bursting out of it, or blades
   crossed in a star. Gaps show between the points, and light climbs each to its tip. The
   root they grow from is crusted with small points, dark but glinting, never a bare dome.
+  A big one has a deep violet shadow side, and a facet flashes as it turns through the light.
 - **Plain rock** is an evenly broken slate stone.
 
-In solid black at 20 px the four are a long slab, a stepped cross, a lobed lump and
+In solid black at 20 px the four are a rounded block, a stepped cross, a lobed lump and
 a spiked cluster, and four crystals side by side have four different outlines.
 
 A rock rolls about an axis that leans far over from the viewer, as far as the
@@ -178,7 +180,8 @@ A rock is one solid mass full of light, never an embossed plate. Its key side
 (upper left) carries a wide hot rim and bright planes; light falls across the body
 to a deep tint of its mineral, where a little of its own light still shows depth.
 Every face is chipped into smaller facets along the mineral's grain, and those
-into smaller ones: a bigger rock shows more of them, not larger ones. Seams emit:
+into smaller ones: a bigger rock shows more of them, not larger ones. A rock under about 25 units
+shows none of that: three values, its big faces and a rim. Seams emit:
 hairlines on most edges, wide hot runs on a few that pool where they meet, bloom
 and light the faces beside them. Body highlights stop below white, which is kept
 for hits. Rubble burns red-orange, so yellow light always means metal; gold
@@ -212,32 +215,33 @@ dark ones, so a lit rock keeps its dark side. A knock from another rock
 flashes at the joint in both minerals' colors and on both struck faces, squeezes
 sparks, chips and dust of both out either side of it, and jolts both rocks. The flash is a thin flare
 along the plane they meet in, never a disc, and both are pressed flat against that point while it
-lasts, so no gap opens between them. A hard knock leaves a dent of pale crushed mineral in a dark ring for
-four seconds. How much
+lasts, so no gap opens between them. A knock at drifting speed or more leaves a scar that glows
+for half a second and then stays for four as pale crushed mineral in a dark ring. How much
 of it there is follows the lighter rock's mass as well as the speed they met at.
 
-Damage starts where the rock was first struck, shows from the first quarter of its
-health, and has its own form in each mineral: ice crazes white and frosts over;
-gold is beaten and bruised at first, then rent open in black gaps whose lips glow
-white-hot in places, then has whole slabs torn off its outline and its heart
-molten in the wound. That heat is yellow going to white, never orange, or a dying
-nugget passes for rubble; its rents stay black, for lines inside lines read as wood
-grain;
-crystal goes dark, with black gaps and snapped points, and never gains white lines;
-rubble splits and burns hotter. Under a quarter of its health every rock is plainly about to go: wide
-gaps open along its facets on the light inside, which beats twice a second in the mineral's own hue,
-its skin goes dull (ice stays bright), it trembles by a hundredth of its size, never under reduced motion, and it
-leaks three times the dust. A player should name the material and its rough
-health from a still. At about 26%, 56% and 80% a visible chunk leaves the
-silhouette and tumbles off in dust. A failing rock sheds flakes and embers and
-trails vapour. The silhouette only ever pulls inward, so the drawn extent stays
-inside the hit size, and no failing rock turns wholly white, ice included: a hit must still flash.
+A rock keeps its body to the end: at every health its lit side, its dark side and its rim are the
+strongest things in it, at least half of every face is whole, and in greyscale it still shows three planes. Damage
+opens **fissures** (`rockRifts.ts`). Two to four of them run out, one after another, from where the rock
+was first struck, jagged and tapering, never an even net. Each is a real cut: walls that go down into shade, the
+mineral's hot light deep between them, a chipped lip, and the floor showing through where it reaches the
+outline. The light stays in the depth and only touches the edges. Away from them the skin has thin
+hairlines at most, and its seams go out as the light drains into the wounds.
 
-A shot-apart rock holds for 48 ms (the hit-stop), still shaded, while its cracks
+Each mineral wears in its own way beside them: ice frosts white round the wound; gold is beaten and
+bruised, its light yellow going to white, never orange, or a dying nugget passes for rubble; crystal goes
+dark and snaps its points; rubble burns hotter. At about 26%, 56% and 80% a visible chunk leaves the
+silhouette and tumbles off in dust. In its last two hits a rock stands open in two to four slabs that
+lean apart, beat with light twice a second, tremble by a hundredth of its size, never under reduced
+motion, and leak three times the dust. It breaks into those slabs, along those lines. A player should
+name the material and its rough health from a still. The silhouette only ever pulls inward, so the drawn
+extent stays inside the hit size, and no failing rock turns wholly white: a hit must still flash.
+
+A shot-apart rock holds for 48 ms (the hit-stop), still shaded, while its fissures
 open and burn, so a rock that breaks on the first bolt still shows itself failing; when
 frames run slower than about 45 ms there is no hold. Then it bursts: a white-hot heart smaller than the
 rock for about 90 ms, and a cloud, whose light on the
-rocks around falls from white to its mineral's color and burns low for a second and a half.
+rocks around falls from white to its mineral's color and burns low for a second and a half. White never
+lies over the pilot's ship for more than a tenth of a second.
 
 A big rock, from 36 units up and fully at 90, throws a burst two to three of its own widths
 across, with a wider wash of light. Light thrown by any burst only brightens a rock in that rock's own
@@ -247,7 +251,7 @@ The cloud is a heap of 13 to 48 puffs of different sizes (`puffs.ts`), never one
 stain on the floor. Each puff is a small lit ball of billows, bright toward the key and dark away
 from it, thrown out with the chunks; it slows, swells and is eaten away from its thin edge inward,
 so the last of it is a wisp. Burning ones go from white through the mineral's color to dark smoke, the
-thick heart last, so each has a sooty rim round its fire and no hard edge; the side turned back to the burst is lit
+thick heart last: a dark crust closes over each while fire still shows down in its clefts, with a sooty rim and no hard edge; the side turned back to the burst is lit
 by it. One flung out fast is drawn out along its way until it slows. Warm fire whitens through yellow, never pink, and its white heart lights itself. After the first tenth of a second the cloud is darker than the chunks. It is drawn
 under every rock, chunk, pickup and ship, so it hides no danger and no pilot. Two rocks that break against each other
 make one blast of both minerals, bigger than either's: the one that burns most is its heart, the
@@ -257,22 +261,24 @@ mineral goes its own way (`BURST_LOOK`, `SHARD_THROW`):
 - **Ice** splits along one plane: a line of light, two great halves thrown straight
   off it and a curtain of glittering slivers between them, in a pale frost mist full of winking glints.
 - **Metal** tears: white-hot sparks racing out, a few heavy pieces that stay hot
-  longest, out of an orange fire that burns down to thin dark smoke.
-- **Rubble** slumps: slow boulders, a spill of embers and brown-black ash, with fire in under half of
+  longest, out of an orange fire that rolls, crusts over and hangs as smoke for about two seconds. Its big
+  pieces drag burning trails; rubble's do too.
+- **Rubble** slumps: slow boulders, a spill of embers and brown-black ash, with fire in some three fifths of
   it, so its glowing chunks stand out. No ring.
 - **Crystal** goes off point by point: five small bursts chase each other round it,
   each throwing its own spines of light, in violet dust that sparkles.
 
 The camera is pushed 6–16 px along the blast by the rock's size, less
-when it is far off. Its 15–30 faceted shards are of its own mineral (two to
-five big chunks, many splinters), thrown from points across the body with its
+when it is far off. Its 15–30 faceted shards are of its own mineral (the slabs
+it had opened into, many splinters), thrown from points across the body with its
 velocity and spin plus a kick that is faster for smaller pieces. They trail hot
 motes, bounce off the rocks around them, cool, and end by shrinking away or, the
 big ones, crumbling to grit; no piece ever turns see-through. A big piece is a wedge of its parent, crust on one
 side and torn, still-cracked raw faces on the other; the server's own fragments show the same bites and
-cracks. Chips, crumbs and small splinters hurt nobody: they are gone within about half a second, go dim once cold and cast no shadow, so
-what can hurt stands out. The cloud
-burns for a second or more, longer for a bigger rock, while embers drift, a third of them
+cracks. A hard blow from one of those hurts, and each looks it: it flies in a heavy black outline out to its hit size, with a rim that burns and
+beats. Nothing else in a break hurts: debris has no outline, is born lit and hot like its parent, goes dim as it cools and casts no
+shadow. Crumbs last 300 to 500 ms, splinters about as long, and the last chunk is gone within 1.2 seconds. The cloud
+burns for one to two seconds, longest for metal and rubble, while embers drift, a third of them
 outliving the smoke. Every part
 of the burst starts already in flight, so even the first frame that draws it, at any frame rate, shows scattered shards
 rather than a white blob. A rock under 32 units bursts as if it were that large,
@@ -284,7 +290,8 @@ it shoves. A rock's break carries a bright glass or metal shatter well above any
 chip, then up to a second of that mineral's pieces settling: ice tinkles, metal
 rings, rubble scatters.
 `src/rendering/scene/rockBodies.ts` owns the cuts and the roll,
-`src/rendering/scene/rockForms.ts` how they are drawn and
+`src/rendering/scene/rockForms.ts` how they are drawn,
+`src/rendering/scene/rockRifts.ts` how they come apart and
 `src/rendering/scene/rockMinerals.ts` the materials.
 
 ## Kept forms

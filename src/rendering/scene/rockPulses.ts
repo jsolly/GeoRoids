@@ -44,11 +44,11 @@ const ROCK_WOBBLE = {
   impactMinStrength: 0.35,
   /** How long a knocked body stays pressed to what it met, and the speed (share of full) that scars it. */
   pinMs: 110,
-  scarFrom: 0.6,
+  scarFrom: 0.35,
   scarMs: 4200,
   /** How dark a scar still is once it has cooled, and how fast it cools. */
   scarStays: 0.72,
-  scarCoolMs: 380,
+  scarCoolMs: 1100,
   /** A knock lights a body this share as much as a bolt: its flare is in the joint between the two. */
   impactFlash: 0.4,
   /** A contact this close to a rock's hit circle belongs to it. */

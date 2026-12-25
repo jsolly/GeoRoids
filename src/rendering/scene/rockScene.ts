@@ -6,15 +6,22 @@
 
 import type { AsteroidMaterial } from '../../../shared-types';
 import { rollTurn, type Turn, turnAbout, turnBoth, turned, type Vec3 } from './rockBodies';
-import { rockFault } from './rockCracks';
 import { rockForms, rockWearStage, sampleRock } from './rockForms';
 import { ROCK_LIGHT, rockFailing, rockMineralId, rockSurface } from './rockMinerals';
 import type { RockPose } from './rockPulses';
+import { rockFault } from './rockRifts';
 import { pushLine, pushRock, type SceneFrame } from './sceneFrame';
 import { SHADING } from './shading';
 
 /** Rocks float this high over the floor (in units of their radius), growing with size. */
 const ROCK_LIFT = { min: 0.17, range: 0.12, fullRadius: 84 } as const;
+/**
+ * A flying piece that still hurts: it burns along its rim for as long as it flies, between these
+ * heats, inside a heavy black outline this share of its radius wide. Debris that only looks like
+ * one has neither.
+ */
+const ROCK_THREAT = { heat: [0.42, 0.7], beats: 3, outline: 0.14 } as const;
+
 interface MineralRock {
   x: number;
   y: number;
@@ -34,6 +41,8 @@ interface MineralRock {
   pose?: RockPose;
   /** 0..1 white heat: held before it shatters, or a fragment just born. */
   heat?: number;
+  /** A piece of a broken rock that hurts what it meets. */
+  threat?: boolean;
   /** Body direction of the first blow, where damage fissures open (omitted: a seeded fault). */
   struck?: Readonly<Vec3>;
   alpha?: number;
@@ -64,6 +73,11 @@ function rockFailHeat(damage: number, nowMs: number, seed: number): number {
   const beat = 0.5 + 0.5 * Math.sin((nowMs / 1000) * ROCK_LIGHT.failBeats * Math.PI * 2 + seed);
   const [low, high] = ROCK_LIGHT.failHeat;
   return failing * (low + (high - low) * beat ** 1.6);
+}
+
+function threatHeat(nowMs: number, seed: number): number {
+  const beat = 0.5 + 0.5 * Math.sin((nowMs / 1000) * ROCK_THREAT.beats * Math.PI * 2 + seed);
+  return ROCK_THREAT.heat[0] + (ROCK_THREAT.heat[1] - ROCK_THREAT.heat[0]) * beat;
 }
 
 /** Rocks from this radius on light the floor under them fully. */
@@ -104,11 +118,16 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
       occlusion: 0,
     });
   }
-  const heat = Math.max(rock.heat ?? 0, rockFailHeat(rock.damage, rock.nowMs, rock.seed));
+  const heat = Math.max(
+    rock.heat ?? 0,
+    rockFailHeat(rock.damage, rock.nowMs, rock.seed),
+    rock.threat === true ? threatHeat(rock.nowMs, rock.seed) : 0
+  );
   // A blow punches the body a few percent smaller, then it recoils: only ever inward. The
   // trembling of a rock about to go takes the room it needs the same way.
   const shake = rock.still === true ? 0 : rockFailing(rock.damage) * ROCK_LIGHT.failTremble;
-  const shrunk = (1 - (pose?.punch ?? 0)) * (1 - shake);
+  const shrunk =
+    (1 - (pose?.punch ?? 0)) * (1 - shake) * (rock.threat === true ? 1 - ROCK_THREAT.outline : 1);
   const size = rock.size * shrunk;
   const form = mineralRockForm(rock);
   const scorch = pose?.scorch ?? 0;
@@ -130,6 +149,20 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
   const y =
     rock.y +
     rock.size * (shake * Math.sin(beats * 23 + rock.seed * 2) * 0.7 - pressed * (pose?.pushY ?? 0));
+  if (rock.threat === true) {
+    // The outline is the piece's own shadow shape at its hit size, the lit piece a little inside
+    // and over it.
+    pushRock(frame, x, y, size / (1 - ROCK_THREAT.outline), turn, {
+      form,
+      mineral,
+      seed: rock.seed,
+      glow: 0,
+      lift: 0,
+      damage: 0,
+      heat: -1,
+      alpha: rock.alpha ?? 1,
+    });
+  }
   pushRock(frame, x, y, size, turn, {
     form,
     mineral,

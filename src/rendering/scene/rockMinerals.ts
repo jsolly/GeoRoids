@@ -40,6 +40,8 @@ interface RockSurface {
   litTo: number;
   /** Hot light in the veins and at their joints. */
   veinColor: Rgb;
+  /** The light down in its fissures. */
+  depth: Rgb;
   /** Light along the few seams that burn, and along the faint rest. */
   vein: number;
   hairline: number;
@@ -69,9 +71,6 @@ interface RockSurface {
   /** Share of the chipped edges that burn, and how bright the lit ones' bevels are. */
   burn: number;
   bevel: number;
-  /** Width of a wide-open crack, in rock-local units, and the share of cracks that open. */
-  crackWidth: number;
-  crackShare: number;
   /** Light the floor throws back on the far side. */
   fill: Rgb;
   /** Emissive core at the root, and the share of it that breathes. */
@@ -90,6 +89,7 @@ const SURFACES: readonly RockSurface[] = [
     litFrom: 0.3,
     litTo: 0.92,
     veinColor: [0.66, 0.78, 0.92],
+    depth: [0.66, 0.78, 0.92],
     vein: 0.2,
     hairline: 0.06,
     veinShare: 0.1,
@@ -108,8 +108,6 @@ const SURFACES: readonly RockSurface[] = [
     stretch: 1,
     burn: 0,
     bevel: 0.5,
-    crackWidth: 0.022,
-    crackShare: 0.45,
     fill: [0.05, 0.06, 0.09],
     core: 0,
     pulse: 0,
@@ -119,10 +117,11 @@ const SURFACES: readonly RockSurface[] = [
   {
     identity: hexToRgb('#A5F3FC'),
     lit: [0.12, 0.66, 0.98],
-    deep: [0.004, 0.045, 0.14],
-    litFrom: 0.42,
+    deep: [0.005, 0.058, 0.175],
+    litFrom: 0.18,
     litTo: 0.98,
     veinColor: [0.42, 0.9, 1.08],
+    depth: [0.5, 0.95, 1.12],
     vein: 0.8,
     hairline: 0.34,
     veinShare: 1,
@@ -141,9 +140,7 @@ const SURFACES: readonly RockSurface[] = [
     stretch: 0.75,
     burn: 0.3,
     bevel: 0.4,
-    crackWidth: 0.02,
-    crackShare: 0.45,
-    fill: [0.006, 0.1, 0.22],
+    fill: [0.01, 0.12, 0.3],
     core: 0.1,
     pulse: 0,
     halo: 0.55,
@@ -156,6 +153,7 @@ const SURFACES: readonly RockSurface[] = [
     litFrom: 0.36,
     litTo: 0.88,
     veinColor: [1, 0.7, 0.22],
+    depth: [1.5, 0.86, 0.16],
     vein: 0.95,
     hairline: 0.3,
     veinShare: 0.2,
@@ -174,8 +172,6 @@ const SURFACES: readonly RockSurface[] = [
     stretch: 1,
     burn: 0.05,
     bevel: 0.8,
-    crackWidth: 0.1,
-    crackShare: 0.8,
     fill: [0.23, 0.122, 0.01],
     core: 0,
     pulse: 0,
@@ -184,18 +180,19 @@ const SURFACES: readonly RockSurface[] = [
   // rubble
   {
     identity: hexToRgb('#FDBA74'),
-    lit: [0.68, 0.262, 0.125],
+    lit: [0.86, 0.31, 0.12],
     deep: [0.046, 0.022, 0.018],
     litFrom: 0.28,
     litTo: 0.9,
     veinColor: [1, 0.2, 0.025],
+    depth: [1.25, 0.42, 0.05],
     vein: 1.12,
     hairline: 0.1,
     veinShare: 0.07,
     hairShare: 0.2,
-    veinWidth: 0.03,
+    veinWidth: 0.019,
     cleft: 0.95,
-    rim: 0.75,
+    rim: 0.85,
     glint: 0,
     glintExponent: 10,
     grit: 0.55,
@@ -205,11 +202,9 @@ const SURFACES: readonly RockSurface[] = [
     dent: 0,
     chips: 3.4,
     stretch: 1,
-    burn: 0.03,
+    burn: 0.24,
     bevel: 0.35,
-    crackWidth: 0.042,
-    crackShare: 0.5,
-    fill: [0.06, 0.026, 0.024],
+    fill: [0.05, 0.04, 0.085],
     core: 0,
     pulse: 0,
     halo: 0.28,
@@ -222,6 +217,7 @@ const SURFACES: readonly RockSurface[] = [
     litFrom: 0.26,
     litTo: 0.84,
     veinColor: [0.74, 0.38, 1],
+    depth: [0.95, 0.5, 1.25],
     vein: 0.85,
     hairline: 0.2,
     veinShare: 0.3,
@@ -240,8 +236,6 @@ const SURFACES: readonly RockSurface[] = [
     stretch: 0.3,
     burn: 0.2,
     bevel: 0.6,
-    crackWidth: 0.08,
-    crackShare: 0.75,
     fill: [0.13, 0.03, 0.3],
     core: 1,
     pulse: 0.35,
@@ -255,6 +249,7 @@ const SURFACES: readonly RockSurface[] = [
     litFrom: 0.28,
     litTo: 0.9,
     veinColor: [1, 0.66, 0.34],
+    depth: [1.3, 0.8, 0.4],
     vein: 1.5,
     hairline: 0.3,
     veinShare: 0.45,
@@ -273,8 +268,6 @@ const SURFACES: readonly RockSurface[] = [
     stretch: 1,
     burn: 0.35,
     bevel: 0.35,
-    crackWidth: 0.022,
-    crackShare: 0.45,
     fill: [0.26, 0.05, 0.012],
     core: 0.6,
     pulse: 0,
@@ -315,7 +308,7 @@ export const ROCK_LIGHT = {
   scorchSize: 0.02,
   scorchGain: 1.5,
   /** The dent a hard knock leaves, as a share of the rock's radius. */
-  scarReach: 0.34,
+  scarReach: 0.42,
   /** Rim band: this share of the radius wide, within the clamp (device pixels). */
   rimWidth: 0.045,
   rimWidthMin: 1.2,
@@ -331,9 +324,6 @@ export const ROCK_LIGHT = {
   hairFullPixels: 44,
   /** Damage lights this many times more seams, this much brighter, near where it spread. */
   veinDamage: 0.3,
-  /** Cracks across the faces: cells per unit, and light at full damage. */
-  crackScale: 1.9,
-  crackGain: 0.95,
   /** A bite's walls glow, hottest at the bottom of the cut. */
   biteGlow: 1.1,
   /** Faces dim by up to this share as damage rises, so the burning cracks carry a failing rock. */
@@ -377,7 +367,7 @@ export const ROCK_LIGHT = {
 export const ROCK_SHADOW = {
   spread: 1.16,
   core: 0.7,
-  contact: 0.7,
+  contact: 0.52,
   reach: 0.34,
   soft: 0.13,
   small: 0.3,
@@ -468,12 +458,10 @@ const NUMBERS: readonly NumberKey[] = [
   'stretch',
   'burn',
   'bevel',
-  'crackWidth',
-  'crackShare',
 ];
 
 /** The table as GLSL constant arrays (`ROCK_LIT_FROM[m]`), indexed by the row's mineral id. */
 export const ROCK_MINERAL_GLSL = [
   ...NUMBERS.map(table),
-  ...(['identity', 'lit', 'deep', 'veinColor', 'fill'] as const).map(colorTable),
+  ...(['identity', 'lit', 'deep', 'veinColor', 'depth', 'fill'] as const).map(colorTable),
 ].join('\n');

@@ -32,7 +32,6 @@ import { asteroidLatchKick, canDrawAsteroid } from '../../entities/roid/roidRend
 import { FLOOR_LIGHT } from './floorLook';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { hashId, rockBite, rockTurn, turned, type Vec3 } from './rockBodies';
-import { rockFault } from './rockCracks';
 import { rockForms, rockWearStage } from './rockForms';
 import {
   mineralLook,
@@ -43,8 +42,16 @@ import {
   rockSurface,
 } from './rockMinerals';
 import { type RockPose, RockPulses } from './rockPulses';
+import { rockFault, rockSlabs } from './rockRifts';
 import { emitMineralRock, mineralRockForm } from './rockScene';
-import { burstRadius, RockShards, type ShardObstacle, type ShatteredRock } from './rockShards';
+import {
+  type BrokenRock,
+  burstRadius,
+  type LooseSlab,
+  RockShards,
+  type ShardObstacle,
+  type ShatteredRock,
+} from './rockShards';
 import { pushBurstLight, pushFloorLight, type SceneFrame } from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
 
@@ -124,6 +131,8 @@ interface BurstLook {
   ring: number;
   /** The sheet of light and slivers either side of the plane it splits along. */
   cleaves: boolean;
+  /** How much longer than a mist its cloud rolls: fire goes to soot, and the soot hangs. */
+  linger: number;
   /** Smaller bursts that follow the first round the rock. */
   pops: number;
   /** Slivers that hang in the air after it and catch the light. */
@@ -141,6 +150,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     hot: 0.2,
     ring: 0.4,
     cleaves: false,
+    linger: 1,
     pops: 0,
     glints: 0,
   },
@@ -155,6 +165,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     hot: 0.1,
     ring: 0.5,
     cleaves: true,
+    linger: 1,
     pops: 0,
     glints: 34,
   },
@@ -169,11 +180,12 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     hot: 0.3,
     ring: 0.3,
     cleaves: false,
+    linger: 1.75,
     pops: 0,
     glints: 0,
   },
   [ROCK_MINERAL.rubble]: {
-    fire: 0.4,
+    fire: 0.62,
     dust: 0.9,
     pure: 0.24,
     sparks: 0.5,
@@ -183,6 +195,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     hot: 0.3,
     ring: 0,
     cleaves: false,
+    linger: 1.75,
     pops: 0,
     glints: 0,
   },
@@ -197,6 +210,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     hot: 0.1,
     ring: 0.45,
     cleaves: false,
+    linger: 1,
     pops: 5,
     glints: 44,
   },
@@ -211,6 +225,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     hot: 0.4,
     ring: 0,
     cleaves: false,
+    linger: 1.75,
     pops: 0,
     glints: 0,
   },
@@ -254,7 +269,7 @@ const SHARD_REACH = 280;
 const BREAK_KICK = { least: 6, perRadius: 0.11, most: 16, farAway: 700 } as const;
 
 interface BreakingRock {
-  rock: ShatteredRock;
+  rock: BrokenRock;
   material: AsteroidMaterial | undefined;
   mirror: readonly number[] | undefined;
   damage: number;
@@ -503,6 +518,7 @@ export class RockEffects {
         size: roid.r,
         mineral: rockMineralId(roid.material),
         seed: hashId(roid.id),
+        slabs: looseSlabs(roid, struck),
       },
       material: roid.material,
       mirror: mirrorOf(roid),
@@ -810,6 +826,7 @@ export class RockEffects {
         still,
         pose,
         heat,
+        threat: piece,
         ...(struck ? { struck } : {}),
         ...(mirror ? { mirror } : {}),
       });
@@ -1078,7 +1095,7 @@ export class RockEffects {
   /** One blast out of the rocks that broke together: their pieces, then its light, cloud, sparks, embers and ring. */
   private burst(
     frame: SceneFrame,
-    rocks: readonly [ShatteredRock, ...ShatteredRock[]],
+    rocks: readonly [BrokenRock, ...BrokenRock[]],
     roids: readonly Roid[]
   ): void {
     const blast = blastOf(rocks);
@@ -1169,13 +1186,15 @@ export class RockEffects {
     }
   }
 
-  /** A few big tumbling chunks and a spray of shards of the rock's mineral, parted the way that mineral parts. */
-  private shatter(frame: SceneFrame, rock: ShatteredRock, roids: readonly Roid[]): void {
+  /** The slabs its fissures cut and a spray of shards of the rock's mineral, parted the way that mineral parts. */
+  private shatter(frame: SceneFrame, rock: BrokenRock, roids: readonly Roid[]): void {
     const r = burstRadius(rock.size);
     const look = BURST_LOOK[rock.mineral];
     this.gatherObstacles(rock, roids);
-    const part = this.random() * Math.PI * 2;
-    this.shards.shatter(rock, part, frame.time, this.lead, this.obstacles, frame.particles);
+    const [first] = rock.slabs;
+    const part = first ? Math.atan2(first.y, first.x) : 0;
+    const fire = BURST_LOOK[rock.mineral].linger > 1 ? fireOf(rock.mineral) : null;
+    this.shards.shatter(rock, fire, frame.time, this.lead, this.obstacles, frame.particles);
     if (look.cleaves) {
       this.cleave(frame, rock, r, part);
     }
@@ -1249,7 +1268,7 @@ export class RockEffects {
     const { r, minerals } = blast;
     const great = greatness(r);
     const close = 1 - CLOUD.heldIn * (1 - Math.min(1, CLOUD.heldFrom / r));
-    const life =
+    const mist =
       Math.min(CLOUD.longest, CLOUD.life + r * CLOUD.lifePerRadius) + CLOUD.greatLife * great;
     // A bigger blast is made of more billows, not only bigger ones.
     const puffs = Math.round(
@@ -1289,7 +1308,7 @@ export class RockEffects {
         blast.y + uy * from,
         blast.vx * 0.6 + ux * speed,
         blast.vy * 0.6 + uy * speed,
-        life * (0.55 + 0.45 * this.random()),
+        mist * look.linger * (0.6 + 0.4 * this.random()),
         size,
         size * 1.8,
         burns
@@ -1809,6 +1828,16 @@ export class RockEffects {
       seed: this.random(),
     });
   }
+}
+
+/** The slabs a rock's fissures cut it into, as they lie in view the moment it breaks. */
+function looseSlabs(roid: BreakingRoid, struck: Vec3 | undefined): LooseSlab[] {
+  const seed = hashId(roid.id);
+  const turn = rockTurn(roid);
+  return rockSlabs(seed, rockFault(seed, struck)).map(({ way, share }) => {
+    const [x, y] = turned(turn, ...way);
+    return { x, y, share };
+  });
 }
 
 function shattered(roid: Roid, seed: number): ShatteredRock {

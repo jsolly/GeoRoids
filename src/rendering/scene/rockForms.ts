@@ -25,6 +25,8 @@ import {
   rockBody,
   shardBody,
   type Turn,
+  turnAbout,
+  turnBoth,
   turned,
   type Vec3,
   wedgeBody,
@@ -49,6 +51,10 @@ const BODY_REACH = 1.2;
 /** Past this share of the turn a row's cells hold for they may be written again, a few a frame. */
 const EARLY_TURN = 0.8;
 const EARLY_LISTS = 2;
+/** A rolling rock's cells are written for the pose this share of that turn ahead, so they hold for nearly twice as long. */
+const LEAD = 0.9;
+/** A pose this far (radians) from the last one written was no roll, and says nothing of where the rock turns next. */
+const ROLL = 0.2;
 /** Damage stages: chunks lost. */
 const ROCK_WEAR_STAGES = [0.26, 0.56, 0.8] as const;
 
@@ -87,6 +93,23 @@ export function posed(body: RockBody, turn: Readonly<Turn>): RockForm {
     facing[i] = front ? 1 : 0;
   }
   return { body, turn: [...turn] as Turn, slopes, facing };
+}
+
+/** The angle between two turns, radians. */
+function angleBetween(a: Readonly<Turn>, b: Readonly<Turn>): number {
+  const cos = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
+  return 2 * Math.acos(Math.min(1, cos));
+}
+
+/** Where a body that rolled from `before` to `now` is once it has rolled `angle` farther. */
+function rolledOn(before: Readonly<Turn>, now: Readonly<Turn>, angle: number): Readonly<Turn> {
+  const rolled = angleBetween(before, now);
+  if (rolled < 1e-4 || rolled > ROLL) {
+    return now;
+  }
+  const [x, y, z, w] = turnBoth(now, [-before[0], -before[1], -before[2], before[3]]);
+  const way = Math.hypot(x, y, z) * (w < 0 ? -1 : 1);
+  return turnBoth(turnAbout([x / way, y / way, z / way], angle), now);
 }
 
 /** What one block or bite spans at a point: from its highest far plane to its lowest near one. */
@@ -198,6 +221,9 @@ class RockForms {
   private readonly holds = new Float64Array(FORM_SLOTS);
   /** How far it should be able to, by the size it is drawn at. */
   private readonly wanted = new Float64Array(FORM_SLOTS).fill(listsHold(0));
+  /** How each row's body was turned when its cells were last written, and the turn they are written for. */
+  private readonly written: Readonly<Turn>[] = new Array(FORM_SLOTS).fill(NO_TURN);
+  private readonly listed: Readonly<Turn>[] = new Array(FORM_SLOTS).fill(NO_TURN);
   /** Intact cuts of the rocks in play, so damage works on the rock that was there. */
   private readonly cuts = new Map<number, RockCut>();
   private clock = 0;
@@ -259,17 +285,23 @@ class RockForms {
   face(slot: number, turn: Readonly<Turn>, size: number): void {
     const form = this.form(slot);
     this.wanted[slot] = listsHold(size);
-    const q = form.turn;
-    const cos = Math.abs(q[0] * turn[0] + q[1] * turn[1] + q[2] * turn[2] + q[3] * turn[3]);
-    const off = 2 * Math.acos(Math.min(1, cos));
     const holds = this.holds[slot] as number;
-    if (off < holds) {
-      if (off < holds * EARLY_TURN || this.early <= 0) {
+    if (holds === Number.POSITIVE_INFINITY) {
+      return;
+    }
+    const written = this.written[slot] as Readonly<Turn>;
+    const listed = this.listed[slot] as Readonly<Turn>;
+    if (angleBetween(listed, turn) < holds) {
+      const span = holds + angleBetween(written, listed);
+      if (angleBetween(written, turn) < span * EARLY_TURN || this.early <= 0) {
+        if (angleBetween(form.turn, turn) >= listsHold(size)) {
+          this.forms[slot] = posed(form.body, turn);
+        }
         return;
       }
       this.early -= 1;
     }
-    this.write(slot, posed(form.body, turn));
+    this.write(slot, posed(form.body, turn), rolledOn(written, turn, holds * LEAD));
   }
 
   /**
@@ -300,14 +332,16 @@ class RockForms {
 
   /** What is in use of the texture row the shader reads form `slot` from, good until the next call. */
   row(slot: number): Float32Array {
-    const form = this.form(slot);
-    this.texels.set(form.body.rows);
-    const { holds, texels } = writeCells(
-      form.body,
-      form.turn,
-      this.wanted[slot] as number,
-      this.texels
-    );
+    const { body } = this.form(slot);
+    const written = this.written[slot] as Readonly<Turn>;
+    const wanted = this.wanted[slot] as number;
+    this.texels.set(body.rows);
+    let { holds, texels } = writeCells(body, this.listed[slot] as Turn, wanted, this.texels);
+    if (holds < angleBetween(written, this.listed[slot] as Turn)) {
+      // Too crowded there for cells that reach back to how it is drawn now.
+      this.listed[slot] = written;
+      ({ holds, texels } = writeCells(body, written, wanted, this.texels));
+    }
     this.holds[slot] = holds;
     return this.texels.subarray(0, texels * 4);
   }
@@ -326,7 +360,7 @@ class RockForms {
       if (previous !== -1) {
         this.slotOf.delete(previous);
       }
-      this.write(slot, posed(cut(), NO_TURN));
+      this.write(slot, posed(cut(), NO_TURN), NO_TURN);
       this.keys[slot] = key;
       this.slotOf.set(key, slot);
     }
@@ -344,8 +378,10 @@ class RockForms {
     return oldest;
   }
 
-  private write(slot: number, form: RockForm): void {
+  private write(slot: number, form: RockForm, listed: Readonly<Turn>): void {
     this.forms[slot] = form;
+    this.written[slot] = form.turn;
+    this.listed[slot] = listed;
     // Until its cells are written; the Canvas renderer never writes them.
     this.holds[slot] = this.wanted[slot] as number;
     this.version += 1;

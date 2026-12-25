@@ -18,10 +18,13 @@ const PUFFS = PUFF_ACROSS * PUFF_DOWN;
 /** How a puff burns, takes the light and goes; shares of its life. */
 const PUFF_LOOK = {
   /** When a burning puff has gone out, and how hot it starts. */
-  outBy: 0.48,
-  heat: 2.5,
+  outBy: 0.62,
+  heat: 2.2,
   /** How much of that heat its thin rim starts with: it goes to soot from there inward. */
   rim: 0.3,
+  /** How hot its billows' crowns are and how much hotter the clefts between: they crust over with fire behind. */
+  crown: 0.26,
+  deep: 1.9,
   /** Brightness of its flame and of its white heart. */
   flame: 1.35,
   white: 2.4,
@@ -45,10 +48,10 @@ const PUFF_LOOK = {
   mist: 0.72,
   /** How far its billows tear its edge as it goes, and how solid old smoke is, and old mist. */
   torn: 0.6,
-  thin: 0.82,
+  thin: 0.9,
   thinMist: 0.5,
   /** When its edge starts to go, and how soft the edge is before and after. */
-  eatenFrom: 0.12,
+  eatenFrom: 0.34,
   crisp: 0.72,
   wispy: 0.95,
   /** Light of the burst on the flank turned back to it, and by when in its life that has died. */
@@ -210,7 +213,7 @@ vec4 puffAt(vec2 n, float high, float open, float f, float burn, vec3 hue, vec2 
   float lit = clamp(dot(up, ${glslVec3(KEY_LIGHT)}) * 0.9 + 0.12 + 0.2 * dot(away, ${glslVec3(KEY_LIGHT)}.xy), 0.0, 1.0) * mix(1.0, open, ${glslFloat(PUFF_LOOK.cleft)});
   float left = max(0.0, 1.0 - f / ${glslFloat(PUFF_LOOK.outBy)});
   // Its thick heart and its clefts stay hot longest, and the flank turned back to the heart of the burst.
-  float hot = burn * ${glslFloat(PUFF_LOOK.heat)} * left * left * (0.55 + 0.55 * (1.0 - open) - 0.45 * dot(n, away)) * mix(${glslFloat(PUFF_LOOK.rim)}, 1.15, smoothstep(0.1, 0.85, high));
+  float hot = burn * ${glslFloat(PUFF_LOOK.heat)} * left * left * (${glslFloat(PUFF_LOOK.crown)} + ${glslFloat(PUFF_LOOK.deep)} * (1.0 - open) * (1.0 - open) - 0.4 * dot(n, away)) * mix(${glslFloat(PUFF_LOOK.rim)}, 1.15, smoothstep(0.1, 0.85, high));
   float grey = dot(hue, ${glslVec3(LUMA)});
   float soot = mix(1.0, ${glslFloat(PUFF_LOOK.soot)}, smoothstep(0.0, 0.6, f));
   vec3 smoke = mix(hue * soot, mix(vec3(grey), hue, mix(${glslFloat(PUFF_LOOK.ashTint)}, 1.0, cold)) * mix(${glslFloat(PUFF_LOOK.ash)}, ${glslFloat(PUFF_LOOK.mist)}, cold) + 0.03, burn) * mix(mix(${glslFloat(PUFF_LOOK.dustFar)}, ${glslFloat(PUFF_LOOK.far)}, burn), ${glslFloat(PUFF_LOOK.key)}, lit);
@@ -258,7 +261,7 @@ function puffAt(
     L.heat *
     left *
     left *
-    (0.55 + 0.55 * (1 - open)) *
+    (L.crown + L.deep * (1 - open) ** 2) *
     (L.rim + (1.15 - L.rim) * ramp(0.1, 0.85, high));
   const grey = hue[0] * LUMA[0] + hue[1] * LUMA[1] + hue[2] * LUMA[2];
   const soot = 1 + (L.soot - 1) * ramp(0, 0.6, f);

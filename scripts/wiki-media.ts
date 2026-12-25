@@ -84,13 +84,12 @@ import { extractIsoContours } from '../src/physics/terrain/contours';
 import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
 import type { DrawingContext } from '../src/rendering/drawingContext';
-
+import { loadHeroMeshes } from '../src/rendering/hangar/hero/loadHeroMeshes';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
 import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
 import { localFloorColor } from '../src/rendering/scene/floorLook';
 import { emitHearth } from '../src/rendering/scene/furnaceScene';
-import { loadPlayHulls } from '../src/rendering/scene/loadPlayHulls';
 import { eoMeshId, type MeshId, meshAtlas } from '../src/rendering/scene/meshes';
 import { emitMineralRock } from '../src/rendering/scene/rockScene';
 import {
@@ -168,7 +167,7 @@ function createWorldFrame(): SceneFrame {
     rocks: 256,
     floorLines: 4096,
     lines: 4096,
-    ribbonSegments: 2048,
+    ribbonSegments: 4096,
     surges: 1024,
     particles: 2000,
   });
@@ -220,7 +219,7 @@ function stockHull(kitId: ShipKitId): ShipHull {
   };
   return { fit, bake: bakeShip(fit) };
 }
-await loadPlayHulls();
+await loadHeroMeshes();
 const hulls: Readonly<Record<ShipKitId, ShipHull>> = {
   scout: stockHull('scout'),
   hauler: stockHull('hauler'),
@@ -244,7 +243,6 @@ function renderHull(
     angle: -angle,
     bank: 0,
     sway: 0,
-    radius,
     reach: radius,
     spread: 0,
     identity: hexToRgb(color),
@@ -258,7 +256,6 @@ function renderHull(
     cargo: 0,
     cargoLamp: 0,
     glow: 1,
-    beacon: 0.4,
     mark: -1,
   };
   pushHull(world, row);

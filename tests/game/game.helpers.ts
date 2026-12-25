@@ -144,23 +144,42 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
     await map.waitFor({ state: 'visible' });
     return map;
   }
+  const finger = await touchRadar(page);
+  try {
+    await frames.act(() => finger.down());
+    await frames.until(() => map.isVisible(), 'the held radar opens the map', RADAR_HOLD_FRAMES);
+  } finally {
+    await frames.act(() => finger.cancel());
+  }
+  return map;
+}
+
+/** A finger over the middle of the radar, to press, lift or have taken away by the browser. */
+export async function touchRadar(
+  page: Page
+): Promise<{ down(): Promise<void>; up(): Promise<void>; cancel(): Promise<void> }> {
+  const { radar } = universeMapControls(page);
   await radar.tap({ trial: true });
   const box = await radar.boundingBox();
   assert(box, 'The radar has no on-screen box to hold');
-  const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const session = await page.context().newCDPSession(page);
-  try {
-    await frames.act(() =>
-      session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] })
-    );
-    await frames.until(() => map.isVisible(), 'the held radar opens the map', RADAR_HOLD_FRAMES);
-  } finally {
-    await frames.act(() =>
-      session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
-    );
+  const lift = async (type: 'touchEnd' | 'touchCancel') => {
+    await session.send('Input.dispatchTouchEvent', { type, touchPoints: [] });
     await session.detach();
-  }
-  return map;
+  };
+  return {
+    async down() {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    },
+    up: () => lift('touchEnd'),
+    cancel: () => lift('touchCancel'),
+  };
+}
+
+/** What the radar says it opens, on the dial. */
+export function radarTag(page: Page): Locator {
+  return page.locator('.radar-map-toggle').getByText('Open map', { exact: true });
 }
 
 /** Every goal of the crew's build order beside the open map, each as its name and count. */
@@ -182,83 +201,12 @@ export async function closeMap(page: Page, frames: Frames, touch: boolean): Prom
 /** Frames the hangar needs to show or hide: its dialog mounts and unmounts on its next frames. */
 export const HANGAR_FRAMES = 10;
 
-/** Opens the hangar from the title. */
-export async function openHangar(page: Page, frames: Frames): Promise<void> {
+/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
+export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
   await frames.act(() => page.locator('#open-hangar').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
-}
-
-/** Plays the opened hangar until both its bay doors have parted, which they do once the ship stands behind them. */
-export async function doorsPart(page: Page, frames: Frames): Promise<void> {
-  const doors = page.locator('#hangar-dialog .door');
-  let hung = false;
-  const ceiling = setTimeout(() => {
-    hung = true;
-  }, HANG_GUARD_MS);
-  try {
-    while ((await doors.filter({ visible: true }).count()) > 0) {
-      if (hung) {
-        throw new Error('Timed out: the bay doors part');
-      }
-      await frames.play(1);
-    }
-  } finally {
-    clearTimeout(ceiling);
-  }
-}
-
-/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
-export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
-  await openHangar(page, frames);
-  await frames.act(() => mountKey(page, slot).click());
-}
-
-/** The key of one mount in the hangar's strip: it names the module fitted there and opens its cards. */
-export function mountKey(page: Page, slot: LoadoutSlot): Locator {
-  return page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`);
-}
-
-/**
- * The lines of text on `key` that run past its left or right edge, by more than a pixel's rounding,
- * once the page's own fonts are in: until then a stand-in of another width holds their place.
- */
-export async function spillOver(key: Locator): Promise<string[]> {
-  return await key.evaluate(async (host) => {
-    await document.fonts.ready;
-    const { left, right } = host.getBoundingClientRect();
-    const spilled: string[] = [];
-    const texts = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const line = document.createRange();
-      line.selectNodeContents(texts.currentNode);
-      for (const box of line.getClientRects()) {
-        if (box.left < left - 1 || box.right > right + 1) {
-          spilled.push(texts.currentNode.textContent ?? '');
-        }
-      }
-    }
-    return spilled;
-  });
-}
-
-/** Turns the open hangar to one of its inventory tabs. */
-export async function showTab(
-  page: Page,
-  frames: Frames,
-  tab: 'equipment' | 'satellites' | 'cargo'
-): Promise<void> {
-  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-tab="${tab}"]`).click());
-}
-
-/** The inventory's list of what the open tab holds: on a phone, a strip that scrolls sideways. */
-export function inventoryStrip(page: Page): Locator {
-  return page.locator('#hangar-dialog .item-list');
-}
-
-/** One thing in that list, by the inventory's name for it. */
-export function inventoryItem(page: Page, item: string): Locator {
-  return page.locator(`#hangar-dialog [data-hangar-item="${item}"]`);
+  await frames.act(() => hangar.locator(`[data-hangar-slot="${slot}"]`).click());
 }
 
 /** Closes the refit: the modules fly home and the ship's own systems stand again. */
@@ -281,13 +229,6 @@ export function fitKey(page: Page, module: ShipModuleId): Locator {
   return page.locator(`#hangar-dialog [data-hangar-module="${module}"]`);
 }
 
-/** A finger on the middle of `target` where it stands on the glass: no scrolling brings it there. */
-export async function tapInPlace(page: Page, frames: Frames, target: Locator): Promise<void> {
-  const box = await target.boundingBox();
-  assert(box, 'The phone does not show what the finger reaches for');
-  await frames.act(() => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2));
-}
-
 /** One figure on a module's card: what the ship would do with it fitted. */
 export async function cardStat(card: Locator, stat: 'thrust' | 'turn'): Promise<number> {
   const value = card.locator(`[data-stat="${stat}"] strong`);
@@ -298,16 +239,6 @@ export async function cardStat(card: Locator, stat: 'thrust' | 'turn'): Promise<
 export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<number> {
   const value = page.locator(`#hangar-dialog .systems [data-stat="${stat}"] strong`);
   return Number((await value.textContent())?.replaceAll(',', ''));
-}
-
-/** How far the refits have moved one of those figures from the stock ship's; nothing where they have not. */
-export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'speed' | 'turn'): Locator {
-  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] .delta`);
-}
-
-/** The name of one of those figures, in the room it has beside its value. */
-export function systemName(page: Page, stat: 'thrust' | 'speed' | 'turn'): Locator {
-  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] dt`);
 }
 
 /** One of the chosen ship's figures on the title, as a number. */
@@ -635,6 +566,11 @@ export function headingSteps(headings: readonly number[]): number[] {
  */
 export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
+}
+
+/** What the radar has marked, such as `Radar 1.0 km: 5 rocks, 3 on screen`. */
+export async function radarReadout(page: Page): Promise<string> {
+  return (await page.locator('#radar-readout').textContent()) ?? '';
 }
 
 /** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */

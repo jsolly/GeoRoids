@@ -2,11 +2,11 @@ import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
 import { playPayoutLanded } from '../../audio/worldSounds';
 import { formatPoints } from '../../utils/formatPoints';
-import { localHit } from '../localHit';
+import { HULL_CRITICAL, localHit } from '../localHit';
 import { payoutMoment } from '../payoutMoment';
 import { pointsIcon } from './hudIcons';
 import { type HudLabels, LABEL_RANK } from './hudLabels';
-import { HULL_CRITICAL, type HudModel, type HudObjective, type HudRequirement } from './hudModel';
+import type { HudModel, HudObjective, HudRequirement } from './hudModel';
 import { ROLL_MS } from './hudMotion';
 import { drawKeylined, HUD_INK, type HudRect, valueFont } from './hudStyle';
 import { LOSS_FIGURE_MS } from './lossFigure';
@@ -37,8 +37,9 @@ const FLY_MS = 440;
 const POUR_FROM = 0.86;
 /** The counter's punch after the figure lands; the roll itself is `HudMotion`'s. */
 const CREDIT_FLASH_MS = 760;
-/** The build order stays solid this long after a payout lands, so what it filled can be read. */
-const ORDER_READ_MS = 1800;
+/** The counter stays large this long after a landing, and grows and shrinks over the swell. */
+const CREDIT_SHOWN_MS = 2400;
+const CREDIT_SWELL_MS = 260;
 /** While the counter rolls it ticks this often, climbing this many semitones to the balance. */
 const COUNT_TICK_MS = 62;
 const COUNT_CLIMB = 7;
@@ -226,11 +227,11 @@ function clampInto(
 
 /**
  * Where a payout from `source` may stand, best first: over the fire, or under it when your ship is
- * on its upper side, then beside, over and under your own hull.
+ * on its upper side, then beside, over and under your own hull, then out past the crew on either side.
  */
 function payoutSpots(
   source: { x: number; y: number },
-  own: HudHull | undefined,
+  hulls: readonly HudHull[],
   across: number,
   up: number,
   down: number,
@@ -238,6 +239,7 @@ function payoutSpots(
 ): { x: number; y: number }[] {
   const over = { x: source.x, y: source.y - lift };
   const under = { x: source.x, y: source.y + lift };
+  const own = hulls[0];
   if (own === undefined) {
     return [over, under];
   }
@@ -249,6 +251,8 @@ function payoutSpots(
     { x: beside, y: source.y },
     { x: source.x, y: own.y - own.r - HULL_GAP - down },
     { x: source.x, y: own.y + own.r + HULL_GAP + up },
+    { x: Math.max(...hulls.map((hull) => hull.x + hull.r)) + HULL_GAP + across, y: own.y },
+    { x: Math.min(...hulls.map((hull) => hull.x - hull.r)) - HULL_GAP - across, y: own.y },
   ];
 }
 
@@ -307,7 +311,6 @@ export class HudFx {
   private heldOrder: HudObjective | null = null;
   private shownOrder: HudObjective | null = null;
   /** The last frame a payout was on its way to the build order. */
-  private orderFilledAt = Number.NEGATIVE_INFINITY;
   /** The ore the payout on its way adds to the build order, by item. */
   private readonly orderGains: { kind: AsteroidMaterial; amount: number }[] = [];
   private shares: readonly CrewShare[] = [];
@@ -530,7 +533,26 @@ export class HudFx {
 
   /** Whether the pilot is earning: a payout is on its way in, or its landing still shows. */
   earning(now: number): boolean {
-    return this.gathering !== null || this.flying.length > 0 || now - this.landedAt < 2400;
+    return (
+      this.gathering !== null || this.flying.length > 0 || now - this.landedAt < CREDIT_SHOWN_MS
+    );
+  }
+
+  /** 0..1 how far the credits have swelled for a payout: up as it bursts, down once it is counted. */
+  earningShare(now: number): number {
+    const born = Math.min(
+      this.gathering?.born ?? Number.POSITIVE_INFINITY,
+      ...this.flying.map((flyer) => flyer.born)
+    );
+    const rising = Math.max(0, Math.min(1, (now - born) / CREDIT_SWELL_MS));
+    const counted = now - this.landedAt;
+    const falling = Math.max(0, Math.min(1, (CREDIT_SHOWN_MS - counted) / CREDIT_SWELL_MS));
+    return Math.max(rising, falling);
+  }
+
+  /** Whether a payout's figure is still in the sky, over its furnace or on its way to the counter. */
+  paying(): boolean {
+    return this.gathering !== null || this.flying.length > 0;
   }
 
   /**
@@ -544,7 +566,6 @@ export class HudFx {
       (pendingDelivery !== null && now - pendingDelivery.at < DELIVERY_CLAIM_MS);
     if (inFlight) {
       this.heldOrder ??= this.shownOrder;
-      this.orderFilledAt = now;
     } else {
       this.heldOrder = null;
     }
@@ -562,11 +583,6 @@ export class HudFx {
   /** The ores the payout still on its way adds to the build order. */
   orderKinds(): readonly AsteroidMaterial[] {
     return this.orderGains.map(({ kind }) => kind);
-  }
-
-  /** Whether the build order is about to fill from a payout, or has just been filled by one. */
-  fillingOrder(now: number): boolean {
-    return this.heldOrder !== null || now - this.orderFilledAt < ORDER_READ_MS;
   }
 
   /** 0..1 flash on the ore bar as a mote lands. */
@@ -657,7 +673,7 @@ export class HudFx {
     const up = big * 0.5 + (beat.furnace && tier.word !== null ? big * 0.2 + stampPx(compact) : 0);
     const down = big * 0.5 + (beat.furnace ? captionPx(tier, compact) * 1.35 : 0);
     project(p0, beat.origin);
-    const spots = payoutSpots(p0, hulls[0], across, up, down, compact ? LIFT.phone : LIFT.desktop);
+    const spots = payoutSpots(p0, hulls, across, up, down, compact ? LIFT.phone : LIFT.desktop);
     for (const spot of spots) {
       clampInto(spot, safe, across, up, down);
     }

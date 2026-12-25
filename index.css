@@ -65,12 +65,11 @@
     height: 100dvh;
     z-index: 0;
     pointer-events: none;
-    background: var(--palette-bg, #000011);
   }
 
-  /* From its first picture on, the stage paints its own sky, and its reveal opens onto play. */
-  #title-stage[data-painted] {
-    background: none;
+  /* Out of the page until its first picture is drawn: in it, the page would wait for that picture. */
+  #title-stage:not([data-painted]) {
+    display: none;
   }
 
   /* After play starts, the stage stays up only to finish the launch and open onto play. */
@@ -101,10 +100,14 @@
     );
     box-shadow: 0 0 3.5rem 0.4rem rgb(45 212 191 / 26%);
     pointer-events: none;
-    transition: opacity 450ms ease-out;
   }
+  /* It goes with the frame the ship arrives in, never over it. */
   #title-stage[data-painted] ~ #gameWrapper .stage-window::before {
-    opacity: 0;
+    display: none;
+  }
+  /* Nothing to turn yet. */
+  #title-stage:not([data-painted]) ~ #gameWrapper .stage-window .turn-cue {
+    visibility: hidden;
   }
 
   /* Ensure the game wrapper doesn't create black areas */

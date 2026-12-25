@@ -1,4 +1,3 @@
-import { MUZZLE_REACH } from '../../shared/boltFlight';
 import { CHARGED_WEAPON, chargedWeaponEnergy } from '../../shared/chargedWeapon';
 import { GAME, LASER } from '../../shared/constants/gameplay';
 import { hullRadiusForKit } from '../../shared/shipKits';
@@ -72,7 +71,7 @@ export class ChargedWeaponManager<Shot extends ChargedProjectile> {
     if (frames < CHARGED_WEAPON.minimumFrames || frames > CHARGED_WEAPON.expiryFrames) {
       return null;
     }
-    const reach = MUZZLE_REACH * hullRadiusForKit(pilot.kitId);
+    const reach = (4 / 3) * hullRadiusForKit(pilot.kitId);
     const dx = Math.cos(pilot.angle);
     const dy = -Math.sin(pilot.angle);
     const laser = this.inputs.fire(

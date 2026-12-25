@@ -79,12 +79,7 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   coasts on from the newest with the shared belt step, so a rock that meets
   nothing is drawn where the server has it however long the stall lasts (the
   same test's stalled crewmate), and only a contact the stalled pilot has not
-  heard of eases back once it hears. A blow whose pose reached the server late moves
-  its rock by all it has carried it since, so two rows can stand tens of px apart; a
-  rock drawn from them eases that over too, at most 4 px a frame
-  (`RockMotion.easeLeap`). The server never stops sending to a pilot for being far
-  away: a pause in the snapshots is a pause in the news of every blow
-  ([the send window](protocol/snapshot-v4.md)). A rock that starts or stops being predicted keeps
+  heard of eases back once it hears. A rock that starts or stops being predicted keeps
   the tick it was drawn at and runs onto its new timeline within about 150 ms
   (`RockMotion.drawnTick`), so a pilot it drifts toward draws it where every
   other pilot does at that tick, never an interpolated pose stamped as a

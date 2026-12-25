@@ -1,43 +1,15 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
+      "id": "command",
       "runner": "macos-15",
-      "minutes": 20
+      "minutes": 40
     }
   ],
-  "port": 4320,
-  "stackArgs": [
-    "--netem",
-    "--delay",
-    "150",
-    "--jitter",
-    "30",
-    "--loss",
-    "0.02"
-  ],
-  "command": "'bash' 'go.sh'",
-  "askedAt": 1798191727555,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/ram-sync/play",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/ram-sync/play"
-    ],
-    "links": [
-      [
-        "/home/user/wt-physics",
-        "."
-      ],
-      [
-        "/home/user/wt-physics/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
-  "target": "8a6014f5d15fa1d9a723167f0de1d58cc2abfc32"
+  "collect": "times",
+  "command": "node \"$HARNESS_DIR/title-times.mjs\" --builds \"old=$BESIDE_DIR,new=.\" --takes 4 --loads idle,busy --shots 1 --limit 60 --out times; node \"$HARNESS_DIR/title-trace.mjs\" --builds \"new=.\" --seconds 14 --headed 1 --out times",
+  "askedAt": 1798191745351,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26 with uncommitted edits",
+  "beside": "76bba24130737cf8423e5c3a473e1d569290856e"
 }

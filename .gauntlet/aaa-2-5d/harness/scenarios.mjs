@@ -1009,6 +1009,26 @@ export const scenarios = {
     ],
   },
 
+  'hud-distress': {
+    description:
+      'A partner about to go down: Orion flies beside the observer with almost no hull left, ' +
+      'then splits off to the screen edge still under a quarter and comes back, among rocks the radar must all show.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    stage: (layout) => ({
+      ...flightScene(layout, { ringRadius: 640 }),
+      hulls: { Orion: 0.04 },
+    }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'cruise', ms: 3500, radius: 320, captures: [{ atMs: 3000, name: 'beside' }] },
+      { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 1] },
+      { action: 'cruise', ms: 6000, radius: 320, captures: [{ atMs: 5500, name: 'away' }] },
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'cruise', ms: 5000, radius: 320, captures: [{ atMs: 4500, name: 'back' }] },
+    ],
+  },
+
   'town-square': {
     description: 'Visit Town Square: arrival, a lap of the hearth and its menu.',
     observerKit: 'scout',

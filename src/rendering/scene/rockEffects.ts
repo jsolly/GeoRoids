@@ -82,15 +82,15 @@ const PIT_VENT = { dustRate: 9, emberRate: 20 } as const;
 const MAX_PENDING = 32;
 /** A server hit report within this long of a landed bolt is that bolt's. */
 const LANDED_MS = 700;
-/** Lights thrown by blows and breaks: reach past the rock's radius, brightness (`floor`: the share of it on the floor) and life. */
+/** Lights thrown by blows and breaks: reach past the rock's radius, brightness and life. */
 const BLOW_LIGHT = {
-  hit: { reach: 90, reachPerRadius: 1.8, intensity: 1.3, floor: 0.9, lifeMs: 170 },
-  knock: { reach: 120, reachPerRadius: 1.6, intensity: 1.7, floor: 0.9, lifeMs: 320 },
-  break: { reach: 230, reachPerRadius: 4.2, intensity: 2.7, floor: 1.6, lifeMs: 1500 },
+  hit: { reach: 90, reachPerRadius: 1.8, intensity: 1.3, lifeMs: 170 },
+  knock: { reach: 120, reachPerRadius: 1.6, intensity: 1.7, lifeMs: 320 },
+  break: { reach: 230, reachPerRadius: 4.2, intensity: 2.7, lifeMs: 1500 },
 } as const;
 
 /** A thrown light is white this long, falls from its flash this fast, then burns on at this share of it. */
-const BLOW_COOL = { whiteMs: 45, fallMs: 220, low: 0.72 } as const;
+const BLOW_COOL = { whiteMs: 45, fallMs: 170, low: 0.5 } as const;
 
 /**
  * How each mineral goes. Ice splits along one clean plane and glitters; metal
@@ -269,6 +269,26 @@ function dustOf(
   return [channel(0), channel(1), channel(2)];
 }
 
+/** How long one covered frame may spend cutting the rocks the launch lands among. */
+const CUT_AHEAD_MS = 4;
+
+/** Cut the rocks within `reach` of `center`, a few a frame; true once each of them is ready to draw. */
+export function cutRocksAhead(
+  roids: readonly Roid[],
+  center: Readonly<Position>,
+  reach: number
+): boolean {
+  const near = roids.filter(
+    (roid) =>
+      !isMirrorRock(roid) &&
+      Math.hypot(roid.position.x - center.x, roid.position.y - center.y) < reach + roid.r
+  );
+  return rockForms.cutUntil(
+    near.map((roid) => ({ seed: hashId(roid.id), mineral: rockMineralId(roid.material) })),
+    performance.now() + CUT_AHEAD_MS
+  );
+}
+
 /** The color a broken rock's fire burns in. */
 function fireOf(mineral: RockMineralId): Rgb {
   return mineral === ROCK_MINERAL.metal ? METAL_FIRE : lifted(rockSurface(mineral).veinColor, 0.12);
@@ -332,8 +352,6 @@ export class RockEffects {
     y: number;
     reach: number;
     intensity: number;
-    /** How strong it falls on the floor, as a share of what the bodies take. */
-    floor: number;
     color: Readonly<Rgb>;
     /** Null until the first frame draws it. */
     bornMs: number | null;
@@ -557,7 +575,7 @@ export class RockEffects {
     y: number,
     radius: number,
     mineral: RockMineralId,
-    look: (typeof BLOW_LIGHT)[keyof typeof BLOW_LIGHT],
+    look: { reach: number; reachPerRadius: number; intensity: number; lifeMs: number },
     strength: number
   ): void {
     if (this.lights.length >= MAX_PENDING) {
@@ -568,7 +586,6 @@ export class RockEffects {
       y,
       reach: look.reach + radius * look.reachPerRadius,
       intensity: look.intensity * strength,
-      floor: look.floor,
       color: lifted(rockSurface(mineral).veinColor, 0.15),
       bornMs: null,
       lifeMs: look.lifeMs,
@@ -594,7 +611,7 @@ export class RockEffects {
       pushBurstLight(frame, light.x, light.y, light.reach, intensity, color);
       const reach = light.reach * 1.25;
       // Only the bodies take the white of the flash; the floor stays dark enough to read the shards on.
-      const floor = { color: light.color, reach, intensity: intensity * light.floor };
+      const floor = { color: light.color, reach, intensity: intensity * 0.9 };
       pushFloorLight(frame, light.x, light.y, floor, true);
     }
     this.lights.length = kept;

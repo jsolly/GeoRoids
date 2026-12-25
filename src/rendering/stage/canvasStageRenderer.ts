@@ -281,6 +281,7 @@ class Plate {
       return;
     }
     const grown = this.box.depth / at.depth;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(
       this.ctx.canvas,
       at.x + this.box.x * grown,
@@ -288,6 +289,7 @@ class Plate {
       this.box.width * grown,
       this.box.height * grown
     );
+    ctx.imageSmoothingQuality = 'low';
   }
 
   /** The depth of what the picture shows at a CSS pixel, or Infinity where it is empty. */
@@ -359,7 +361,8 @@ export class CanvasStageRenderer {
     const { view } = frame;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
-    ctx.imageSmoothingQuality = 'high';
+    // Sky, cloud, smoke and fire are soft already: only a sharp picture is worth the finer smoothing.
+    ctx.imageSmoothingQuality = 'low';
     const { veil } = frame;
     if (!frame.crossed) {
       this.drawStage(frame, veil !== null);

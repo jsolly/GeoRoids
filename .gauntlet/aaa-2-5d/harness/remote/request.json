@@ -4,21 +4,21 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 15
+      "minutes": 30
     }
   ],
-  "port": 4490,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'play2.mjs' 'phone'",
-  "askedAt": 1798171424804,
+  "command": "'bash' 'go.sh' 'desktop' 'new1' 'new2'",
+  "askedAt": 1798171473092,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p15r10/play2",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/full",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p15r10/play2"
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/full"
     ],
     "links": [
       [
-        "/home/user/wt-p15-title",
+        "/tmp/claude-0/s/855914813762/scratchpad/freezes/fit-tree",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "0aac59bcc3cbb8465dcb8fdb9d7216bd0dc33b4a"
+  "target": "fd609d247c784651281f4494b62edfb6fc743df1 with uncommitted edits"
 }

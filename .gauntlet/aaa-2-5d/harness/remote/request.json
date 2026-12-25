@@ -9,8 +9,8 @@
   ],
   "port": 4500,
   "stackArgs": [],
-  "command": "'node' 'fly.mjs' 'phone'",
-  "askedAt": 1798192930694,
+  "command": "'node' 'fly.mjs' 'desktop'",
+  "askedAt": 1798192930670,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p16r9/play2",
     "folders": [

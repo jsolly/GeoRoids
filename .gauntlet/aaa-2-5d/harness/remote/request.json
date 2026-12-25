@@ -1,35 +1,21 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "macos-15",
+      "id": "command-m1",
+      "case": "m1",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-m2",
+      "case": "m2",
+      "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
-  "port": 4480,
-  "stackArgs": [],
-  "command": "'bash' 'go.sh'",
-  "askedAt": 1798162337697,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/fit",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/freezes/fit"
-    ],
-    "links": [
-      [
-        "/tmp/claude-0/s/855914813762/scratchpad/freezes/fit-tree",
-        "."
-      ],
-      [
-        "/home/user/wt-speed-draw/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
+  "collect": "results",
+  "command": "\nmkdir -p results; export TEST_SUITE=e2e; F=src/rendering/stage/canvasStageRenderer.ts; cp $F /tmp/orig.ts\nG=src/rendering/stage/titleStage.ts; cp $G /tmp/origt.ts\nfor v in old now; do cp /tmp/orig.ts $F; cp /tmp/origt.ts $G\ncut() { sed -i \"s/$1/$2/\" $F; }\ncase $v in\nold) git show HEAD:src/rendering/stage/titleStage.ts > $G;;\ncap1) sed -i \"s/dpr = Math.min(window.devicePixelRatio || 1, 2);/dpr = 1;/\" $G;;\ncap15) sed -i \"s/dpr = Math.min(window.devicePixelRatio || 1, 2);/dpr = 1.5;/\" $G;;\nturn4) cut \"  turned: 0.02,\" \"  turned: 0.045,\";;\nnosky) cut \"^    this.drawSky(frame);\" \"    if (frame.view.width < 0) { this.drawSky(frame); }\";;\nnolines) cut \"^    this.floorLines(frame);\" \"    if (frame.view.width < 0) { this.floorLines(frame); }\"; cut \"^    this.gridLines(frame);\" \"    if (frame.view.width < 0) { this.gridLines(frame); }\";;\nnostreak) cut \"^    this.smallGlows(frame, frame.\\(.*\\));\" \"    if (frame.view.width < 0) { this.smallGlows(frame, frame.\\1); }\"; cut \"^        this.streak(view, streak);\" \"        if (view.width < 0) { this.streak(view, streak); }\"; cut \"^      this.streak(view, \\(.*\\));\" \"      if (view.width < 0) { this.streak(view, \\1); }\";;\nnorocks) cut \"this.paintRock(frame, rock),\" \"{ if (view.width < 0) { this.paintRock(frame, rock); } },\";;\nnofire) cut \"this.fire.paint(view, fire);\" \"if (view.width < 0) { this.fire.paint(view, fire); }\"; cut \"() => this.fire.paint(view, fire) }\" \"() => { if (view.width < 0) { this.fire.paint(view, fire); } } }\";;\nnohero) cut \"^    const near = this.budget\" \"    if (view.width > 0) { return out; }\\n    const near = this.budget\";;\nnoveil) cut \"^      this.drawVeil(view, veil);\" \"      if (view.width < 0) { this.drawVeil(view, veil); }\";;\nesac\necho \"$v $(git diff --stat | tail -1) $(diff /tmp/orig.ts $F | grep -c \"^>\") $(diff /tmp/origt.ts $G | grep -c \"^>\")\"; npm run build >/dev/null || exit 1; cp -r dist /tmp/dist-$v; done\nfor i in $(seq 3); do for v in old now; do rm -r dist; cp -r /tmp/dist-$v dist; npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"whole launch\" --reporter=json --outputFile.json=results/$v$i.json; done; done; exit 0",
+  "askedAt": 1798162418886,
   "target": "6e8b219238b03c8c5dc2bf39f1b0071c708e7e1a with uncommitted edits"
 }

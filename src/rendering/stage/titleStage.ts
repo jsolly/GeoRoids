@@ -136,6 +136,8 @@ function tagWindow(hero: StageBox): StageBox {
 interface StageBackend {
   /** The bitmap's corner a picture smaller than the bitmap is drawn into. */
   readonly corner: 'bottom left' | 'top left';
+  /** The scale a launch starts at: a machine without WebGL2 skips the slow frames that would find it. */
+  readonly launchScale: number;
   draw(frame: StageFrame, dpr: number): void;
   setShips(ships: StageShips): void;
   dispose(): void;
@@ -164,6 +166,7 @@ function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBac
   const renderer = new CanvasStageRenderer(context, models, floor, grids, stars);
   return {
     corner: 'top left',
+    launchScale: LAUNCH_SCALE_STEP,
     draw: (frame, dpr) => renderer.draw(frame, dpr),
     setShips: (ships) => renderer.setShips(ships),
     dispose() {},
@@ -601,6 +604,7 @@ function startTitleStage(
         return;
       }
       scene.launch(seconds());
+      setScale(backend.launchScale);
       // The stage stays over the playfield until it has landed the ship in play.
       canvas.dataset['launching'] = 'true';
       wake();

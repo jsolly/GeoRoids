@@ -15,8 +15,12 @@
 
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import type { AsteroidMaterial, ShipKitId } from '../../../shared-types';
-import { SCORE_BAR_SECONDS } from '../../audio/scoreSheet';
-import { LAUNCH_HOLD_SECONDS, LAUNCH_SWELL_SECONDS, PAD_STOP_SECONDS } from '../../audio/soundBank';
+import {
+  LAUNCH_HOLD_SECONDS,
+  LAUNCH_SWELL_SECONDS,
+  PAD_STOP_SECONDS,
+  SCORE_BAR_SECONDS,
+} from '../../audio/soundBank';
 import { gridMetres } from '../hangar/hangarFloor';
 import type { HangarModel } from '../hangar/hangarModel';
 import { type CrewPose, crewRig } from '../hangar/hero/heroCabin';

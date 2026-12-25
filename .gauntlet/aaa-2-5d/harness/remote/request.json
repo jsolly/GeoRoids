@@ -1,21 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-a",
-      "case": "a",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 20
-    },
-    {
-      "id": "command-b",
-      "case": "b",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 20
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 25
     }
   ],
-  "collect": "results",
-  "command": "\nexport TEST_SUITE=e2e; mkdir -p results; echo cz1vcGVuKCd0ZXN0cy9nYW1lL2pvaW5pbmcudGVzdC50cycpLnJlYWQoKQpoZWFkPXNbOnMuaW5kZXgoInRlc3QoIildCmJvZHk9IiIidGVzdCgndGltZXMnLCBhc3luYyAoeyBnYW1lLCBicm93c2VyIH0pID0+IHsKICBjb25zdCBwaWxvdCA9IGF3YWl0IG9wZW5HYW1lKGJyb3dzZXIsIGdhbWUsICdwaG9uZScsIDMpOwogIGNvbnN0IHQ6IFJlY29yZDxzdHJpbmcsIG51bWJlcj4gPSB7fTsgY29uc3QgbjogUmVjb3JkPHN0cmluZywgbnVtYmVyPiA9IHt9OwogIGNvbnN0IHdyYXAgPSAobzogYW55LCBrOiBzdHJpbmcsIG5hbWU6IHN0cmluZykgPT4geyBjb25zdCBmID0gb1trXS5iaW5kKG8pOyBvW2tdID0gKC4uLmE6IGFueVtdKSA9PiB7IGNvbnN0IGF0ID0gcGVyZm9ybWFuY2Uubm93KCk7IGNvbnN0IGRvbmUgPSAoKSA9PiB7IHRbbmFtZV0gPSAodFtuYW1lXSA/PyAwKSArIHBlcmZvcm1hbmNlLm5vdygpIC0gYXQ7IG5bbmFtZV0gPSAobltuYW1lXSA/PyAwKSArIDE7IH07IGNvbnN0IHIgPSBmKC4uLmEpOyBpZiAocj8udGhlbikgeyByZXR1cm4gci5maW5hbGx5KGRvbmUpOyB9IGRvbmUoKTsgcmV0dXJuIHI7IH07IH07CiAgd3JhcChwaWxvdC5wYWdlLmNsb2NrLCAncnVuRm9yJywgJ3J1bkZvcicpOyB3cmFwKHBpbG90LnBhZ2UsICdldmFsdWF0ZScsICdldmFsdWF0ZScpOyB3cmFwKGdhbWUsICdzdGVwJywgJ3N0ZXAnKTsgd3JhcChnYW1lLCAncmVhZCcsICdyZWFkJyk7CiAgY29uc3QgZnJhbWVzID0gbmV3IEZyYW1lcyhbcGlsb3QucGFnZV0sIGdhbWUpOwogIGNvbnN0IGxhcCA9ICh3OiBzdHJpbmcpID0+IHsgY29uc29sZS5kZWJ1ZygnVElNRVMnLCB3LCBKU09OLnN0cmluZ2lmeShPYmplY3QuZnJvbUVudHJpZXMoT2JqZWN0LmVudHJpZXModCkubWFwKChbaywgdl0pID0+IFtrLCBgJHtNYXRoLnJvdW5kKHYpfW1zLyR7bltrXX1gXSkpKSk7IGZvciAoY29uc3QgayBvZiBPYmplY3Qua2V5cyh0KSkgeyB0W2tdID0gMDsgbltrXSA9IDA7IH0gfTsKICB0cnkgewogICAgY29uc3Qgc3RhcnQgPSBzdGFydFNjcmVlbihwaWxvdC5wYWdlKTsKICAgIGF3YWl0IHN0YXJ0LnBpbG90TmFtZS5maWxsKCdKdW5vJyk7CiAgICBhd2FpdCBmcmFtZXMuYWN0KCgpID0+IHN0YXJ0LmpvaW4uY2xpY2soKSk7CiAgICBhd2FpdCBwbGF5ZmllbGQocGlsb3QucGFnZSkud2FpdEZvcih7IHN0YXRlOiAndmlzaWJsZScgfSk7IGxhcCgnam9pbicpOwogICAgZm9yIChsZXQgaSA9IDE7IGkgPD0gMTE7IGkrKykgeyBjb25zdCBhdCA9IHBlcmZvcm1hbmNlLm5vdygpOyBhd2FpdCBmcmFtZXMucGxheSgzMCk7IGxhcChgJHtpICogMzB9ICR7TWF0aC5yb3VuZChwZXJmb3JtYW5jZS5ub3coKSAtIGF0KX1gKTsgfQogIH0gZmluYWxseSB7IGF3YWl0IHBpbG90LmNvbnRleHQuY2xvc2UoKTsgfQp9LCAxMTBfMDAwKTsKIiIiCm9wZW4oJ3Rlc3RzL2dhbWUvenp0aW1lLnRlc3QudHMnLCd3Jykud3JpdGUoaGVhZCtib2R5KQo= | base64 -d > /tmp/mk.py; python3 /tmp/mk.py; npm run build >/dev/null || exit 1; npx vitest run --config config/testing/vitest.ts tests/game/zztime.test.ts > results/log.txt 2>&1; exit 0",
-  "askedAt": 1798162022841,
-  "target": "6e8b219238b03c8c5dc2bf39f1b0071c708e7e1a"
+  "port": 4490,
+  "stackArgs": [],
+  "command": "'node' 'play.mjs' 'phone'",
+  "askedAt": 1798162173533,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-title-r10/play",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/critic-title-r10/play"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "0aac59bcc3cbb8465dcb8fdb9d7216bd0dc33b4a"
 }

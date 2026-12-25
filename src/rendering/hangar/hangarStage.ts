@@ -1,8 +1,9 @@
 /**
  * The hangar stage's camera, motion and effects (art canon, "Menu stage";
  * feel.md, "Hangar exploded view"). A perspective camera looks down on the
- * hero model from 20° to 70°; the player turns the model on its turntable and
- * tilts the camera inside that band, and an idle drift turns it when they let
+ * hero model from 20° to 70°; the player turns the model on its turntable,
+ * tilts the camera inside that band and brings it in close with the wheel or
+ * a pinch, and an idle drift turns the model when they let
  * go. Exploding unlatches each mount in turn and sends its parts out along the
  * mount axis with a slight overshoot, each clamp letting go with a flash, a few sparks and a
  * puff of vapour; a module pointed at lifts and lights, and a selected one is framed close by the camera from
@@ -14,9 +15,10 @@
  * flash at its own mount and a spray of sparks that cool, fall and bounce on the
  * deck, and the last one lands with a shake and a shockwave across it. Off their
  * mounts the engines are cold; once the last module seats they fire a one-second
- * test burn in the fitted drive's own color. The bay's lights drop for it, so the flame is what
- * lights the hull and the deck, mist rolls off the turntable and smoke hangs behind; then the
- * lights come up as she turns back to her three-quarter view and settles to an idle. The
+ * test burn in the fitted drive's own color. The bay's lights drop for it while the ship keeps
+ * her key and her rim comes up, so she and her flame are the brightest things in the room; mist
+ * rolls off the turntable and smoke hangs behind; then the lights come up as she turns back to
+ * her three-quarter view and settles to an idle. The
  * hangar opens on a short push in as the turntable brings the ship round.
  *
  * Time is passed in by the caller (milliseconds on the page's animation
@@ -102,9 +104,9 @@ const HANGAR_MOTION = {
   shakeMs: 260,
   shakePx: 3.5,
   seatShakePx: 1.2,
-  /** A hovered module rises this many CSS pixels. */
-  hoverLiftPx: 16,
-  hoverEaseMs: 110,
+  /** A hovered module rises this many CSS pixels: far enough to read at a glance as picked. */
+  hoverLiftPx: 30,
+  hoverEaseMs: 100,
   /**
    * A swap: the old part is thrown off this far past its station, and only once it is gone does
    * the new one fly in from there. It hangs off its mount by `swapHang` of that way for a beat,
@@ -157,6 +159,13 @@ const HANGAR_MOTION = {
   fill: 0.9,
   /** The camera eases its framing on this time constant. */
   frameEaseMs: 220,
+  /**
+   * The wheel and a pinch bring the camera closer, down to this near the middle of what it frames,
+   * in model units: the ship's rivets, or one module's. It eases there on its own time constant.
+   */
+  nearestShip: 1.15,
+  nearestModule: 0.62,
+  zoomEaseMs: 110,
   /** Opening the hull, or choosing a module, is one move of the camera and the turntable. */
   glideMs: 540,
   /** The chosen part is brought inside the clear rect this early in the move, and stays there. */
@@ -205,6 +214,13 @@ const HANGAR_MOTION = {
   duskMs: 170,
   duskLevel: 0.3,
   dawnMs: 420,
+  /** The room dims, the ship does not: she keeps her key, and gains this much fill and rim. */
+  duskFill: 1.5,
+  duskRim: 1.6,
+  /** From here up the camera looks down on the ship: a pool of light comes up round her, full at the top. */
+  poolFrom: (42 * Math.PI) / 180,
+  poolKey: 0.3,
+  poolLight: 0.2,
   /** The snap drives the mist lying on the turntable out over its lip. */
   mistMs: 2900,
 } as const;
@@ -232,7 +248,7 @@ export interface StageView {
 export interface PartPose {
   /** Model matrix: offset, pop scale about the anchor, then yaw. Column-major. */
   readonly model: Float32Array;
-  /** 0..1 hover/selection light, or a part only held up for comparison (`HELD`). */
+  /** 0..1 selection light, on to 2 as its edges burn under the pointer, or a part only held up for comparison (`HELD`). */
   readonly highlight: number;
   /** 0..1 seat or swap flash. */
   readonly flash: number;
@@ -366,6 +382,12 @@ const SMOKE_COLOR: Rgb = [0.4, 0.44, 0.5];
 const SEAT_COLOR: Rgb = [1, 0.86, 0.6];
 const WARM_LAMP: Rgb = [1, 0.62, 0.28];
 const COOL_LAMP: Rgb = [0.45, 0.85, 1];
+const POOL_COLOR: Rgb = [0.62, 0.78, 0.9];
+
+/** Half the camera's view, up and down, at one unit of depth. */
+function tanHalfFov(): number {
+  return Math.tan((HANGAR_MOTION.fovDegrees * Math.PI) / 360);
+}
 
 function hash01(a: number, b: number): number {
   return facetHash(a, b) / 4294967296;
@@ -378,6 +400,8 @@ const RELEASE_COLOR: Rgb = [0.86, 0.95, 1];
 const STEAM_PUFFS = 7;
 /** The crew and their tug are drawn this much over their size, so they read behind the ship. */
 const TUG_SIZE = 1.25;
+/** Puffs of light to one of its headlamps' cones. */
+const TUG_BEAM = 9;
 const WELD_SPARKS = 10;
 /** The welder works in bursts: this often, for this share of the time. */
 const WELD_MS = 5200;
@@ -469,6 +493,9 @@ export class HangarStage {
   private poses: PosedPart[] = [];
   private readonly glowPool: StageGlow[] = [];
   private glowCount = 0;
+  /** How many times closer than its framing the camera is, and is going; the pan is a share of its distance. */
+  private closer = { zoom: 1, across: 0, rise: 0 };
+  private closerGoal = { zoom: 1, across: 0, rise: 0 };
   /** The part of the canvas the panels leave clear, in CSS pixels; null is all of it. */
   focus: { x: number; y: number; width: number; height: number } | null = null;
   private camera = { x: 0, y: 0, z: 0, distance: 0 };
@@ -631,6 +658,32 @@ export class HangarStage {
     this.goal = null;
     this.glide = null;
     this.lit = 1;
+    this.stepBack();
+    this.closer = { ...this.closerGoal };
+  }
+
+  /** Bring the camera back to its whole framing. */
+  private stepBack(): void {
+    this.closerGoal = { zoom: 1, across: 0, rise: 0 };
+  }
+
+  /** How much closer than its framing the camera may go, 1 and up. */
+  private get closest(): number {
+    const { nearestModule, nearestShip } = HANGAR_MOTION;
+    const nearest = this.selected === null ? nearestShip : nearestModule;
+    return Math.max(1, this.camera.distance / nearest);
+  }
+
+  /**
+   * Go `factor` times closer, or back out below 1, holding still what lies `across` and `rise`
+   * CSS pixels from the middle of the clear rect; `height` is the stage's.
+   */
+  zoom(factor: number, across: number, rise: number, height: number): void {
+    const from = this.closerGoal;
+    const zoom = Math.min(this.closest, Math.max(1, from.zoom * factor));
+    const perPixel = (2 * tanHalfFov()) / Math.max(1, height);
+    const step = perPixel * (1 / from.zoom - 1 / zoom);
+    this.closerGoal = { zoom, across: from.across + across * step, rise: from.rise + rise * step };
   }
 
   /**
@@ -682,6 +735,7 @@ export class HangarStage {
       this.goal !== null &&
       !this.moving(now) &&
       Math.abs(this.camera.distance / this.goal.distance - 1) < 0.005 &&
+      Math.abs(this.closer.zoom / this.closerGoal.zoom - 1) < 0.005 &&
       now >= this.finalSeatAt + HANGAR_MOTION.ringMs
     );
   }
@@ -714,6 +768,7 @@ export class HangarStage {
       return;
     }
     this.selected = slot;
+    this.stepBack();
     this.facing = null;
     this.byHand = false;
     if (slot === null || this.leadPart() === null) {
@@ -796,6 +851,7 @@ export class HangarStage {
       return false;
     }
     this.explodedState = exploded;
+    this.stepBack();
     this.pending.length = 0;
     this.homeAt = Infinity;
     const reduced = this.reducedMotion();
@@ -1060,8 +1116,32 @@ export class HangarStage {
     return held;
   }
 
+  /** Where the camera stands for this frame: its framing, brought as much closer as the player asked. */
+  private closeUp(dt: number, tanX: number, tanY: number, reduced: boolean) {
+    const goal = this.closerGoal;
+    goal.zoom = Math.min(goal.zoom, this.closest);
+    // The close view never leaves what the whole one showed.
+    const slack = 1 - 1 / goal.zoom;
+    goal.across = Math.min(tanX * slack, Math.max(-tanX * slack, goal.across));
+    goal.rise = Math.min(tanY * slack, Math.max(-tanY * slack, goal.rise));
+    const ease = reduced ? 1 : 1 - Math.exp(-dt / HANGAR_MOTION.zoomEaseMs);
+    const at = this.closer;
+    at.zoom *= (goal.zoom / at.zoom) ** ease;
+    at.across += (goal.across - at.across) * ease;
+    at.rise += (goal.rise - at.rise) * ease;
+    const { x, y, z, distance } = this.camera;
+    const rise = at.rise * distance;
+    return {
+      x: x + at.across * distance,
+      y: y + rise * Math.sin(this.elevation),
+      z: z + rise * Math.cos(this.elevation),
+      distance: distance / at.zoom,
+    };
+  }
+
   turn(dx: number, dy: number, now: number): void {
-    this.yaw += dx * 0.009;
+    // Close in, a drag moves what is under it about as far as it did from afar.
+    this.yaw += (dx * 0.009) / this.closerGoal.zoom ** 0.7;
     this.yawGoal = null;
     this.glide = null;
     this.spin = 0;
@@ -1144,7 +1224,8 @@ export class HangarStage {
       now - this.finalSeatAt > HANGAR_MOTION.driftHoldMs &&
       this.hovered === null &&
       this.hoverSlot === null &&
-      this.selected === null;
+      this.selected === null &&
+      this.closerGoal.zoom < 1.02;
     const sway = this.explodedState
       ? HANGAR_MOTION.sway * Math.cos((now - this.lastTurnAt) / HANGAR_MOTION.swayMs)
       : 1;
@@ -1180,7 +1261,7 @@ export class HangarStage {
         ? HANGAR_MOTION.burnRoom
         : 0;
     const focus = this.focus ?? { x: 0, y: 0, width, height };
-    const tanHalf = Math.tan((HANGAR_MOTION.fovDegrees * Math.PI) / 180 / 2);
+    const tanHalf = tanHalfFov();
     const tanX = (tanHalf * focus.width) / Math.max(1, height);
     const tanY = (tanHalf * focus.height) / Math.max(1, height);
     const goal = this.cameraGoal(focus, tanX, tanY);
@@ -1211,9 +1292,10 @@ export class HangarStage {
       ((focus.x + focus.width / 2) / Math.max(1, width)) * 2 - 1,
       1 - ((focus.y + focus.height / 2) / Math.max(1, height)) * 2,
     ];
-    const axes = viewProjection(this.elevation, this.camera, width, height, shift, this.vp);
+    const camera = this.closeUp(dt, tanX, tanY, reduced);
+    const axes = viewProjection(this.elevation, camera, width, height, shift, this.vp);
     const focalPx = height / (2 * tanHalf);
-    const unitsPerPx = this.camera.distance / focalPx;
+    const unitsPerPx = camera.distance / focalPx;
 
     // Shake: a nudge per seat, a real jolt when the last part lands.
     let shakeAmount = 0;
@@ -1347,7 +1429,11 @@ export class HangarStage {
         !reduced && sinceSeat >= 0 && sinceSeat < HANGAR_MOTION.seatFlashMs
           ? (1 - sinceSeat / HANGAR_MOTION.seatFlashMs) ** 2
           : 0;
-      pose.highlight = state.over === null ? state.hover : HELD + this.scanAt(part, state, now);
+      // Pointed at, a part's edges burn too; once chosen and framed it is only lit.
+      pose.highlight =
+        state.over === null
+          ? state.hover * (1 + this.lifting)
+          : HELD + this.scanAt(part, state, now);
       pose.flash = seatFlash;
       pose.out = Math.max(0, out);
 
@@ -1457,6 +1543,12 @@ export class HangarStage {
     }
     const sinceFinal = now - this.finalSeatAt;
     const bay = reduced ? 1 : this.bayLight(sinceFinal);
+    const { poolFrom, maxElevation, poolLight } = HANGAR_MOTION;
+    const above = clamp01((this.elevation - poolFrom) / (maxElevation - poolFrom));
+    if (this.inBay && above > 0) {
+      const middle: Vec3 = [0, 0, STAGE_FLOOR_Z + 0.02];
+      this.addGlow(middle, middle, PEDESTAL.radius * 0.95, POOL_COLOR, poolLight * above * bay);
+    }
     for (const each of this.inBay ? BAY_LAMPS : []) {
       scratch[0] = each.at[0];
       scratch[1] = each.at[1];
@@ -1497,7 +1589,7 @@ export class HangarStage {
       glowCount: this.glowCount,
       key: this.keyView(view),
       names: this.lightNames(view, dt, !this.explodedState && now >= this.finalSeatAt),
-      mood: this.workLamp(reduced ? 0 : now, bay),
+      mood: this.workLamp(reduced ? 0 : now, bay, above),
       bay,
       lamp,
       heat: idle + this.glow * HANGAR_MOTION.ignitePeak * flare,
@@ -1696,16 +1788,18 @@ export class HangarStage {
   }
 
   /** The bay's warm lamp, swinging: its light and its edge travel over the hull. */
-  private workLamp(now: number, bay: number): HeroMood {
+  private workLamp(now: number, bay: number, above: number): HeroMood {
     const swing = HANGAR_MOTION.lampSwing * Math.sin(now / HANGAR_MOTION.lampMs);
     const [c, s] = [Math.cos(swing), Math.sin(swing)];
     const [x, y, z] = HERO_LIGHT.warmDirection;
     return {
       ...OPEN_MOOD,
-      key: OPEN_MOOD.key * (0.15 + 0.85 * bay),
-      fill: 0.35 + 0.65 * bay,
+      // The bay's lamps go down for the burn; the ship keeps her key, and her fill and rim come up.
+      key: OPEN_MOOD.key * (1 + HANGAR_MOTION.poolKey * above),
+      fill: 1 + HANGAR_MOTION.duskFill * (1 - bay),
+      rim: OPEN_MOOD.rim * (1 + HANGAR_MOTION.duskRim * (1 - bay)),
       warm: bay,
-      mirror: 0.4 + 0.6 * bay,
+      mirror: 0.65 + 0.35 * bay,
       warmFrom: [c * x - s * y, s * x + c * y, z],
       warmRim: HANGAR_MOTION.lampRim * bay,
     };
@@ -1727,9 +1821,17 @@ export class HangarStage {
     pose.out = 1;
     for (const side of [-1, 1]) {
       const from = toWorld(pose.model, [0.175, side * 0.045, 0.042], [0, 0, 0]);
-      const to: Vec3 = [from[0] - 0.62, from[1], floor + 0.02];
-      this.addGlow(from, from, 0.05, WARM_LAMP, 0.75);
-      this.addGlow(from, to, 0.055, WARM_LAMP, 0.11);
+      this.addGlow(from, from, 0.034, WARM_LAMP, 0.85);
+      // A cone in the haze: it widens as it goes and dies before it is as wide as the tug.
+      for (let k = 1; k <= TUG_BEAM; k++) {
+        const u = k / TUG_BEAM;
+        const at: Vec3 = [
+          from[0] - 0.55 * u,
+          from[1] + side * 0.03 * u,
+          from[2] + (floor + 0.02 - from[2]) * u,
+        ];
+        this.addGlow(at, at, 0.02 + 0.085 * u, WARM_LAMP, 0.17 * (1 - u) ** 1.3 + 0.012);
+      }
     }
     const beacon = toWorld(pose.model, [0.038, 0, 0.157], [0, 0, 0]);
     const sweep = reduced ? 0.4 : Math.max(0, Math.sin(now / 190)) ** 3;
@@ -1863,7 +1965,7 @@ function viewProjection(
     right[2] * forward[0] - right[0] * forward[2],
     right[0] * forward[1] - right[1] * forward[0],
   ];
-  const f = 1 / Math.tan((HANGAR_MOTION.fovDegrees * Math.PI) / 180 / 2);
+  const f = 1 / tanHalfFov();
   const aspect = width / Math.max(1, height);
   const near = 0.2;
   const far = 60;

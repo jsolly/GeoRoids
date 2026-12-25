@@ -346,7 +346,10 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         phone: phone?.read() ?? null,
       });
     };
-    const presentation = createPresentation(project);
+    const presentation = createPresentation(
+      project,
+      (previous, next) => JSON.stringify(previous) === JSON.stringify(next)
+    );
     notifyPresentation = () => {
       if (!disposed) {
         presentation.transition();

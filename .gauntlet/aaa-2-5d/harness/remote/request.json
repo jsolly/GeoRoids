@@ -1,14 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
+      "id": "play",
+      "runner": "macos-15",
+      "minutes": 15
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts 2>&1 | tail -150 > results/t.log; npm run check:shaders > results/s.log 2>&1; echo \"exit $?\" >> results/s.log",
-  "askedAt": 1798190630295,
+  "port": 4490,
+  "stackArgs": [],
+  "command": "'node' 'pace.mjs'",
+  "askedAt": 1798190655328,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/pace",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/pace"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
   "target": "6e4c92b88c01558b6ac88af93fa16818ebcdc70d with uncommitted edits"
 }

@@ -1308,3 +1308,137 @@ are in `critic-hud-r9/out-phone/live-phone/frames/` (`free--*`) in the lead's sc
     (from the rocks' critic).
 
 Still unjudged after two rounds: reduced motion and a poor network. Record both.
+
+## Ships after their round 12 (2026-12-25)
+
+6 of 12, wow 7: all four clips won, and six of eight stills lost, four of them to our own mockup.
+Rounds 9, 11 and 12 said the same thing in other words, and paint, pool and deck did not
+move it. The lead blurred our hulls and the mockup's side by side. The mockup keeps a body, a dark
+band, a bright canopy and engines. Ours becomes one grey smear. The cause is the method: the
+hull in play is the hangar's hero model, a hundred thousand facets, shrunk to 100 px. **The
+lead's "one ship, three screens" and "the paint is right, leave it" are withdrawn for the hull in
+play.** Exhaust, wakes, banking wakes, shots, dark pool, strobes and silhouettes won: keep them.
+
+1. **A model made for its size.** New play hulls for the Scout and the Hauler in their own folder
+   (`scripts/models/play/`), built for 75 to 170 px, through the same bake, lights, bank and
+   crew colors you have now. Do not edit `scripts/models/hero/`: the hangar owns it. Delete the
+   hero path from the play bake in the same change; do not keep both.
+   - *Three or four big planes* per ship. Each has a lit side and a shadow side at least two
+     steps darker, one unbroken rim on the light side, and dark mechanical ground between masses.
+   - *One focal point:* a large bright canopy, forward.
+   - *Signature blocks shared with the hero, in the same places:* Scout: cream wing and nose
+     panels, solid dish, orange fin tips, big bell; thicker nose. Hauler: broad deck, cream cab,
+     orange boom tips, two large bells, claw. The title's landing must still look like one ship.
+   - *Few marks:* one stripe, one number, two or three hatches. Nothing under 3 px at play size.
+   - *Crew color* covers about half of each ship: a bold stripe on the Scout's wings, some bare
+     plating on the Hauler. The local pilot gets the larger warm accents, so teal stands off teal.
+   - *Refits stay visible:* each fitted part gets a chunky play version with its own outline.
+2. **The blur test decides.** Crop a hull at 100 px, make it grey, blur it by 4 px. Canopy, body,
+   wings or booms, and engines must still be separate masses. Measure how much of the hull's
+   contrast survives the blur, for us and for `mockups/haulers-towing-to-furnace.webp`, and reach
+   at least the mockup's figure for both ships, level and banked, at desktop and phone size. Put
+   that sheet first in the report. Work at play size from the first hour: never judge a hull large.
+3. **Bank is a roll.** The inside wing or boom narrows, the outside one widens, the hull's side
+   shows and a highlight sweeps the plates. Drawn reach still stays between 0.95 and 1.0.
+4. **White blade streaks** beside the plumes: tie them to nozzles or wingtips, tint them to the
+   crew, dim them, and never draw one ahead of the hull or loose after a turn.
+5. **Crowded crew:** a soft contact shadow and thin crew rim in place of the hard black outline.
+6. **Muzzle flash** stays ahead of the hull and never bleaches it.
+7. **Plumes and flashes light** nearby rocks, wingmen and ground a little more, inside the same
+   cap of 8 lights.
+
+Cost: the play model has far fewer facets, so the bake must get faster and its worker file
+smaller. Report both. Phone frame rate: run round 12's odd phone result again (13.1 against 10.5 ms).
+
+## Freezes handed to each piece (2026-12-25)
+
+The freeze job (gauntlet/aaa-2-5d-freezes, e56be839) removed the long ones: the hangar's first visit
+fell from about 1.5 s to 0.2 to 0.5 s. What is left belongs to the pieces. Take yours in the round you are
+in, or in the next one.
+
+- **Title:** 220 to 380 ms just after Enter Universe on every phone take. The browser builds two blur
+  shaders for page elements, probably the three drop shadows in `TitleWordmark.svelte` and the one in
+  `ShipPicker.svelte`. Draw them as gradients or a picture.
+- **HUD:** 150 to 250 ms at the landing, 3 to 4 s after joining: the first solid element inside a
+  rounded or cropped box. On phones the first blurred sheet costs about 300 ms. Keep the lit dock
+  key's four-gradient shadow when you merge: the blurred one stalled the first contour ride 0.5 s.
+- **Rocks:** cell lists cost up to 280 ms at arrival. `freezes/handover-rocks-ahead.patch` in the lead's
+  scratchpad does 42% less of that work, on the bench only. Rework it for `rockCells.ts` as it is now.
+- **Sound:** `scoreShelf.ts` holds the page 65 to 135 ms per phrase it decodes in play. Decode ahead,
+  one part a frame, or during the title.
+- **Hangar:** opening costs 70 to 230 ms of page layout, mostly the dialog's scroll lock.
+  Once in six visits the bay doors were redrawn as their slide ended, and their eight-stop gradient
+  cost 0.6 s. Draw the doors once and slide the picture. Add a scenario that the doors do part.
+
+**Rule for every piece:** no blurred shadow or backdrop blur on an element that first appears in play.
+Each new one costs a 200 to 500 ms freeze while the browser builds its shader.
+
+## Rocks after their round 10 (2026-12-25)
+
+8 won and 1 tied of 12, 7.9 (7.5 before). Hits, gold, crystal, scale, two breaks and the smash win: leave
+them. Two losses are against our own mockup, one against CYGNI's explosion. The lead's frames are
+`lead-look/k11/dmg.jpg` and `lead-look/k11/lost.jpg` in the lead's scratchpad.
+
+1. **The last stage keeps its body.** At 69% rubble is the best rock we have: dark mass, lit side, fire
+   at the wound. At 7% it is an even orange net, and ice an even white one: light, shade and
+   planes are gone exactly when the pilot stares at it. The lead asked for a stage "no one can miss",
+   and more cracks everywhere was the wrong answer. Instead:
+   - Cracks grow **out from where the bolts struck**, never evenly. Two to four deep, wide fissures
+     with walls and hot light down inside; thin hairlines elsewhere; at least half of every face whole.
+   - Light sits in the depth of a fissure and spills only onto its edges. Facet shading, the shadow
+     side and the rim stay the strongest thing at every health.
+   - In the last two hits the rock opens into **two to four slabs with real gaps**, shifting and
+     trembling against each other, and the break then parts along those same lines.
+   - *Check:* at 10% health, in greyscale, each mineral shows a light side, a dark side and three planes.
+2. **Ice and rubble against the mockup** (`mockups/in-game-scout-scan-contours-2.webp`):
+   - Ice is a slab with thick white seams and a black lower half. Make the body rounder and chunkier,
+     vary vein width from hair to thread with few thick ones, let the lit top fall off gradually, and
+     lift the shadow side to a deep blue that still shows its planes. Rim the whole outline, uneven.
+   - Rubble's seams are blotches and its lower third is lost in its own black halo. Thin, connected
+     seams; a faint cool light under the shadow side; a halo no darker than the ground's own shade.
+3. **Fragments die like their parent.** Now a glowing chunk becomes dull crumbs within four frames.
+   Crumbs keep the lit faces and color, then cool, shrink and scatter over 300 to 500 ms.
+4. **What can hurt looks it.** The judge lost 25 hull to a piece that looked like harmless debris. A
+   dangerous fragment has a heavy outline and hot rim; chips are smaller, dimmer and soon gone.
+5. **Explosion depth, metal and rubble first.** CYGNI's fire has a white core, rolling lobes lit from
+   inside, soot with fire behind it, long smoking trails and embers that linger, for about 2 s. Ours is
+   a few round orange puffs. Give the puffs self-shadow and inner light, add trails to the largest
+   chunks, cast light on neighbors and hulls. Never white over the pilot's ship for more than 0.1 s.
+6. **Small rocks get simpler:** under about radius 25, no inner edge lines, three value shapes and a rim.
+   Big crystals get a deep violet shadow side and moving glints; one read as a paper cut-out.
+7. **Ice on bright ground:** a darker outer edge and near-white key rim. The floor's round 10 is
+   darker (402734d8): merge `gauntlet/aaa-2-5d-p1-floor` into a throwaway to judge there.
+8. **Freezes:** the rocks' line in "Freezes handed to each piece" above.
+
+## The floor after its round 10 (2026-12-25)
+
+12 of 12 again, 8.0 (8.5 before, by a different judge who flew the real belt). The bend, the lock, the dimming,
+the danger red and Town Square are praised. The ground is right when empty and too loud when full.
+Look at `lead-look/f10/leg.jpg` in the lead's scratchpad: the left half is zebra stripes as bright as
+the rocks. **Judge yourself in the real belt with three pilots and ten or more rocks in view.**
+
+1. **Three steps of brightness, always.** Peak of an ordinary line or lit band: 55 to 60% of the peak of the
+   rocks and hulls on screen. Near-white belongs only to the locked rail and the line under each ship.
+   - Where contours bunch, fade every second and third minor line and compress the contrast between
+     bands, so a steep slope reads as one shaded slope and not as stripes. Zoomed out, more of them go.
+   - Keep the depth: this is about the *lines and lit bands in crowds*. Do not darken the fill again,
+     and keep one lit form and one deep basin in each frame. Overall figures stay at round 10's.
+   - *Check:* in the belt frame, 99th percentile of the ground under 140 of 255 with rocks near 220.
+2. **Rocks and ships press the ground down.** A wider, softer contact shade that also dims the lines
+   round their outline, twice as strong behind ice. Same rule as the ships' pool: no visible edge, and
+   take the darker where two meet.
+3. **The release pays off.** The line whips back like a plucked string, a flare leaves the nose and the
+   ground recoils once behind the ship: about two thirds of the lock's strength, never more.
+4. **The rail behind the ship is one smooth curve.** It kinks like a coarse polyline, worst on a phone.
+5. **Speed without a lock:** the wake's streamlines grow with speed, so slow and fast differ.
+6. **Faults:** teal rail light lands on Town Square's panels as hard patches: hide it under the deck. Soft
+   black smudges on plateaus look like burns: give them a lit rim, or delete them. At critical hull
+   the red edge flattens the outer ground: agree with the HUD's owner, and tint only the outer tenth.
+7. **Close up the ground is thin.** Sparse, quiet detail that shows only where a ship's or furnace's light
+   passes over it. If it is visible in unlit ground, it is too strong.
+8. **Say why a lock is refused.** Light the line that would be caught, faintly, before the press. On a
+   refusal that line flickers once in red. (The rule itself does not change here.)
+
+**For the gameplay wave, not this piece:** eight of nine rides in the belt ended within 1.1 to 2.6 s, mostly
+by hitting a rock, and a lock took up to seven tries. The signature move has to pay: a riding ship
+shoulders small rocks aside, the ride takes the clearer direction, and the warning comes earlier.

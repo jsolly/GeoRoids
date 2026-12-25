@@ -297,8 +297,6 @@ const MATERIAL_LOOK = {
   /** The heat-soaked lining of an engine bell: amber at idle, near white at full thrust. */
   emberColor: [1, 0.42, 0.1] as Rgb,
   emberGain: 1.5,
-  lampColor: [0.12, 0.92, 0.86] as Rgb,
-  lampGain: 1.7,
 } as const;
 
 /** A loaded cargo cell: a gold crate (the loot color) that glows faintly, brighter as the full hold pulses. */
@@ -349,7 +347,7 @@ export function resolveSurface(
       out.base[c] = 0;
       out.emissive[c] =
         id * MATERIAL_LOOK.trimGain * Math.min(1, glow * MATERIAL_LOOK.trimGlowScale);
-    } else if (material === 6 || material === 15) {
+    } else if (material === 6) {
       out.base[c] = id ** MATERIAL_LOOK.paintPower * albedo * tone;
       out.emissive[c] = 0;
     } else if (material === 7) {
@@ -374,9 +372,6 @@ export function resolveSurface(
     } else if (material === 13) {
       out.base[c] = MATERIAL_LOOK.liveryBase[c] * tone;
       out.emissive[c] = 0;
-    } else if (material === 14) {
-      out.base[c] = MATERIAL_LOOK.lampColor[c] * 0.12;
-      out.emissive[c] = MATERIAL_LOOK.lampColor[c] * MATERIAL_LOOK.lampGain * glow;
     } else {
       out.base[c] = id * albedo * tone;
       out.emissive[c] = 0;
@@ -389,13 +384,13 @@ export function resolveSurface(
         ? MATERIAL_LOOK.glassGloss
         : material === 4
           ? MATERIAL_LOOK.metalGloss
-          : material === 6 || material === 13 || material === 15
+          : material === 6 || material === 13
             ? MATERIAL_LOOK.paintGloss
             : material === 8
               ? MATERIAL_LOOK.cargoGloss
               : material === 9
                 ? MATERIAL_LOOK.accentGloss
-                : material === 10 || material === 11 || material === 14
+                : material === 10 || material === 11
                   ? MATERIAL_LOOK.ceramicGloss
                   : material === 12
                     ? 0
@@ -447,7 +442,7 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 5.0) {
     base = vec3(0.0);
     emissive = identity * ${glslFloat(MATERIAL_LOOK.trimGain)} * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
-  } else if (material == 6.0 || material == 15.0) {
+  } else if (material == 6.0) {
     base = pow(identity, vec3(${glslFloat(MATERIAL_LOOK.paintPower)})) * albedo * tone;
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
   } else if (material == 7.0) {
@@ -472,10 +467,6 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 13.0) {
     base = ${glslVec3(MATERIAL_LOOK.liveryBase)} * tone;
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
-  } else if (material == 14.0) {
-    base = ${glslVec3(MATERIAL_LOOK.lampColor)} * 0.12;
-    surfaceGloss = ${glslFloat(MATERIAL_LOOK.ceramicGloss)};
-    emissive = ${glslVec3(MATERIAL_LOOK.lampColor)} * ${glslFloat(MATERIAL_LOOK.lampGain)} * glow;
   } else {
     base = identity * albedo * tone;
   }

@@ -1,1 +1,0 @@
-cd /tmp/claude-0/s/855914813762/scratchpad/p1r8/gb;  node build.mjs /home/user/wt-p1-floor new; PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers flock ../../harness.lock node dump.mjs >/dev/null 2>&1; cd out; python3 ../diff.py d-off.png d-on.png d.jpg 2>/dev/null || /tmp/claude-0/s/855914813762/scratchpad/wmvenv/bin/python ../diff.py d-off.png d-on.png d.jpg

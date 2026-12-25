@@ -32,7 +32,6 @@ function sceneCapacity(phone: boolean): SceneCapacity {
     lines: 2048,
     ribbonSegments: 8192,
     surges: 4096,
-    heaves: 1024,
     particles: phone ? PARTICLE_CAPS.phone : PARTICLE_CAPS.desktop,
   };
 }
@@ -65,7 +64,6 @@ export class WorldRenderer {
     lines: 0,
     ribbons: 0,
     surges: 0,
-    heaves: 0,
   };
   private droppedReported = false;
   /** Whether the programs have been drawn once at a real size (see `warmOnce`). */
@@ -229,8 +227,7 @@ export class WorldRenderer {
         frame.droppedRocks +
         frame.droppedLines +
         frame.droppedRibbons +
-        frame.droppedSurges +
-        frame.droppedHeaves ===
+        frame.droppedSurges ===
       0
     ) {
       return;
@@ -240,7 +237,6 @@ export class WorldRenderer {
     this.dropped.lines += frame.droppedLines;
     this.dropped.ribbons += frame.droppedRibbons;
     this.dropped.surges += frame.droppedSurges;
-    this.dropped.heaves += frame.droppedHeaves;
     if (this.droppedReported) {
       return;
     }
@@ -255,7 +251,6 @@ export class WorldRenderer {
         droppedLines: frame.droppedLines,
         droppedRibbons: frame.droppedRibbons,
         droppedSurges: frame.droppedSurges,
-        droppedHeaves: frame.droppedHeaves,
         capacity: { ...frame.capacity },
       }
     );

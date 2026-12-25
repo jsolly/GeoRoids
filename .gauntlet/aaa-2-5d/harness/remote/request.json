@@ -4,21 +4,21 @@
     {
       "id": "play",
       "runner": "macos-15",
-      "minutes": 40
+      "minutes": 15
     }
   ],
-  "port": 4340,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone'",
-  "askedAt": 1798180829400,
+  "command": "'bash' 'go.sh'",
+  "askedAt": 1798180849547,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-aud12-play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/freezes/glasstest",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-aud12-play"
+      "/tmp/claude-0/s/855914813762/scratchpad/freezes/glasstest"
     ],
     "links": [
       [
-        "/home/user/wt-audio",
+        "/home/user/wt-speed-draw",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "b4d897b8fc02e6157d59b43dce2d346ae3bd40e8"
+  "target": "e56be839787fc084e9788109237cd31df86d7308 with uncommitted edits"
 }

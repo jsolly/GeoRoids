@@ -7,18 +7,18 @@
       "minutes": 15
     }
   ],
-  "port": null,
+  "port": 4480,
   "stackArgs": [],
-  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"c\",\"launch\":1.22},{\"name\":\"d\",\"launch\":1.32},{\"name\":\"e\",\"launch\":1.5},{\"name\":\"f\",\"launch\":1.75},{\"name\":\"g\",\"launch\":1.95},{\"name\":\"g2\",\"launch\":2.2},{\"name\":\"hc\",\"kit\":\"hauler\",\"launch\":1.23},{\"name\":\"hd\",\"kit\":\"hauler\",\"launch\":1.4},{\"name\":\"he\",\"kit\":\"hauler\",\"launch\":1.7}]'",
-  "askedAt": 1798189561727,
+  "command": "'node' 'find.mjs'",
+  "askedAt": 1798189586934,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/find",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+      "/tmp/claude-0/s/855914813762/scratchpad/p14-r10/find"
     ],
     "links": [
       [
-        "/home/user/wt-p15-title",
+        "/home/user/wt-p14-hud",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "f88135fcb90a99fb30b64be541b7767974838796 with uncommitted edits"
+  "target": "f6ee2b80130477ee75ae54bfcaac32aee83c55b0 with uncommitted edits"
 }

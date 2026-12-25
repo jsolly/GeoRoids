@@ -33,7 +33,7 @@ export interface StageMesh {
 }
 
 /** The dark core a rock's blocks stand in takes the darkest tone, and none of its borders burn. */
-export const CORE_TONE = 0;
+const CORE_TONE = 0;
 /** A border lies on the face across it to within this, in rock radii. */
 const ON_FACE = 1e-6;
 

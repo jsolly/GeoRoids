@@ -21,7 +21,7 @@ jobs:
       # Public repositories share a pool of concurrent runners; leave some for CI and other agents.
       max-parallel: 8
       matrix:
-        job: [{"id":"command-brakep","runner":"ubuntu-24.04-arm","minutes":60},{"id":"command-brakel","runner":"ubuntu-24.04-arm","minutes":60},{"id":"command-near","runner":"ubuntu-24.04-arm","minutes":60},{"id":"command-lock","runner":"ubuntu-24.04-arm","minutes":60},{"id":"command-dock","runner":"ubuntu-24.04-arm","minutes":60},{"id":"command-menu","runner":"ubuntu-24.04-arm","minutes":60},{"id":"command-wreck","runner":"ubuntu-24.04-arm","minutes":60},{"id":"command-taps","runner":"ubuntu-24.04-arm","minutes":60},{"id":"command-hop","runner":"ubuntu-24.04-arm","minutes":60},{"id":"command-tow","runner":"ubuntu-24.04-arm","minutes":60}]
+        job: [{"id":"command-wide-sound-session","runner":"ubuntu-24.04-arm","minutes":70},{"id":"command-phone-sound-session","runner":"ubuntu-24.04-arm","minutes":70},{"id":"command-wide-fly-cruise","runner":"ubuntu-24.04-arm","minutes":70},{"id":"command-wide-mine-chain","runner":"ubuntu-24.04-arm","minutes":70},{"id":"command-wide-tow","runner":"ubuntu-24.04-arm","minutes":70},{"id":"command-phone-tow","runner":"ubuntu-24.04-arm","minutes":70}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { Browser, CDPSession, Locator, Page } from 'playwright';
+import type { Browser, Locator, Page } from 'playwright';
 import { WebSocket } from 'ws';
 import {
   playfield,
@@ -31,7 +31,7 @@ import { WireClient } from '../helpers/wire-client';
  * The game page's query: its Canvas 2D world renderer, the supported fallback that paints the same
  * scene on every machine, so no scenario depends on the GPU, its driver or WebGL2 support.
  */
-export const GAME_QUERY = '?worldRenderer=canvas2d';
+const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
@@ -163,65 +163,6 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
   return map;
 }
 
-/** How far, in radians, `page`'s ship last reported its nose from the way to a point of the page. */
-export async function noseOff(page: Page, point: { x: number; y: number }): Promise<number> {
-  const nose = (await reportedHeadings(page)).at(-1);
-  assert(nose !== undefined, 'The page has reported no heading');
-  const field = await boxOf(playfield(page));
-  // A braked ship stands in the middle of the playfield; headings count up from east, anticlockwise.
-  const bearing = Math.atan2(
-    field.y + field.height / 2 - point.y,
-    point.x - field.x - field.width / 2
-  );
-  return Math.abs(headingChange(nose, bearing));
-}
-
-/** Fingers held on a phone's screen, each down until it is lifted, whatever the others do. */
-export class Fingers {
-  private readonly down = new Map<string, { x: number; y: number; id: number }>();
-  private pressed = 0;
-
-  private constructor(
-    private readonly session: CDPSession,
-    private readonly frames: Frames
-  ) {}
-
-  static async on(page: Page, frames: Frames): Promise<Fingers> {
-    return new Fingers(await page.context().newCDPSession(page), frames);
-  }
-
-  /** Puts `finger` down at a point of the page, where it stays. */
-  async press(finger: string, point: { x: number; y: number }): Promise<void> {
-    this.down.set(finger, { ...point, id: ++this.pressed });
-    await this.send('touchStart', [...this.down.values()]);
-  }
-
-  /** Puts `finger` down on the middle of a control. */
-  async hold(finger: string, control: Locator): Promise<void> {
-    const box = await boxOf(control);
-    await this.press(finger, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
-  }
-
-  async lift(finger: string): Promise<void> {
-    const point = this.down.get(finger);
-    assert(point, `The ${finger} is not on the screen`);
-    this.down.delete(finger);
-    await this.send('touchEnd', [point]);
-  }
-
-  /** Presses a control and lifts at once, with the other fingers still down. */
-  async tap(finger: string, control: Locator): Promise<void> {
-    await this.hold(finger, control);
-    await this.lift(finger);
-  }
-
-  private send(type: 'touchStart' | 'touchEnd', touchPoints: { x: number; y: number }[]) {
-    return this.frames.act(() =>
-      this.session.send('Input.dispatchTouchEvent', { type, touchPoints })
-    );
-  }
-}
-
 /** Every goal of the crew's build order beside the open map, each as its name and count. */
 export async function buildOrderOnMap(page: Page): Promise<string[]> {
   const goals = page.getByRole('region', { name: 'Build order' }).getByRole('listitem');
@@ -241,36 +182,12 @@ export async function closeMap(page: Page, frames: Frames, touch: boolean): Prom
 /** Frames the hangar needs to show or hide: its dialog mounts and unmounts on its next frames. */
 export const HANGAR_FRAMES = 10;
 
-/** Opens the hangar from the title. */
-export async function openHangar(page: Page, frames: Frames): Promise<void> {
+/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
+export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
   await frames.act(() => page.locator('#open-hangar').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
-}
-
-/** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
-export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
-  await openHangar(page, frames);
-  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`).click());
-}
-
-/** Turns the open hangar to one of its inventory tabs. */
-export async function showTab(
-  page: Page,
-  frames: Frames,
-  tab: 'equipment' | 'satellites' | 'cargo'
-): Promise<void> {
-  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-tab="${tab}"]`).click());
-}
-
-/** The inventory's list of what the open tab holds: on a phone, a strip that scrolls sideways. */
-export function inventoryStrip(page: Page): Locator {
-  return page.locator('#hangar-dialog .item-list');
-}
-
-/** One thing in that list, by the inventory's name for it. */
-export function inventoryItem(page: Page, item: string): Locator {
-  return page.locator(`#hangar-dialog [data-hangar-item="${item}"]`);
+  await frames.act(() => hangar.locator(`[data-hangar-slot="${slot}"]`).click());
 }
 
 /** Closes the refit: the modules fly home and the ship's own systems stand again. */
@@ -291,13 +208,6 @@ export function moduleCard(page: Page, module: ShipModuleId): Locator {
 /** The key across a module's card that fits it; it is pressed once that module is fitted. */
 export function fitKey(page: Page, module: ShipModuleId): Locator {
   return page.locator(`#hangar-dialog [data-hangar-module="${module}"]`);
-}
-
-/** A finger on the middle of `target` where it stands on the glass: no scrolling brings it there. */
-export async function tapInPlace(page: Page, frames: Frames, target: Locator): Promise<void> {
-  const box = await target.boundingBox();
-  assert(box, 'The phone does not show what the finger reaches for');
-  await frames.act(() => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2));
 }
 
 /** One figure on a module's card: what the ship would do with it fitted. */
@@ -639,11 +549,6 @@ export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
 }
 
-/** What the radar has marked, such as `Radar 1.0 km: 5 rocks, 3 on screen`. */
-export async function radarReadout(page: Page): Promise<string> {
-  return (await page.locator('#radar-readout').textContent()) ?? '';
-}
-
 /** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */
 export async function hudCalls(page: Page): Promise<{ incoming: string; loss: string }> {
   const [incoming, loss] = await Promise.all(
@@ -701,40 +606,4 @@ export function toolButton(page: Page): Promise<{ tool: string; charge: number }
     tool: button.querySelector('.tool-name')?.textContent?.trim() ?? '',
     charge: Number((button as HTMLElement).style.getPropertyValue('--action-energy')),
   }));
-}
-
-type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
-
-/** Where `part` is drawn on the page. */
-export async function boxOf(part: Locator): Promise<Box> {
-  const box = await part.boundingBox();
-  assert.ok(box, `${part} is not drawn`);
-  return box;
-}
-
-/** Whether no part of one box lies over the other. */
-export function apart(a: Box, b: Box): boolean {
-  return (
-    a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height
-  );
-}
-
-/** Whether `inner` lies inside `outer`, to half a pixel. */
-export function within(inner: Box, outer: Box): boolean {
-  return (
-    inner.x >= outer.x - 0.5 &&
-    inner.y >= outer.y - 0.5 &&
-    inner.x + inner.width <= outer.x + outer.width + 0.5 &&
-    inner.y + inner.height <= outer.y + outer.height + 0.5
-  );
-}
-
-/**
- * Lets a held page's timers run, a millisecond at a time, until `part` shows: for what follows a
- * download, which the page's own clock does not hold. The suite's hang guard is the only ceiling.
- */
-export async function runUntilVisible(page: Page, part: Locator): Promise<void> {
-  while (!(await part.isVisible())) {
-    await page.clock.runFor(1);
-  }
 }

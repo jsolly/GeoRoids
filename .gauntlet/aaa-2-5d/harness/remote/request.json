@@ -2,68 +2,44 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-brakep",
-      "case": "brakep",
+      "id": "command-wide-sound-session",
+      "case": "wide-sound-session",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 40
     },
     {
-      "id": "command-brakel",
-      "case": "brakel",
+      "id": "command-phone-sound-session",
+      "case": "phone-sound-session",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 40
     },
     {
-      "id": "command-near",
-      "case": "near",
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 40
     },
     {
-      "id": "command-lock",
-      "case": "lock",
+      "id": "command-wide-mine-chain",
+      "case": "wide-mine-chain",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 40
     },
     {
-      "id": "command-dock",
-      "case": "dock",
+      "id": "command-wide-tow",
+      "case": "wide-tow",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 40
     },
     {
-      "id": "command-menu",
-      "case": "menu",
+      "id": "command-phone-tow",
+      "case": "phone-tow",
       "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-wreck",
-      "case": "wreck",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-taps",
-      "case": "taps",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-hop",
-      "case": "hop",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
-    },
-    {
-      "id": "command-tow",
-      "case": "tow",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 30
+      "minutes": 40
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts tests/game/probe.test.ts | grep -v snapshotAck",
-  "askedAt": 1798191864520,
-  "target": "a56e624d268939b3497eba1886b6e61f143d47d9 with uncommitted edits"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
+  "askedAt": 1798191897594,
+  "target": "fdeb6465af15e59678843c09b01156c4c5045b85"
 }

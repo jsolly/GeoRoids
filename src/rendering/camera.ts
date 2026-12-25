@@ -6,12 +6,9 @@
  * contour capture keep using the ship-centered projection plus the published
  * ship offset (`shipScreenOffset`).
  *
- * The local ship always stays inside the central 30% of the screen: the framing offset is clamped
- * to 12.5% of the viewport on each axis, which leaves its long hull room to swing. A wide Scan view also never reaches
+ * The local ship always stays inside the central 30% of the screen: the framing
+ * offset is clamped to 15% of the viewport on each axis. A wide Scan view also never reaches
  * past `VIEW_REACH`, where the server's rocks end: the speed zoom and the framing give way.
- *
- * One view leaves that box: a pilot who has just arrived at Town Square and not flown off yet sees
- * the whole of it beside their ship (`arriveBeside`), on any screen that can hold both.
  */
 
 import { VIEW_REACH, widestViewZoom } from './playfieldCamera';
@@ -47,15 +44,7 @@ const CAMERA_TUNING = {
   lockZoomOut: 0.09,
   zoomEaseMs: 550,
   /** The ship's framing offset never exceeds this share of the viewport per axis. */
-  centralBox: 0.125,
-  /** Room kept round the ship, and past the far edge of the place it arrives beside, in world units. */
-  besideRoom: 64,
-  besideEdge: 30,
-  /** Farther than this from the place, in world units, an arrival has nothing to be shown beside. */
-  besideReach: 300,
-  /** Speed that ends the arrival's view, as a share of cruise, and how gently it ends. */
-  besideSpeed: 0.04,
-  besideMs: 420,
+  centralBox: 0.15,
   shakeFrequencyHz: 26,
   maxShakes: 8,
 } as const;
@@ -75,29 +64,6 @@ function framingLimit(span: number): number {
   return Math.max(0, Math.min(span * CAMERA_TUNING.centralBox, VIEW_REACH - span / 2));
 }
 
-/** Somewhere to frame together with the ship. */
-interface Landmark {
-  readonly x: number;
-  readonly y: number;
-  readonly radius: number;
-}
-
-/**
- * How far the view's center moves from the ship, along one axis, to hold both it and a landmark
- * `away` from it in a view `span` long: as little as will do, or to the middle of the two.
- */
-function besideOffset(away: number, radius: number, span: number): number {
-  const room = CAMERA_TUNING.besideRoom;
-  const reach = radius + CAMERA_TUNING.besideEdge;
-  const [low, high] = [Math.min(-room, away - reach), Math.max(room, away + reach)];
-  const half = span / 2;
-  if (high - low > span) {
-    // Too long for the screen: the ship stays whole.
-    return Math.max(room - half, Math.min(half - room, (low + high) / 2));
-  }
-  return Math.max(high - half, Math.min(low + half, 0));
-}
-
 export class PresentationCamera {
   private followX = 0;
   private followY = 0;
@@ -106,10 +72,6 @@ export class PresentationCamera {
   private leadX = 0;
   private leadY = 0;
   private speedZoom = 1;
-  private landmark: Landmark | null = null;
-  /** How much of the arrival's view is left: it eases out once the pilot flies. */
-  private besideShare = 0;
-  private leaving = false;
   private initialized = false;
   private readonly shakes: Shake[] = [];
   private shakeX = 0;
@@ -148,13 +110,6 @@ export class PresentationCamera {
     this.leadX = 0;
     this.leadY = 0;
     this.initialized = true;
-  }
-
-  /** The pilot arrives beside `landmark`: show both until they fly off. */
-  arriveBeside(landmark: Landmark): void {
-    this.landmark = landmark;
-    this.besideShare = 1;
-    this.leaving = false;
   }
 
   /**
@@ -246,32 +201,14 @@ export class PresentationCamera {
     const zoom = Math.max(baseZoom * this.speedZoom, widestViewZoom(width, height));
     // Framing offset of the view center from the ship, in world units, clamped so the
     // ship stays inside the central box of the screen and the view inside its reach.
-    const steadyX = this.followX - target.x + this.leadX;
-    const steadyY = this.followY - target.y + this.leadY;
+    let frameX = this.followX - target.x + this.leadX + this.shakeX / zoom;
+    let frameY = this.followY - target.y + this.leadY + this.shakeY / zoom;
     const limitX = framingLimit(width / zoom);
     const limitY = framingLimit(height / zoom);
-    let frameX = Math.max(-limitX, Math.min(limitX, steadyX));
-    let frameY = Math.max(-limitY, Math.min(limitY, steadyY));
-    // A shake moves the picture and never the aim, or a held finger's heading would shake with it.
-    const shakenX = Math.max(-limitX, Math.min(limitX, steadyX + this.shakeX / zoom)) - frameX;
-    const shakenY = Math.max(-limitY, Math.min(limitY, steadyY + this.shakeY / zoom)) - frameY;
-    const landmark = this.landmark;
-    if (landmark) {
-      const [awayX, awayY] = [landmark.x - target.x, landmark.y - target.y];
-      this.leaving ||=
-        speedShare > CAMERA_TUNING.besideSpeed ||
-        Math.hypot(awayX, awayY) > CAMERA_TUNING.besideReach;
-      if (this.leaving) {
-        this.besideShare *= Math.exp(-dt / CAMERA_TUNING.besideMs);
-      }
-      frameX += besideOffset(awayX, landmark.radius, width / zoom) * this.besideShare;
-      frameY += besideOffset(awayY, landmark.radius, height / zoom) * this.besideShare;
-      if (this.besideShare < 0.002) {
-        this.landmark = null;
-      }
-    }
-    this.frameState.centerX = target.x + frameX + shakenX;
-    this.frameState.centerY = target.y + frameY + shakenY;
+    frameX = Math.max(-limitX, Math.min(limitX, frameX));
+    frameY = Math.max(-limitY, Math.min(limitY, frameY));
+    this.frameState.centerX = target.x + frameX;
+    this.frameState.centerY = target.y + frameY;
     this.frameState.zoom = zoom;
     this.frameState.effectsTime = this.effectsClock;
     this.offset.x = -frameX * zoom;
@@ -279,13 +216,12 @@ export class PresentationCamera {
     return this.frameState;
   }
 
-  /** Where the local ship sits relative to the screen center, in CSS pixels, any shake aside. */
+  /** Where the local ship sits relative to the screen center, in CSS pixels. */
   shipScreenOffset(): Readonly<{ x: number; y: number }> {
     return this.offset;
   }
 
   reset(): void {
-    this.landmark = null;
     this.initialized = false;
     this.shakes.length = 0;
     this.shakeX = 0;

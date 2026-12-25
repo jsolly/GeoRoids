@@ -1,5 +1,5 @@
 /**
- * Render every GeoRoids sound and music file from code.
+ * Render every GeoRoids sound and music file, from code and the recorded drum hits in `drums/`.
  *
  *   npm run sounds:generate                 render all assets into public/audio
  *   npm run sounds:generate -- --only laser-scout,title
@@ -114,6 +114,7 @@ function lowEndFloor(
     return BODY_FLOOR_HZ;
   }
   const impacts: readonly SfxAssetId[] = [
+    'impact-front',
     'impact-sub',
     'chip-thump',
     'break-boom',
@@ -200,13 +201,13 @@ function padLoop(bus: Stereo): Stereo {
 
 type Encoding = { channels: 1 | 2; vbrQuality: number };
 
-/** The score's cores are mono, and its pads and rooms forgive a coarser coder than a hit does. */
+/** The score's drums are mono, and its pads and rooms forgive a coarser coder than a hit does. */
 function encodingOf(id: AssetId): Encoding {
   if (id in SFX_ASSETS) {
     return { channels: 2, vbrQuality: 2 };
   }
   if (assetSpec(id).kind === 'phrase') {
-    return { channels: id.endsWith('-core') ? 1 : 2, vbrQuality: 7 };
+    return { channels: id.endsWith('-kit') ? 1 : 2, vbrQuality: 7 };
   }
   return { channels: 2, vbrQuality: 4 };
 }

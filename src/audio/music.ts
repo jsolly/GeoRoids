@@ -1,5 +1,5 @@
 /**
- * The score: a title theme on the start screen and, in flight, four written
+ * The score: a title theme on the start screen and, in flight, five written
  * sections (`scoreSheet.ts`) that `scoreState.ts` chooses between.
  *
  * A section plays as a deck: eight-bar phrases queued end to end on the audio clock, each ringing on
@@ -76,17 +76,42 @@ import { planBoundPlayback } from './spatialAudio';
 const SECTION_LEVEL: Record<ScoreSection, number> = {
   explore: 0.34,
   home: 0.36,
-  work: 0.5,
-  danger: 0.68,
+  work: 0.45,
+  haul: 0.42,
+  danger: 0.6,
+};
+/**
+ * How much of a section is its drums, over the balance it was rendered with: while the pilot fires and tows the world
+ * fills the same highs the hats live in, so there the drums come up and the band makes the room.
+ */
+const KIT_LEAN: Record<ScoreSection, number> = {
+  explore: 1,
+  home: 1,
+  work: 1.9,
+  haul: 1.4,
+  danger: 1.25,
+};
+const BAND_LEAN: Record<ScoreSection, number> = {
+  explore: 1,
+  home: 1,
+  work: 0.72,
+  haul: 0.95,
+  danger: 0.9,
 };
 /** Quieter sections let a louder one in at once, and wait for its bar line on the way down. */
-const SECTION_ORDER: Record<ScoreSection, number> = { explore: 0, home: 0, work: 1, danger: 2 };
+const SECTION_ORDER: Record<ScoreSection, number> = {
+  explore: 0,
+  home: 0,
+  work: 1,
+  haul: 1,
+  danger: 2,
+};
 /** The lift moves in steps this big, so a trembling line never re-schedules the band every look. */
 const LIFT_STEP = 0.1;
-/** How much of each layer a complete build takes away, on top of its lows: the kit goes, the harmony hangs on. */
-const BUILD_CUT: Record<ScoreLayer, number> = { core: 0.85, bed: 0.25, lift: 0.7 };
-/** And how much a line at its limit on the heaviest rock takes: the haul is heard in its cable. */
-const STRAIN_CUT: Record<ScoreLayer, number> = { core: 0.8, bed: 0.7, lift: 0.85 };
+/** How much of each layer a complete build takes away, on top of its lows: a step back, never a stop: the hole just before the hit is the engine's (`openHole`). */
+const BUILD_CUT: Record<ScoreLayer, number> = { kit: 0.3, bed: 0.15, lift: 0.3 };
+/** And how much a line at its limit on the heaviest rock takes: the pads and the tune make way for the cable, and the drums pull on. */
+const STRAIN_CUT: Record<ScoreLayer, number> = { kit: 0, bed: 0.6, lift: 0.3 };
 /**
  * The title theme sits level with a working score and 4 dB under danger: the
  * loudest thing in a session is something the player does in it.
@@ -270,7 +295,7 @@ const LANDING_FILL = 0.45;
 const RETURN_FILL = 0.4;
 /** The slam danger enters on. */
 const SLAM_LEVEL = 0.6;
-/** A phrase's own fill, at the level of the core it belongs to. */
+/** A phrase's own fill, at the level of the kit it belongs to. */
 const PHRASE_FILL = 0.8;
 /** Bars the whole band plays for after a big outcome brings it back. */
 const PAYOFF_BARS = 2;
@@ -311,6 +336,14 @@ interface PlayingPhrase {
   sources: AudioBufferSourceNode[];
 }
 
+const newForm = (): Record<ScoreSection, number> => ({
+  explore: 0,
+  home: 0,
+  work: 0,
+  haul: 0,
+  danger: 0,
+});
+
 let title: Loop | null = null;
 /** The context the title's files were last asked for in. */
 let titleAwaited: BaseAudioContext | undefined;
@@ -323,7 +356,7 @@ let leaving: Deck | null = null;
 /** Every deck plays through this gate, which a drop closes. */
 let gate: GainNode | null = null;
 /** How many phrases each section has played this flight: where its form goes on when it returns. */
-let turns: Record<ScoreSection, number> = { explore: 0, home: 0, work: 0, danger: 0 };
+let turns = newForm();
 let tick: ReturnType<typeof setInterval> | undefined;
 let wanted: 'title' | 'score' | null = null;
 const lastStinger = new Map<StingerId, number>();
@@ -476,10 +509,11 @@ function layerLevels(state: ScoreState, section: ScoreSection): Record<ScoreLaye
   const lift = Math.round(state.lift / LIFT_STEP) * LIFT_STEP;
   const level = (layer: ScoreLayer): number =>
     SECTION_LEVEL[section] *
+    (layer === 'kit' ? KIT_LEAN : BAND_LEAN)[section] *
     (layer === 'lift' ? lift : 1) *
     (1 - BUILD_CUT[layer] * state.build) *
     (1 - STRAIN_CUT[layer] * Math.round(state.strain * 4) * 0.25);
-  return { core: level('core'), bed: level('bed'), lift: level('lift') };
+  return { kit: level('kit'), bed: level('bed'), lift: level('lift') };
 }
 
 /** The deck whose beats a listener hears at context time `at`. */
@@ -565,8 +599,8 @@ function queuePhrase(mixer: Mixer, target: Deck): void {
   const startsAt = target.endsAt;
   const rests = next ? [...plan.rests] : [];
   if (plan.fill !== null) {
-    rests.push({ layer: 'core', from: SCORE_PHRASE_BARS - 0.25, to: SCORE_PHRASE_BARS });
-    playFill(mixer, plan.fill, startsAt + SCORE_PHRASE_SECONDS, PHRASE_FILL, target.layers.core);
+    rests.push({ layer: 'kit', from: SCORE_PHRASE_BARS - 0.25, to: SCORE_PHRASE_BARS });
+    playFill(mixer, plan.fill, startsAt + SCORE_PHRASE_SECONDS, PHRASE_FILL, target.layers.kit);
   }
   const sources = SCORE_LAYERS.map((layer) => {
     const source = context.createBufferSource();
@@ -635,7 +669,7 @@ function enterSection(
   deck = {
     section,
     out,
-    layers: { core: fader('core'), bed: fader('bed'), lift: fader('lift') },
+    layers: { kit: fader('kit'), bed: fader('bed'), lift: fader('lift') },
     levels,
     startsAt: at,
     endsAt: at,
@@ -684,7 +718,7 @@ function followGame(hitIn?: number): void {
   }
   const state = readScoreState();
   const now = mixer.context.currentTime;
-  mixer.holdBreath(state.build, hitIn);
+  mixer.holdBreath(Math.max(0, 2 * state.build - 1), hitIn);
   if (deck.endsAt - now < QUEUE_AHEAD_SECONDS) {
     queuePhrase(mixer, deck);
   }
@@ -1104,7 +1138,7 @@ function startsWithPage(): boolean {
 
 function onPlayViewOff(): void {
   launching = false;
-  turns = { explore: 0, home: 0, work: 0, danger: 0 };
+  turns = newForm();
   resetMusicThreats();
   resetScoreState();
   sync();

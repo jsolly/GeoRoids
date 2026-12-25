@@ -19,14 +19,32 @@ import { planBoundPlayback } from './spatialAudio';
 /** Total simultaneous one-shot voices; past this the least important oldest yields. */
 const MAX_VOICES = 32;
 const STEAL_FADE_SECONDS = 0.03;
-/** The gap a break lands in: how far the beds step down and for how long, and the shots too young to cut, s. */
-const HUSH_DB = 9;
-const HUSH_HOLD_SECONDS = 0.16;
-const HUSH_SPARES_SECONDS = 0.12;
-/** The deeper one a towed rock's smash lands in, dB. It opens for the time left to the blow, with this much to spare, s. */
-const SMASH_HUSH_DB = 14;
-const SMASH_HUSH_SPARE = 0.12;
-const SMASH_CHOKES = ['tow-latch', 'tow-creak', 'tow-twang', 'pass-by', 'bank-whoosh'] as const;
+/** The shots too young to cut when a break lands on them, s. */
+const CHOKE_SPARES_SECONDS = 0.12;
+/** The share of a cue's duck that a quick repeat takes (`duckRestSeconds`). */
+const REPEAT_DUCK = 0.35;
+/**
+ * The hole a great blow lands in: how far everything steps down, dB, and what it is held open past the
+ * predicted contact, s, for the server's word of the hit to arrive. A blow that never comes lets it close again softly.
+ */
+const HOLE_DB = 14;
+const HOLE_SPARE_SECONDS = 0.07;
+/** Whatever is still sounding of these when it opens is cut: the pilot's own small noises and all of the crew's. */
+const HOLE_CHOKES = [
+  'shot',
+  'mining-hit',
+  'rock-stress',
+  'tow-latch',
+  'tow-creak',
+  'tow-twang',
+  'pass-by',
+  'bank-whoosh',
+  'wing-shot',
+  'wing-hit',
+  'wing-break',
+] as const;
+/** And these do not start inside it. */
+const HOLE_SILENCES: ReadonlySet<CueId> = new Set<CueId>(['wing-shot', 'wing-hit', 'wing-break']);
 
 /** One cue as heard: every layer's source behind one level, muffle and pan. */
 interface Voice {
@@ -151,6 +169,8 @@ class SoundEngine {
   private readonly lastVariant = new Map<SfxAssetId, number>();
   private scoreSettled = false;
   private worldHeld = false;
+  /** Context time until which a hole is held open for a great blow. */
+  private holeUntil = 0;
 
   /** Session start: begin decoding every effect so the first shot is ready. */
   preload(mixer: Mixer): void {
@@ -176,6 +196,12 @@ class SoundEngine {
       return false;
     }
     const context = mixer.context;
+    if (HOLE_SILENCES.has(cue) && context.currentTime < this.holeUntil) {
+      return false;
+    }
+    if (spec.skips !== undefined && Math.random() < spec.skips) {
+      return false;
+    }
     const size = clamp01(options.intensity ?? 1);
     const wear = clamp01(options.progress ?? 0);
     const layers = layersOf(spec)
@@ -200,8 +226,13 @@ class SoundEngine {
     if (!this.makeRoom(cue, spec)) {
       return false;
     }
+    const duckShare = this.duckShare(cue, spec, now);
     this.lastPlay.set(cue, now);
     this.choke(spec.chokes ?? []);
+    if (spec.duckRestSeconds !== undefined) {
+      // One of a run cuts the tail of the one before it, so each stands clear; two at once both sound.
+      this.choke([cue], now - CHOKE_SPARES_SECONDS);
+    }
     const sway = (Math.random() * (spec.swayMs ?? 0)) / 1000;
     const startAt =
       now + Math.min(MAX_DELAY_SECONDS, Math.max(0, options.delaySeconds ?? 0) + sway);
@@ -210,7 +241,9 @@ class SoundEngine {
     const jitter = (Math.random() * 2 - 1) * spec.gainJitterDb;
     const gain = context.createGain();
     gain.gain.value =
-      dbToGain(spec.gainDb + (options.levelDb ?? 0) + jitter) * plan.volumeScale * intensity;
+      dbToGain(spec.gainDb + (options.levelDb ?? 0) + jitter - (spec.farDb ?? 0) * plan.distance) *
+      plan.volumeScale *
+      intensity;
     const nodes: AudioNode[] = [gain];
     let tail: AudioNode = gain;
     const cutoff = Math.min(
@@ -256,14 +289,19 @@ class SoundEngine {
       const source = context.createBufferSource();
       source.buffer = buffer;
       // Each layer draws its own pitch, so a crack, a body and a tail never repeat as one shape.
-      const semitones =
-        options.semitones ??
-        (Math.random() * 2 - 1) * spec.pitchJitter +
-          rise +
-          lerp(layer.sizePitch, size) +
-          lerp(layer.wearPitch, wear);
+      const semitones = layer.tuned?.(options)
+        ? (options.tune ?? 0)
+        : (options.semitones ??
+          (Math.random() * 2 - 1) * spec.pitchJitter +
+            rise +
+            lerp(layer.sizePitch, size) +
+            lerp(layer.wearPitch, wear));
       source.playbackRate.value = 2 ** (semitones / 12);
-      const level = layer.gainDb + lerp(layer.sizeGainDb, size) + lerp(layer.wearGainDb, wear);
+      const level =
+        layer.gainDb +
+        lerp(layer.sizeGainDb, size) +
+        lerp(layer.wearGainDb, wear) +
+        (layer.mineralGainDb?.[options.material ?? 'rubble'] ?? 0);
       if (level === 0) {
         source.connect(gain);
       } else {
@@ -286,7 +324,11 @@ class SoundEngine {
     }
     this.voices.push(voice);
     if (spec.duck && plan.volumeScale > 0.4) {
-      mixer.duckBeds(spec.duck[0] * plan.volumeScale, spec.duck[1], startAt);
+      mixer.duckBeds(
+        spec.duck[0] * plan.volumeScale * duckShare,
+        spec.duck[1] * duckShare,
+        startAt
+      );
     }
     if (spec.muffle) {
       mixer.muffle(spec.muffle[0], spec.muffle[1]);
@@ -301,31 +343,18 @@ class SoundEngine {
   }
 
   /**
-   * The pilot's bolt is about to break a rock: the tails of the shots and chips before it are cut
-   * and every bed steps down, so the break lands in a gap. Only voices older than
-   * `HUSH_SPARES_SECONDS` go; a point-blank shot is still heard.
+   * A great blow lands in `seconds` (a towed rock's smash, a colossal rock's break, a ram that costs
+   * hull): the score, its bass, the loops and the crew are gone until it does, so it is a door opening
+   * rather than one more thing on the pile.
    */
-  hushForBreak(): void {
+  openHole(seconds: number): void {
     const mixer = getRunningMixer();
     if (!mixer) {
       return;
     }
-    const { currentTime } = mixer.context;
-    this.choke(
-      CUES['rock-break'].chokes.filter((cue) => cue !== 'rock-stress'),
-      currentTime - HUSH_SPARES_SECONDS
-    );
-    mixer.duckBeds(HUSH_DB, HUSH_HOLD_SECONDS);
-  }
-
-  /**
-   * The cargo is about to strike, `seconds` from now: the score, its bass, the rumble of the tow and
-   * the tails of its creaks are gone until it does, so the smash is a door opening rather than one
-   * more thing on the pile.
-   */
-  hushForSmash(seconds: number): void {
-    this.choke(SMASH_CHOKES);
-    getRunningMixer()?.duckBeds(SMASH_HUSH_DB, seconds + SMASH_HUSH_SPARE);
+    this.choke(HOLE_CHOKES);
+    this.holeUntil = mixer.context.currentTime + seconds + HOLE_SPARE_SECONDS;
+    mixer.duckBeds(HOLE_DB, seconds + HOLE_SPARE_SECONDS);
   }
 
   /** Keep the world's sounds back while the title's launch flies in; they return behind its landing. */
@@ -363,8 +392,15 @@ class SoundEngine {
     for (const loop of [...this.loops]) {
       loop.stop(0.01);
     }
+    this.holeUntil = 0;
     this.lastPlay.clear();
     this.lastVariant.clear();
+  }
+
+  /** How much of its duck a cue takes now: all of it, or `REPEAT_DUCK` on the heels of its last play. */
+  private duckShare(cue: CueId, spec: CueSpec, now: number): number {
+    const last = this.lastPlay.get(cue);
+    return last !== undefined && now - last < (spec.duckRestSeconds ?? 0) ? REPEAT_DUCK : 1;
   }
 
   private pickVariant(id: SfxAssetId, count: number): number {

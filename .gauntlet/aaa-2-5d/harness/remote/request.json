@@ -2,56 +2,68 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-radar",
-      "case": "radar",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-wiki",
-      "case": "wiki",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
       "id": "command-universe-map",
       "case": "universe-map",
       "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-hangar",
-      "case": "hangar",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
     },
     {
       "id": "command-tools",
       "case": "tools",
       "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
     },
     {
       "id": "command-multiplayer",
       "case": "multiplayer",
       "runner": "ubuntu-24.04",
-      "minutes": 25
-    },
-    {
-      "id": "command-flight",
-      "case": "flight",
-      "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
     },
     {
       "id": "command-joining",
       "case": "joining",
       "runner": "ubuntu-24.04",
-      "minutes": 25
+      "minutes": 40
+    },
+    {
+      "id": "command-hangar",
+      "case": "hangar",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-flight",
+      "case": "flight",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-wiki",
+      "case": "wiki",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-1",
+      "case": "server-1",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-2",
+      "case": "server-2",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
+    },
+    {
+      "id": "command-server-3",
+      "case": "server-3",
+      "runner": "ubuntu-24.04",
+      "minutes": 40
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; set -o pipefail; case $REMOTE_CASE in server-*) TEST_SUITE=server npx vitest run --config config/testing/vitest.ts --shard=${REMOTE_CASE#server-}/3 2>&1 | tee results/t.log;; wiki) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/wiki 2>&1 | tee results/t.log;; *) npm run build > results/build.log 2>&1 && TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/$REMOTE_CASE.test.ts 2>&1 | tee results/t.log;; esac",
-  "askedAt": 1798175895420,
-  "target": "e51fb86a827a11370e82d184bf6eadb5f2e9fb6b with uncommitted edits"
+  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
+  "askedAt": 1798175913432,
+  "target": "402734d801e0eee1a7dba04718306f87173e0810"
 }

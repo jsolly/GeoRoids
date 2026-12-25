@@ -1,10 +1,10 @@
 /**
- * Nested in-game danger: while any holder is active the score plays its danger section.
+ * Nested in-game danger: while any holder is active the score plays its peak.
  *
  * Pair every `pushMusicThreat()` with a later `clearMusicThreat()`. Counts
  * nest so overlapping threats do not fight. Music off keeps the count but
  * plays silence. Leaving the playfield zeros the count so the title bed
- * cannot inherit a stale threat, and re-entering play starts from open space
+ * cannot inherit a stale threat, and re-entering play starts from a cruise
  * until something pushes again.
  */
 

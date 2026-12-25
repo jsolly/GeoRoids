@@ -4,20 +4,17 @@
  * hangar does, where a bolt or a fillet is thinner than a pixel. Corners that
  * share a cell of `cell` model units become one point, so no seam can open,
  * and a triangle with nothing left between its corners is gone. A point keeps
- * one corner for each plate, each material and each way the surface faced there,
- * so hard edges stay hard, panels stay cut where they were and the baked shadow
- * and lamp light carry over. Lettering
+ * one corner for each material and each way the surface faced there, so hard
+ * edges stay hard and the baked shadow and lamp light carry over. Lettering
  * stays as it was laid, or it would sink into the skin under it.
  */
 
-import { HERO_FLOATS, type HeroShape, PLATE_FLOATS } from './heroShape';
+import { HERO_FLOATS, type HeroShape } from './heroShape';
 
 /** Cells a shape may span along one axis; three of these numbers still fit one key. */
 const SPAN = 4096;
 /** Ways a surface may face within one point: up, down or neither along each axis. */
 const WAYS = 27;
-/** Room for this many plates of different sizes in one key. */
-const PLATES = 1024;
 
 /** -1, 0 or 1: how the surface faces along one axis. */
 function way(n: number): -1 | 0 | 1 {
@@ -49,7 +46,6 @@ function folded({ vertices, index, marks = 0 }: HeroShape, cell: number): HeroSh
   const pointSum: number[] = [];
   const sums: number[] = [];
   const owner: number[] = [];
-  const plates = new Map<number, number>();
   for (let i = 0; i < corners; i++) {
     const o = i * HERO_FLOATS;
     const x = vertices[o] as number;
@@ -79,15 +75,7 @@ function folded({ vertices, index, marks = 0 }: HeroShape, cell: number): HeroSh
       way(vertices[o + 5] as number) +
       (WAYS - 1) / 2;
     const material = Math.floor((vertices[o + 6] as number) + 0.001);
-    const size =
-      Math.round((vertices[o + PLATE_FLOATS + 2] as number) * 2000) * SPAN +
-      Math.round((vertices[o + PLATE_FLOATS + 3] as number) * 2000);
-    let plate = plates.get(size);
-    if (plate === undefined) {
-      plate = plates.size;
-      plates.set(size, plate);
-    }
-    const key = ((point * 32 + material) * WAYS + facing) * PLATES + (plate % PLATES);
+    const key = (point * 32 + material) * WAYS + facing;
     let group = groups.get(key);
     if (group === undefined) {
       group = groups.size;
@@ -139,7 +127,7 @@ function folded({ vertices, index, marks = 0 }: HeroShape, cell: number): HeroSh
   return { vertices: out, index: Uint32Array.from(kept) };
 }
 
-/** Cell sizes in model units: what is fitted to the title's chosen hull, and a ship across the stage or lying in a polished deck. */
+/** Cell sizes in model units: the title's chosen hull, and one across the stage or lying in a polished deck. */
 const COARSER = { near: 0.004, far: 0.014 } as const;
 export type Coarser = keyof typeof COARSER;
 

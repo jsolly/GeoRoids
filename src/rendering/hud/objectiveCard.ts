@@ -8,7 +8,6 @@ import {
   HUD_INK,
   type HudRect,
   paintPanel,
-  ringGauge,
   segmentedBar,
   shortCount,
   valueFont,
@@ -29,43 +28,37 @@ const JUMP_FILL_MS = 520;
 const GAIN_MS = 1700;
 /** Then the line that was fed stays this long in all, so its new level is read. */
 const FED_LINE_MS = 3200;
+/** Words smaller than this cannot be read in flight, so the figure stands alone. */
+const LEAST_WORD_PX = 8.5;
 /** A settlement level just built is named this long. */
 const BUILT_MS = 4200;
-/**
- * The order can wait, a ship under it cannot: the card all but leaves while anything that matters
- * passes beneath, so a crewmate there keeps their own hull, ring and name.
- */
-const ASIDE_FADE = 0.88;
 
 const DESKTOP = {
-  ringX: 26,
-  ringR: 15,
-  ringPx: 15,
-  textX: 52,
-  right: 14,
+  textX: 14,
+  right: 13,
   lineY: 17,
-  gaugeY: 34,
+  gaugeY: 32,
   gaugeH: 8,
   /** Each further line of a payout stands this far under the one above. */
-  row: 34,
-  icon: 7,
-  labelPx: 13,
-  countPx: 16.5,
-  segments: 14,
+  row: 32,
+  icon: 9,
+  labelPx: 14,
+  countPx: 20,
+  /** The words after the count. */
+  wordPx: 14,
+  segments: 12,
 } as const;
-/** A phone's narrow card leaves the level to the map, so the ore and its count both fit whole. */
 const PHONE = {
-  textX: 10,
-  right: 10,
-  lineY: 12,
-  gaugeY: 23,
+  textX: 7,
+  right: 7,
+  lineY: 11.5,
+  gaugeY: 22,
   gaugeH: 5,
   row: 24,
-  icon: 5.5,
-  labelPx: 12,
-  countPx: 14.5,
-  /** The word after the count. */
-  wordPx: 11,
+  icon: 6,
+  labelPx: 13,
+  countPx: 16,
+  wordPx: 12,
   segments: 9,
 } as const;
 
@@ -200,44 +193,40 @@ export class ObjectiveCard {
     return { x: slot.x + m.textX + m.icon, y: slot.y + m.lineY + m.row * index };
   }
 
+  /** The ore the crew's goal asks for now, or null when it is none. */
+  wanted(): AsteroidMaterial | null {
+    const kind = this.lines[0]?.kind;
+    return kind === undefined || kind === 'points' ? null : kind;
+  }
+
   draw(
     ctx: CanvasRenderingContext2D,
     slot: HudRect,
     objective: HudObjective,
     compact: boolean,
     now: number,
-    /** 0..1 how far the whole card has stood aside for a ship or a danger under it. */
-    aside = 0
+    clear: number
   ): void {
     const rect = this.place(slot, compact);
     const m = compact ? PHONE : DESKTOP;
-    const presence = 1 - ASIDE_FADE * aside;
     ctx.save();
-    ctx.globalAlpha = presence;
     paintPanel(ctx, rect, {
       rim: ACCENT,
       now,
+      clear,
       cut: compact ? 7 : 10,
     });
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.width, rect.height);
     ctx.clip();
-    // The level being built, inside how much of it is done.
-    const middle = rect.y + slot.height / 2;
-    if (!compact) {
-      const { ringR, ringPx } = DESKTOP;
-      const ringX = rect.x + DESKTOP.ringX;
-      ringGauge(ctx, ringX, middle, ringR, 3.5, objective.progress, ACCENT);
-      drawValue(ctx, objective.next, ringX, middle + 0.5, ringPx, ACCENT, 'center', 800);
-    }
-
+    const middle = rect.y + (compact ? PHONE.lineY : slot.height / 2);
     const textX = rect.x + m.textX;
     if (now - this.builtAt < BUILT_MS || this.lines.length === 0) {
       const built = this.lines.length === 0 ? 'Order filled' : `${objective.title} built`;
       checkMark(ctx, textX + 5, middle, compact ? 4 : 5, ACCENT);
       drawLabel(ctx, built, textX + 16, middle, m.labelPx - (compact ? 1 : 0), ACCENT);
     } else {
-      ctx.globalAlpha = presence * Math.min(1, (now - this.turnedAt) / TURN_MS);
+      ctx.globalAlpha *= Math.min(1, (now - this.turnedAt) / TURN_MS);
       this.lines.forEach((line, index) => {
         this.drawLine(ctx, rect, line, rect.y + m.row * index, compact, now);
       });
@@ -266,31 +255,30 @@ export class ObjectiveCard {
 
     const left = goal.need - goal.have;
     const missing = jump.gain <= 0 && left > 0;
-    const count =
-      jump.gain > 0
-        ? `+${shortCount(jump.gain)}`
-        : missing
-          ? `${shortCount(left)}${compact ? '' : ' TO GO'}`
-          : 'DONE';
+    const count = jump.gain > 0 ? `+${shortCount(jump.gain)}` : missingOf(goal);
     const countPx = m.countPx * (jump.gain > 0 ? 1.12 + 0.3 * swell(fed) : 1);
     const countInk = jump.gain > 0 ? ink : left > 0 ? HUD_INK.text : ACCENT;
-    const name = goal.kind === 'points' ? 'Score' : goal.kind;
-    const label = compact || !missing ? name : `Bring ${name}`;
-    const labelX = x + m.icon * 2 + 6;
-    const labelEnd = labelX + drawLabel(ctx, label, labelX, cy, m.labelPx, ink);
+    const labelX = x + m.icon * 2 + (compact ? 4 : 6);
+    const name = (goal.kind === 'points' ? 'Score' : goal.kind).toUpperCase();
+    // A phone's column is narrow: names give up their tracking there, and the longest some size.
+    const labelEnd =
+      labelX +
+      (compact
+        ? drawValue(ctx, name, labelX, cy + 0.5, name.length > 6 ? 10.5 : 13, ink, 'left', 700)
+        : drawLabel(ctx, name, labelX, cy + 0.5, m.labelPx, ink));
     let countRight = right;
-    if (compact && missing) {
-      // The word stands small after the figure, and gives way first when the two run out of room.
+    if (missing) {
+      // The words stand small after the figure, and smaller still beside a long name.
       ctx.font = valueFont(countPx, 800);
-      const figure = ctx.measureText(count).width;
-      ctx.font = valueFont(PHONE.wordPx, 700);
-      const word = ctx.measureText('MORE').width + 4;
-      if (labelEnd + 5 + figure + word <= right) {
-        drawValue(ctx, 'MORE', right, cy + 1, PHONE.wordPx, HUD_INK.text, 'right', 700);
-        countRight = right - word;
+      const room = right - labelEnd - 8 - ctx.measureText(count).width - 4;
+      ctx.font = valueFont(m.wordPx, 700);
+      const px = m.wordPx * Math.min(1, room / ctx.measureText('to go').width);
+      if (px >= LEAST_WORD_PX) {
+        const word = drawValue(ctx, 'to go', right, cy + 1.5, px, HUD_INK.text, 'right', 700);
+        countRight = right - word - 4;
       }
     }
-    drawValue(ctx, count, countRight, cy, countPx, countInk, 'right', 800);
+    drawValue(ctx, count, countRight, cy + 0.5, countPx, countInk, 'right', 800);
 
     segmentedBar(ctx, x, top + m.gaugeY, right - x, m.gaugeH, jump.shown, ink, {
       segments: m.segments,
@@ -330,6 +318,12 @@ export class ObjectiveCard {
     this.tall = 1;
     this.seenAt = Number.NaN;
   }
+}
+
+/** What is still missing of a goal, as its card counts it. */
+function missingOf(goal: HudRequirement | undefined): string {
+  const left = goal === undefined ? 0 : goal.need - goal.have;
+  return left > 0 ? shortCount(left) : 'DONE';
 }
 
 /** The icon's swell as light crosses its item: quick up, slow down. */

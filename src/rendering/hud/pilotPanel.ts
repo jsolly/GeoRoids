@@ -1,128 +1,130 @@
 import { hexToRgba } from '../../utils/colorUtils';
 import { formatPoints } from '../../utils/formatPoints';
+import type { CollisionThreat } from '../collisionCourse';
+import { HULL_CRITICAL } from '../localHit';
+import { drawFurnaceMapMark } from './furnaceMapMark';
 import type { HudFx } from './hudFx';
-import { crateIcon, kitBadge, oreIcon, pointsIcon, towIcon } from './hudIcons';
-import type { HudPilot } from './hudModel';
-import { HULL_CRITICAL, hullInk } from './hudModel';
+import { crateIcon, kitGlyph, oreIcon, pointsIcon, towIcon } from './hudIcons';
+import type { HudPilot, HudTow } from './hudModel';
+import { hullInk } from './hudModel';
 import type { HudMotion } from './hudMotion';
 import {
+  chevron,
   drawHullPlate,
-  drawLabel,
+  drawKeylined,
   drawValue,
   formatRange,
   HUD_INK,
   type HudRect,
   paintPanel,
   segmentedBar,
-  shortCount,
   valueFont,
 } from './hudStyle';
-import { asteroidMapInk } from './resourceMapMark';
-import type { MiningState } from './rockTarget';
 
-/** The star's centre stands this far left of the balance, in shares of its type size. */
-const STAR_GAP = 0.62;
-
+/** Three things in one column of icons: the hull, by far the largest, the hold, and the credits. */
 interface PanelMetrics {
+  /** The cut corners: the one toward the ship leaves room for what flies in past it. */
+  cut: number;
   pad: number;
-  badgeR: number;
-  badgeY: number;
-  nameX: number;
-  nameY: number;
-  namePx: number;
-  kitY: number;
-  labelPx: number;
-  rowYs: readonly [number, number, number];
+  /** The middle of the icon column. */
+  iconX: number;
+  icon: number;
+  /** Where gauges and the lines beside an icon start. */
   barX: number;
-  barRight: number;
-  /** The hull's gauge, the largest thing on the panel, and every other gauge. */
+  rowYs: { hull: number; ore: number; credits: number; tow: number };
   hullH: number;
-  barH: number;
-  segments: number;
   hullPx: number;
-  /** The plate a critical hull's figure stands on, half as large again, and how far it rides up
-   *  from its row to leave the ore under it alone. */
-  plateH: number;
-  plateUp: number;
-  valuePx: number;
+  oreH: number;
+  orePx: number;
+  /** The credits' figure while they are being paid, and small at rest. */
+  creditsPx: number;
+  restingPx: number;
+  /** The words that name the hold and the credits. */
+  wordPx: number;
+  towPx: number;
+  segments: number;
+  oreSegments: number;
 }
 
-/** A critical hull's figure, in shares of its size while the hull is sound. */
-const CRITICAL_FIGURE = 1.55;
-
 const DESKTOP: PanelMetrics = {
-  pad: 14,
-  badgeR: 23,
-  badgeY: 33,
-  nameX: 64,
-  nameY: 22,
-  namePx: 16,
-  kitY: 40,
-  labelPx: 13,
-  rowYs: [68, 90, 109],
-  barX: 84,
-  barRight: 84,
-  hullH: 14,
-  barH: 9,
-  segments: 20,
-  hullPx: 23,
-  plateH: 32,
-  plateUp: 5,
-  valuePx: 15.5,
+  cut: 16,
+  pad: 13,
+  iconX: 22,
+  icon: 10.5,
+  barX: 39,
+  rowYs: { hull: 27, ore: 57, credits: 82, tow: 107 },
+  hullH: 22,
+  hullPx: 32,
+  oreH: 11,
+  orePx: 20,
+  creditsPx: 20,
+  restingPx: 15,
+  wordPx: 14,
+  towPx: 16,
+  segments: 10,
+  oreSegments: 6,
 };
 
 const PHONE: PanelMetrics = {
+  cut: 10,
   pad: 9,
-  badgeR: 15,
-  badgeY: 21,
-  nameX: 42,
-  nameY: 15,
-  namePx: 14,
-  kitY: 30,
-  labelPx: 12,
-  rowYs: [50, 68, 84],
-  /** Clear of SHIELD, the longest label a bar follows. */
-  barX: 68,
-  barRight: 52,
-  hullH: 11,
-  barH: 7,
-  segments: 12,
-  hullPx: 18,
-  plateH: 25,
-  plateUp: 3.5,
-  valuePx: 14,
+  iconX: 16.5,
+  icon: 7.5,
+  barX: 29,
+  rowYs: { hull: 20, ore: 44, credits: 62, tow: 78.5 },
+  hullH: 18,
+  hullPx: 30,
+  oreH: 9,
+  orePx: 16.5,
+  creditsPx: 16.5,
+  restingPx: 12,
+  wordPx: 12.5,
+  towPx: 13.5,
+  segments: 8,
+  oreSegments: 5,
 };
 
+/** What a blow on its way would take pulses this often: three times a second at the very most. */
+const BITE_MS = 340;
+
 /**
- * Where on the pilot panel rewards land: the star of the credits counter (top right), so nothing
- * lands on the digits, and the middle of the ore bar, in HUD units, with the counter's type size so a landing figure shrinks to match it. `HudFx` flies delivery figures and ore motes to these points.
+ * Where on the pilot panel rewards land: the star of the credits row, so nothing lands on the
+ * digits, and the middle of the ore bar, in HUD units, with the counter's type size so a landing
+ * figure shrinks to match it. `HudFx` flies delivery figures and ore motes to these points.
  */
 export function pilotPanelAnchors(
-  ctx: CanvasRenderingContext2D,
   rect: HudRect,
-  /** The balance the counter shows now. */
-  points: number,
   compact: boolean,
   out: { points: { x: number; y: number }; ore: { x: number; y: number }; counterPx: number }
 ): void {
   const m = compact ? PHONE : DESKTOP;
-  out.counterPx = m.namePx;
-  ctx.font = valueFont(m.namePx, 700);
-  out.points.x =
-    rect.x + rect.width - m.pad - ctx.measureText(formatPoints(points)).width - m.namePx * STAR_GAP;
-  out.points.y = rect.y + m.nameY;
-  out.ore.x = rect.x + m.barX + (rect.width - m.barX - m.barRight) / 2;
-  out.ore.y = rect.y + m.rowYs[1];
+  out.counterPx = m.creditsPx;
+  out.points.x = rect.x + m.iconX;
+  out.points.y = rect.y + m.rowYs.credits;
+  out.ore.x = rect.x + m.barX + (rect.width - m.barX) * 0.46;
+  out.ore.y = rect.y + m.rowYs.ore;
 }
 
-/** The status row folds away while no tow and no working tool gives it anything to say. */
+/** Where the hull's figure stands, for the warning that ends in it. */
+export function pilotPanelHull(rect: HudRect, compact: boolean): { x: number; y: number } {
+  const m = compact ? PHONE : DESKTOP;
+  return { x: rect.x + rect.width - m.pad - m.hullPx * 0.8, y: rect.y + m.rowYs.hull };
+}
+
+/** The tow's row folds away while the cable holds nothing. */
 export function pilotPanelFold(compact: boolean, open: number): number {
   const rows = (compact ? PHONE : DESKTOP).rowYs;
-  return (rows[2] - rows[1]) * (1 - open);
+  return (rows.tow - rows.credits) * (1 - open);
 }
 
-/** Credits that are not moving step back, so the hull is what the panel says first. */
-const IDLE_CREDITS = 0.6;
+/** Where the ore gauge starts after its word. */
+function oreWordRoom(ctx: CanvasRenderingContext2D, m: PanelMetrics): number {
+  ctx.font = valueFont(m.wordPx, 700);
+  return ctx.measureText('ORE').width + 7;
+}
+
+/** Credits that are not moving step back, small as well, so the hull is what the panel says first. */
+const IDLE_CREDITS = 0.8;
 
 /**
  * A payout landing on the counter: gold light blooms behind the digits and the star the figure flew
@@ -174,9 +176,11 @@ function creditFlare(
 }
 
 /**
- * The pilot panel: who you are, your hull and spawn shield, your hold, your points, your work.
- * Its glass clears over a threat only while the hull can take one: from a critical hull on, the
- * slab is solid whatever flies behind it.
+ * The pilot panel: your hull first and largest, your hold, your credits, and the tow while there is
+ * one. What a called blow would take is hatched at the end of the bar it would come off, with the
+ * amount and a question mark beside the figure it threatens. Once the hull
+ * is critical its figure takes the same red plate here as on the ship itself (`ShipTags`), in the
+ * place it always has. The tool's charge is on its own key.
  */
 export function drawPilotPanel(
   ctx: CanvasRenderingContext2D,
@@ -184,190 +188,108 @@ export function drawPilotPanel(
   pilot: HudPilot,
   motion: HudMotion,
   fx: HudFx,
-  /** The rock under your laser and the chain of breaks behind it, if any. */
-  digging: { rock: MiningState | null; streak: { count: number; left: number } | null },
+  /** The soonest called blow, if any. */
+  crash: CollisionThreat | undefined,
   compact: boolean,
   now: number,
-  clear = 0
+  clear: number
 ): void {
   const m = compact ? PHONE : DESKTOP;
   const { x, y, width: w } = rect;
-  const hull = pilot.health / pilot.maxHealth;
-  const critical = pilot.alive && hull < HULL_CRITICAL;
-  const lost = critical || pilot.downed;
-  const alert = Math.max(motion.hitAlert(now), lost ? 0.5 : 0);
+  const { rowYs } = m;
+  const right = x + w - m.pad;
+  const barX = x + m.barX;
+  const iconX = x + m.iconX;
+  const phase = 0.5 + 0.5 * Math.sin((now / BITE_MS) * Math.PI * 2);
+  const bite = (lost: number, room: number) =>
+    crash === undefined || lost <= 0 ? null : { share: lost / room, phase: phase * crash.level };
 
   ctx.save();
-  const hitSweep = motion.hitSweep(now);
-  // Only a blow that reached the hull whitens its gauge: ore lost instead of it does not.
-  const hullHit = motion.hitFlash(now);
   paintPanel(ctx, rect, {
     rim: pilot.color,
+    cut: m.cut,
+    flipped: true,
     now,
-    alert,
-    clear: lost ? 0 : clear,
-    opacity: lost ? 0.98 : 0.94,
-    // A payout landing sweeps gold light across the slab; a hit sweeps red.
-    sweep: hitSweep >= 0 ? hitSweep : fx.landedSweep(now),
-    sweepInk: hitSweep >= 0 ? HUD_INK.danger : HUD_INK.points,
+    clear,
+    // A payout landing sweeps gold light across the slab; a hit shows on the bar it came off.
+    sweep: fx.landedSweep(now),
+    sweepInk: HUD_INK.points,
   });
 
-  kitBadge(ctx, pilot.kitId, x + m.pad + m.badgeR - 2, y + m.badgeY, m.badgeR, pilot.color, alert);
-
-  // Points, top right, rolling toward the balance. A landing reward lights the counter gold and
-  // swells it; the figure that just flew in said how much, so nothing here repeats it.
-  const pointsText = formatPoints(motion.points());
-  const pointsRight = x + w - m.pad;
-  const flash = fx.creditFlash(now);
-  const pointsPx = m.namePx * (1 + 0.42 * flash);
-  if (flash > 0) {
-    ctx.font = valueFont(pointsPx, 700);
-    const starX = pointsRight - ctx.measureText(pointsText).width - m.namePx * STAR_GAP;
-    creditFlare(ctx, starX, pointsRight, y + m.nameY, m.namePx, flash);
-  }
-  ctx.globalAlpha = fx.earning(now) ? 1 : IDLE_CREDITS;
-  const pointsWidth = drawValue(
-    ctx,
-    pointsText,
-    pointsRight,
-    y + m.nameY,
-    pointsPx,
-    flash > 0.5 ? '#FFF8E1' : HUD_INK.points,
-    'right',
-    700
-  );
-  pointsIcon(ctx, pointsRight - pointsWidth - m.namePx * STAR_GAP, y + m.nameY, m.namePx * 0.45);
-  ctx.globalAlpha = 1;
-  if (digging.streak) {
-    // Breaking rock after rock: the chain counts up beside the credits while it is still warm.
-    const { count, left } = digging.streak;
-    const width = drawLabel(
-      ctx,
-      `Chain ×${count}`,
-      pointsRight,
-      y + m.kitY,
-      m.labelPx,
-      HUD_INK.points,
-      'right'
-    );
-    ctx.fillStyle = HUD_INK.track;
-    ctx.fillRect(pointsRight - width, y + m.kitY + m.labelPx * 0.75, width, 2);
-    ctx.fillStyle = HUD_INK.points;
-    ctx.fillRect(pointsRight - width * left, y + m.kitY + m.labelPx * 0.75, width * left, 2);
-  } else if (pilot.silk > 0) {
-    // Stored spider silk sits quietly under the points once you hold any.
-    drawLabel(
-      ctx,
-      `${shortCount(pilot.silk)} silk`,
-      pointsRight,
-      y + m.kitY,
-      m.labelPx,
-      HUD_INK.label,
-      'right'
-    );
-  }
-
-  const nameRoom = pointsRight - pointsWidth - m.namePx * 1.4 - (x + m.nameX);
-  drawValue(
-    ctx,
-    pilot.name,
-    x + m.nameX,
-    y + m.nameY,
-    m.namePx,
-    HUD_INK.text,
-    'left',
-    700,
-    Math.max(20, nameRoom)
-  );
-  drawLabel(ctx, pilot.kitName, x + m.nameX, y + m.kitY, m.labelPx, pilot.color);
-
-  const barX = x + m.barX;
-  const barW = w - m.barX - m.barRight;
-  const valueX = x + w - m.pad;
-  const [hullY, oreY, statusY] = m.rowYs;
-
-  // Hull, with the spawn shield wrapped around it while it lasts.
-  // The gauge changes color as it drains: green, amber below 55%, red once critical.
+  // Hull: green, amber below 55%, red once critical. Its figure and its bar read one number.
+  const hull = pilot.health / pilot.maxHealth;
+  const hullY = y + rowYs.hull;
   const shielded = pilot.shield > 0;
-  drawLabel(
-    ctx,
-    shielded && !pilot.downed ? 'Shield' : 'Hull',
-    x + m.pad,
-    y + hullY,
-    m.labelPx,
-    shielded && !pilot.downed ? HUD_INK.shield : lost ? '#FFD9DF' : HUD_INK.text
-  );
+  kitGlyph(ctx, pilot.kitId, iconX, hullY, m.icon, shielded ? HUD_INK.shield : pilot.color);
+  ctx.font = valueFont(m.hullPx, 800);
+  // The room of a whole hull's figure, so the gauge never changes length as it drains.
+  const figureRoom = ctx.measureText(String(pilot.maxHealth)).width;
+  const hullRight = right - figureRoom - m.pad * 0.7;
+  if (hull >= HULL_CRITICAL) {
+    drawValue(ctx, String(pilot.health), right, hullY + 1, m.hullPx, HUD_INK.text, 'right', 800);
+  } else {
+    drawHullPlate(
+      ctx,
+      right - figureRoom / 2,
+      hullY,
+      figureRoom,
+      m.hullPx * 0.94,
+      String(pilot.health),
+      m.hullPx * 0.88
+    );
+  }
+  const hullFlash = motion.hitFlash(now);
   segmentedBar(
     ctx,
     barX,
-    y + hullY - m.hullH / 2,
-    barW,
+    hullY - m.hullH / 2,
+    hullRight - barX,
     m.hullH,
     hull,
-    hullInk(hull, hullHit > 0.25 ? '#FFF1F2' : HUD_INK.health),
+    // Only a blow that reached the hull whitens its gauge: ore lost instead of it does not.
+    hullInk(hull, hullFlash > 0.25 ? '#FFF1F2' : HUD_INK.health),
     {
       segments: m.segments,
-      trail: motion.hullTrail(),
-      flash: motion.hitFlash(now),
+      trail: pilot.health > 0 ? motion.hullTrail() : 0,
+      flash: hullFlash,
+      bite: bite(crash?.stakes.hull ?? 0, pilot.maxHealth),
     }
   );
   if (shielded) {
     // The spawn shield is a bright band over the hull that drains as protection runs out.
     ctx.globalAlpha = 0.7 + 0.3 * Math.sin(now / 90) ** 2;
     ctx.fillStyle = HUD_INK.shield;
-    ctx.fillRect(barX, y + hullY - m.hullH / 2 - 3.5, barW * pilot.shield, 2);
+    ctx.fillRect(barX, hullY - m.hullH / 2 - 4, (hullRight - barX) * pilot.shield, 2.5);
     ctx.globalAlpha = 1;
   }
-  const left = String(pilot.alive ? Math.ceil(pilot.health) : 0);
-  if (lost) {
-    const from = barX + barW + 5;
-    const to = x + w - 5;
-    drawHullPlate(
-      ctx,
-      (from + to) / 2,
-      y + hullY - m.plateUp,
-      to - from,
-      m.plateH,
-      // A downed hull reads DOWN until a crewmate's rescue brings it back.
-      pilot.downed ? 'DOWN' : left,
-      m.hullPx * (pilot.downed ? 0.72 : CRITICAL_FIGURE)
-    );
-  } else {
-    drawValue(ctx, left, valueX, y + hullY + 0.5, m.hullPx, HUD_INK.text, 'right', 800);
-  }
+
+  drawRisk(ctx, crash?.stakes.hull ?? 0, hullRight, hullY, compact ? 11.5 : m.hullH * 0.78);
 
   // Ore in the hold.
+  const oreY = y + rowYs.ore;
   const full = pilot.cargo >= pilot.cargoCapacity;
-  const { rock } = digging;
-  // While you dig, the row wears the rock's mineral: its icon kicks with every chip, and a line
-  // under the hold burns down with the rock, so the panel works the rock with you.
-  const oreX = x + m.pad + m.labelPx * 0.5;
   const spill = motion.spillFlash(now);
   const spilling = motion.oreTrail() > pilot.cargo / pilot.cargoCapacity;
-  const oreInk = rock ? rock.ink : HUD_INK.text;
-  if (rock?.material) {
-    oreIcon(ctx, rock.material, oreX, y + oreY, m.labelPx * (0.48 + 0.2 * rock.kick));
-  } else if (!compact) {
-    crateIcon(ctx, oreX, y + oreY, m.labelPx * 0.5, HUD_INK.cargo);
-  }
-  const oreLabelX = compact && !rock?.material ? x + m.pad : oreX + m.labelPx * 1.05;
-  drawLabel(ctx, 'Ore', oreLabelX, y + oreY, m.labelPx, oreInk);
+  crateIcon(ctx, iconX, oreY, m.icon * 0.72, HUD_INK.cargo);
+  const oreX = barX + oreWordRoom(ctx, m);
+  drawValue(ctx, 'ORE', barX, oreY + 0.5, m.wordPx, HUD_INK.label, 'left', 700);
+  const pulse = fx.orePulse(now);
   segmentedBar(
     ctx,
-    barX,
-    y + oreY - m.barH / 2,
-    barW,
-    m.barH,
+    oreX,
+    oreY - m.oreH / 2,
+    hullRight - oreX,
+    m.oreH,
     pilot.cargo / pilot.cargoCapacity,
     HUD_INK.cargo,
     {
-      segments: m.segments,
-      pulse: full ? 0.5 + 0.5 * Math.sin(now / 220) : 0,
-      flash: Math.max(0.7 * fx.orePulse(now), spill),
+      segments: m.oreSegments,
+      flash: Math.max(0.7 * pulse, spill),
       trail: motion.oreTrail(),
+      bite: bite(crash?.stakes.ore ?? 0, pilot.cargoCapacity),
     }
   );
-  const pulse = fx.orePulse(now);
+  drawRisk(ctx, crash?.stakes.ore ?? 0, hullRight, oreY, compact ? 11.5 : m.orePx * 0.8);
   if (pulse > 0) {
     // Each piece landing in the hold rings the gauge in its own color.
     const grow = 3 * (1 - pulse);
@@ -375,102 +297,113 @@ export function drawPilotPanel(
     ctx.strokeStyle = fx.orePulseColor();
     ctx.lineWidth = 2;
     ctx.strokeRect(
-      barX - 2 - grow,
-      y + oreY - m.barH / 2 - 2 - grow,
-      barW + 4 + grow * 2,
-      m.barH + 4 + grow * 2
+      oreX - 2 - grow,
+      oreY - m.oreH / 2 - 2 - grow,
+      hullRight - oreX + 4 + grow * 2,
+      m.oreH + 4 + grow * 2
     );
     ctx.globalAlpha = 1;
   }
-  if (rock) {
-    const lineY = y + oreY + m.barH / 2 + 1.5;
-    ctx.fillStyle = HUD_INK.track;
-    ctx.fillRect(barX, lineY, barW, 2);
-    ctx.fillStyle = rock.kick > 0.4 ? '#FFFFFF' : rock.ink;
-    ctx.fillRect(barX, lineY, barW * rock.left, 2);
-  }
   drawValue(
     ctx,
-    full
-      ? 'FULL'
-      : compact
-        ? String(Math.floor(pilot.cargo))
-        : `${Math.floor(pilot.cargo)}/${pilot.cargoCapacity}`,
-    valueX,
-    y + oreY,
-    m.valuePx,
+    full ? 'FULL' : String(Math.floor(pilot.cargo)),
+    right,
+    oreY + 0.5,
+    m.orePx,
     spilling ? HUD_INK.danger : full ? HUD_INK.points : HUD_INK.text,
     'right',
-    600,
-    m.barRight - m.pad - 6
+    700
   );
 
-  // Status: the tow and where to take it, or the ship tool at work or recharging. A tool that is
-  // ready says nothing here: its own button does.
-  ctx.globalAlpha = Math.max(0, motion.statusRow() * 2 - 1);
-  if (pilot.tow) {
-    towIcon(ctx, x + m.pad + 4, y + statusY, m.labelPx * 0.55, HUD_INK.cargo);
-    let cursor = x + m.pad + 14;
-    if (!compact) {
-      cursor += drawLabel(ctx, 'Tow', cursor, y + statusY, m.labelPx, HUD_INK.cargo) + 8;
-    }
-    if (pilot.tow.material) {
-      const ink = asteroidMapInk(pilot.tow.material);
-      cursor += drawLabel(ctx, pilot.tow.material, cursor, y + statusY, m.labelPx, ink) + 8;
-    }
-    const range = formatRange(pilot.tow.distance);
-    const rangeWidth = drawValue(
-      ctx,
-      range,
-      valueX,
-      y + statusY,
-      m.valuePx,
-      HUD_INK.furnace,
-      'right'
-    );
-    drawValue(
-      ctx,
-      // Over the intake the ship has arrived and the rock has not: say which is still to come.
-      pilot.tow.inZone ? (compact ? 'IN ZONE' : 'IN THE ZONE') : `→ ${pilot.tow.destination}`,
-      cursor,
-      y + statusY,
-      m.valuePx - 1,
-      pilot.tow.inZone ? HUD_INK.furnace : HUD_INK.text,
-      'left',
-      pilot.tow.inZone ? 800 : 500,
-      Math.max(10, valueX - rangeWidth - 8 - cursor)
-    );
-  } else if (pilot.abilityActive || pilot.abilityCooldown > 0) {
-    const toolInk = pilot.abilityActive ? HUD_INK.shield : HUD_INK.label;
-    const nameWidth = drawLabel(ctx, pilot.toolName, x + m.pad, y + statusY, m.labelPx, toolInk);
-    if (pilot.abilityActive) {
-      drawValue(ctx, 'ACTIVE', valueX, y + statusY, m.valuePx - 1, toolInk, 'right', 700);
-    } else {
-      const chargeX = x + m.pad + nameWidth + 10;
-      const chargeW = Math.max(12, valueX - 36 - chargeX);
-      segmentedBar(
-        ctx,
-        chargeX,
-        y + statusY - 2,
-        chargeW,
-        4,
-        1 - pilot.abilityCooldown,
-        pilot.color,
-        {
-          segments: compact ? 8 : 12,
-          gap: 2,
-        }
-      );
-      drawValue(
-        ctx,
-        `${Math.round((1 - pilot.abilityCooldown) * 100)}%`,
-        valueX,
-        y + statusY,
-        m.valuePx - 1,
-        HUD_INK.label,
-        'right'
-      );
+  // Credits, rolling toward the balance. A landing reward lights the counter gold and swells it;
+  // the figure that just flew in said how much, so nothing here repeats it.
+  const creditsY = y + rowYs.credits;
+  const text = formatPoints(motion.points());
+  const flash = fx.creditFlash(now);
+  const earning = fx.earningShare(now);
+  const px = (m.restingPx + (m.creditsPx - m.restingPx) * earning) * (1 + 0.42 * flash);
+  if (flash > 0) {
+    ctx.font = valueFont(px, 700);
+    creditFlare(ctx, iconX, barX + ctx.measureText(text).width, creditsY, m.creditsPx, flash);
+  }
+  ctx.globalAlpha = IDLE_CREDITS + (1 - IDLE_CREDITS) * earning;
+  pointsIcon(ctx, iconX, creditsY, m.icon * (0.62 + 0.18 * earning));
+  drawValue(
+    ctx,
+    text,
+    barX,
+    creditsY + 0.5,
+    px,
+    flash > 0.5 ? '#FFF8E1' : HUD_INK.points,
+    'left',
+    700
+  );
+  if (!compact) {
+    const digits = ctx.measureText(text).width;
+    ctx.font = valueFont(m.wordPx, 700);
+    if (barX + digits + 8 + ctx.measureText('CREDITS').width <= right) {
+      drawValue(ctx, 'CREDITS', right, creditsY + 0.5, m.wordPx, HUD_INK.label, 'right', 700);
     }
   }
+
+  ctx.globalAlpha = Math.max(0, motion.towRow() * 2 - 1);
+  if (pilot.tow) {
+    drawTow(ctx, pilot.tow, m, { x, right, y: y + rowYs.tow });
+  }
   ctx.restore();
+}
+
+/** What a coming blow might take, on the end of the bar next to the figure it would come off. */
+function drawRisk(
+  ctx: CanvasRenderingContext2D,
+  amount: number,
+  right: number,
+  y: number,
+  px: number
+): void {
+  if (amount < 0.5) {
+    return;
+  }
+  const text = `\u2212${Math.round(amount)}?`;
+  ctx.font = valueFont(px, 900);
+  const middle = right - ctx.measureText(text).width / 2 - 3;
+  drawKeylined(ctx, text, middle, y + px * 0.06, px, '#FFE4E8');
+}
+
+/**
+ * What is on the cable, and how far the rock still has to go to the fire and which way. The place's
+ * name stands on the place itself.
+ */
+function drawTow(
+  ctx: CanvasRenderingContext2D,
+  tow: HudTow,
+  m: PanelMetrics,
+  row: { x: number; right: number; y: number }
+): void {
+  const { y } = row;
+  towIcon(ctx, row.x + m.iconX, y, m.icon * 0.72, HUD_INK.cargo);
+  let left = row.x + m.barX;
+  if (tow.material) {
+    oreIcon(ctx, tow.material, left + m.icon * 0.7, y, m.icon * 0.72);
+    left += m.icon * 1.4 + 6;
+  }
+  if (tow.inZone) {
+    // Over the intake the ship has arrived and the rock has not: it is still to come.
+    drawValue(ctx, 'IN ZONE', left, y + 0.5, m.towPx, HUD_INK.furnace, 'left', 800);
+    return;
+  }
+  const arrow = m.icon * 0.72;
+  chevron(ctx, row.right - arrow, y, arrow, tow.bearing, HUD_INK.furnace);
+  const rangeRight = row.right - arrow * 2 - 5;
+  const range = drawValue(
+    ctx,
+    formatRange(tow.distance),
+    rangeRight,
+    y + 0.5,
+    m.towPx,
+    HUD_INK.furnace,
+    'right',
+    700
+  );
+  drawFurnaceMapMark(ctx, rangeRight - range - 6 - m.icon * 0.7, y - 0.5, m.icon * 0.82);
 }

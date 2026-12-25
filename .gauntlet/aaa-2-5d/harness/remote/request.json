@@ -1,35 +1,14 @@
 {
-  "kind": "play",
+  "kind": "run",
   "jobs": [
     {
-      "id": "play",
-      "runner": "ubuntu-24.04",
-      "minutes": 15
+      "id": "command",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
     }
   ],
-  "port": null,
-  "stackArgs": [],
-  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"h0\",\"kit\":\"hauler\",\"launch\":1.21},{\"name\":\"h1\",\"kit\":\"hauler\",\"launch\":1.245},{\"name\":\"h2\",\"kit\":\"hauler\",\"launch\":1.29},{\"name\":\"s0\",\"launch\":1.21},{\"name\":\"s1\",\"launch\":1.245},{\"name\":\"p0\",\"launch\":1.21,\"phone\":true}]'",
-  "askedAt": 1798192957655,
-  "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
-    "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
-    ],
-    "links": [
-      [
-        "/home/user/wt-p15-title",
-        "."
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ],
-      [
-        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
-        ".gauntlet/aaa-2-5d/harness"
-      ]
-    ]
-  },
+  "collect": "results",
+  "command": "mkdir -p results; npm run build > results/build.log 2>&1; T() { TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"watches the whole launch|offered the ship to turn\" 2>&1 | grep -v \"^{\\\"version\\\"\" > results/$1.log; }; T small1; T small2; T full1",
+  "askedAt": 1798193053999,
   "target": "6e4c92b88c01558b6ac88af93fa16818ebcdc70d with uncommitted edits"
 }

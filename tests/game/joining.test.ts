@@ -229,24 +229,14 @@ test('A pilot who opens the title on a phone while a partner is flying reads the
   }
 });
 
-/**
- * The page paints twenty times a second here, as on a slow machine: the Canvas twin lights the ship
- * pixel by pixel, and the title moves by the time that passes, not by the frames it paints.
- */
-const SLOW_FRAME_MS = 50;
+/** The page paints twenty times a second: the Canvas twin's lit ship is dear to draw. */
+const TURNING_TICKS_PER_PAINT = 3;
 /** A second on a title whose ships are still loading. */
-const LOADING_FRAMES = 20;
+const LOADING_FRAMES = 60;
 /** Two seconds at rest: the title's lens has swung well off its best side. */
-const SWUNG_FRAMES = 40;
+const SWUNG_FRAMES = 120;
 /** A second after the hand lets go. */
-const LET_GO_FRAMES = 20;
-
-/** Plays `count` slow frames on a title with no world under it yet. */
-async function playSlowly(page: Page, count: number): Promise<void> {
-  for (let frame = 0; frame < count; frame++) {
-    await page.clock.fastForward(SLOW_FRAME_MS);
-  }
-}
+const LET_GO_FRAMES = 60;
 
 test('A pilot is offered the ship to turn only once it is there, and a second after they let go the shot is home, with the partner’s name clear of the logo', async ({
   game,
@@ -263,17 +253,18 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
     const errors = collectErrors(page);
     await page.goto(`${game.origin}/${GAME_QUERY}`);
     await waitForIslands(page);
+    const frames = new Frames([page], game, TURNING_TICKS_PER_PAINT);
     const cue = page.getByText('Drag to turn');
     const tag = page.locator('#title-partner-tag');
     const logo = page.locator('#title-brand');
-    await playSlowly(page, LOADING_FRAMES);
+    await frames.play(LOADING_FRAMES);
     expect(await cue.isVisible()).toBe(false);
 
     arrive();
     await runUntilVisible(page, cue);
     const home = await boxOf(tag);
 
-    await playSlowly(page, SWUNG_FRAMES);
+    await frames.play(SWUNG_FRAMES);
     const swung = await boxOf(tag);
     expect(Math.abs(swung.x - home.x)).toBeGreaterThan(10);
 
@@ -283,7 +274,7 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
     await page.mouse.down();
     await page.mouse.move(grip.x - 300, grip.y, { steps: 5 });
     await page.mouse.up();
-    await playSlowly(page, LET_GO_FRAMES);
+    await frames.play(LET_GO_FRAMES);
     const settled = await boxOf(tag);
     expect(Math.abs(settled.x - home.x)).toBeLessThan(5);
     expect(apart(settled, await boxOf(logo))).toBe(true);
@@ -382,24 +373,23 @@ const HALF_SECOND = 30;
  */
 const LAUNCH_FRAMES = 320;
 /**
- * A small phone: the Canvas twin lights the ship pixel by pixel all through the flight, none of
- * which can be cut without skipping the landing, and this scenario is not about the screen's size.
+ * The phone paints thirty times a second, as many do: the launch cannot be cut without skipping the
+ * landing, and the Canvas twin lights the ship pixel by pixel all through it.
  */
-const LAUNCH_WINDOW = { width: 360, height: 640 };
+const LAUNCH_TICKS_PER_PAINT = 2;
 
 test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,
   browser,
 }) => {
   const pilot = await openGame(browser, game, 'phone', 3);
-  const frames = new Frames([pilot.page], game);
+  const frames = new Frames([pilot.page], game, LAUNCH_TICKS_PER_PAINT);
   const stage = pilot.page.locator('#title-stage');
   try {
     const start = startScreen(pilot.page);
     await start.pilotName.fill('Juno');
     // A pilot who presses before the ships have loaded goes straight to play, with no launch to watch.
     await runUntilVisible(pilot.page, pilot.page.locator('#title-stage-window .turn-cue'));
-    await pilot.page.setViewportSize(LAUNCH_WINDOW);
     await frames.act(() => start.join.click());
     await playfield(pilot.page).waitFor({ state: 'visible' });
 

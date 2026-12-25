@@ -9,8 +9,8 @@
   ],
   "port": 4340,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'desktop'",
-  "askedAt": 1798180826389,
+  "command": "'node' 'play.mjs' 'phone'",
+  "askedAt": 1798180829400,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-aud12-play",
     "folders": [

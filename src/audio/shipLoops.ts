@@ -997,7 +997,8 @@ function updateTowStrain(line: TowLine | null): void {
   }
   // The groan is the line's stretch: a whisper when slack, full voice at its limit, and a swing leans on it too.
   const stretch = Math.min(1, pull + 0.35 * swing);
-  const level = (0.07 + 0.6 * stretch ** 1.3) * (0.6 + 0.4 * heft) * (1 - 0.92 * closing);
+  // It is gone two thirds of a second before the cargo strikes, so the blow has that much more to rise out of.
+  const level = (0.07 + 0.6 * stretch ** 1.3) * (0.6 + 0.4 * heft) * Math.max(0, 1 - 1.6 * closing);
   if (strain && differs(level, strainLevel)) {
     // The line sings up most of an octave between slack and its limit, leans up through a swing
     // and sinks under a heavy load.

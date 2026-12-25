@@ -10,7 +10,9 @@ import type { Ship } from '../../src/entities/ship/Ship';
 import {
   type AppliedFrame,
   actor,
+  closeTo,
   cruise,
+  DrawnRock,
   flyTogether,
   forgePoses,
   gap,
@@ -729,6 +731,101 @@ test('A Hauler pilot can shove a rock into another and past a parked crewmate, a
     expect(client.contactPushPx, client.pilot.name).toBe(0);
     expect(client.epochs.size, client.pilot.name).toBe(1);
     expect(client.diagnostics.report().rockSnaps, client.pilot.name).toBe(0);
+  }
+});
+
+test('Two crewmates see a rammed rock glide off as soon as word of the ram can reach them, though the network lost what they heard and said just before', async () => {
+  // Orion is near enough to predict the rock; Lyra, far off, draws it from frames.
+  const world = await testWorld({
+    seed: 47,
+    scene: {
+      pilots: [
+        { name: 'Vega', kit: 'hauler', at: FIELD },
+        { name: 'Orion', kit: 'scout', at: { x: FIELD.x + 120, y: FIELD.y + 260 } },
+        { name: 'Lyra', kit: 'hauler', at: { x: FIELD.x + 120, y: FIELD.y - 700 } },
+      ],
+      rocks: [
+        {
+          id: 'boulder',
+          material: 'metal',
+          size: 30,
+          at: { x: FIELD.x + 150 + hullRadiusForKit('hauler') + 30, y: FIELD.y + 6 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const drawnBy = async (name: string): Promise<DrawnRock> => {
+    const pilot = world.pilot(name);
+    const client = new PredictingClient(pilot, await pilot.frame(), ONE_WAY_FRAMES);
+    client.acknowledge();
+    return new DrawnRock(client, 'boulder');
+  };
+  const [vega, orion, lyra] = [
+    await drawnBy('Vega'),
+    await drawnBy('Orion'),
+    await drawnBy('Lyra'),
+  ];
+  const crew = [orion, lyra];
+  // A lost segment holds everything behind it for 400 ms. Vega's loses the poses of her ram, which
+  // she flies on frame 165, so the server reads of it on frame 195. Before that each crewmate's
+  // connection loses a frame, and then what the page said on hearing it: the server has heard
+  // nothing from either for a second when the ram comes in.
+  const LOST_FRAMES = 24;
+  const [RAMMED, READ] = [165, 195];
+  const LOST_FRAME = READ - 48;
+  const LOST_WORD = LOST_FRAME + ONE_WAY_FRAMES + LOST_FRAMES - 1;
+  const ship = vega.client;
+  let rammed = 0;
+  let read = 0;
+  await flyTogether(
+    world,
+    [ship, orion.client, lyra.client],
+    300,
+    (client, frame) => {
+      if (client !== ship) {
+        if (frame === LOST_FRAME) {
+          client.stall(LOST_FRAMES);
+        } else if (frame === LOST_WORD) {
+          client.losePose(LOST_FRAMES);
+        }
+        return hold;
+      }
+      if (frame === RAMMED - 2) {
+        ship.losePose(LOST_FRAMES);
+      }
+      if (frame < 60) {
+        return hold;
+      }
+      return rammed === 0 ? thrustX(1) : closeTo(FIELD);
+    },
+    (frame) => {
+      for (const drawn of [vega, ...crew]) {
+        drawn.record(frame);
+      }
+      rammed ||= ship.diagnostics.report().localContacts > 0 ? frame : 0;
+      read ||= rockIn(latestFrame(ship.pilot), 'boulder').velocity.x > 0 ? frame : 0;
+    }
+  );
+  expect([rammed, read]).toEqual([RAMMED, READ]);
+
+  // Vega sees the boulder go at once. The others see it go a trip after the server's next frame,
+  // and Lyra, who draws it 100 ms behind the newest frame, that much later.
+  const word = READ + 2 + ONE_WAY_FRAMES;
+  expect(vega.firstMoved() - RAMMED).toBeLessThanOrEqual(2);
+  expect(orion.firstMoved()).toBeLessThanOrEqual(word);
+  expect(lyra.firstMoved()).toBeLessThanOrEqual(word + (100 * GAME.FPS) / 1000);
+  for (const mate of crew) {
+    const { name } = mate.client.pilot;
+    // It has gone some 30 px by then. Neither sees it jump, at most 4 px a frame on top of its own
+    // flight, and each has eased it over in a sixth of a second.
+    expect(mate.furthestLeap(), name).toBeLessThan(4.1);
+    expect(mate.lastApart(vega, ROCK_AGREEMENT_PX), name).toBeGreaterThan(mate.firstMoved());
+    expect(mate.lastApart(vega, ROCK_AGREEMENT_PX) - mate.firstMoved(), name).toBeLessThan(10);
+  }
+  expect(vega.furthestLeap()).toBeLessThan(0.1);
+  for (const { client } of [vega, ...crew]) {
+    expect(client.epochs.size, client.pilot.name).toBe(1);
   }
 });
 

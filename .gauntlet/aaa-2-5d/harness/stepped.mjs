@@ -415,7 +415,7 @@ function readFrame() {
       if (!of.has(bolt)) {
         of.set(bolt, window.__boltIds.next++);
       }
-      if (bolt.explodeTime === 0) {
+      if (!bolt.landing) {
         bolts.push([of.get(bolt), bolt.position.x, bolt.position.y]);
       }
     }
@@ -660,7 +660,7 @@ async function record({ name, profile, options, out }) {
   const session = new SteppedSession({
     recorder,
     baseUrl: `${origin}/`,
-    observerUrl: `${origin}/?performance=1&renderDpr=2${process.env.CAPTURE_QUERY ?? ''}`,
+    observerUrl: `${origin}/?performance=1&renderDpr=2`,
     observerProfile: profile,
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],

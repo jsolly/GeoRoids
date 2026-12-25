@@ -265,10 +265,22 @@ function readMotionReport(reset) {
   return window.gameController?.motionReport?.(reset) ?? null;
 }
 
-/** Evaluated in the page: its repaints a second over the slowest `stretchMs` since `watchRocks`. */
-function readSlowestRepaints(stretchMs) {
-  const times = [...window.__sync.repaints, performance.now()];
+/**
+ * Evaluated in the page: its repaints a second over the slowest `stretchMs` since the run began, and
+ * when that stretch began. A page that never got that far, such as one too slow to press Enter
+ * Universe on, is watched for one stretch from now instead.
+ */
+async function readSlowestRepaints(stretchMs) {
+  let times = window.__sync?.repaints;
+  if (!times) {
+    times = [performance.now()];
+    while (times.at(-1) - times[0] < stretchMs) {
+      times.push(await new Promise((done) => requestAnimationFrame(done)));
+    }
+  }
+  times = [...times, performance.now()];
   let slowest = Number.POSITIVE_INFINITY;
+  let began = 0;
   let from = 0;
   for (let to = 1; to < times.length; to++) {
     // The last repaint at least a stretch before this one: only whole stretches count.
@@ -276,14 +288,16 @@ function readSlowestRepaints(stretchMs) {
       from += 1;
     }
     const elapsed = times[to] - times[from];
-    if (elapsed >= stretchMs) {
-      slowest = Math.min(slowest, ((to - from) * 1000) / elapsed);
+    const rate = ((to - from) * 1000) / elapsed;
+    if (elapsed >= stretchMs && rate < slowest) {
+      slowest = rate;
+      began = times[from];
     }
   }
   if (!Number.isFinite(slowest)) {
     throw new Error('sync: the run was too short to read its frame rate');
   }
-  return Number(slowest.toFixed(1));
+  return { rate: Number(slowest.toFixed(1)), at: performance.timeOrigin + began };
 }
 
 /** Evaluated in the page: the rocks nearest this pilot's hull, closest first. */
@@ -735,17 +749,36 @@ const VERDICT = {
     exit: 4,
     meaning:
       `a page drew fewer than ${LEAST_REPAINTS} frames a second for ${SLOW_STRETCH_MS / 1000} s ` +
-      '(see slowestRepaintsPerSecond), so this run says nothing about the game; ' +
+      '(see slowestStretches), so this run says nothing about the game; ' +
       `every page needs at least ${LEAST_REPAINTS}: run it on a Mac with --world-renderer webgl2`,
   },
 };
 
+/** Each page's slowest stretch: its rate, when it began in the run and which phase that was. */
+async function slowestStretches(session) {
+  const start = session.marks.find((mark) => mark.name === 'clip-start');
+  return await Promise.all(
+    [session.observer, ...session.wingmen].map(async (pilot) => {
+      const { rate, at } = await pilot.page.evaluate(readSlowestRepaints, SLOW_STRETCH_MS);
+      const phase = session.marks.findLast(
+        (mark) => mark.name.startsWith('phase-') && mark.epoch <= at
+      );
+      return {
+        pilot: pilot.name,
+        repaintsPerSecond: rate,
+        secondsIn: start ? Number(((at - start.epoch) / 1000).toFixed(1)) : null,
+        during: phase?.name ?? 'before the first ram',
+      };
+    })
+  );
+}
+
 /** The machine is judged first: what a starved run measured is not the game. */
-function verdictOf(slowestRepaints, agreement, plan) {
-  if (slowestRepaints === null) {
+function verdictOf(slowest, agreement, plan) {
+  if (slowest === null) {
     return VERDICT.unmeasured;
   }
-  if (slowestRepaints.some((rate) => rate < LEAST_REPAINTS)) {
+  if (slowest.some(({ repaintsPerSecond }) => repaintsPerSecond < LEAST_REPAINTS)) {
     return VERDICT.tooSlow;
   }
   if (agreement.failingRocks.length > 0) {
@@ -796,7 +829,7 @@ async function main() {
   const phases = [];
   let report = null;
   let wingmenReports = [];
-  let slowestRepaints = null;
+  let slowest = null;
   let runTicks = null;
   try {
     await session.open();
@@ -865,11 +898,7 @@ async function main() {
     );
   } finally {
     // Read even when the run broke off: a page too slow to play is the likeliest reason.
-    slowestRepaints = await Promise.all(
-      [session.observer, ...session.wingmen].map((pilot) =>
-        pilot.page.evaluate(readSlowestRepaints, SLOW_STRETCH_MS)
-      )
-    ).catch((error) => {
+    slowest = await slowestStretches(session).catch((error) => {
       log(`the pages' frame rates could not be read: ${error.message}`);
       return null;
     });
@@ -930,7 +959,7 @@ async function main() {
       plannedRams: PLAN.filter((step) => step.kind === 'ram').length,
       pass: phases.length === PLAN.length && phases.every((phase) => phase.achieved),
     };
-    const verdict = verdictOf(slowestRepaints, agreement, plan);
+    const verdict = verdictOf(slowest, agreement, plan);
     if (verdict === VERDICT.tooSlow || verdict === VERDICT.unmeasured) {
       // The measured spreads stay for whoever looks into the machine, but they judge nothing.
       agreement.pass = null;
@@ -942,7 +971,7 @@ async function main() {
       runTicks,
       worldRenderer,
       repaintsPerSecond: repaintRates(report, wingmenReports, runSeconds ?? seconds),
-      slowestRepaintsPerSecond: slowestRepaints,
+      slowestStretches: slowest,
       repaintsNeeded: LEAST_REPAINTS,
       plan,
       observer: report,
@@ -971,7 +1000,7 @@ async function main() {
           runSeconds,
           runTicks,
           repaintsPerSecond: repaintRates(report, wingmenReports, runSeconds ?? seconds),
-          slowestRepaintsPerSecond: slowestRepaints,
+          slowestStretches: slowest,
           repaintsNeeded: LEAST_REPAINTS,
           observer: report,
           plan,

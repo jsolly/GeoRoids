@@ -18,6 +18,10 @@
 // (georoids-art/style-guide.md, "Solid extent") asks for a reach of 0.95 to 1.0 of the hit
 // radius at every heading and bank; `pixel` is the size of one measured pixel in the same unit.
 //
+// It needs a machine that draws fast: without a graphics card the pages, above all the Canvas 2D
+// twin's, draw too few frames to meet every pose in `--seconds`, and the run fails. Use a Mac:
+//   remote.mjs play --runner mac --client-port 4310 "--stack-args=--mode dev" ... -- node bounds.mjs ...
+//
 // It needs a `--mode dev` stack, whose modules the page can import. This is a manual
 // measurement, not a test: it prints numbers, writes one picture per kind of pose with the hit
 // circle in red and the farthest pixel in magenta, and records no verdict.
@@ -340,7 +344,8 @@ async function flight(pilot, seconds, outDir) {
       );
       throw new Error(
         `After ${seconds} s these poses were never seen: ${missing().join(', ')}; ` +
-          `heading/bank in degrees of the ${poses.length} that were: ${seen.join(' ')}`
+          `heading/bank in degrees of the ${poses.length} that were: ${seen.join(' ')}. ` +
+          'A machine with no graphics card is too slow for this: run it on a Mac'
       );
     }
     const kinds = missing();

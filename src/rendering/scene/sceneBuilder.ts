@@ -78,7 +78,10 @@ import {
   pushFloorLight,
   pushLine,
   pushMesh,
+  pushRibbonSegment,
   pushRock,
+  type RibbonKnot,
+  ribbonKnot,
   type SceneFrame,
 } from './sceneFrame';
 import { CREW_LOOK, type CrewRole, hexToRgb, type Rgb } from './shading';
@@ -329,17 +332,19 @@ const REFUSAL = {
  * brightly, and the size of its white-hot spot on the line itself (world units).
  */
 /**
- * A ridden rail seen through Town Square's deck: how finely and how far each way along it is
- * looked at, how near a hull it stops (world units), and how much of its light comes through.
+ * A ridden rail seen through Town Square's deck, as one light ribbon: how finely and how far each
+ * way along it is looked at, how near a hull it stops (world units), its half width, how hot its
+ * core is and how much of its light comes through.
  */
-const DECK_RAIL = { step: 8, reach: 900, clear: 34, alpha: 0.8 } as const;
-const deckRailLook = {
-  color: [0, 0, 0] as Rgb,
-  halfWidth: 1.8,
-  glow: 9,
-  alpha: 0,
-  occlusion: 0,
-};
+const DECK_RAIL = {
+  step: 8,
+  reach: 900,
+  clear: 34,
+  halfWidth: 8,
+  heat: 0.5,
+  alpha: 0.75,
+} as const;
+const deckRailKnots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
 const LOCK_STRIKE = {
   seconds: 0.1,
   reach: 150,
@@ -739,32 +744,37 @@ export class SceneBuilder {
       return;
     }
     const { step, reach, clear } = DECK_RAIL;
-    const look = deckRailLook;
-    const next = this.railPoint;
+    const point = this.railPoint;
     const most = focus.loop > 0 ? Math.min(reach, focus.loop / 2) : reach;
     // Each way from the ship outward, as `pointAt` likes to be asked.
     for (let way = -1; way <= 1; way += 2) {
       let covered = false;
-      let x = 0;
-      let y = 0;
-      for (let s = clear; s <= most && this.lockedRail.pointAt(way * s, next); s += step) {
+      let [from, to] = deckRailKnots;
+      for (let s = clear; s <= most && this.lockedRail.pointAt(way * s, point); s += step) {
         const hidden =
-          underTownSquare(next.x, next.y) &&
+          underTownSquare(point.x, point.y) &&
           !players.some(
-            ({ ship }) => Math.hypot(ship.position.x - next.x, ship.position.y - next.y) < clear
+            ({ ship }) => Math.hypot(ship.position.x - point.x, ship.position.y - point.y) < clear
           );
-        if (hidden && covered) {
+        if (hidden) {
           const { light, danger } = railLight(focus, focus.along + way * s, this.deckLight);
-          look.alpha = Math.min(1, light) * DECK_RAIL.alpha;
-          for (let c = 0; c < 3; c++) {
-            const own = focus.color[c] as number;
-            look.color[c] = own + ((CONTOUR_LOCK_LOOK.block.color[c] as number) - own) * danger;
+          const { color } = CONTOUR_LOCK_LOOK.block;
+          to.x = point.x;
+          to.y = point.y;
+          to.nx = -point.ty;
+          to.ny = point.tx;
+          to.halfWidth = DECK_RAIL.halfWidth;
+          to.heat = DECK_RAIL.heat;
+          to.alpha = Math.min(1, light) * DECK_RAIL.alpha;
+          to.r = focus.color[0] + (color[0] - focus.color[0]) * danger;
+          to.g = focus.color[1] + (color[1] - focus.color[1]) * danger;
+          to.b = focus.color[2] + (color[2] - focus.color[2]) * danger;
+          if (covered) {
+            pushRibbonSegment(frame, from, to);
           }
-          pushLine(frame, 'air', x, y, next.x, next.y, look);
+          [from, to] = [to, from];
         }
         covered = hidden;
-        x = next.x;
-        y = next.y;
       }
     }
   }

@@ -48,11 +48,15 @@ export function drawCrewHaul(
   viewport: { width: number; height: number },
   order: HudRect,
   project: WorldToScreen,
-  /** Pushed down by this much while a call-out holds the top centre. */
-  drop: number,
+  /** A blow is coming: the news waits until its course has cleared. */
+  held: boolean,
   now: number
 ): void {
   if (haul === null) {
+    return;
+  }
+  if (held) {
+    haul.at = now;
     return;
   }
   const age = now - haul.at;
@@ -66,7 +70,7 @@ export function drawCrewHaul(
   const fade = age > SHOW_MS - 400 ? (SHOW_MS - age) / 400 : 1;
   const px = (compact ? 24 : 32) * tier.size * pop;
   const x = viewport.width / 2;
-  const y = layout.notificationY + drop + px / 2 + (compact ? 14 : 18);
+  const y = layout.notificationY + px / 2 + (compact ? 14 : 18);
   const text = `+${formatPoints(haul.points)}`;
   ctx.save();
   ctx.globalAlpha = fade;

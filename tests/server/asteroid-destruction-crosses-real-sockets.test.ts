@@ -41,6 +41,7 @@ test.for([
           asteroidId: 'solo-ice',
           origin: target,
           debris: { velocity: { x: 0, y: 0 }, spin: 0, size: radius, material: 'ice' },
+          breakerId: shooter.id,
         },
       },
     ]);

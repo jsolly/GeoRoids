@@ -12,6 +12,7 @@
 import { type Rgb, SHADING_GLSL } from '../../scene/shading';
 import { STAGE_FLOOR_Z } from '../hangarModel';
 import { linkProgram, made } from './glProgram';
+import { CREW_AT_THE_CONTROLS } from './heroCabin';
 import {
   type DeckState,
   HERO_LIGHT,
@@ -21,7 +22,7 @@ import {
   LAMP_OUT,
 } from './heroLight';
 import { type KeyView, type RasterPose, SHADOW_BIAS } from './heroRaster';
-import { HERO_FLOATS, type HeroShape } from './heroShape';
+import { HERO_FLOATS, type HeroShape, PLATE_FLOATS } from './heroShape';
 import { GROUND, OCCLUSION, type OcclusionGrid } from './occlusion';
 import type { Vec3 } from './solid';
 import { PEDESTAL } from './stageSet';
@@ -65,6 +66,8 @@ layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec2 a_info; // material and tone, distance to the nearest hard edge
 layout(location = 3) in vec2 a_bake; // open sky over the point, light its own lamps spill there
+layout(location = 4) in vec2 a_spot; // along and across the plate it lies on
+layout(location = 5) in vec3 a_plate; // the plate's length and width, how worn it is
 uniform mat4 u_viewProjection;
 uniform mat4 u_model;
 uniform vec2 u_shake;
@@ -73,6 +76,8 @@ centroid out vec3 v_normal;
 centroid out float v_tone;
 centroid out float v_edge;
 centroid out vec2 v_bake;
+centroid out vec2 v_spot;
+flat out vec3 v_plate;
 centroid out vec3 v_position;
 centroid out vec3 v_world;
 void main() {
@@ -86,6 +91,8 @@ void main() {
   v_tone = a_info.x;
   v_edge = a_info.y;
   v_bake = a_bake;
+  v_spot = a_spot;
+  v_plate = a_plate;
   v_position = a_position;
   v_world = world.xyz;
 }`;
@@ -104,7 +111,7 @@ uniform mat3 u_toShade; // hero space to shading axes
 uniform vec3 u_eye;
 uniform vec3 u_identity;
 uniform vec3 u_seam;
-uniform vec3 u_deck;
+uniform vec4 u_deck;
 uniform vec4 u_mood; // key, fill, rim, mirrored surroundings
 uniform vec4 u_under; // rgb, warm lamps
 uniform vec4 u_warm; // unit direction to the warm light, how hard it catches edges
@@ -124,12 +131,15 @@ uniform float u_out;
 uniform float u_highlight;
 uniform float u_flash;
 uniform float u_reflect;
+uniform vec2 u_mirror; // how much of a mirrored model shows in the deck, and how fast it fades below it
 uniform float u_fog;
 uniform float u_shadowed;
 centroid in vec3 v_normal;
 centroid in float v_tone;
 centroid in float v_edge;
 centroid in vec2 v_bake;
+centroid in vec2 v_spot;
+flat in vec3 v_plate;
 centroid in vec3 v_position;
 centroid in vec3 v_world;
 out vec4 outColor;
@@ -168,7 +178,7 @@ void main() {
     if (depth < 0.0 || length(through) > ${f(PEDESTAL.radius)}) {
       discard;
     }
-    mirrored = 0.3 * exp(-depth * 3.4);
+    mirrored = u_mirror.x * exp(-depth * u_mirror.y);
   }
   vec3 world = v_world;
   if (u_reflect > 0.5) {
@@ -202,7 +212,7 @@ void main() {
       open += seated * openness(u_whole, u_wholeGrid, v_position, n);
     }
     if (seated < 1.0) {
-      open += (1.0 - seated) * openness(u_alone, u_aloneGrid, v_position, n);
+      open += (1.0 - seated) * (u_aloneGrid.w > 0.0 ? openness(u_alone, u_aloneGrid, v_position, n) : 1.0);
     }
   }
   if (u_groundGrid.w > 0.0 && turned.z > 0.5) {
@@ -218,7 +228,7 @@ void main() {
       inward, turn, u_toShade, world, normalize(transpose(mat3(u_model)) * view), view, u_perPixel / gl_FragCoord.w, curve,
       mix(shaded, 1.0, u_lampShadow), open, u_identity,
       u_glow * (1.0 + 0.4 * min(u_highlight, 1.0)), u_highlight, flash, u_deck, u_mood, u_under, u_warm, u_keyColor, u_rimFrom, u_contact,
-      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake);
+      u_lampAt, vec4(u_lampColor, mix(1.0, shaded, u_lampShadow)), v_bake, v_spot, v_plate);
   vec3 color = vec3(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b));
   if (u_fog > 0.5) {
     color = bayFog(color, v_world.xy);
@@ -241,7 +251,7 @@ interface GridTexture {
 
 const NO_GRID = [0, 0, 0, 0] as const;
 
-/** One piece of a hero body; `alone` is its contact shadow by itself, or null for a set piece. */
+/** One piece of a hero body; `alone` is a set piece's own contact shadow, or null without one. */
 export interface HeroPart extends HeroShape {
   readonly seam: Vec3;
   readonly alone: OcclusionGrid | null;
@@ -275,6 +285,12 @@ export interface StandingModel {
 }
 
 /** How a body is lit and shown this frame. */
+/** How much of a model a polished deck shows, and how fast that fades with the depth below it. */
+interface DeckMirror {
+  readonly share: number;
+  readonly fade: number;
+}
+
 export interface HeroShow {
   readonly identity: Readonly<Rgb>;
   /** Engine throat heat, 1 at idle. */
@@ -293,8 +309,8 @@ export interface HeroShow {
   readonly unshadowed?: boolean;
   /** The set round a turntable: no cast shadow, fading into the dark. */
   readonly fog?: boolean;
-  /** Draw it mirrored in the deck. */
-  readonly mirror?: boolean;
+  /** Draw it mirrored in the deck, this clear. */
+  readonly mirror?: DeckMirror;
 }
 
 export class HeroPass {
@@ -314,6 +330,8 @@ export class HeroPass {
       'u_model',
       'u_shake',
       'u_reflect',
+      'u_mirror',
+      'u_crew',
       'u_shadow',
       'u_whole',
       'u_alone',
@@ -398,6 +416,8 @@ export class HeroPass {
       [1, 3, 3],
       [2, 2, 6],
       [3, 2, 8],
+      [4, 2, PLATE_FLOATS],
+      [5, 3, PLATE_FLOATS + 2],
     ] as const) {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, HERO_FLOATS * 4, offset * 4);
@@ -532,7 +552,8 @@ export class HeroPass {
     gl.uniform3f(at.u_eye, ...camera.eye);
     gl.uniform1f(at.u_perPixel, camera.perPixel);
     gl.uniform3f(at.u_identity, ...show.identity);
-    gl.uniform3f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength);
+    gl.uniform4f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength, deck.wear ?? 0);
+    gl.uniform4fv(at.u_crew, mood.crew ?? CREW_AT_THE_CONTROLS);
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
@@ -546,7 +567,8 @@ export class HeroPass {
     gl.uniform4f(at.u_haze, ...mood.haze, mood.hazeShare);
     gl.uniform1f(at.u_alpha, show.alpha);
     gl.uniform1f(at.u_glow, show.glow);
-    gl.uniform1f(at.u_reflect, show.mirror === true ? 1 : 0);
+    gl.uniform1f(at.u_reflect, show.mirror ? 1 : 0);
+    gl.uniform2f(at.u_mirror, show.mirror?.share ?? 0, show.mirror?.fade ?? 0);
     gl.uniform1f(at.u_fog, show.fog === true ? 1 : 0);
     gl.uniform1f(at.u_shadowed, show.fog === true || show.unshadowed === true ? 0 : 1);
     const { standing } = show;

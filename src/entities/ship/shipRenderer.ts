@@ -130,9 +130,6 @@ export function drawShipAtPosition(ship: Ship, shipPosition: { x: number; y: num
     drawFurnaceTravelFlame(ctx, screenX, screenY, shipR, -ship.angle);
     return;
   }
-  if (ship.blinkCount > 0 && !ship.blinkOn) {
-    return;
-  }
 
   // The lit hull itself is a scene mesh; this pass paints only its floating chrome. Names, hull
   // arcs and hit rings are the HUD's ship tags (`src/rendering/hud/shipTags.ts`).

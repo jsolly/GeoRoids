@@ -803,7 +803,6 @@ async function runClientFixture(options: ClientOptions & { observe: boolean }) {
           [local, rival],
           belt.getRoids(),
           LootField.getInstance().getAll(),
-          SatellitePickupManager.getInstance().getAll(),
           performance.now()
         );
         record = false;

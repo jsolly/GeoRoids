@@ -101,11 +101,11 @@ export function readAbilityChrome(host: AbilityChromeHost): AbilityChromeState {
   const contextual = towing || recalling || offeringBuild;
   return {
     name: recalling
-      ? 'Recall tow line'
+      ? 'Recall line'
       : towing
         ? haulerUtilityOf(host) === 'boost_coupling'
-          ? 'Ignite asteroid boost'
-          : 'Release asteroid'
+          ? 'Ignite boost'
+          : 'Release rock'
         : offeringBuild
           ? 'Build furnace'
           : touchAbilityName(kit.id, kit.id === 'scout' ? host.scoutUtility : host.haulerUtility),

@@ -1,24 +1,24 @@
 /**
- * Which of the score's four sections the pilot is playing in.
+ * Which of the score's three sections the pilot is playing in.
  *
- *   explore  flying, exploring, waiting: open space and a slow tune
- *   home     a lit furnace in reach after time away from one
- *   work     the pilot mining or towing: the groove and its riff
- *   danger   the hull struck, cargo spilled, a hunter: the whole band, in its own key
+ *   cruise  flying, exploring, waiting: a pad, a soft pulse and a slow tune
+ *   work    the pilot mining or towing: the drums and the bass come in
+ *   peak    danger and outcomes (a hull hit, a smash, breaks in a row, a hunter):
+ *           the whole band, with the driving bass and the lead
  *
  * It follows what this pilot does and what happens to them, never what the crew does
  * nearby: with three pilots in one field somebody is always mining, and a score that
- * answered all of them never came back to open space. Only a tow smash belongs to everyone.
+ * answered all of them never reached its cruise. Only a tow smash belongs to everyone.
  *
- * Danger comes before everything. Then blows on a rock (`noteCueActivity`, `noteRockBroken`), then the
- * hearth, so a haul turns into a homecoming as the furnace comes in reach, then the haul itself. Each
- * keeps its section for a number of bars after its last moment, so a section is long enough to
- * be heard as one, and danger lets go 4-6 s after the last threat.
+ * Moments (`noteCueActivity`, `noteRockBroken`) and states that last
+ * (`setTowLoad`, a hunting spider, the launch's flight) ask for a section and
+ * keep it for a number of bars, so a section is long enough to be heard as
+ * one. A peak that ends steps down through `work` before the cruise returns.
  *
- * Finer readings move the levels inside a section:
- *   lift    how much the band adds to the section's own core: flight and a busy crew in open space,
- *           how hard the work is, how near the hearth. A payoff (a smash, breaks in a row, a landing) fills it
- *   strain  how hard and how heavy the line is pulling; the band steps back so the cable is heard
+ * Three finer readings move the levels inside a section:
+ *   effort  how hard the work is: the line's pull and how long it has hauled, or how
+ *           worn the rock under the laser is, so the band grows toward a payoff
+ *   flow    how the ship is being flown: its speed and how hard it turns
  *   build   how near a collision the game can see coming is; the score lets its low
  *           end go as it climbs and gives it back on the hit
  *
@@ -27,52 +27,58 @@
  */
 import type { CueId } from './cues';
 import { isMusicThreatActive } from './musicThreat';
-import { SCORE_BAR_SECONDS, type ScoreSection } from './scoreSheet';
-import { LAUNCH_SWELL_SECONDS } from './soundBank';
+import { LAUNCH_SWELL_SECONDS, SCORE_BAR_SECONDS } from './soundBank';
+
+export type ScoreSection = 'cruise' | 'work' | 'peak';
 
 interface ScoreReading {
   section: ScoreSection;
-  lift: number;
-  strain: number;
+  effort: number;
+  flow: number;
   build: number;
 }
 
 const barsToMs = (bars: number): number => bars * SCORE_BAR_SECONDS * 1000;
 
 /** The section a cue asks for, and the bars it holds: the pilot's own cues, and a smash heard nearby. */
-const CUE_SECTION: Partial<Record<CueId, readonly ['work' | 'danger', number]>> = {
-  'mining-hit': ['work', 4],
-  'tow-smash': ['work', 4],
-  'hull-damage': ['danger', 2.5],
-  'cargo-spill': ['danger', 2.5],
+const CUE_SECTION: Partial<Record<CueId, readonly [Exclude<ScoreSection, 'cruise'>, number]>> = {
+  shot: ['work', 2],
+  'mining-hit': ['work', 3],
+  'tow-smash': ['peak', 3],
+  'hull-damage': ['peak', 1.5],
+  'cargo-spill': ['peak', 1.5],
+  'threat-tone': ['work', 1],
 };
 /** Bars the band works on after the pilot breaks a rock, and after a line lets its cargo go. */
-const BREAK_BARS = 4;
+const BREAK_BARS = 3;
 const RELEASE_BARS = 2;
-/** Bars danger plays on after a hunter gives up. */
-const THREAT_TAIL_BARS = 2.5;
-/** Bars the band plays full out after the launch sets the ship down, and after a smash. */
+/** Bars the drums and bass play on after a peak, so it steps down rather than stopping. */
+const PEAK_TAIL_BARS = 1;
+/**
+ * A peak is news, and stops being news: moments in a row carry one for at most this many bars,
+ * and then none starts another until the band has rested this many. A big outcome (a smash, a
+ * milestone) always starts one.
+ */
+const PEAK_LIMIT_BARS = 6;
+const PEAK_REST_BARS = 3;
+/** Bars the band plays on after the launch sets the ship down. */
 const LANDING_BARS = 2;
-const SMASH_BARS = 3;
 /** A smash farther off than this leaves the score alone. */
 const NEARBY_VOLUME = 0.35;
 
 /**
- * Breaks in a row bring the whole band in: each rock the pilot breaks counts one and a boulder
+ * Breaks in a row are a peak: each rock the pilot breaks counts one and a boulder
  * two; the count forgets a break after `CHAIN_MS`.
  */
-const CHAIN_FULL = 2;
+const CHAIN_PEAK = 2;
 const CHAIN_MS = 8000;
 const CHAIN_BARS = 3;
 /** Rock size from which one break is worth a chain by itself. */
 const BOULDER_SIZE = 80;
 
 let workUntil = Number.NEGATIVE_INFINITY;
-/** Until when a line that let its cargo go still counts as a haul, which the hearth comes before. */
-let haulUntil = Number.NEGATIVE_INFINITY;
-let dangerUntil = Number.NEGATIVE_INFINITY;
-/** Until when a payoff keeps the band full out, whatever its section. */
-let fullUntil = Number.NEGATIVE_INFINITY;
+let peakUntil = Number.NEGATIVE_INFINITY;
+let peakStartedAt = Number.NEGATIVE_INFINITY;
 let chain: Array<{ at: number; worth: number }> = [];
 /** The launch is in flight: from Enter Universe until it sets the ship down in play. */
 let launchFlying = false;
@@ -111,9 +117,6 @@ let brinkUntil = Number.NEGATIVE_INFINITY;
 /** 0..1 how the ship is flown, eased so the plucks swell and settle instead of twitching. */
 let flow = 0;
 let flowSeenAt = 0;
-/** 0..1 how much crewmates near by have lately been heard at work, as of `crewSeenAt`. */
-let crew = 0;
-let crewSeenAt = 0;
 /** 0..1 how near a contact is: cargo about to strike or be swallowed, or the hull about to ram. */
 let approach = 0;
 /** The cargo is gone from the drawn world up to this long (ms) before the smash or delivery it caused arrives. */
@@ -129,14 +132,6 @@ const APPROACH_CLEAR_MS = 1000;
 let approachStartedAt = 0;
 let approachSeenAt = Number.NEGATIVE_INFINITY;
 let approachSpent = false;
-/**
- * 0..1 how near the lit furnace in reach is, or null with none. A pilot who has not been away from it is not
- * coming home: every launch and respawn is at one, and the road out belongs to the open.
- */
-let hearth: number | null = null;
-let beenAway = false;
-/** 0..1 how hard the line pulls on how heavy a rock. */
-let strain = 0;
 let onChange: ((heardIn: number) => void) | undefined;
 
 /**
@@ -149,37 +144,32 @@ export function registerScoreStateListener(listener: (heardIn: number) => void):
 }
 
 function readSection(now: number): ScoreSection {
-  if (isMusicThreatActive()) {
-    dangerUntil = Math.max(dangerUntil, now + barsToMs(THREAT_TAIL_BARS));
+  if (isMusicThreatActive() || now < peakUntil) {
+    return 'peak';
   }
-  if (now < dangerUntil) {
-    return 'danger';
-  }
-  if (now < workUntil) {
-    return 'work';
-  }
-  if (hearth !== null && beenAway) {
-    return 'home';
-  }
-  return towLoad !== null || now < haulUntil ? 'work' : 'explore';
+  return launchFlying || towLoad !== null || now < workUntil ? 'work' : 'cruise';
 }
 
-function holdSection(section: 'work' | 'danger', bars: number, now: number, heardIn: number): void {
+function holdSection(
+  section: Exclude<ScoreSection, 'cruise'>,
+  bars: number,
+  now: number,
+  heardIn: number
+): void {
   const before = readSection(now);
   const until = now + heardIn * 1000 + barsToMs(bars);
-  if (section === 'danger') {
-    dangerUntil = Math.max(dangerUntil, until);
+  if (section === 'peak') {
+    if (now > peakUntil + barsToMs(PEAK_REST_BARS)) {
+      peakStartedAt = now;
+    }
+    peakUntil = Math.max(peakUntil, Math.min(until, peakStartedAt + barsToMs(PEAK_LIMIT_BARS)));
+    workUntil = Math.max(workUntil, peakUntil + barsToMs(PEAK_TAIL_BARS));
   } else {
     workUntil = Math.max(workUntil, until);
   }
   if (readSection(now) !== before) {
     onChange?.(heardIn);
   }
-}
-
-/** A payoff: the band plays its section full out for `bars`. */
-export function holdFull(bars: number, now = performance.now()): void {
-  fullUntil = Math.max(fullUntil, now + barsToMs(bars));
 }
 
 /** Cues that a build leads to: the breath is let go on their frame. */
@@ -207,12 +197,6 @@ export function noteCueActivity(
   if (volumeScale < NEARBY_VOLUME) {
     return;
   }
-  const stir = CREW_STIR[cue];
-  if (stir !== undefined) {
-    crew = Math.min(1, crewHeard(now) + stir);
-    crewSeenAt = now;
-    return;
-  }
   if (cue === 'mining-hit') {
     wear = { level: progress, heldUntil: now + WEAR_HOLD_MS };
     brinkUntil = progress >= BRINK_WEAR ? now + BRINK_HOLD_MS : Number.NEGATIVE_INFINITY;
@@ -230,7 +214,7 @@ export function noteCueActivity(
   const row = CUE_SECTION[cue];
   if (row) {
     if (cue === 'tow-smash') {
-      holdFull(SMASH_BARS, now);
+      peakStartedAt = now;
     }
     holdSection(row[0], row[1], now, heardIn);
   }
@@ -248,52 +232,39 @@ export function noteRockBroken(size: number, heardIn = 0, now = performance.now(
   }
   chain = chain.filter(({ at }) => now - at < CHAIN_MS);
   chain.push({ at: now, worth: size >= BOULDER_SIZE ? 2 : 1 });
-  if (chain.reduce((sum, { worth }) => sum + worth, 0) >= CHAIN_FULL) {
-    holdFull(CHAIN_BARS, now);
+  if (chain.reduce((sum, { worth }) => sum + worth, 0) >= CHAIN_PEAK) {
+    holdSection('peak', CHAIN_BARS, now, heardIn);
+  } else {
+    holdSection('work', BREAK_BARS, now, heardIn);
   }
-  holdSection('work', BREAK_BARS, now, heardIn);
+}
+
+/** A payoff brought the band back whole (`dropAndReturn` in `music.ts`): it plays on for `bars`. */
+export function holdPeak(bars: number, now = performance.now()): void {
+  peakStartedAt = now;
+  holdSection('peak', bars, now, 0);
 }
 
 /** Whatever the band was playing for is over: the pilot died, or a delivery has been paid. */
-export function dropToCalm(): void {
+export function dropToCruise(): void {
   workUntil = Number.NEGATIVE_INFINITY;
-  haulUntil = Number.NEGATIVE_INFINITY;
-  dangerUntil = Number.NEGATIVE_INFINITY;
-  fullUntil = Number.NEGATIVE_INFINITY;
+  peakUntil = Number.NEGATIVE_INFINITY;
+  peakStartedAt = Number.NEGATIVE_INFINITY;
   chain = [];
   towLoad = null;
-  strain = 0;
-}
-
-/** The pilot died: whatever comes back does so from its hearth, on the way out. */
-export function noteDeath(): void {
-  dropToCalm();
-  beenAway = false;
-}
-
-/** 0..1 how near the lit furnace in reach is, or null with none (`shipLoops.ts` keeps its edges apart). */
-export function setHearth(near: number | null): void {
-  hearth = near;
-  if (near === null) {
-    beenAway = true;
-  }
 }
 
 /** Time constant of a remembered load easing off, ms: the band thins over a bar or two, never on a wobble. */
 const TOW_LOAD_FALL_MS = 1800;
-/** The band's share of its step back for having cargo on the line at all; the pull and the swing ask for the rest. */
-const HAUL_SHARE = 0.6;
 
 /**
  * How hard the pilot's line is working, 0..1 (its pull or the cargo's swing), or null with
- * nothing on it, and how heavy (0..1) the cargo is. The band comes in as the line takes its cargo
- * and plays on a little after.
+ * nothing on it. The band comes in as the line takes its cargo and plays on a little after.
  */
-export function setTowLoad(load: number | null, heft = 0, now = performance.now()): void {
-  strain = load === null ? 0 : (HAUL_SHARE + (1 - HAUL_SHARE) * load) * (0.35 + 0.65 * heft);
+export function setTowLoad(load: number | null, now = performance.now()): void {
   if (load === null) {
     if (towLoad !== null) {
-      haulUntil = now + barsToMs(RELEASE_BARS);
+      holdSection('work', RELEASE_BARS, now, 0);
       towLoad = null;
     }
     return;
@@ -313,20 +284,6 @@ export function setTowLoad(load: number | null, heft = 0, now = performance.now(
 /** How fast the plucks answer a harder turn or more speed, and how they settle again, ms. */
 const FLOW_RISE_MS = 250;
 const FLOW_FALL_MS = 1600;
-
-/** What each thing heard from a crewmate at work adds to `crew`, and how long (ms) the crew is remembered. */
-const CREW_STIR: Partial<Record<CueId, number>> = {
-  'wing-shot': 0.06,
-  'wing-hit': 0.12,
-  'wing-break': 0.4,
-};
-const CREW_FALL_MS = 5000;
-/** The share of open space's lift a busy crew brings by itself. */
-const CREW_LIFT = 0.45;
-
-function crewHeard(now: number): number {
-  return crew * Math.exp(-Math.max(0, now - crewSeenAt) / CREW_FALL_MS);
-}
 
 /** How the ship is flown: `speed` and `turn` as shares of its top speed and of a full-rate turn. */
 export function setFlight(speed: number, turn: number, now = performance.now()): void {
@@ -360,54 +317,31 @@ export function setApproach(closeness: number, now = performance.now()): void {
   approachHeldUntil = next > 0 ? now + APPROACH_HOLD_MS : 0;
 }
 
-/** Enter Universe: the band comes in on the ignition and holds its breath until the ship is down. */
+/** Enter Universe: the band plays the dive, from the ignition until the ship is down. */
 export function noteLaunch(now = performance.now()): void {
   launchFlying = true;
   launchedAt = now;
   onChange?.(0);
 }
 
-/** The launch has set the ship down in play: the band carries the landing and settles into open space. */
+/** The launch has set the ship down in play: the band carries the landing and settles to a cruise. */
 export function noteLanding(now = performance.now()): void {
   launchFlying = false;
-  holdFull(LANDING_BARS, now);
-  onChange?.(0);
+  holdSection('work', LANDING_BARS, now, 0);
 }
 
-/** What the band adds to a section at rest; the reading that section follows moves the rest of the way. */
-const LIFT_FROM: Record<ScoreSection, number> = {
-  explore: 0.12,
-  home: 0.35,
-  work: 0.15,
-  danger: 0.85,
-};
-
-function readLift(section: ScoreSection, now: number): number {
-  if (now < fullUntil) {
-    return 1;
-  }
+export function readScoreState(now = performance.now()): ScoreReading {
+  const worn = now < wear.heldUntil ? wear.level : 0;
   const hauled =
     towLoad === null
       ? 0
       : HAUL_START +
         HAUL_BUILD * Math.min(1, (now - haulSince) / HAUL_BUILD_MS) +
         (1 - HAUL_START - HAUL_BUILD) * towLoad;
-  const worn = now < wear.heldUntil ? wear.level : 0;
-  const follows: Record<ScoreSection, number> = {
-    explore: Math.min(1, flow + CREW_LIFT * crewHeard(now)),
-    home: hearth ?? 0,
-    work: Math.max(hauled, worn),
-    danger: 1,
-  };
-  return LIFT_FROM[section] + (1 - LIFT_FROM[section]) * follows[section];
-}
-
-export function readScoreState(now = performance.now()): ScoreReading {
-  const section = readSection(now);
   return {
-    section,
-    lift: readLift(section, now),
-    strain,
+    section: readSection(now),
+    effort: Math.max(hauled, worn),
+    flow,
     build:
       launchFlying && now - launchedAt < LAUNCH_LATE_MS
         ? LAUNCH_BUILD
@@ -417,9 +351,7 @@ export function readScoreState(now = performance.now()): ScoreReading {
 
 /** A new flight or a reconnect starts calm. */
 export function resetScoreState(): void {
-  noteDeath();
-  hearth = null;
-  crew = 0;
+  dropToCruise();
   launchFlying = false;
   wear = { level: 0, heldUntil: Number.NEGATIVE_INFINITY };
   brinkUntil = Number.NEGATIVE_INFINITY;

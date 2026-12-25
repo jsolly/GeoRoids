@@ -459,7 +459,7 @@ browser that reports its policy (`navigator.getAutoplayPolicy`) is taken at its 
 Chromium (which cannot say) gets its audio context at once and starts it the moment its
 policy permits, at load where autoplay is allowed or on the first touch otherwise, and
 WebKit, which unlocks audio only for a context created inside a gesture, waits for that
-touch. Enter Universe plays the `launch` swell, fades the title over 1.2 seconds and
+touch. Enter Universe plays the `launch` swell, fades the title over 1.5 seconds and
 schedules the flight score on the swell's downbeat, the instant the launch ignites
 (`LAUNCH_SWELL_SECONDS` after the click), whether or not the server has answered the
 join yet; the score's stems swell in over about a second, so the hand-over has no gap,

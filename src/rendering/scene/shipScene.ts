@@ -605,6 +605,12 @@ function reachAt({ bake }: ShipHull, bank: number): number {
   return from + ((bake.reach[step + 1] as number) - from) * (at - step);
 }
 
+/** World units to one unit of the model that `ship`'s hull is baked from, flying level; null while none is ready. */
+export function hullScale(ship: Ship): number | null {
+  const hull = shipHull(fitOf(ship));
+  return hull && ship.r / reachAt(hull, 0);
+}
+
 /** Per-ship presentation memory and the emitters for hulls, engines and trails. */
 export class ShipScene {
   private readonly poses = new Map<string, ShipPose>();

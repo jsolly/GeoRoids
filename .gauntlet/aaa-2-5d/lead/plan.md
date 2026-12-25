@@ -1139,3 +1139,44 @@ folds, crystal's spikes, slabs shearing off.
 The floor's round 10 darkens the ground in general play (ships and rocks both lose sets to
 it), so judge on `gauntlet/aaa-2-5d-p1-floor` as well when it has that commit. The name and
 health bar above the rock on a phone belong to the HUD.
+
+## Hangar after its round 8 (2026-12-25)
+
+11 of 12 and 8.7, the best score of any piece. One set stands between it and a pass:
+model craft beside the Starfield ship (`d79f1b2d8046`). The lead looked at the pair and
+agrees. Silhouette, color, engine bells, bay, cards, fitting and phone all won: leave them.
+
+**Start by merging `gauntlet/aaa-2-5d-p2-ships`** (c31ef3a8 makes the Hauler one solid machine
+in `scripts/models/hero/hauler.py`). Ask of the merge only that both ships still build. From
+there the hero models are yours again; the ships take your result.
+
+1. **Hull surface, on the Scout and the Hauler bodies.** Large plates are one flat clean fill
+   with seams of one weight. Three changes, in this order:
+   - *Each plate its own:* vary tone by 6 to 10% and roughness clearly from plate to plate, so
+     highlights break as the ship turns. Do it in the material, not in triangles.
+   - *A third, finer scale:* fasteners in rows, thin secondary seams, small stencils, latches,
+     conduit runs and shallow steps between plates. Cluster it at joints, mounts and hatches,
+     and leave some plates quiet, so the eye still rests.
+   - *Wear with a cause:* bare metal on leading edges, the canopy frame and mount sockets, heat
+     and soot behind engines and lasers, grime running aft from vents. None spread evenly.
+   This detail is for the hangar and title. The hull in play keeps its calm broad planes, which
+   the ships' critic approved: anything under about 2 px at play size stays out of the bake.
+   Total bytes for one ship's parts grow by 10% at most. Put the default hero pose at 1440x900
+   beside the reference crop, and send the picture only when you would pick ours.
+2. **The payoff is the brightest moment.** On reseat the bay dims and the hull goes near-black
+   for over a second (clip 11.5 to 12.5 s). Keep key and rim on the ship and let the room dim.
+3. **Phone tile:** "Vane Thrusters" overflows its slot and joins the Mining Laser tile. Equal
+   columns, a name that wraps or shrinks. Check every part name at 360, 390 and 430 px.
+4. **Net result of a refit:** in Systems, color the gained or lost part of each bar and show
+   the signed change against stock, as the cards do.
+5. **From above:** steep tilt frames the ship by its real bounds and adds a pool of top light.
+6. **Zoom:** wheel on desktop, pinch on touch, eased, between a macro view and the whole ship.
+7. **Hauler's exploded lasers** lift clear of the booms with their mount and axis drawn.
+8. **Hover lifts** a part visibly with a bright edge, within 120 ms.
+9. **In flight** the gold Open Refit button is muted and says "Dock at Town Square to refit".
+10. **Bay dressing:** crew with real contact shadows, not blobs; the cart's lamp throws a cone,
+    not a smeared rectangle. Inventory pictures bright enough to tell a pod from a satellite.
+
+Still yours from your own list: no empty card pictures on opening. The long first frames
+belong to the freezes job. Its critic never saw reduced motion, pressing a part on the ship
+or keyboard use: record all three.

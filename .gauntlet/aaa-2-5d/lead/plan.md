@@ -1061,3 +1061,43 @@ Judge yourself in greyscale first: a teal Scout and a blue Hauler on the brighte
 390 px wide and on desktop. Both outlines must read at a glance. Time the pool and lights with
 `frame-times.mjs` on a Mac. Engine sound belongs to the sound piece: a low, heavy Hauler layer
 that swells with thrust, clearly different from the Scout's.
+
+## Sound after its round 11 (2026-12-25)
+
+Round 11 won 10 of 11, its best, and scored 7.5 again. The four sections, the smash, the
+launch, the delivery and the damage all won. One bug and a few loud small sounds hold the
+score down.
+
+1. **Your own one-shot breaks play as somebody else's. This is a bug, fix it first, in a
+   commit of its own** so that the lead can take it into the running join.
+   `playRockDestroyed` in `src/audio/worldSounds.ts` calls a break yours only when
+   `chippedByPilot` saw one of your chips on that rock. A rock that dies on the first shot
+   never gives a chip, so it plays `wing-break`: -23 dB, dulled, no boom, no duck, no accent.
+   The lead confirmed it in the recorded cues: `burst-ice` and `collapse-ice` at 55.97 s and
+   56.22 s of the wide session, no crack and no `break-boom`. The critic counted 52 breaks and
+   2 booms on a phone, 63 and 3 on desktop. The server knows whose shot broke the rock: put
+   that pilot on the `asteroidDestroy` event (protocol v4, no old shape kept), read it on the
+   page, and delete the guess. A crewmate's breaks stay `wing-break`. Cover it with a
+   scenario: one shot breaks a small rock, and the event names the right pilot to both pages.
+2. **Then size the break.** With the right cue playing, a small rock of any mineral lands at
+   about -13 to -15 dB over its first 200 ms, a large one at -11, at least 6 dB over the
+   moment before, and 2 to 4 dB under the metal break and the smash. A chain of quick breaks
+   climbs or varies and does not duck the band to silence each time: check a run of ten in
+   three seconds.
+3. **Flying noise under actions.** Turn whooshes (median -16 dB) are louder than your own hits
+   on metal (-18). Bring turns and pass-bys down 4 to 6 dB, play them less often, and keep the
+   big whoosh for a hard turn at speed.
+4. **Your shot has a front.** Give it a 2 to 6 kHz edge so it stands 3 dB or more over the bed.
+5. **The delivery's count.** The number runs from +49 to +180 over 0.35 s in silence. Add a
+   rising tick tied to the number and a stamp when it lands, so the 0.8 s hole is gone.
+6. **Tow tension:** one sustained groan that follows stretch and mass, fewer repeated creaks,
+   and a real snap when the line goes taut.
+7. **Second blow in danger:** duck the danger layers 200 to 300 ms on every hull hit, so the
+   second hit stands as clear as the first.
+8. **Engines:** the Hauler gets a low, heavy layer that swells with thrust and dips on the
+   brake; a stranger tells Scout from Hauler by the engine alone. The ships' critic asked too.
+9. **Explore gets a lead.** Quote the GeoRoids motif clearly in its B phrase and add light high
+   percussion as speed or crew activity rises. The other three sections stay as they are.
+
+Harness: on the phone profile the session's tow throw misses, so it has no haul or delivery.
+Fix the scene. The critic's desktop take of `take-damage` was cut off: keep scenes short.

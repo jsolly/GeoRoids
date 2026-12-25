@@ -1,15 +1,21 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import type { LoadoutSlot, ShipModuleId } from '../../../shared/loadout';
+  import {
+    kitSlots,
+    type LoadoutSlot,
+    modulesForSlot,
+    type ShipModuleId,
+  } from '../../../shared/loadout';
   import type { HaulerUtilityId, ScoutUtilityId, ShipKitId } from '../../../shared-types';
   import { playCue } from '../../audio/soundEngine';
   import {
     HangarStageController,
     type HangarSubject,
   } from '../../rendering/hangar/hangarController';
-  import { paintItemThumbnail, paintModuleThumbnail } from '../../rendering/hangar/hangarThumbnail';
-  import { loadHeroMeshes } from '../../rendering/hangar/hero/heroMeshes';
+  import type { PictureSubject } from '../../rendering/hangar/hangarPicture';
+  import { expectPictures, showPicture } from '../../rendering/hangar/hangarThumbnail';
+  import { loadHeroMeshes } from '../../rendering/hangar/hero/loadHeroMeshes';
   import { hexToRgb } from '../../rendering/scene/shading';
   import {
     HANGAR_TABS,
@@ -108,10 +114,10 @@
       null
   );
   /** What the ship carries over a stock hull, under its name on the stage. */
-  const fitNote = $derived.by(() => {
-    const refits = view?.slots.filter((slot) => !slot.stock).length ?? 0;
-    return refits === 0 ? 'Stock fit' : refits === 1 ? '1 refit fitted' : `${refits} refits fitted`;
-  });
+  const refits = $derived(view?.slots.filter((slot) => !slot.stock).length ?? 0);
+  const fitNote = $derived(
+    refits === 0 ? 'Stock fit' : refits === 1 ? '1 refit fitted' : `${refits} refits fitted`
+  );
 
   /** What stands on the stage: the module in hand while a slot is open, else the ship or item. */
   const plate = $derived.by((): { name: string; note: string } => {
@@ -126,6 +132,8 @@
     }
     return { name: item?.name ?? TAB_LABEL[view.tab], note: item?.state ?? '' };
   });
+
+  const closer = $derived(touch ? 'pinch to move closer' : 'use the wheel to move closer');
 
   const subject = $derived.by((): HangarSubject | null => {
     if (!view) {
@@ -212,30 +220,68 @@
     };
   };
 
-  /** A compare card's lit render of its module, painted by the stage's Canvas 2D twin. */
-  function thumbnail(
-    kitId: ShipKitId,
-    id: ShipModuleId,
-    slot: LoadoutSlot
-  ): Attachment<HTMLCanvasElement> {
-    return (canvas) => {
-      if (hardware === 'ready') {
-        paintModuleThumbnail(canvas, kitId, id, slot);
-      }
-    };
+  const pictureOf = ({ model, tone }: HangarItemView): PictureSubject => ({
+    kind: 'item',
+    model,
+    identity: TONE[tone],
+  });
+
+  /** A card's or row's lit render of what it stands for. */
+  function thumbnail(shown: PictureSubject): Attachment<HTMLCanvasElement> {
+    return (canvas) => (hardware === 'ready' ? showPicture(canvas, shown) : undefined);
   }
 
-  /** An inventory row's lit render of its item. */
-  function itemThumbnail(entry: HangarItemView): Attachment<HTMLCanvasElement> {
-    const { model, tone } = entry;
-    return (canvas) => {
-      if (hardware === 'ready') {
-        paintItemThumbnail(canvas, model, TONE[tone]);
-      }
+  // Behind the closed doors, the pictures of every mount and tab are painted ahead.
+  $effect(() => {
+    if (!view || hardware !== 'ready') {
+      return;
+    }
+    const { kitId, inPlay, equipment, satellites, cargo } = view;
+    const mounts = (kit: ShipKitId): PictureSubject[] =>
+      kitSlots(kit).flatMap((slot) =>
+        modulesForSlot(slot).map(({ id }) => ({ kind: 'module', kitId: kit, id, slot }))
+      );
+    return expectPictures([
+      ...mounts(kitId),
+      ...[...equipment, ...satellites, ...cargo].map(pictureOf),
+      // The other ship is one press away until the pilot launches.
+      ...(inPlay ? [] : mounts(kitId === 'scout' ? 'hauler' : 'scout')),
+    ]);
+  });
+
+  /** Whether the phone's sheet holds more below what it shows. */
+  let moreBelow = $state(false);
+  let sheet: HTMLElement | null = null;
+  const watchSheet: Attachment<HTMLElement> = (host) => {
+    sheet = host;
+    // Other panels stand in it once a mount is opened: watch those then.
+    void slotView;
+    const measure = () => {
+      moreBelow = host.scrollHeight - host.clientHeight - host.scrollTop > 12;
     };
-  }
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    for (const panel of host.querySelectorAll('.panel')) {
+      observer.observe(panel);
+    }
+    host.addEventListener('scroll', measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      host.removeEventListener('scroll', measure);
+    };
+  };
+  // Another mount's cards are read from the first one.
+  $effect(() => {
+    void selected;
+    if (sheet) {
+      sheet.scrollTop = 0;
+    }
+  });
 
   let shell = $state<HTMLDivElement | null>(null);
+
+  /** How many times closer one press of a zoom key brings the camera. */
+  const ZOOM_STEP = 1.5;
 
   /** Room kept under the model and its callouts when no panel stands there, CSS pixels. */
   const STAGE_FOOT_PX = 20;
@@ -326,6 +372,15 @@
     controller?.preview(slot);
   }
 
+  /** Plus and minus bring the camera closer and back, as the wheel and a pinch do. */
+  function zoomByKey(event: KeyboardEvent) {
+    const step = event.key === '+' || event.key === '=' ? 1 : event.key === '-' ? -1 : 0;
+    if (step !== 0 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      controller?.zoom(ZOOM_STEP ** step);
+    }
+  }
+
   function dropGhost() {
     pointedId = null;
     triedId = null;
@@ -349,6 +404,13 @@
     triedId = module.id;
     // The latest choice leads, over a mouse left resting on another card.
     pointedId = null;
+  }
+
+  /** Fitting a module takes it in hand first, so the stage shows what was fitted and not what was last tried. */
+  function fit(module: HangarModuleView) {
+    triedId = module.id;
+    pointedId = null;
+    onfit(module.id);
   }
 
   function openFocus(event: Event) {
@@ -381,6 +443,7 @@
     showCloseButton={false}
     onOpenAutoFocus={openFocus}
     onCloseAutoFocus={closeFocus}
+    onkeydown={zoomByKey}
     class={`hangar-dialog dark !fixed !inset-0 !left-0 !top-0 !m-0 !h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 !gap-0 !rounded-none !border-0 !p-0 ${touch ? 'is-touch' : ''}`}
   >
     {#if view}
@@ -437,8 +500,8 @@
           class="hangar-stage"
           role="img"
           aria-label={view.tab === 'ship'
-            ? `${view.kitName} on the hangar stage. Drag to turn it; select a module to refit it.`
-            : `${item?.name ?? 'Item'} preview. Drag to turn it.`}
+            ? `${view.kitName} on the hangar stage. Drag to turn it, ${closer}; select a module to refit it.`
+            : `${item?.name ?? 'Item'} preview. Drag to turn it, ${closer}.`}
           {@attach attachStage}
         >
           <canvas class="stage-gl" aria-hidden="true"></canvas>
@@ -460,219 +523,264 @@
           <button type="button" aria-label="Turn left" onclick={() => controller?.turn(-0.4)}>
             ⟲
           </button>
+          <button
+            type="button"
+            aria-label="Move back"
+            onclick={() => controller?.zoom(1 / ZOOM_STEP)}
+          >
+            −
+          </button>
           <p class="nameplate" data-hangar-plate data-preview={ghost !== null}>
             <strong>{plate.name}</strong>
             <span>{plate.note}</span>
           </p>
+          <button
+            type="button"
+            aria-label="Move closer"
+            onclick={() => controller?.zoom(ZOOM_STEP)}
+          >
+            +
+          </button>
           <button type="button" aria-label="Turn right" onclick={() => controller?.turn(0.4)}>
             ⟳
           </button>
         </div>
 
-        <div class="hangar-sheet">
-          {#if view.tab === 'ship'}
-            {#if !slotView}
-              <section class="panel systems" aria-labelledby="hangar-systems">
-                <h2 id="hangar-systems" class="panel-label">Systems</h2>
-                {#if !view.inPlay}
-                  <div class="kit-switch" role="group" aria-label="Ship">
-                    {#each ['scout', 'hauler'] as const as kit (kit)}
+        <!-- Each tab has a sheet of its own, so it starts at its first item. -->
+        {#key view.tab}
+          <div class={['hangar-sheet', moreBelow && 'has-more']} {@attach watchSheet}>
+            {#if view.tab === 'ship'}
+              {#if !slotView}
+                <section class="panel systems" aria-labelledby="hangar-systems">
+                  <h2 id="hangar-systems" class="panel-label">
+                    Systems{#if refits > 0}<span class="against"> against stock</span>{/if}
+                  </h2>
+                  {#if !view.inPlay}
+                    <div class="kit-switch" role="group" aria-label="Ship">
+                      {#each ['scout', 'hauler'] as const as kit (kit)}
+                        <button
+                          type="button"
+                          aria-pressed={view.kitId === kit}
+                          onclick={() => onselectship(kit)}
+                        >
+                          {kit === 'scout' ? 'Scout' : 'Hauler'}
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
+                  <HangarStatBars
+                    rows={view.systems}
+                    compare
+                    label={`${view.kitName} systems against the stock ship's`}
+                  />
+                </section>
+              {/if}
+
+              <section
+                class={['panel', 'refit', exploded && 'is-open']}
+                aria-labelledby="hangar-refit"
+              >
+                <div class="refit-head">
+                  <h2 id="hangar-refit" class="sr-only">Modules</h2>
+                  <button
+                    type="button"
+                    class={['action', !view.canRefit && 'is-away']}
+                    data-hangar-action={exploded ? 'assemble' : 'explode'}
+                    aria-pressed={exploded}
+                    disabled={!view.canRefit && !exploded}
+                    onclick={() => setExploded(!exploded)}
+                  >
+                    {#if exploded}
+                      Seat modules
+                    {:else if view.canRefit}
+                      Open refit
+                    {:else}
+                      Dock<span class="in-full"> at Town Square</span> to refit
+                    {/if}
+                  </button>
+                </div>
+                <ul class="slots">
+                  {#each view.slots as slot (slot.slot)}
+                    <li>
                       <button
                         type="button"
-                        aria-pressed={view.kitId === kit}
-                        onclick={() => onselectship(kit)}
+                        class={['slot', focusSlot === slot.slot && 'is-lit']}
+                        aria-pressed={selected === slot.slot}
+                        data-hangar-slot={slot.slot}
+                        onclick={() => {
+                          playCue('hangar-select');
+                          chooseSlot(slot.slot);
+                        }}
+                        onpointerenter={() => previewSlot(slot.slot)}
+                        onpointerleave={() => previewSlot(null)}
                       >
-                        {kit === 'scout' ? 'Scout' : 'Hauler'}
+                        <span class="slot-label">{slot.label}</span>
+                        <span class="slot-module">{slot.equippedName}</span>
                       </button>
-                    {/each}
-                  </div>
-                {/if}
-                <HangarStatBars rows={view.systems} label={`${view.kitName} systems`} />
+                    </li>
+                  {/each}
+                </ul>
+                {#if view.status}<p class="status" role="status">{view.status}</p>{/if}
               </section>
-            {/if}
 
-            <section
-              class={['panel', 'refit', exploded && 'is-open']}
-              aria-labelledby="hangar-refit"
-            >
-              <div class="refit-head">
-                <h2 id="hangar-refit" class="sr-only">Modules</h2>
-                <button
-                  type="button"
-                  class="action"
-                  data-hangar-action={exploded ? 'assemble' : 'explode'}
-                  aria-pressed={exploded}
-                  onclick={() => setExploded(!exploded)}
-                >
-                  {exploded ? 'Seat modules' : 'Open refit'}
-                </button>
-              </div>
-              <ul class="slots">
-                {#each view.slots as slot (slot.slot)}
-                  <li>
-                    <button
-                      type="button"
-                      class={['slot', focusSlot === slot.slot && 'is-lit']}
-                      aria-pressed={selected === slot.slot}
-                      data-hangar-slot={slot.slot}
-                      onclick={() => {
-                        playCue('hangar-select');
-                        chooseSlot(slot.slot);
-                      }}
-                      onpointerenter={() => previewSlot(slot.slot)}
-                      onpointerleave={() => previewSlot(null)}
-                    >
-                      <span class="slot-label">{slot.label}</span>
-                      <span class="slot-module">{slot.equippedName}</span>
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-              {#if view.status}<p class="status" role="status">{view.status}</p>{/if}
-            </section>
-
-            {#if slotView}
-              <section class="panel modules" aria-labelledby="hangar-modules">
-                <h2 id="hangar-modules" class="panel-label">{slotView.label}</h2>
-                <ul class="module-cards">
-                  {#each slotView.modules as module (module.id)}
-                    <li
-                      class={[
-                        'module-card',
-                        module.equipped && 'is-equipped',
-                        ghost?.id === module.id && 'is-tried',
-                        module.compare.length > 2 && 'is-long',
-                      ]}
-                      data-hangar-card={module.id}
-                      onpointerenter={(event) => pointAt(event, module)}
-                      onpointerleave={(event) => pointAt(event, null)}
-                    >
-                      <button
-                        type="button"
-                        class="module-look"
-                        aria-label={module.equipped
-                          ? `Look at the fitted ${module.name}`
-                          : `Hold up ${module.name} to compare`}
-                        aria-pressed={ghost?.id === module.id}
-                        onclick={() => tryModule(module)}
-                        onfocus={() => tryModule(module)}
-                      ></button>
-                      <canvas
-                        class="module-render"
-                        aria-hidden="true"
-                        {@attach thumbnail(view.kitId, module.id, slotView.slot)}
-                      ></canvas>
-                      <div class="module-text">
-                        <h3 class="module-name">{module.name}</h3>
-                        <p class="module-role">{module.role}</p>
-                      </div>
-                      <div class="module-stats">
-                        <HangarStatBars
-                          rows={module.compare}
-                          compare={!module.equipped}
-                          label={module.equipped
-                            ? `${module.name} stats`
-                            : `${module.name} against ${slotView.equippedName}`}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        class="module-tag"
-                        aria-label={module.equipped
-                          ? `${module.name} is fitted`
-                          : view.canRefit
-                            ? `Fit ${module.name}`
-                            : `Dock to fit ${module.name}`}
-                        aria-pressed={module.equipped}
-                        data-hangar-module={module.id}
-                        disabled={view.pending || (!module.equipped && !view.canRefit)}
-                        onclick={() => onfit(module.id)}
+              {#if slotView}
+                <section class="panel modules" aria-labelledby="hangar-modules">
+                  <h2 id="hangar-modules" class="panel-label">{slotView.label}</h2>
+                  <ul class="module-cards">
+                    {#each slotView.modules as module (module.id)}
+                      <li
+                        class={[
+                          'module-card',
+                          module.equipped && 'is-equipped',
+                          ghost?.id === module.id && 'is-tried',
+                          module.compare.length > 2 && 'is-long',
+                          module.compare.length > 3 && 'is-full',
+                        ]}
+                        data-hangar-card={module.id}
+                        onpointerenter={(event) => pointAt(event, module)}
+                        onpointerleave={(event) => pointAt(event, null)}
                       >
-                        {module.equipped ? 'Fitted' : view.canRefit ? 'Fit' : 'Dock to fit'}
+                        <button
+                          type="button"
+                          class="module-look"
+                          aria-label={module.equipped
+                            ? `Look at the fitted ${module.name}`
+                            : `Hold up ${module.name} to compare`}
+                          aria-pressed={ghost?.id === module.id}
+                          onclick={() => tryModule(module)}
+                          onfocus={() => tryModule(module)}
+                        ></button>
+                        <canvas
+                          class="module-render"
+                          aria-hidden="true"
+                          {@attach thumbnail({
+                            kind: 'module',
+                            kitId: view.kitId,
+                            id: module.id,
+                            slot: slotView.slot,
+                          })}
+                        ></canvas>
+                        <div class="module-text">
+                          <h3 class="module-name">{module.name}</h3>
+                          <p class="module-role">{module.role}</p>
+                        </div>
+                        <div class="module-stats">
+                          <HangarStatBars
+                            rows={module.compare}
+                            compare={!module.equipped}
+                            label={module.equipped
+                              ? `${module.name} stats`
+                              : `${module.name} against ${slotView.equippedName}`}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          class="module-tag"
+                          aria-label={module.equipped
+                            ? `${module.name} is fitted`
+                            : view.canRefit
+                              ? `Fit ${module.name}`
+                              : `Dock to fit ${module.name}`}
+                          aria-pressed={module.equipped}
+                          data-hangar-module={module.id}
+                          disabled={view.pending || (!module.equipped && !view.canRefit)}
+                          onclick={() => fit(module)}
+                        >
+                          {module.equipped ? 'Fitted' : view.canRefit ? 'Fit' : 'Dock to fit'}
+                        </button>
+                      </li>
+                    {/each}
+                  </ul>
+                </section>
+              {/if}
+            {:else}
+              <section class="panel items" aria-labelledby="hangar-items">
+                <h2 id="hangar-items" class="panel-label">{TAB_LABEL[view.tab]}</h2>
+                <ul class={['item-list', items.length < 4 && 'is-few']}>
+                  {#each items as entry (entry.id)}
+                    <li>
+                      <button
+                        type="button"
+                        class={['item-row', !entry.held && 'is-away']}
+                        aria-pressed={item?.id === entry.id}
+                        data-hangar-item={entry.id}
+                        onpointerenter={() => playCue('ui-hover')}
+                        onclick={() => {
+                          preview = { ...preview, [view.tab]: entry.id };
+                          playCue('ui-tick');
+                        }}
+                      >
+                        <canvas
+                          class="item-render"
+                          aria-hidden="true"
+                          {@attach thumbnail(pictureOf(entry))}
+                        ></canvas>
+                        <span class="item-text">
+                          <span class="item-name">{entry.name}</span>
+                          <span class={['item-state', entry.equipped && 'is-on']}>
+                            {entry.state}
+                          </span>
+                        </span>
                       </button>
                     </li>
                   {/each}
                 </ul>
               </section>
-            {/if}
-          {:else}
-            <section class="panel items" aria-labelledby="hangar-items">
-              <h2 id="hangar-items" class="panel-label">{TAB_LABEL[view.tab]}</h2>
-              <ul class="item-list">
-                {#each items as entry (entry.id)}
-                  <li>
+
+              {#if item}
+                <section class="panel detail" aria-labelledby="hangar-detail">
+                  <h2 id="hangar-detail" class="item-title">{item.name}</h2>
+                  <p class="item-state-line">
+                    <span class={['item-state', item.equipped && 'is-on']}>{item.state}</span>
+                  </p>
+                  <p class="item-detail">{item.detail}</p>
+                  {#if item.against}
+                    <p class="versus">Against {item.against}</p>
+                  {/if}
+                  <HangarStatBars
+                    rows={item.compare}
+                    compare={item.against !== null}
+                    label={item.against
+                      ? `${item.name} against ${item.against}`
+                      : `${item.name} stats`}
+                  />
+                  {#if item.earn}
+                    <div class="earn" data-hangar-earn>
+                      <h3 class="earn-title">{item.earn.title}</h3>
+                      <ol class="earn-steps">
+                        {#each item.earn.steps as step (step)}
+                          <li>{step}</li>
+                        {/each}
+                      </ol>
+                    </div>
+                  {/if}
+                  {#if view.tab === 'equipment' && view.inPlay}
+                    {@const toolId = item.id as HaulerUtilityId | ScoutUtilityId}
                     <button
                       type="button"
-                      class={['item-row', !entry.held && 'is-away']}
-                      aria-pressed={item?.id === entry.id}
-                      data-hangar-item={entry.id}
-                      onpointerenter={() => playCue('ui-hover')}
-                      onclick={() => {
-                        preview = { ...preview, [view.tab]: entry.id };
-                        playCue('ui-tick');
-                      }}
+                      class="action wide"
+                      disabled={!item.available}
+                      onclick={() => onequip(toolId)}
                     >
-                      <canvas class="item-render" aria-hidden="true" {@attach itemThumbnail(entry)}
-                      ></canvas>
-                      <span class="item-text">
-                        <span class="item-name">{entry.name}</span>
-                        <span class={['item-state', entry.equipped && 'is-on']}>{entry.state}</span>
-                      </span>
+                      {item.equipped ? 'Equipped' : item.available ? 'Equip' : item.state}
                     </button>
-                  </li>
-                {/each}
-              </ul>
-            </section>
-
-            {#if item}
-              <section class="panel detail" aria-labelledby="hangar-detail">
-                <h2 id="hangar-detail" class="item-title">{item.name}</h2>
-                <p class="item-state-line">
-                  <span class={['item-state', item.equipped && 'is-on']}>{item.state}</span>
-                </p>
-                <p class="item-detail">{item.detail}</p>
-                {#if item.against}
-                  <p class="versus">Against {item.against}</p>
-                {/if}
-                <HangarStatBars
-                  rows={item.compare}
-                  compare={item.against !== null}
-                  label={item.against
-                    ? `${item.name} against ${item.against}`
-                    : `${item.name} stats`}
-                />
-                {#if item.earn}
-                  <div class="earn" data-hangar-earn>
-                    <h3 class="earn-title">{item.earn.title}</h3>
-                    <ol class="earn-steps">
-                      {#each item.earn.steps as step (step)}
-                        <li>{step}</li>
-                      {/each}
-                    </ol>
-                  </div>
-                {/if}
-                {#if view.tab === 'equipment' && view.inPlay}
-                  {@const toolId = item.id as HaulerUtilityId | ScoutUtilityId}
-                  <button
-                    type="button"
-                    class="action wide"
-                    disabled={!item.available}
-                    onclick={() => onequip(toolId)}
-                  >
-                    {item.equipped ? 'Equipped' : item.available ? 'Equip' : item.state}
-                  </button>
-                {/if}
-              </section>
+                  {/if}
+                </section>
+              {/if}
             {/if}
-          {/if}
-        </div>
+          </div>
+        {/key}
       </div>
     {/if}
   </DialogContent>
 </Dialog>
 
 <style>
+  /* The title's gold is the choice and the act; teal is what the ship carries. */
   :global(.hangar-dialog) {
+    --hangar-gold-hi: #fef3c7;
+    --hangar-gold: #fcd34d;
+    --hangar-gold-deep: #b45309;
     z-index: 1600;
     display: block;
     color: #e2e8f0;
@@ -761,7 +869,7 @@
   }
   .tab[aria-current='page'] {
     color: #e2e8f0;
-    border-bottom-color: #a78bfa;
+    border-bottom-color: var(--hangar-gold);
   }
   /* The way out is a quiet plate in the panels' own cut, not a floating web button. */
   .hangar-bar :global(.hangar-close) {
@@ -778,12 +886,12 @@
     box-shadow: none;
   }
   .hangar-bar :global(.hangar-close:hover) {
-    border-color: #a78bfa;
-    background: linear-gradient(180deg, rgb(167 139 250 / 22%), rgb(6 10 22 / 90%));
+    border-color: var(--hangar-gold);
+    background: linear-gradient(180deg, rgb(252 211 77 / 18%), rgb(6 10 22 / 90%));
   }
   .hangar-bar :global(.hangar-close:focus-visible) {
-    border-color: #a78bfa;
-    outline: 2px solid rgb(167 139 250 / 70%);
+    border-color: var(--hangar-gold);
+    outline: 2px solid rgb(252 211 77 / 70%);
     outline-offset: 2px;
   }
   .hangar-bar :global(.hangar-close kbd) {
@@ -801,7 +909,7 @@
     outline: none;
   }
   .hangar-stage:focus-visible {
-    box-shadow: inset 0 0 0 2px rgb(167 139 250 / 60%);
+    box-shadow: inset 0 0 0 2px rgb(252 211 77 / 60%);
   }
   .hangar-stage canvas {
     position: absolute;
@@ -926,12 +1034,17 @@
     display: grid;
     justify-items: center;
     align-content: center;
-    min-width: 13rem;
+    min-width: 14rem;
+    min-height: 3.4rem;
     margin: 0;
-    padding-inline: 0.9rem;
+    padding: 0.3rem 1.3rem 0.4rem;
+    background:
+      linear-gradient(90deg, transparent, rgb(94 234 212 / 55%), transparent) bottom / 100% 1px
+        no-repeat,
+      linear-gradient(180deg, rgb(20 32 52 / 90%), rgb(6 10 22 / 92%));
     line-height: 1.05;
     text-align: center;
-    text-shadow: 0 1px 10px rgb(4 8 20 / 90%);
+    clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
   }
   .nameplate strong {
     color: #f8fafc;
@@ -946,9 +1059,8 @@
     font-weight: 600;
     letter-spacing: 0.08em;
   }
-  /* Violet is a part on offer; teal is what the ship carries. */
   .nameplate[data-preview='true'] span {
-    color: #c4b5fd;
+    color: var(--hangar-gold);
   }
   .turn button {
     width: 2.75rem;
@@ -961,7 +1073,7 @@
     cursor: pointer;
   }
   .turn button:hover {
-    border-color: #a78bfa;
+    border-color: var(--hangar-gold);
   }
 
   /* Lit slab: the HUD's faceted plate with an upper-left bevel and a teal rim low right. */
@@ -999,6 +1111,11 @@
     letter-spacing: 0.2em;
     text-transform: uppercase;
   }
+  .against {
+    color: #5eead4;
+    letter-spacing: 0.06em;
+    text-transform: none;
+  }
   .systems,
   .modules {
     grid-area: side;
@@ -1035,12 +1152,26 @@
     box-shadow: inset 0 -2px 0 #5eead4;
   }
   .action {
-    border-color: rgb(167 139 250 / 65%);
-    background: linear-gradient(180deg, rgb(167 139 250 / 22%), rgb(167 139 250 / 8%));
+    border: 0;
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 45%), transparent 46%),
+      linear-gradient(
+        180deg,
+        var(--hangar-gold-hi),
+        var(--hangar-gold) 38%,
+        #f59e0b 74%,
+        var(--hangar-gold-deep)
+      );
+    color: #1c1204;
+    font-weight: 700;
+    clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
   }
-  .action[aria-pressed='true'] {
-    border-color: #5eead4;
-    background: linear-gradient(180deg, rgb(94 234 212 / 22%), rgb(94 234 212 / 6%));
+  .action:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
+  .action:focus-visible {
+    outline: 2px solid #0f766e;
+    outline-offset: -5px;
   }
   .action:disabled {
     opacity: 0.5;
@@ -1048,6 +1179,18 @@
   }
   .action.wide {
     width: 100%;
+  }
+  /* Out of dock the key says where refits happen, and the gold waits for them. */
+  .action.is-away {
+    background: rgb(148 163 184 / 18%);
+    color: #cbd5e1;
+    letter-spacing: 0.06em;
+    line-height: 1.2;
+    opacity: 1;
+    text-transform: none;
+  }
+  .refit-head .action.is-away {
+    max-width: 11.5rem;
   }
   /* One strip of mounts with the refit key at its end; the cards for a mount open above it. */
   .refit {
@@ -1162,8 +1305,8 @@
       background-color 120ms ease;
   }
   .module-card.is-tried {
-    border-color: #a78bfa;
-    background: rgb(167 139 250 / 12%);
+    border-color: var(--hangar-gold);
+    background: rgb(252 211 77 / 12%);
     transform: translateY(-2px);
   }
   .module-card.is-equipped {
@@ -1181,7 +1324,7 @@
     cursor: pointer;
   }
   .module-look:focus-visible {
-    outline: 2px solid rgb(167 139 250 / 80%);
+    outline: 2px solid rgb(252 211 77 / 80%);
     outline-offset: 2px;
   }
   .module-render {
@@ -1192,10 +1335,13 @@
     min-height: 8rem;
     background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 55%), transparent 75%);
   }
-  /* Four figures sit in two columns under the name, so three cards still fit the column. */
+  /* Three or four figures sit in two columns under the name, so three cards still fit the column. */
   .is-long .module-stats :global(.stat-bars) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4rem 0.8rem;
+  }
+  .is-long .module-stats :global(.stat:last-child:nth-child(odd)) {
+    grid-column: 1 / -1;
   }
   .is-long .module-stats :global(:is(.unit, .was, .was + span, dt small)) {
     display: none;
@@ -1245,8 +1391,10 @@
     place-items: center;
     min-height: 2.25rem;
     border: 0;
-    background: linear-gradient(180deg, #b9a3ff, #8b6cf0);
-    color: #0b0620;
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 45%), transparent 46%),
+      linear-gradient(180deg, var(--hangar-gold-hi), var(--hangar-gold) 38%, #f59e0b);
+    color: #1c1204;
     font-size: 0.86rem;
     font-weight: 700;
     letter-spacing: 0.18em;
@@ -1255,7 +1403,7 @@
     clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
   }
   .module-tag:hover {
-    background: linear-gradient(180deg, #d3c5ff, #a78bfa);
+    filter: brightness(1.1);
   }
   .module-tag:focus-visible {
     outline: 2px solid #f8fafc;
@@ -1265,6 +1413,9 @@
     background: rgb(148 163 184 / 22%);
     color: #cbd5e1;
     cursor: not-allowed;
+  }
+  .module-tag:disabled {
+    filter: none;
   }
   .is-equipped .module-tag {
     background: rgb(94 234 212 / 16%);
@@ -1279,7 +1430,7 @@
     display: block;
     width: 5.5rem;
     height: 3.9rem;
-    background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 45%), transparent 75%);
+    background: radial-gradient(75% 75% at 50% 52%, rgb(86 132 156 / 62%), transparent 78%);
   }
   .item-text {
     display: grid;
@@ -1287,7 +1438,42 @@
     min-width: 0;
   }
   .item-row.is-away .item-render {
-    opacity: 0.55;
+    opacity: 0.88;
+  }
+  /* A short list has room to show what it holds: each picture takes the column's width. */
+  @media (min-width: 761px) and (min-height: 521px) {
+    .is-few .item-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.5rem;
+      padding: 0.6rem;
+    }
+    .is-few .item-render {
+      width: 100%;
+      height: clamp(6.5rem, 17dvh, 10rem);
+    }
+  }
+  .module-render,
+  .item-render {
+    transition: opacity 160ms ease;
+  }
+  /* Until its picture lands a card says so, in place of an empty plate. */
+  .module-render:not([data-painted]),
+  .item-render:not([data-painted]) {
+    background:
+      linear-gradient(100deg, transparent 30%, rgb(94 234 212 / 20%) 50%, transparent 70%) 0 0 /
+        300% 100%,
+      repeating-linear-gradient(135deg, rgb(94 234 212 / 9%) 0 6px, transparent 6px 12px),
+      radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 45%), transparent 75%);
+    animation: picture-coming 1200ms linear infinite;
+  }
+  @keyframes picture-coming {
+    from {
+      background-position-x: 100%, 0, 0;
+    }
+    to {
+      background-position-x: 0, 0, 0;
+    }
   }
   .earn {
     padding: 0.8rem 0.9rem;
@@ -1342,6 +1528,10 @@
     .module-card {
       transition: none;
     }
+    .module-render,
+    .item-render {
+      animation: none !important;
+    }
     .bay-note.is-late {
       animation: none;
     }
@@ -1366,7 +1556,7 @@
        * The name of what stands on the stage has a strip of its own over it. The panels take what
        * they need, to half the screen; the ship has every pixel left.
        */
-      grid-template-rows: auto auto minmax(38dvh, 1fr) fit-content(50dvh);
+      grid-template-rows: auto auto minmax(36dvh, 1fr) fit-content(50dvh);
       grid-template-areas: none;
       gap: 0.5rem;
       overflow: hidden;
@@ -1429,8 +1619,11 @@
       justify-content: space-between;
       gap: 0.75rem;
       min-width: 0;
+      min-height: 0;
       padding: 0 0.1rem 0.35rem;
       border-bottom: 1px solid rgb(148 163 184 / 22%);
+      background: none;
+      clip-path: none;
     }
     .nameplate strong {
       overflow: hidden;
@@ -1460,6 +1653,28 @@
       overscroll-behavior: contain;
       padding-bottom: 0.5rem;
     }
+    /* More to read below: the last line in view fades under an arrow instead of being cut. */
+    .hangar-sheet::after {
+      content: '⌄';
+      position: sticky;
+      z-index: 2;
+      bottom: -0.5rem;
+      flex: 0 0 auto;
+      height: 3.4rem;
+      margin-top: -4.1rem;
+      background: linear-gradient(transparent, rgb(6 10 22 / 92%) 55%, #060a16);
+      color: #5eead4;
+      font-size: 1.6rem;
+      font-weight: 700;
+      line-height: 4.1rem;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease;
+    }
+    .hangar-sheet.has-more::after {
+      opacity: 1;
+    }
     .panel {
       flex: 0 0 auto;
       align-self: stretch;
@@ -1477,24 +1692,36 @@
     .refit {
       order: -2;
     }
+    /* The key is as narrow as its longest word, so the longest part name fits its quarter of the rest. */
+    .refit {
+      gap: 0.35rem;
+      padding-inline: 0.45rem;
+    }
     .refit-head .action {
       height: 100%;
-      width: 5rem;
+      width: 3.6rem;
       min-width: 0;
-      padding: 0 0.4rem;
-      font-size: 0.76rem;
-      letter-spacing: 0.04em;
+      padding: 0 0.1rem;
+      font-size: 0.64rem;
+      letter-spacing: 0;
       line-height: 1.15;
       white-space: normal;
     }
+    .refit-head .action .in-full {
+      display: none;
+    }
     .slots {
-      gap: 0.25rem;
+      gap: 0.2rem;
+    }
+    .slots li {
+      min-width: 0;
     }
     .slot {
       align-items: center;
       gap: 0.15rem;
+      min-width: 0;
       min-height: 3.1rem;
-      padding: 0.3rem 0.2rem;
+      padding: 0.3rem 0.05rem;
       border-left: 0;
       border-bottom: 2px solid rgb(148 163 184 / 30%);
       text-align: center;
@@ -1506,9 +1733,9 @@
       text-transform: none;
     }
     .slot .slot-module {
-      overflow: hidden;
       max-width: 100%;
-      font-size: 0.78rem;
+      font-size: clamp(0.69rem, 3.2vw, 0.78rem);
+      letter-spacing: -0.01em;
       line-height: 1.1;
     }
     .slot.is-lit,
@@ -1533,9 +1760,16 @@
     .items .panel-label {
       display: none;
     }
+    .systems :global(:is(.was, .was + span, .is-better .unit, .is-worse .unit, .is-trade .unit)) {
+      display: none;
+    }
     .systems :global(.stat-bars) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.5rem 1rem;
+    }
+    /* An odd count gives the hull the first row, so no row is left half empty. */
+    .systems :global(.stat:first-child:nth-last-child(odd)) {
+      grid-column: 1 / -1;
     }
     .panel:not(.modules) :global(.stat) {
       grid-template-columns: minmax(0, 1fr) auto;
@@ -1571,25 +1805,30 @@
       gap: 0.35rem;
       padding: 0.4rem 0.45rem 0.5rem;
     }
-    .module-render,
-    .is-long .module-render {
+    .module-render {
       width: 100%;
       height: 5rem;
       min-height: 0;
     }
+    .is-long .module-render {
+      height: 2.8rem;
+    }
     /* Four figures stack in a third of a phone, so the picture and the bars give them the height. */
-    .is-long .module-stats :global(.track) {
+    .is-full .module-stats :global(.track) {
       display: none;
     }
-    .is-long .module-render {
-      height: 2.6rem;
+    .is-full .module-render {
+      height: 2.2rem;
     }
     .module-card.is-long {
       gap: 0.2rem;
     }
     .is-long .module-stats :global(.stat-bars) {
       grid-template-columns: minmax(0, 1fr);
-      gap: 0.3rem;
+      gap: 0.2rem;
+    }
+    .is-long .module-stats :global(dt) {
+      line-height: 1.15;
     }
     /* Two lines for every name, so the stats under them line up from card to card. */
     .module-name {
@@ -1636,14 +1875,14 @@
     }
   }
 
-  /* A phone on its side: the ship keeps the wider half and the sheet scrolls beside it. */
+  /* A phone on its side: the ship keeps one half and the sheet scrolls beside it. */
   @media (max-height: 520px) and (min-width: 600px) {
     .hangar,
     .hangar:has(.modules),
     .hangar[data-tab='equipment'],
     .hangar[data-tab='satellites'],
     .hangar[data-tab='cargo'] {
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
       grid-template-rows: auto auto minmax(0, 1fr);
     }
     .hangar-bar {
@@ -1665,41 +1904,97 @@
     .panel {
       padding: 0.4rem 0.5rem 0.5rem;
     }
+    /* The mounts stay up while the cards scroll beneath them. */
     .refit {
-      grid-template-columns: minmax(0, 1fr) 4rem;
+      position: sticky;
+      z-index: 3;
+      top: 0;
+      grid-template-columns: minmax(0, 1fr) 5.4rem;
       gap: 0.3rem;
+      background: linear-gradient(180deg, #17243a, #0a1020);
     }
     .refit-head .action {
-      width: 4rem;
+      width: 5.4rem;
       font-size: 0.72rem;
     }
     .slot {
       min-height: 2.75rem;
       padding-block: 0.15rem;
     }
-    /* Each module is one row: its picture, its figures and its key. */
+    /* Each module is one row, its picture, its figures and its key, so all three stand at once. */
+    .modules {
+      padding: 0.3rem 0.4rem 0.4rem;
+    }
     .module-cards {
       grid-template-columns: minmax(0, 1fr);
+      gap: 0.25rem;
     }
     .module-card,
     .module-card.is-long {
-      grid-template-columns: 4.2rem minmax(0, 1fr) 4rem;
+      grid-template-columns: 3.5rem minmax(0, 1fr) 3.7rem;
       grid-template-rows: auto auto;
       grid-template-areas: 'render text tag' 'render stats tag';
-      gap: 0.15rem 0.5rem;
-      padding: 0.3rem;
+      align-content: center;
+      gap: 0.1rem 0.5rem;
+      min-height: 4.2rem;
+      padding: 0.2rem 0.3rem;
     }
     .module-render,
     .is-long .module-render {
-      height: 3.6rem;
+      align-self: center;
+      height: 3.3rem;
+      min-height: 0;
     }
     .module-name {
       min-height: 0;
+      font-size: 0.86rem;
     }
     .module-stats :global(.stat-bars),
     .is-long .module-stats :global(.stat-bars) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.2rem 0.5rem;
+      grid-template-columns: none;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      gap: 0.4rem;
+    }
+    /* Plating moves four figures, and the third has the longest name. */
+    .is-full .module-stats :global(.stat-bars) {
+      grid-template-columns: 1fr 1fr 1.25fr 1fr;
+    }
+    .module-stats :global(.stat),
+    .module-stats :global(dd) {
+      gap: 0.1rem;
+    }
+    .is-long .module-stats :global(.stat:last-child:nth-child(odd)) {
+      grid-column: auto;
+    }
+    .module-stats :global(dt) {
+      font-size: 0.69rem;
+      letter-spacing: 0;
+      line-height: 1.15;
+      text-transform: none;
+      white-space: nowrap;
+    }
+    .module-stats :global(:is(.unit, .was, .was + span)) {
+      display: none;
+    }
+    .module-stats :global(.value),
+    .is-long .module-stats :global(.value) {
+      gap: 0.25rem;
+      line-height: 1.05;
+    }
+    .module-stats :global(.value strong),
+    .is-long .module-stats :global(.value strong) {
+      font-size: 0.95rem;
+    }
+    .module-stats :global(.delta),
+    .is-long .module-stats :global(.delta) {
+      margin-left: 0;
+      font-size: 0.72rem;
+    }
+    .module-stats :global(.track),
+    .is-full .module-stats :global(.track) {
+      display: block;
+      height: 5px;
     }
     .module-tag {
       letter-spacing: 0.04em;

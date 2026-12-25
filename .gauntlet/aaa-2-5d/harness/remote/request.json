@@ -3,22 +3,22 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "macos-15",
-      "minutes": 20
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "port": 4470,
+  "port": null,
   "stackArgs": [],
-  "command": "'node' 'play.mjs' 'phone'",
-  "askedAt": 1798177458599,
+  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"a\",\"launch\":0.6},{\"name\":\"b\",\"launch\":0.9},{\"name\":\"ha\",\"kit\":\"hauler\",\"launch\":0.6},{\"name\":\"hb\",\"kit\":\"hauler\",\"launch\":0.9},{\"name\":\"c\",\"launch\":1.12},{\"name\":\"i\",\"launch\":1.22}]'",
+  "askedAt": 1798177570770,
   "scratch": {
-    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r10/play",
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
     "folders": [
-      "/tmp/claude-0/s/855914813762/scratchpad/critic-p3r10/play"
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
     ],
     "links": [
       [
-        "/home/user/wt-p3-rocks",
+        "/home/user/wt-p15-title",
         "."
       ],
       [
@@ -31,5 +31,5 @@
       ]
     ]
   },
-  "target": "90650c42261cc63fb11cda6d8c3c8533d46c8520"
+  "target": "9ff6375bde34375344035fd178bcd5835c7f919f with uncommitted edits"
 }

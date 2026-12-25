@@ -14,18 +14,6 @@ export const BURST_LIGHTS = 8;
 /** x, y, reach, intensity | r, g, b, 0 */
 export const BURST_LIGHT_ROW = 8;
 
-/** Share of a thrown light's own color a rock keeps: the rest only lights up what the mineral is. */
-const KEPT_TINT = 0.15;
-
-/** `light` as a rock takes it: gold beside breaking ice shines gold, not lime. */
-export function rockBurstLight(light: Rgb): Rgb {
-  const grey = light[0] * 0.3 + light[1] * 0.4 + light[2] * 0.3;
-  for (const c of [0, 1, 2] as const) {
-    light[c] = grey + (light[c] - grey) * KEPT_TINT;
-  }
-  return light;
-}
-
 /** Light the bursts in `rows` throw on a face with normal (nx, ny, nz) at world (x, y). */
 export function burstLightOn(
   rows: Float32Array,
@@ -73,7 +61,4 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
     light += u_bursts[i * 2 + 1].rgb * near * near * a.w * max(dot(n, normalize(d)), 0.0);
   }
   return light;
-}
-vec3 rockBurstLight(vec3 light) {
-  return mix(vec3(dot(light, vec3(0.3, 0.4, 0.3))), light, ${glslFloat(KEPT_TINT)});
 }`;

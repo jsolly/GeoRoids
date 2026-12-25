@@ -46,7 +46,7 @@ def bell(
         return t if material == "heat" else (1 - t) if material == "bore" else 0.5
 
     start, inverse = x, p.matrix.inverted()
-    p.lathe((x, 0, 0), AFT, profile, bands, fillet=0, closed=True, smooth=50, tone=tone, split=0.06)
+    p.lathe((x, 0, 0), AFT, profile, bands, fillet=0, closed=True, smooth=50, tone=tone, split=0.09)
     # The throat's collar and the chamber it grows out of.
     p.lathe(
         (x, 0, 0), AFT,
@@ -83,8 +83,8 @@ def bell(
 def mount_ring(p: Part, radius: float) -> None:
     """The machined flange every drive bolts up by, with its guide pins."""
     p.slab(
-        circle((0, 0), radius, 64), -0.016, 0.0, "steel", 0.0026, plane="yz",
-        holes=[circle((radius * 0.6 * math.cos(a), radius * 0.6 * math.sin(a)), radius * 0.13, 16) for a in (math.pi * k / 4 for k in range(8))],
+        circle((0, 0), radius, 48), -0.016, 0.0, "steel", 0.0026, plane="yz",
+        holes=[circle((radius * 0.6 * math.cos(a), radius * 0.6 * math.sin(a)), radius * 0.13, 12) for a in (math.pi * k / 4 for k in range(8))],
         inner="mech",
     )
     p.lathe((-0.004, 0, 0), AFT, [(0, radius * 0.98), (0.02, radius * 0.98), (0.02, radius * 0.8), (0, radius * 0.8)], "steel", fillet=0.0022, closed=True)
@@ -139,7 +139,7 @@ def torch(p: Part) -> None:
             p.ring((x - 0.0105 * (j - 1.5), 0, 0), AFT, r, 0.0062, "copper", split=1)
         p.lathe((x, 0, 0), AFT, [(-0.026, r - 0.012), (-0.026, r + 0.0015), (-0.0205, r + 0.0015), (-0.0205, r - 0.007), (0.0205, r - 0.007), (0.0205, r + 0.0015), (0.026, r + 0.0015), (0.026, r - 0.012)],
                 "steel", fillet=0.0018, closed=True, arc_steps=2)
-        p.lathe((x, 0, 0), AFT, [(-0.006, 0.052), (-0.006, 0.0585), (0.006, 0.0585), (0.006, 0.052)], "light", fillet=0.002, closed=True,
+        p.lathe((x, 0, 0), AFT, [(-0.006, 0.052), (-0.006, 0.0585), (0.006, 0.0585), (0.006, 0.052)], "lamp", fillet=0.002, closed=True,
                 tone=lambda q, _m, x=x, inv=p.matrix.inverted(): max(0.0, 1 - (((inv @ q).x - x) / 0.007) ** 2))
         for j in range(4):
             with p.at(at=(x, 0, 0), turn=(0, 0, 45 + 90 * j)):
@@ -215,11 +215,11 @@ def pod(p: Part) -> None:
     p.lathe(
         (0.19, 0, 0), AFT, [(0.05, 0.034), (0.012, 0.0365), (0.0, 0.0405), *outer],
         ["bore", "steel", "steel"] + ["paint"] * len(outer), fillet=[0, 0.003, 0.003] + [0] * (len(outer) - 1) + [0.002], closed=True, smooth=60,
-        tone=0.0,
+        tone=0.0, plated=True, worn=0.5,
     )
     p.lathe((0.19, 0, 0), AFT, [(0.105, 0.05), (0.105, 0.0572), (0.116, 0.0572), (0.116, 0.05)], "mech", fillet=0.0012, closed=True)
     aft = contour([(0.1145, 0.0595), (0.17, 0.0595), (0.22, 0.0565), (0.262, 0.0505), (0.285, 0.0455)], 5)
-    p.lathe((0.19, 0, 0), AFT, [(0.1145, 0.045), *aft, (0.285, 0.036)], ["mech", *(["ceramic"] * len(aft)), "mech"], fillet=[0, 0.002, *([0] * (len(aft) - 2)), 0.002, 0], closed=True, smooth=60)
+    p.lathe((0.19, 0, 0), AFT, [(0.1145, 0.045), *aft, (0.285, 0.036)], ["mech", *(["ceramic"] * len(aft)), "mech"], fillet=[0, 0.002, *([0] * (len(aft) - 2)), 0.002, 0], closed=True, smooth=60, plated=True)
     # Two amber hold-down bands with their latches.
     for x in (0.15, 0.245):
         r = 0.0598 if x < 0.2 else 0.0532
@@ -255,8 +255,8 @@ def wedge(p: Part) -> None:
     """The Vane's flat cowl: a chined wedge over a slot intake."""
     def ring(x: float, half: float, lo: float, hi: float) -> list:
         return [(x, a, b) for a, b in rounded([(-half, lo * 0.4), (-half * 0.62, hi), (half * 0.62, hi), (half, lo * 0.4), (half * 0.66, lo), (-half * 0.66, lo)], [0.008, 0.016, 0.016, 0.008, 0.012, 0.012], 4)]
-    p.loft([ring(-0.1, 0.05, -0.044, 0.044), ring(-0.02, 0.058, -0.05, 0.051), ring(0.06, 0.058, -0.048, 0.046)], "paint", bevel=0.003, split=0.04)
-    p.loft([ring(0.066, 0.058, -0.047, 0.045), ring(0.13, 0.055, -0.038, 0.034), ring(0.186, 0.05, -0.024, 0.021)], "ceramic", bevel=0.003, split=0.04)
+    p.loft([ring(-0.1, 0.05, -0.044, 0.044), ring(-0.02, 0.058, -0.05, 0.051), ring(0.06, 0.058, -0.048, 0.046)], "paint", bevel=0.003, split=0.04, plated=True, worn=0.6)
+    p.loft([ring(0.066, 0.058, -0.047, 0.045), ring(0.13, 0.055, -0.038, 0.034), ring(0.186, 0.05, -0.024, 0.021)], "ceramic", bevel=0.003, split=0.04, plated=True, worn=0.6)
     p.loft([ring(0.04, 0.054, -0.044, 0.042), ring(0.09, 0.054, -0.043, 0.041)], "mech")
     # The slot: a steel lip round a dark throat with three splitters.
     p.slab(rounded(rect(-0.043, -0.016, 0.043, 0.014), 0.012), 0.178, 0.196, "steel", 0.0028, plane="yz", holes=[rounded(rect(-0.037, -0.0105, 0.037, 0.0085), 0.008)], inner="mech")

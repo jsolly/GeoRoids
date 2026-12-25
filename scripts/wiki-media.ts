@@ -84,7 +84,7 @@ import { extractIsoContours } from '../src/physics/terrain/contours';
 import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
 import type { DrawingContext } from '../src/rendering/drawingContext';
-import { loadHeroMeshes } from '../src/rendering/hangar/hero/heroMeshes';
+import { loadHeroMeshes } from '../src/rendering/hangar/hero/loadHeroMeshes';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
 import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
@@ -243,6 +243,7 @@ function renderHull(
     angle: -angle,
     bank: 0,
     sway: 0,
+    radius,
     reach: radius,
     spread: 0,
     identity: hexToRgb(color),
@@ -256,6 +257,7 @@ function renderHull(
     cargo: 0,
     cargoLamp: 0,
     glow: 1,
+    beacon: 0.4,
     mark: -1,
   };
   pushHull(world, row);

@@ -342,7 +342,8 @@ rings, rubble scatters.
   In a headlight beam a wreck lays one short, soft shadow on the floor, under
   every rock and ship; it never cuts the light with a hard edge.
 - **Silhouettes.** The Scout is the delta wing with a forward dish; the Hauler
-  is the U-shaped cargo yoke with twin towers and two engine bells
+  is the U-shaped cargo yoke with twin towers and two engine bells: one machine, its cab and
+  prongs joined by a broad painted deck, never three strips
   (`src/entities/ship/hullOutlines.ts`). The six EO hulls follow
   `src/entities/satellite/eoOutlines.ts`. Lit models are raised and faceted from
   these outlines, so a silhouette stays recognizable at a glance.
@@ -386,21 +387,25 @@ engine is the big one, with a short, narrow jet on each side of it; in a turn th
 outside flares and the one on the inside eases. A burning tail throws its color on the rocks and
 hulls it passes.
 
-A hull banks up to 25 degrees into a turn: about 10 in a wide cruising turn, right over in a
-hard one, and back to level over about 300 ms. Seen straight down a hull hides its height,
+A hull banks up to 25 degrees into a turn: about 15 in a wide cruising turn, right over in a
+snap, and back to level over about 300 ms. Seen straight down a hull hides its height,
 so while it rolls its height counts for nearly twice as much: the spine slides toward the
 inside of the turn, the side that dips loses up to a third of its width and darkens, and the side that
 rises stays open and lights, whichever way the ship heads. The soft shadow on the floor slides toward the
-wing that dips. The bells' linings soak up heat with thrust, amber to white, and cool over
+wing that dips, and one bar of light sweeps across the canopy. The bells' linings soak up heat
+with thrust, amber to white, and cool over
 about half a second after it ends. The Hauler's claw hangs on a loose boom that trails through a turn
 and swings once past as the ship settles (`BOOM_SWING`); no hit is ever judged on it. An engine never goes out: at rest a short flame in the
 pilot's color burns in every bell and lights the plating round it, the hull rocks a few
 degrees on its lift and a trim thruster puffs now and then, so a stopped ship is still a
-live one. In a hard, fast turn two white threads of vapour peel off the wingtips. The
+live one. Turning on the spot, nose and tail thrusters puff on opposite sides, and as thrust cuts
+a few pale wisps curl off the hot bells. In a hard, fast turn two white threads of vapour peel off
+the wingtips. The
 crew-colored pool under a hull stays faint. Under your own it is faintest and deep blue, fire and wake
 included (`FLOOR_LIGHT.localCast`): a dark floor, never a green one, is what a teal ship stands off. Where a partner crosses your ship, their flame and
-flash dim, so your hull is the one that reads. Running lights burn steadily low and strobe in turn: amber on the
-wingtips and shoulders, white on the center line, whoever flies the ship. The cargo hold is
+flash dim, so your hull is the one that reads. Two amber strobes on the wings glow low and blink
+twice every second and a half, whoever flies the ship and never two ships in step (`STROBE`). With
+reduced motion they burn steadily. The cargo hold is
 part of the lit hull, never a flat panel over it: nine cells on the Hauler's deck that
 wear the pilot's paint while empty and light aft to fore as gold crates as the hold fills,
 pulsing while it is full. A shot is one line:
@@ -446,7 +451,13 @@ renderers read.
   toward the light.
 - **Fire.** The bells throw amber light over the rear third of the hull, which dies
   to almost nothing when the ship coasts.
-- **World light.** A furnace, a rock bursting or a blow lights the side of the hull that faces it,
+- **Shade.** Every ship flies in a pool of shade on the floor (`shipPool.ts`): within about three hull
+  radii the ground and its lines go down toward black, so under a hull the ground stays
+  below 0.15 of full brightness and no line outshines a lit plate. It has no visible edge on a
+  bright plateau or in a dark basin, and where two shades meet the deeper one counts, never both.
+  When a hull is hard to pick out, look at its ground before its paint.
+- **World light.** A furnace, a rock bursting, a passing bolt, a partner's flame or a blow
+  lights the side of the hull that faces it,
   strongly; the far side keeps its shade. Its own color shows on metal, bevels, glass and pale
   paint. Crew paint brightens in its pilot's color instead (`burstCrew`), so a teal ship beside a
   furnace is never lime.
@@ -458,9 +469,11 @@ renderers read.
   below four fifths of a hull, and spits sparks below half.
 - **Protection.** A hull under spawn protection stays solid: the shield lives in the HUD's bubble
   round it.
-- **Crossing.** A hull over another drops a close, dark shadow on it, so two ships never merge.
+- **Crossing.** Your own ship is always on top. A hull over another drops a close, dark shadow on it
+  and keeps a dark gap a couple of pixels wide round its whole outline, so two ships never merge.
 - **Roll.** The lights turn 1.7 times as far as the hull, the side that rises
-  brightens by up to half and the side that drops falls to half, and taller parts slide
+  brightens by up to half and the side that drops falls to half, but never under a quarter of its lit
+  value (`dropFloor`), and wears the thin cold rim along its outline (`rimDropped`). Taller parts slide
   across lower ones and show their sides, on the Scout as plainly as on the Hauler.
 - **Paint.** Middle value: lit crew planes sit near 0.6 to 0.8 of full brightness, whoever flies.
   Only bevels, glass, lamps and fire go above 0.85, and they need the paint darker than

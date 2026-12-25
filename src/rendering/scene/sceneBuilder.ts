@@ -1126,12 +1126,7 @@ export class SceneBuilder {
     const localId = inputs.localPlayer.id;
     this.seenExploding.clear();
     this.shipScene.beginFrame();
-    // Only a deploying hull reads the motion preferences.
-    let still: boolean | undefined;
-    const isStill = (): boolean => {
-      still ??= !cameraMotionAllowed();
-      return still;
-    };
+    const still = !cameraMotionAllowed();
     // Only a hull that just lost health asks where the blow came from.
     const blowFrom = (ship: Ship): number =>
       blowBearing(
@@ -1214,7 +1209,7 @@ export class SceneBuilder {
         },
         inputs.dtMs,
         inputs.nowMs,
-        isStill,
+        still,
         blowFrom
       );
     }

@@ -41,6 +41,10 @@ export interface HullRow {
   bank: number;
   /** How far across, in model units, the tip of a Hauler's boom has swung out of line. */
   sway: number;
+  /** 0..1: how bright its two strobes burn this instant. */
+  beacon: number;
+  /** World radius the finished hull is drawn to, its hit radius. */
+  radius: number;
   /** World radius that holds all of it, a deploying hull's far-flung pieces too. */
   reach: number;
   /** A deploying hull: its pieces are this many model units out and close as it falls to 0. */

@@ -791,6 +791,8 @@ export class GlSceneRenderer {
       stats.drawCalls += 1;
     }
 
+    stats.drawCalls += this.heroes.drawPools(frame, viewX, viewY);
+
     // Drop shadows, then lit bodies with depth so banked hulls and stacked parts sort.
     const shadowX = SHADOW_DIRECTION[0];
     const shadowY = SHADOW_DIRECTION[1];

@@ -1,51 +1,35 @@
 {
-  "kind": "run",
+  "kind": "play",
   "jobs": [
     {
-      "id": "command-wide-mine-damage",
-      "case": "wide-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-rock-field",
-      "case": "wide-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-mine-chain",
-      "case": "wide-mine-chain",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-mine-damage",
-      "case": "phone-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-rock-field",
-      "case": "phone-rock-field",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-phone-mine-chain",
-      "case": "phone-mine-chain",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-desktop-mine-damage",
-      "case": "desktop-mine-damage",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
+      "id": "play",
+      "runner": "ubuntu-24.04",
+      "minutes": 15
     }
   ],
-  "collect": "/tmp/out",
-  "command": "'bash' '-c' 'node \"$HARNESS_DIR/stepped.mjs\" --out /tmp/out --profiles \"${REMOTE_CASE%%-*}\" --scenarios \"${REMOTE_CASE#*-}\" --pilots 3'",
-  "askedAt": 1798189650692,
-  "target": "72c56aac8c4939128f6ad3c03ee2941cc769eba8 with uncommitted edits"
+  "port": null,
+  "stackArgs": [],
+  "command": "'node' 'stills.mts' 'o' '[{\"name\":\"d\",\"launch\":1.32},{\"name\":\"f\",\"launch\":1.55},{\"name\":\"g\",\"launch\":2.05},{\"name\":\"g2\",\"launch\":2.2},{\"name\":\"g3\",\"launch\":2.3},{\"name\":\"g4\",\"launch\":2.45}]'",
+  "askedAt": 1798189690305,
+  "scratch": {
+    "cwd": "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool",
+    "folders": [
+      "/tmp/claude-0/s/855914813762/scratchpad/p15r11/tool"
+    ],
+    "links": [
+      [
+        "/home/user/wt-p15-title",
+        "."
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ],
+      [
+        "/home/user/GeoRoids/.gauntlet/aaa-2-5d/harness",
+        ".gauntlet/aaa-2-5d/harness"
+      ]
+    ]
+  },
+  "target": "f88135fcb90a99fb30b64be541b7767974838796 with uncommitted edits"
 }

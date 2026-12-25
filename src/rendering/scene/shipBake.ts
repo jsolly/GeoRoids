@@ -4,7 +4,7 @@
  * `shipLight.ts`. In play a hull is 75 to 230 pixels long. What it shows is its big blocks and which way
  * they face, so nothing here adds a line, a seam or a speck the model does not have.
  *
- * It is quick (some tens of milliseconds), but a frame is quicker, so the browser runs it in a worker
+ * It takes about a third of a second, so the browser runs it in a worker
  * (`shipBake.worker.ts`). It reads no clock and draws nothing.
  *
  * Model space is the screen's at heading 0: x forward, y to starboard (down), z up.

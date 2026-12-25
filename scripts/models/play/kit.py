@@ -141,6 +141,9 @@ def slab(part: Part, ring: Ring, low: float, top: Plane, coat: str, bevel: float
         part.quad((ax, ay, low), (bx, by, low), (bx, by, zb), (ax, ay, za), edge or coat)
     for a, b, c in cut(inner):
         part.triangle(*((x, y, top(x, y)) for x, y in (inner[a], inner[b], inner[c])), coat)
+    # Its underside, never seen: the bake reads from it how far down a side goes when the ship rolls.
+    for a, b, c in cut(ring):
+        part.triangle(*((x, y, low) for x, y in (ring[a], ring[b], ring[c])), coat)
 
 
 def mark(part: Part, ring: Ring, top: Plane, coat: str) -> None:
@@ -207,6 +210,8 @@ def body(
             four = ((i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1))
             a, b, c, d = (rows[r][q] for r, q in four)
             part.quad(a, b, c, d, coats[k], [normals[r][q] for r, q in four] if normals else None)
+        # Its underside, as a slab has one.
+        part.quad(rows[i][0], rows[i + 1][0], rows[i + 1][-1], rows[i][-1], coats[0])
     for row in (rows[0], rows[-1]):
         for k in range(1, len(row) - 1):
             part.triangle(row[0], row[k], row[k + 1], ends or coats[0])

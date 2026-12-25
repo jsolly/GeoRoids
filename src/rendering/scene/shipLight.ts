@@ -105,7 +105,7 @@ export const SHIP_LIGHT = {
   gleamRun: 0.62,
   gleamSlant: 0.25,
   gleamWidth: 0.13,
-  gleamGain: 0.95,
+  gleamGain: 0.75,
   /** The one rim, on the side away from the key: cold sky light with a share of the pilot's colour. */
   rim: [0.56, 0.82, 1] as Rgb,
   rimCrew: 0.35,
@@ -125,7 +125,7 @@ export const SHIP_LIGHT = {
   /** Light the raised side gains and the dropped side loses, per unit of height the roll gives it. */
   rollLift: 4,
   rollFloor: 0.42,
-  rollCeiling: 1.75,
+  rollCeiling: 1.6,
   /** The share of its paint the dropped side always keeps: a quarter of what full light makes of it. */
   dropFloor: 0.26,
   /** Open sky on the raised side, whichever way the ship heads, so a roll off the key still shows. */

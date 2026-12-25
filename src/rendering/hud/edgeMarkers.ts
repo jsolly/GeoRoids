@@ -1,14 +1,24 @@
 import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
 import type { HudLabels } from './hudLabels';
-import type { HudMarker } from './hudModel';
-import { chevron, type HudCover, type HudRect, RESCUE_INK } from './hudStyle';
+import { HULL_FAILING, type HudMarker } from './hudModel';
+import {
+  chevron,
+  drawHullPlate,
+  drawValue,
+  formatRange,
+  HUD_INK,
+  type HudCover,
+  type HudRect,
+  RESCUE_INK,
+  valueFont,
+} from './hudStyle';
 
-const EDGE = 26;
+const EDGE = 28;
 /** Room for the marker's disc, so it never touches a panel. */
 const OBSTACLE_MARGIN = 20;
 /** The marker's disc, and the least space between it and anything else on the edge. */
-const MARKER_R = 15;
+const MARKER_R = 19;
 const MARKER_GAP = 6;
 
 const screen = { x: 0, y: 0 };
@@ -242,12 +252,21 @@ export function holdEdge(x: number, y: number, r: number): void {
   placed.push({ x, y, r });
 }
 
+/** What stands under a marker's disc, toward the middle of the screen: the range, and a failing hull. */
+const FOOT = {
+  desktop: { range: 14, hull: 15, gap: 3 },
+  phone: { range: 12.5, hull: 13.5, gap: 2 },
+} as const;
+/** The disc a marker's initial fills. */
+const DISC_R = { desktop: 14, phone: 12.5 } as const;
+
 /**
- * Off-screen markers: a lit chevron at the screen's edge toward each partner, in their own color,
- * so the pair always knows which way the other one is. Who they are, how far and how they fare is
- * said once, in the roster. A downed partner's is a medic's cross in rescue amber. A partner hidden
- * under a HUD panel gets one at that panel's edge. Markers slide along the edge to stay clear of the
- * panels, of each other and of a body about to break in.
+ * Off-screen markers: a disc at the screen's edge for each partner, in their own color, with their
+ * initial in it, an arrow toward them and how far off they are, so the pair always knows which way
+ * the other one is without a look at the roster. A partner about to go down beats red in a distress
+ * ring and carries what is left of their hull on a red plate; a downed one's is a medic's cross in
+ * rescue amber. A partner hidden under a HUD panel gets one at that panel's edge. Markers slide
+ * along the edge to stay clear of the panels, of each other and of a body about to break in.
  */
 export function drawEdgeMarkers(
   ctx: CanvasRenderingContext2D,
@@ -285,40 +304,143 @@ export function drawEdgeMarkers(
     clearOfPanels(point, panels, viewport.width, viewport.height);
     clearOfMarkers(point, viewport.width, viewport.height);
     holdEdge(point.x, point.y, MARKER_R);
-    const bearing = Math.atan2(y - originY, x - originX);
-    const downed = marker.kind === 'downed-partner';
-    const ink = downed ? RESCUE_INK : marker.color;
-    const pulse = downed ? 0.5 + 0.5 * Math.sin(now / 150) : 0;
-    const size = (compact ? 8.5 : 10) * (1 + pulse * 0.12);
-
-    // Dark disc, then the chevron with a lit edge.
-    const r = size + 5;
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(4, 8, 20, 0.88)';
-    ctx.fill();
-    ctx.strokeStyle = hexToRgba(ink, 0.6 + 0.4 * pulse);
-    ctx.lineWidth = downed ? 2 : 1.25;
-    ctx.stroke();
-    if (downed) {
-      const arm = size * 0.62;
-      const half = size * 0.22;
-      ctx.fillStyle = ink;
-      ctx.fillRect(point.x - arm, point.y - half, arm * 2, half * 2);
-      ctx.fillRect(point.x - half, point.y - arm, half * 2, arm * 2);
-      const out = r + 5;
-      chevron(
-        ctx,
-        point.x + Math.cos(bearing) * out,
-        point.y + Math.sin(bearing) * out,
-        size * 0.6,
-        bearing,
-        ink
-      );
-    } else {
-      chevron(ctx, point.x, point.y, size, bearing, ink);
-    }
-    labels.reserve(point.x, point.y, r * 2, r * 2);
+    drawMarker(
+      ctx,
+      labels,
+      marker,
+      point,
+      Math.atan2(y - originY, x - originX),
+      viewport,
+      panels,
+      compact,
+      now
+    );
   }
   ctx.restore();
+}
+
+function drawMarker(
+  ctx: CanvasRenderingContext2D,
+  labels: HudLabels,
+  marker: HudMarker,
+  point: { x: number; y: number },
+  bearing: number,
+  viewport: { width: number; height: number },
+  panels: readonly HudRect[],
+  compact: boolean,
+  now: number
+): void {
+  const downed = marker.kind === 'downed-partner';
+  const failing = marker.kind === 'partner' && marker.health < HULL_FAILING;
+  const ink = downed ? RESCUE_INK : marker.color;
+  const ring = failing ? HUD_INK.danger : ink;
+  const beat = downed || failing ? 0.5 + 0.5 * Math.sin(now / 150) : 0;
+  const r = compact ? DISC_R.phone : DISC_R.desktop;
+  const { x, y } = point;
+
+  if (failing) {
+    // The distress ring runs out from the disc on every beat.
+    ctx.beginPath();
+    ctx.arc(x, y, r + 3 + 7 * beat, 0, Math.PI * 2);
+    ctx.strokeStyle = hexToRgba(HUD_INK.danger, 0.95 - 0.7 * beat);
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  const out = r + (compact ? 5.5 : 6.5);
+  chevron(
+    ctx,
+    x + Math.cos(bearing) * out,
+    y + Math.sin(bearing) * out,
+    compact ? 6.5 : 7.5,
+    bearing,
+    ring
+  );
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = failing ? `rgb(${Math.round(60 + 60 * beat)}, 4, 18)` : 'rgb(4, 8, 20)';
+  ctx.fill();
+  ctx.strokeStyle = ring;
+  ctx.lineWidth = failing ? 2.5 : 2;
+  ctx.stroke();
+  if (downed) {
+    const arm = r * 0.56;
+    const half = r * 0.2;
+    ctx.fillStyle = ink;
+    ctx.fillRect(x - arm, y - half, arm * 2, half * 2);
+    ctx.fillRect(x - half, y - arm, half * 2, arm * 2);
+  } else {
+    drawValue(ctx, initialOf(marker.name), x, y + 1, r * 1.3, ink, 'center', 800);
+  }
+  labels.reserve(x, y, r * 2 + 6, r * 2 + 6);
+  drawFoot(
+    ctx,
+    labels,
+    marker,
+    { x, y, r, ink, bearing, downed, failing },
+    viewport,
+    panels,
+    compact
+  );
+}
+
+/** The letter a partner is known by at the edge: the first of their name. */
+function initialOf(name: string): string {
+  return (Array.from(name.trim())[0] ?? '?').toUpperCase();
+}
+
+/** The range, and a failing hull over it, on a dark plate under the disc, or over it. */
+function drawFoot(
+  ctx: CanvasRenderingContext2D,
+  labels: HudLabels,
+  marker: HudMarker,
+  disc: {
+    x: number;
+    y: number;
+    r: number;
+    ink: string;
+    /** The way its arrow points, which the plate keeps out of. */
+    bearing: number;
+    downed: boolean;
+    failing: boolean;
+  },
+  viewport: { width: number; height: number },
+  panels: readonly HudRect[],
+  compact: boolean
+): void {
+  const foot = compact ? FOOT.phone : FOOT.desktop;
+  // A cross has taken the initial's place, so it leads the range instead.
+  const range = `${disc.downed ? `${initialOf(marker.name)} ` : ''}${formatRange(marker.distance)}`;
+  ctx.font = valueFont(foot.range, 700);
+  const width = ctx.measureText(range).width + 10;
+  const rangeH = foot.range + 5;
+  const hullH = disc.failing ? foot.hull + 5 : 0;
+  const height = rangeH + hullH;
+  const x = Math.max(width / 2 + 3, Math.min(viewport.width - width / 2 - 3, disc.x));
+  const drop = disc.r + foot.gap + (disc.failing ? 4 : 0) + height / 2;
+  const fits = (middle: number) =>
+    middle - height / 2 > 2 &&
+    middle + height / 2 < viewport.height - 2 &&
+    !panels.some(
+      (panel) =>
+        x + width / 2 > panel.x &&
+        x - width / 2 < panel.x + panel.width &&
+        middle + height / 2 > panel.y &&
+        middle - height / 2 < panel.y + panel.height
+    );
+  const under = Math.sin(disc.bearing) > 0.4 ? -1 : 1;
+  const y = [disc.y + drop * under, disc.y - drop * under].find(fits);
+  if (y === undefined) {
+    return;
+  }
+  const top = y - height / 2;
+  if (disc.failing) {
+    const hull = `${Math.ceil(marker.health * 100)}%`;
+    drawHullPlate(ctx, x, top + hullH / 2 - 1, width, hullH - 2, hull, foot.hull);
+  }
+  ctx.beginPath();
+  ctx.roundRect(x - width / 2, top + hullH, width, rangeH, 4);
+  ctx.fillStyle = 'rgba(3, 8, 20, 0.86)';
+  ctx.fill();
+  drawValue(ctx, range, x, top + hullH + rangeH / 2 + 0.5, foot.range, disc.ink, 'center', 700);
+  labels.reserve(x, y, width, height);
 }

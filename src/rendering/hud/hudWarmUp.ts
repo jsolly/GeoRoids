@@ -38,18 +38,12 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.stroke();
-  drawRadarHousing(ctx, 90, 210, 70, HUD_INK.health);
+  drawRadarHousing(ctx, 90, 210, 70, HUD_INK.health, 0);
   drawRadarGrid(ctx, 90, 210, 70);
   // The radar's marks are cut to its dial, and a payout's bloom adds its light.
   ctx.beginPath();
   ctx.arc(90, 210, 70, 0, Math.PI * 2);
   ctx.clip();
-  const haze = document.createElement('canvas');
-  haze.width = 32;
-  haze.height = 32;
-  haze.getContext('2d')?.fillRect(0, 0, 16, 16);
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(haze, 20, 140, 140, 140);
   drawRadarSweep(ctx, 90, 210, 70, HUD_INK.health, 900);
   ctx.globalCompositeOperation = 'lighter';
   const bloom = ctx.createRadialGradient(90, 210, 0, 90, 210, 40);

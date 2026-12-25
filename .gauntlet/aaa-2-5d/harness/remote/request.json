@@ -2,56 +2,50 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-wide-tow",
-      "case": "wide-tow",
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-tow",
-      "case": "phone-tow",
+      "id": "command-wide-contour-lock",
+      "case": "wide-contour-lock",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-deliver",
-      "case": "wide-deliver",
+      "id": "command-wide-rock-field",
+      "case": "wide-rock-field",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-take-damage",
-      "case": "wide-take-damage",
+      "id": "command-wide-town-square",
+      "case": "wide-town-square",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-wide-mine-chain",
-      "case": "wide-mine-chain",
+      "id": "command-phone-fly-cruise",
+      "case": "phone-fly-cruise",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-mine-chain",
-      "case": "phone-mine-chain",
+      "id": "command-phone-contour-lock",
+      "case": "phone-contour-lock",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-phone-smash",
-      "case": "phone-smash",
-      "runner": "ubuntu-24.04-arm",
-      "minutes": 40
-    },
-    {
-      "id": "command-wide-title-screen",
-      "case": "wide-title-screen",
+      "id": "command-phone-town-square",
+      "case": "phone-town-square",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
   "collect": "sout",
-  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4",
-  "askedAt": 1798172796299,
-  "target": "a474ed097684eaac591798510cf66645a37ea2b0"
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 --clip-seconds 4",
+  "askedAt": 1798172837700,
+  "target": "bc034b2bafa1946cc986b81781a3a62e3c9f21d0 with uncommitted edits"
 }

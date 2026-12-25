@@ -22,6 +22,8 @@ export class LockedRail {
   /** Distance along the rail nearest the ship, and once round it (0 when it is open). */
   along = 0;
   loop = 0;
+  /** An open rail's whole length (0 when it is closed). */
+  length = 0;
   /** The rail's direction at that point. */
   readonly tangent: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
   /** The rail's own drawn segments, in the level's order, and which of them is nearest the ship. */
@@ -74,6 +76,7 @@ export class LockedRail {
     }
     const line = layer.rails[this.rail];
     this.loop = line?.closed ? line.length : 0;
+    this.length = line && !line.closed ? line.length : 0;
     return this.pointAt(0, this.tangent);
   }
 

@@ -36,18 +36,8 @@ const GRID_REACH = 1.1;
 const CELLS = GRID * GRID;
 /** No point of a cell lies farther than this from its middle. */
 const CELL_REACH = (GRID_REACH / GRID) * Math.SQRT2;
-/**
- * Lists hold while a rock turns up to this far (radians) from where they were written. A small rock
- * covers few pixels, so longer lists cost it little and it is written half as often.
- */
-const LISTS_HOLD = { large: 0.05, small: 0.11, smallTo: 28, largeFrom: 70 } as const;
-
-/** How far a rock of radius `size` (world units) may turn before its cells are written again. */
-export function listsHold(size: number): number {
-  const { large, small, smallTo, largeFrom } = LISTS_HOLD;
-  const share = Math.min(1, Math.max(0, (size - smallTo) / (largeFrom - smallTo)));
-  return small + (large - small) * share;
-}
+/** Lists hold while a rock turns up to this far (radians) from where they were written. */
+export const LISTS_HOLD = 0.05;
 /** Every seam, valley, rim and soft shadow edge ends this near the edge it runs along (unit radius). */
 export const SEAM_REACH = 0.14;
 
@@ -87,8 +77,6 @@ interface Part {
   readonly header: number;
   readonly bite: boolean;
   readonly faces: readonly (Listed & { points: readonly number[] })[];
-  /** Its corners, x, y, z in turn, each once. */
-  readonly corners: Float64Array;
   /** What of a block lies in no other block and in no bite, and the walls bites leave in it. */
   readonly bare: readonly Bare[];
 }
@@ -150,20 +138,6 @@ function clearOf(pieces: readonly (readonly number[])[], block: readonly Face[])
   });
 }
 
-function cornersOf(sides: readonly { points: readonly number[] }[]): Float64Array {
-  const found = new Map<string, readonly number[]>();
-  for (const { points } of sides) {
-    for (let k = 0; k < points.length; k += 3) {
-      const at = points.slice(k, k + 3);
-      const key = at.map((v) => Math.round(v * 1e7)).join();
-      if (!found.has(key)) {
-        found.set(key, at);
-      }
-    }
-  }
-  return Float64Array.from([...found.values()].flat());
-}
-
 function partsOf({ rows, count }: RockBody): Part[] {
   const groups: { header: number; bite: boolean; faces: Listed[] }[] = [];
   for (let row = 0; row < count; row++) {
@@ -209,7 +183,7 @@ function partsOf({ rows, count }: RockBody): Part[] {
         }
       }
     }
-    return { header, bite, faces: sides, corners: cornersOf(sides), bare };
+    return { header, bite, faces: sides, bare };
   });
 }
 
@@ -231,33 +205,21 @@ const middles = Float64Array.from(
   (_, k) => ((k + 0.5) * 2 * GRID_REACH) / GRID - GRID_REACH
 );
 
-const CELLS_PER_UNIT = GRID / (2 * GRID_REACH);
-const CELL_ZERO = GRID / 2 - 0.5;
-
-/** The first column or row of cells whose middle lies at or past `at`: 0 to `GRID`. */
+/** The column or row of cells whose middles lie at or past `at`. */
 function cellFrom(at: number): number {
-  const place = at * CELLS_PER_UNIT + CELL_ZERO;
-  if (!(place > 0)) {
-    return 0;
-  }
-  if (place >= GRID - 1) {
-    return place > GRID - 1 ? GRID : GRID - 1;
-  }
-  const whole = place | 0;
-  return whole < place ? whole + 1 : whole;
+  return Math.ceil(((at + GRID_REACH) * GRID) / (2 * GRID_REACH) - 0.5);
 }
 
 /**
  * Set `near` for every cell whose middle a turned polygon comes within `reach`
  * of, or, where `spans` puts the middle outside the block, within `outside`.
- * Returns the rows of cells it may have set.
  */
 function markNear(
   points: readonly number[],
   turn: Readonly<Turn>,
   reach: number,
   outside: number
-): Rows {
+): void {
   const count = points.length / 3;
   if (corners.length < count * 2) {
     corners = new Float64Array(count * 2);
@@ -280,11 +242,11 @@ function markNear(
   if (reach < outside) {
     grow(count, reach, tight);
   }
-  const first = Math.max(asked.first, cellFrom(top - outside));
-  const end = Math.min(asked.end, cellFrom(bottom + outside));
+  const first = Math.max(0, cellFrom(top - outside));
+  const end = Math.min(GRID, cellFrom(bottom + outside));
   for (let row = first; row < end; row++) {
-    const from = cellFrom(ends[row * 2] as number);
-    const to = cellFrom(ends[row * 2 + 1] as number);
+    const from = Math.max(0, cellFrom(ends[row * 2] as number));
+    const to = Math.min(GRID, cellFrom(ends[row * 2 + 1] as number));
     const left = tight[row * 2] as number;
     const right = tight[row * 2 + 1] as number;
     for (let column = from; column < to; column++) {
@@ -295,16 +257,7 @@ function markNear(
       }
     }
   }
-  return { first, end };
 }
-
-/** Rows of cells, up to but not with `end`. */
-interface Rows {
-  first: number;
-  end: number;
-}
-/** The rows `markNear` looks at: a block showing in a few of them asks nothing of the rest. */
-const asked: Rows = { first: 0, end: GRID };
 
 /** Where a grown polygon begins and ends on the line through the middles of each row of cells. */
 const wide = new Float64Array(GRID * 2);
@@ -315,7 +268,7 @@ const tight = new Float64Array(GRID * 2);
  * convex too, bounded by arcs round its corners and by its edges moved outward.
  */
 function grow(count: number, reach: number, ends: Float64Array): Float64Array {
-  for (let row = asked.first; row < asked.end; row++) {
+  for (let row = 0; row < GRID; row++) {
     ends[row * 2] = Number.POSITIVE_INFINITY;
     ends[row * 2 + 1] = Number.NEGATIVE_INFINITY;
   }
@@ -332,8 +285,8 @@ function grow(count: number, reach: number, ends: Float64Array): Float64Array {
   for (let k = 0; k < count; k++) {
     const bx = corners[k * 2] as number;
     const by = corners[k * 2 + 1] as number;
-    const last = Math.min(asked.end, cellFrom(by + reach));
-    for (let row = Math.max(asked.first, cellFrom(by - reach)); row < last; row++) {
+    const last = Math.min(GRID, cellFrom(by + reach));
+    for (let row = Math.max(0, cellFrom(by - reach)); row < last; row++) {
       const off = (middles[row] as number) - by;
       const half = Math.sqrt(Math.max(0, reach * reach - off * off));
       meet(row, bx - half, bx + half);
@@ -344,8 +297,8 @@ function grow(count: number, reach: number, ends: Float64Array): Float64Array {
     // Moved the other way it lies in the grown polygon, and adds nothing.
     for (let way = -shift; way <= shift; way += 2 * shift) {
       const y = ay + ex * way;
-      const to = Math.min(asked.end, cellFrom(Math.max(y, y + ey)));
-      for (let row = Math.max(asked.first, cellFrom(Math.min(y, y + ey))); row < to; row++) {
+      const to = Math.min(GRID, cellFrom(Math.max(y, y + ey)));
+      for (let row = Math.max(0, cellFrom(Math.min(y, y + ey))); row < to; row++) {
         const x = ax - ey * way + (ex * ((middles[row] as number) - y)) / ey;
         meet(row, x, x);
       }
@@ -363,15 +316,16 @@ function grow(count: number, reach: number, ends: Float64Array): Float64Array {
 function measureInside(part: Part, turn: Readonly<Turn>): void {
   spans.fill(Number.POSITIVE_INFINITY);
   const flat: [number, number][] = [];
-  const points = part.corners;
-  for (let k = 0; k < points.length; k += 3) {
-    const [x, y] = turned(
-      turn,
-      points[k] as number,
-      points[k + 1] as number,
-      points[k + 2] as number
-    );
-    flat.push([x, y]);
+  for (const { points } of part.faces) {
+    for (let k = 0; k < points.length; k += 3) {
+      const [x, y] = turned(
+        turn,
+        points[k] as number,
+        points[k + 1] as number,
+        points[k + 2] as number
+      );
+      flat.push([x, y]);
+    }
   }
   flat.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const hull: [number, number][] = [];
@@ -444,24 +398,16 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
   depths.fill(Number.NEGATIVE_INFINITY);
   for (const part of all) {
     needed.fill(part.bite ? 1 : 0);
-    asked.first = 0;
-    asked.end = GRID;
     spans.fill(-1);
     if (!part.bite) {
       near.fill(0);
-      let first: number = GRID;
-      let end = 0;
       for (const { n, points } of part.bare) {
         if (turned(turn, n[0], n[1], n[2])[2] > -swing) {
-          const rows = markNear(points, turn, reach, reach);
-          first = Math.min(first, rows.first);
-          end = Math.max(end, rows.end);
+          markNear(points, turn, reach, reach);
         }
       }
       needed.set(near);
       measureInside(part, turn);
-      asked.first = first;
-      asked.end = end;
     }
     opened.fill(0);
     // The flattest face first: the walk bounds the outline by each pair of faces it passes, and
@@ -472,8 +418,8 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
     for (const { face, z } of seen) {
       const { points, row } = face;
       near.fill(0);
-      const { first, end } = markNear(points, turn, reach, beside);
-      for (let cell = first * GRID; cell < end * GRID; cell++) {
+      markNear(points, turn, reach, beside);
+      for (let cell = 0; cell < CELLS; cell++) {
         if (near[cell] === 0 || needed[cell] === 0) {
           continue;
         }
@@ -509,28 +455,21 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
 }
 
 /** What the map holds for a cell, whichever way the rock turns until it is written again. */
-function depthByte(cell: number, holds: number): number {
+function depthByte(cell: number): number {
   const depth = depths[cell] as number;
-  const least = Math.sign(depth) * Math.max(0, Math.abs(depth) - holds);
+  const least = Math.sign(depth) * Math.max(0, Math.abs(depth) - LISTS_HOLD);
   return Math.max(-DEPTH_ZERO, Math.trunc(least / DEPTH_STEP)) + DEPTH_ZERO;
 }
 
 /**
  * Write the cells of a body seen turned one way into `out`, a whole row of the
- * form texture. `holdsFor` is how far (radians) it should be able to turn before they
- * must be written again; returns how far it may, less where a body is too crowded to
- * list for so long, and how many texels of the row are in use.
+ * form texture. Returns how far (radians) it may turn before they must be
+ * written again: `LISTS_HOLD`, or less where a body is too crowded to list for so
+ * long.
  */
-export function writeCells(
-  body: RockBody,
-  turn: Readonly<Turn>,
-  holdsFor: number,
-  out: Float32Array
-): { holds: number; texels: number } {
-  let holds = holdsFor;
-  let any = false;
+export function writeCells(body: RockBody, turn: Readonly<Turn>, out: Float32Array): number {
+  let holds = Number.POSITIVE_INFINITY;
   if (body.count <= WHOLE_ROWS) {
-    any = true;
     depths.fill(0);
     for (let cell = 0; cell < CELLS; cell++) {
       lengths[cell] = body.count;
@@ -539,16 +478,16 @@ export function writeCells(
       }
     }
   } else {
+    holds = LISTS_HOLD;
     while (!fill(body, turn, holds)) {
       holds /= 2;
-      if (holds < holdsFor / 32) {
+      if (holds < LISTS_HOLD / 16) {
         throw new Error('A rock body has more faces in one place than its cells can list');
       }
     }
   }
   for (let k = 0; k < depths.length; k += 3) {
-    out[MAP_AT * 4 + k / 3] =
-      depthByte(k, holds) + depthByte(k + 1, holds) * 256 + depthByte(k + 2, holds) * 65_536;
+    out[MAP_AT * 4 + k / 3] = depthByte(k) + depthByte(k + 1) * 256 + depthByte(k + 2) * 65_536;
   }
   let texel = LISTS_AT;
   for (let cell = 0; cell < CELLS; cell++) {
@@ -562,7 +501,7 @@ export function writeCells(
     }
     texel += words / 4;
   }
-  return { holds: any ? Number.POSITIVE_INFINITY : holds, texels: texel };
+  return holds;
 }
 
 /** How the shaders walk a list: entry by entry to the end mark. Expects `rockRow`. */

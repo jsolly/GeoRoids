@@ -4,13 +4,11 @@
  * while the rock rolls. A pulse starts on the first frame that draws it, not when its
  * event arrived, so that frame always shows the blow at its peak however long
  * frames are. Each frame the scene asks a rock's pose: how bright its struck
- * side flashes, how far it tips over from the blow and rocks back, how far it is
- * wrenched round, how much it is pressed flatter along the blow and punched smaller,
- * and how far it is thrown back from it and springs through. Pressing and punching only
- * pull points inward, and the body never moves farther than the punch shrank it, so a
- * shaken rock never draws past its hit circle. Two bodies that meet are pressed against
- * the point they meet at instead (`pin`), so no gap opens between them as they give, and a
- * hard knock leaves a scar that cools and fades.
+ * side flashes, how far it tips over from the blow and rocks back, how much it
+ * is pressed flatter along the blow and punched smaller, and how far it is
+ * knocked back from it. Pressing and punching only pull points inward, and the knock never
+ * moves the body farther than the punch shrank it, so a wobbling rock never
+ * draws past its hit circle.
  */
 
 import type { ImpactEvent, Position } from '../../../shared-types';
@@ -20,21 +18,17 @@ import { ROCK_LIGHT } from './rockMinerals';
 const ROCK_WOBBLE = {
   /** The tip starts this far (radians) into its cycle, so the first frame already shows it. */
   tipLead: 0.9,
-  /** Share of the punch the body is knocked back by, and then swings through. */
-  knock: 0.96,
+  /** Share of the punch the body is knocked back by. */
+  knock: 0.9,
   /** A pulse is forgotten after this long. */
   lifeMs: 900,
   /** Wobble cycle of a reference-size rock and its decay: a sharp shove, then two or three swings. */
   periodMs: 150,
   decayMs: 170,
-  /** Peak tip and wrench (radians), press and scale punch of a full-strength hit on a reference-size rock. */
-  tip: 0.34,
-  wrench: 0.17,
-  squash: 0.15,
-  punch: 0.11,
-  /** No blow presses or punches a rock past these. */
-  mostSquash: 0.2,
-  mostPunch: 0.15,
+  /** Peak tip (radians), press and scale punch of a full-strength hit on a reference-size rock. */
+  tip: 0.3,
+  squash: 0.13,
+  punch: 0.075,
   /** Smaller rocks rock harder and faster: amplitude and pace follow reference / radius, clamped. */
   referenceRadius: 30,
   minScale: 0.85,
@@ -42,15 +36,7 @@ const ROCK_WOBBLE = {
   /** Knocks lighter than a full laser chip: speed change (px per tick) for full strength. */
   impactFullSpeed: 0.6,
   impactMinStrength: 0.35,
-  /** How long a knocked body stays pressed to what it met, and the speed (share of full) that scars it. */
-  pinMs: 110,
-  scarFrom: 0.6,
-  scarMs: 4200,
-  /** How dark a scar still is once it has cooled, and how fast it cools. */
-  scarStays: 0.72,
-  scarCoolMs: 380,
-  /** A knock lights a body this share as much as a bolt: its flare is in the joint between the two. */
-  impactFlash: 0.4,
+  impactFlash: 1,
   /** A contact this close to a rock's hit circle belongs to it. */
   contactSlack: 6,
 } as const;
@@ -66,10 +52,6 @@ interface Pulse {
   strength: number;
   flash: number;
   scorch: number;
-  /** It met another body here, rather than a bolt. */
-  met: boolean;
-  /** 1 or -1: which way round the blow wrenches it, by where on its own body it landed. */
-  way: number;
 }
 
 interface PosedRock {
@@ -87,33 +69,18 @@ export interface RockPose {
   /** How far (radians) the blow tips the rock over, away from the side it struck. */
   tip: number;
   squash: number;
-  /** How far (radians) the blow has wrenched the rock round where it floats. */
-  wrench: number;
-  /** The body is drawn this share smaller (a squash-and-recoil punch). */
+  /** 0..0.075: the body is drawn this share smaller (a squash-and-recoil punch). */
   punch: number;
   /** Body direction of the last blow, and the world unit direction it pushed. */
   hit: Vec3;
   pushX: number;
   pushY: number;
-  /** 0..1: how firmly the body is still pressed to what it met, on the side of the blow. */
-  pin: number;
   /** World offset, as a share of the radius, the blow knocks the body back by (never past `punch`). */
   knockX: number;
   knockY: number;
 }
 
 const PENDING_LIMIT = 48;
-
-function outlived({ met, scorch }: Pulse, ageMs: number): boolean {
-  return ageMs >= (met && scorch > 0 ? ROCK_WOBBLE.scarMs : ROCK_WOBBLE.lifeMs);
-}
-
-/** What is left of the scar of a knock: it cools at once to a dark dent, which fades slowly. */
-function scarAt(ageMs: number): number {
-  const { scarStays, scarCoolMs, scarMs } = ROCK_WOBBLE;
-  const hot = Math.exp(-ageMs / scarCoolMs);
-  return (scarStays + (1 - scarStays) * hot) * Math.max(0, 1 - ageMs / scarMs);
-}
 
 export class RockPulses {
   private readonly pulses = new Map<string, Pulse>();
@@ -124,7 +91,7 @@ export class RockPulses {
    * A blow landed on `rock` at world point `at` with 0..1 `strength`; it starts
    * on the next frame drawn. Returns the body direction of the blow.
    */
-  strike(rock: PosedRock, at: Position, strength = 1, met = false): Vec3 {
+  strike(rock: PosedRock, at: Position, strength = 1, flash = 1, scorch = 1): Vec3 {
     const dx = at.x - rock.position.x;
     const dy = at.y - rock.position.y;
     const length = Math.hypot(dx, dy);
@@ -136,17 +103,14 @@ export class RockPulses {
         ? previous.flash
         : this.flashAt(previous, this.lastFrameMs)
       : 0;
-    const hit = unturned(rockTurn(rock), ux, uy, 0);
     const pulse: Pulse = {
       startedAt: null,
-      hit,
-      way: hit[0] * hit[1] < 0 ? -1 : 1,
+      hit: unturned(rockTurn(rock), ux, uy, 0),
       pushX: -ux,
       pushY: -uy,
       strength: Math.min(1, Math.max(strength, carried)),
-      flash: Math.min(1, Math.max(met ? strength * ROCK_WOBBLE.impactFlash : strength, carried)),
-      scorch: met && strength < ROCK_WOBBLE.scarFrom ? 0 : 1,
-      met,
+      flash: Math.min(1, Math.max(flash * strength, carried)),
+      scorch,
     };
     this.pulses.set(rock.id, pulse);
     return pulse.hit;
@@ -187,7 +151,7 @@ export class RockPulses {
         const dx = impact.x - rock.position.x;
         const dy = impact.y - rock.position.y;
         if (dx * dx + dy * dy <= reach * reach) {
-          this.strike(rock, impact, impact.strength, true);
+          this.strike(rock, impact, impact.strength, ROCK_WOBBLE.impactFlash, 0);
         }
       }
     }
@@ -196,7 +160,7 @@ export class RockPulses {
       if (pulse.startedAt === null) {
         // The blow lands on this frame, at its peak.
         pulse.startedAt = nowMs;
-      } else if (outlived(pulse, nowMs - pulse.startedAt)) {
+      } else if (nowMs - pulse.startedAt >= ROCK_WOBBLE.lifeMs) {
         this.pulses.delete(id);
       }
     }
@@ -207,10 +171,8 @@ export class RockPulses {
     out.flash = 0;
     out.scorch = 0;
     out.tip = 0;
-    out.wrench = 0;
     out.squash = 0;
     out.punch = 0;
-    out.pin = 0;
     out.knockX = 0;
     out.knockY = 0;
     const pulse = this.pulses.get(rock.id);
@@ -218,16 +180,14 @@ export class RockPulses {
       return out;
     }
     const age = nowMs - pulse.startedAt;
-    if (outlived(pulse, age) || age < 0) {
+    if (age >= ROCK_WOBBLE.lifeMs || age < 0) {
       return out;
     }
     out.hit = pulse.hit;
     out.pushX = pulse.pushX;
     out.pushY = pulse.pushY;
     out.flash = this.flashAt(pulse, nowMs);
-    out.scorch = pulse.met
-      ? -pulse.scorch * scarAt(age)
-      : Math.max(0, 1 - age / ROCK_LIGHT.scorchMs);
+    out.scorch = pulse.scorch * Math.max(0, 1 - age / ROCK_LIGHT.scorchMs);
     if (still) {
       return out;
     }
@@ -240,16 +200,10 @@ export class RockPulses {
     // The blow tips the rock over from the struck side at once, then it rocks back and settles.
     out.tip = ROCK_WOBBLE.tip * envelope * Math.sin(phase + ROCK_WOBBLE.tipLead);
     const press = 0.5 + 0.5 * Math.cos(phase);
-    out.wrench = pulse.way * ROCK_WOBBLE.wrench * envelope * Math.cos(phase * 0.8);
-    out.squash = Math.min(ROCK_WOBBLE.mostSquash, ROCK_WOBBLE.squash * envelope * press);
-    out.punch = Math.min(ROCK_WOBBLE.mostPunch, ROCK_WOBBLE.punch * envelope);
-    if (pulse.met) {
-      out.pin = Math.exp(-age / ROCK_WOBBLE.pinMs);
-      return out;
-    }
-    // Thrown back from the blow, then forward through its place and back again, never by more than
-    // the punch shrank it: it stays in its hit circle.
-    const knock = out.punch * ROCK_WOBBLE.knock * Math.cos(phase);
+    out.squash = Math.min(0.17, ROCK_WOBBLE.squash * envelope * press);
+    out.punch = Math.min(0.075, ROCK_WOBBLE.punch * envelope * press);
+    // Knocked back from the blow by no more than the punch shrank it, so it stays in its hit circle.
+    const knock = out.punch * ROCK_WOBBLE.knock;
     out.knockX = pulse.pushX * knock;
     out.knockY = pulse.pushY * knock;
     return out;

@@ -192,7 +192,35 @@ export async function openHangar(page: Page, frames: Frames): Promise<void> {
 /** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
 export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
   await openHangar(page, frames);
-  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`).click());
+  await frames.act(() => mountKey(page, slot).click());
+}
+
+/** The key of one mount in the hangar's strip: it names the module fitted there and opens its cards. */
+export function mountKey(page: Page, slot: LoadoutSlot): Locator {
+  return page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`);
+}
+
+/**
+ * The lines of text on `key` that run past its left or right edge, by more than a pixel's rounding,
+ * once the page's own fonts are in: until then a stand-in of another width holds their place.
+ */
+export async function spillOver(key: Locator): Promise<string[]> {
+  return await key.evaluate(async (host) => {
+    await document.fonts.ready;
+    const { left, right } = host.getBoundingClientRect();
+    const spilled: string[] = [];
+    const texts = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const line = document.createRange();
+      line.selectNodeContents(texts.currentNode);
+      for (const box of line.getClientRects()) {
+        if (box.left < left - 1 || box.right > right + 1) {
+          spilled.push(texts.currentNode.textContent ?? '');
+        }
+      }
+    }
+    return spilled;
+  });
 }
 
 /** Turns the open hangar to one of its inventory tabs. */
@@ -251,6 +279,16 @@ export async function cardStat(card: Locator, stat: 'thrust' | 'turn'): Promise<
 export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<number> {
   const value = page.locator(`#hangar-dialog .systems [data-stat="${stat}"] strong`);
   return Number((await value.textContent())?.replaceAll(',', ''));
+}
+
+/** How far the refits have moved one of those figures from the stock ship's; nothing where they have not. */
+export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'speed' | 'turn'): Locator {
+  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] .delta`);
+}
+
+/** The name of one of those figures, in the room it has beside its value. */
+export function systemName(page: Page, stat: 'thrust' | 'speed' | 'turn'): Locator {
+  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] dt`);
 }
 
 /** One of the chosen ship's figures on the title, as a number. */

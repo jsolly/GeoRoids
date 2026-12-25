@@ -357,16 +357,36 @@ def bastion(p: Part) -> None:
         p.lathe((-0.378, 0.05, z), AFT, [(0, 0.0145), (0.014, 0.0145)], "mech", fillet=0.0025)
     for y, z, m in ((0.12, 0.03, "slate"), (0.165, 0.035, "steel"), (0.14, -0.035, "ceramic")):
         p.box((-0.295, y, z), (0.03, 0.036, 0.05), m, 0.005)
-    for k, x in enumerate((-0.2, -0.02, 0.16)):
-        top, material = 0.136 + (k % 2) * 0.012, "ceramic"
-        p.box((x, 0.095, 0.096), (0.172, 0.214, 0.024), "mech", 0.005)
-        p.box((x, 0.095, top - 0.018), (0.158, 0.2, 0.05), material, 0.013, segments=3, taper=(0.95, 0.95))
-        for dx in (-0.054, 0.054):
-            for dy in (-0.074, 0.074):
-                p.bolt((x + dx, 0.095 + dy, top + 0.007), UP, 0.006, "mech")
+    # Three cast slabs on gaskets, stepped in height, with clamps across the joints and a feed between.
+    for x, half, top, material in ((-0.205, 0.084, 0.134, "paint"), (-0.02, 0.086, 0.152, "ceramic"), (0.163, 0.082, 0.138, "ceramic")):
+        cut = 0.03
+        plate = [(x - half, 0.0 + cut), (x - half + cut, -0.012), (x + half - cut, -0.012), (x + half, 0.0 + cut), (x + half, 0.172), (x + half - cut, 0.202), (x - half + cut, 0.202), (x - half, 0.172)]
+        p.slab(plate, 0.084, 0.106, "mech", 0.003, corner=0.006)
+        hatch = [rounded(rect(-0.062, 0.048, 0.022, 0.142), 0.012)] if material == "ceramic" and x < 0 else []
+        p.slab(drawn(plate, 0.05), 0.104, top, material, 0.0075, corner=0.008, segments=3, shrink=0.07, plated=True, worn=0.9, holes=hatch, inner="mech")
+        for q in drawn(plate, 0.24)[::2]:
+            p.bolt((q[0], q[1], top), UP, 0.0062, "mech")
+    # The middle slab's service hatch: a sunk lid on two hinges with a pull and a lamp beside it.
+    p.slab(rounded(rect(-0.056, 0.054, 0.016, 0.136), 0.009), 0.12, 0.143, "paint", 0.003, plated=True, worn=0.9)
+    for y in (0.074, 0.116):
+        p.rod((-0.063, y - 0.009, 0.147), (-0.063, y + 0.009, 0.147), 0.0052, "steel")
+    p.tube([(0.006, 0.076, 0.142), (0.006, 0.076, 0.153), (0.006, 0.114, 0.153), (0.006, 0.114, 0.142)], 0.0034, "amber", bend=0.004)
+    # The fore slab breathes: a louvred insert and a lifting eye.
+    p.slab(
+        rounded(rect(0.118, 0.066, 0.196, 0.132), 0.008), 0.134, 0.1435, "slate", 0.0026,
+        holes=[slot((x, 0.08), (x, 0.118), 0.0042) for x in (0.131, 0.1455, 0.16, 0.1745)] , inner="rubber",
+    )
+    p.slab(rounded(rect(-0.244, 0.07, -0.166, 0.12), 0.007), 0.13, 0.1375, "slate", 0.0024)
+    p.box((-0.205, 0.095, 0.1385), (0.052, 0.013, 0.005), "amber", 0.0015)
+    for x in (-0.113, 0.074):
+        for y in (0.034, 0.158):
+            p.box((x, y, 0.128), (0.05, 0.022, 0.012), "steel", 0.0035)
+            for dx in (-0.016, 0.016):
+                p.bolt((x + dx, y, 0.134), UP, 0.0042, "mech")
+        p.tube([(x, 0.052, 0.1), (x, 0.062, 0.117), (x, 0.13, 0.117), (x, 0.14, 0.1)], 0.0068, "copper", bend=0.01)
     leaves: list[tuple[list[P2], str]] = [
         ([(-0.325, -0.01), (-0.285, 0.125), (-0.135, 0.132), (-0.135, -0.12), (-0.27, -0.12)], "ceramic"),
-        ([(-0.122, 0.133), (0.058, 0.142), (0.058, -0.12), (-0.122, -0.12)], "ceramic"),
+        ([(-0.122, 0.133), (0.058, 0.142), (0.058, -0.12), (-0.122, -0.12)], "paint"),
         ([(0.071, 0.143), (0.2, 0.148), (0.295, 0.05), (0.255, -0.112), (0.071, -0.118)], "ceramic"),
     ]
     for x in (-0.22, -0.03, 0.15):
@@ -378,12 +398,18 @@ def bastion(p: Part) -> None:
         for x, z in drawn(outline, 0.24):
             p.bolt((x, 0.272, z), PORT, 0.0055, "mech")
     p.strip([(-0.075, 0.26, 0.05), (0.011, 0.26, 0.05)], 0.0078)
-    # Bow: three wedge bricks and a ram bar on struts.
+    # Bow: three stepped wedge bricks, each keyed to its neighbour, and a ram bar on struts.
     p.box((0.265, 0.1, -0.008), (0.03, 0.2, 0.19), "steel", 0.008)
-    for k, y in enumerate((0.035, 0.1, 0.165)):
-        with p.at(at=(0.278, y, 0.0), turn=(0, 90, 0)):
-            p.box((0, 0, 0.042), (0.15, 0.058, 0.09), "ceramic", 0.011, taper=(0.62, 0.9), segments=3)
-        p.box((0.385, y, -0.02), (0.08, 0.024, 0.03), "mech", 0.006)
+    for k, y in enumerate((0.034, 0.1, 0.166)):
+        wedge = [(0.28, -0.08), (0.28, 0.079), (0.312, 0.077), (0.354, 0.034), (0.372, -0.012), (0.372, -0.052), (0.346, -0.08)]
+        p.slab(wedge, y - 0.0285, y + 0.0285, "paint" if k == 1 else "ceramic", 0.0062, plane="xz", corner=0.007, segments=3, plated=True, worn=1.0)
+        with p.at(at=(0.334, y, 0.0555), turn=(0, 45.7, 0)):
+            p.slab(rounded(rect(-0.019, -0.016, 0.019, 0.016), 0.005), -0.004, 0.0035, "slate", 0.0015)
+            for d in (-0.0105, 0.0105):
+                p.bolt((d, 0, 0.0035), UP, 0.0044, "steel")
+        p.box((0.392, y, -0.02), (0.07, 0.024, 0.03), "mech", 0.006)
+    for y in (0.067, 0.133):
+        p.box((0.318, y, 0.0), (0.06, 0.012, 0.11), "rubber", 0.002)
     p.tube([(0.43, -0.012, -0.02), (0.43, 0.212, -0.02)], 0.026, "steel", dome=0.6)
     for y in (0.022, 0.1, 0.178):
         p.lathe((0.43, y, -0.02), PORT, [(-0.011, 0.0255), (-0.011, 0.032), (0.011, 0.032), (0.011, 0.0255)], "amber", fillet=0.0028, closed=True)

@@ -46,7 +46,6 @@
       },
       portraits: {},
       pilotsOnline: null,
-      soundWaits: false,
     },
     inPlay: false,
     hud: null,
@@ -66,7 +65,6 @@
       inPlay: false,
       touchMode: false,
       braking: false,
-      seenThrough: false,
       toolCycle: { count: 0, changed: false },
       tools: [],
       fitted: '',
@@ -84,7 +82,6 @@
       contourLock: {
         name: 'Contour Lock',
         blocked: false,
-        lit: false,
         active: false,
         disabled: true,
         pressed: false,
@@ -724,7 +721,7 @@
     font-size: 14px;
     font-weight: 700;
   }
-  /* In flight it stands under the place of the HUD's own passing notices. */
+  /* In flight the HUD's call-outs own the top centre, so the notice stands clear under them. */
   .network-banner.is-in-play {
     left: var(--notice-x, 50%);
     top: var(--notice-y, 132px);

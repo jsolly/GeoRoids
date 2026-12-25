@@ -297,7 +297,7 @@ export class GlHangarRenderer {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       const image = { ...body, parts: this.mirrored };
       this.pass.layDepth(camera, image, true);
-      this.pass.draw(camera, { ...show, mirror: { share: 0.3, fade: 3.4 } }, image);
+      this.pass.draw(camera, { ...show, mirror: true }, image);
       gl.disable(gl.BLEND);
       gl.clear(gl.DEPTH_BUFFER_BIT);
     }

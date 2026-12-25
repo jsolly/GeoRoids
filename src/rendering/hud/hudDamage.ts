@@ -1,24 +1,19 @@
 import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
-import { type BlowSources, blowBearing } from '../blowBearing';
+import { blowBearing } from '../blowBearing';
 import { localHit } from '../localHit';
+import type { HudThreatSet } from './hudClearance';
 import { HUD_INK } from './hudStyle';
 import { spillForce } from './lossFigure';
 
 const HIT_ARROW_MS = 850;
-/** The screen's edge flashes once on a blow and is dark again in well under half a second. */
-const PULSE_MS = 380;
-const PULSE_ALPHA = 0.62;
-/** How deep the flash reaches in, in shares of the screen's shorter side. */
-const PULSE_DEPTH = 0.075;
 /** A blow taking this share of the hull draws at full strength. */
 const FULL_FORCE = 0.25;
 
 /**
  * Where the local pilot's last blow came from: a red crescent on the ship's own ring points at
  * what hit it, whether the hull or the hold paid, and the figures fly out on the other side. The
- * screen's edge flashes once with it, on that side, and never stays lit: how much hull is left is
- * told by the ship's ring and the panel's bar.
+ * screen's edge belongs to the warning before a blow (`ThreatWarning`), never to the blow itself.
  */
 export class HudDamage {
   /** 0..1 how heavy the last blow was. */
@@ -28,7 +23,7 @@ export class HudDamage {
 
   observe(
     ship: { position: Position; r: number; maxHealth: number },
-    threats: readonly BlowSources[],
+    threats: readonly HudThreatSet[],
     now: number
   ): void {
     if (localHit.at() !== now) {
@@ -49,37 +44,6 @@ export class HudDamage {
   /** Bearing toward the last hit's source, or NaN when nothing could be blamed. */
   hitBearing(): number {
     return this.bearing;
-  }
-
-  /** The one flash of the screen's edge, on the side the blow came from. */
-  drawPulse(
-    ctx: CanvasRenderingContext2D,
-    { width: w, height: h }: { width: number; height: number },
-    now: number
-  ): void {
-    const t = (now - localHit.at()) / PULSE_MS;
-    if (!(t >= 0 && t < 1)) {
-      return;
-    }
-    const strength = PULSE_ALPHA * (0.35 + 0.65 * this.force) * (1 - t) ** 2;
-    const depth = Math.min(w, h) * PULSE_DEPTH;
-    for (const [x, y, ew, eh, x0, y0, x1, y1, normal] of [
-      [0, 0, w, depth, 0, 0, 0, depth, -Math.PI / 2],
-      [0, h - depth, w, depth, 0, h, 0, h - depth, Math.PI / 2],
-      [0, 0, depth, h, 0, 0, depth, 0, Math.PI],
-      [w - depth, 0, depth, h, w, 0, w - depth, 0, 0],
-    ] as const) {
-      const side = Number.isNaN(this.bearing) ? 1 : Math.max(0, Math.cos(this.bearing - normal));
-      const alpha = strength * side;
-      if (alpha < 0.02) {
-        continue;
-      }
-      const glow = ctx.createLinearGradient(x0, y0, x1, y1);
-      glow.addColorStop(0, hexToRgba(HUD_INK.danger, alpha));
-      glow.addColorStop(1, hexToRgba(HUD_INK.danger, 0));
-      ctx.fillStyle = glow;
-      ctx.fillRect(x, y, ew, eh);
-    }
   }
 
   /** The red crescent on the ship's ring, on the side the blow came from. */

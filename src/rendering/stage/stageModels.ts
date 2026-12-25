@@ -7,14 +7,12 @@ import {
   buildHangarModel,
   type HangarModel,
   STAGE_FLOOR_Z,
-  type StagePart,
   shipPartNames,
 } from '../hangar/hangarModel';
 import { type Coarser, coarser } from '../hangar/hero/coarser';
 import type { HeroBody, HeroPart } from '../hangar/hero/heroPass';
 import { type HeroShape, joined } from '../hangar/hero/heroShape';
 import { type OcclusionGrid, occlusionGrid } from '../hangar/hero/occlusion';
-import type { Vec3 } from '../hangar/hero/solid';
 import { stageTurntable } from '../hangar/hero/stageSet';
 import { stageFoundry } from './stageFoundry';
 import type { StageMesh } from './stageGeometry';
@@ -72,51 +70,11 @@ export function shipParts(ship: HangarModel, from: Coarser): readonly HeroPart[]
   return ship.parts.map((part) => ({ ...coarser(part, from), seam: part.seam, alone: null }));
 }
 
-/** What moves on a hull that stands on its pad, in radians round each part's own mount. */
-export interface HullMoves {
-  /** A Scout's dish: to port, and up. */
-  readonly dish: readonly [aside: number, up: number];
-  /** Engine bells swung up, port and starboard ones apart; the middle one between. */
-  readonly bells: readonly [port: number, starboard: number];
-  /** The guns' turn to port. */
-  readonly guns: number;
-  /** The Hauler's winch, nodding on its mount. */
-  readonly winch: number;
-}
-
-/** `model` with the part turned to port and tipped nose up round `about`, both in model space. */
-function turnedPart(model: Float32Array, about: Vec3, aside: number, up: number): Float32Array {
-  if (aside === 0 && up === 0) {
-    return model;
-  }
-  const [ca, sa, cu, su] = [Math.cos(aside), Math.sin(aside), Math.cos(up), Math.sin(up)];
-  const axes = [
-    [ca * cu, sa * cu, su],
-    [-sa, ca, 0],
-    [-ca * su, -sa * su, cu],
-  ] as const;
-  const out = Float32Array.from(model);
-  for (let row = 0; row < 3; row++) {
-    const at = (column: number) => model[column * 4 + row] as number;
-    let origin = at(3);
-    for (const [column, axis] of axes.entries()) {
-      const turned = at(0) * axis[0] + at(1) * axis[1] + at(2) * axis[2];
-      out[column * 4 + row] = turned;
-      origin += (about[column] as number) * (at(column) - turned);
-    }
-    out[12 + row] = origin;
-  }
-  return out;
-}
-
-/**
- * A hull with every module seated, its legs drawn up into it by `stowed` model units and its
- * moving parts where `moves` has them.
- */
+/** A hull with every module seated, its legs drawn up into it by `stowed` model units. */
 export function shipBody(
   ship: HangarModel,
   model: Float32Array,
-  { stowed, moves }: { readonly stowed: number; readonly moves: HullMoves },
+  stowed: number,
   from: Coarser
 ): HeroBody {
   const seated = { model, highlight: 0, flash: 0, out: 0 };
@@ -124,31 +82,9 @@ export function shipBody(
   for (let k = 0; k < 3; k++) {
     raised[12 + k] = (model[12 + k] as number) + stowed * (model[8 + k] as number);
   }
-  const { dish, bells, guns, winch } = moves;
-  const placed = ({ slot, side, seam }: StagePart): Float32Array => {
-    switch (slot) {
-      case 'gear':
-        return raised;
-      case 'scanner':
-        return turnedPart(model, seam, ...dish);
-      case 'engine':
-        return turnedPart(
-          model,
-          seam,
-          0,
-          side === 0 ? (bells[0] + bells[1]) / 2 : side === 1 ? bells[0] : bells[1]
-        );
-      case 'laser':
-        return turnedPart(model, seam, guns, 0);
-      case 'towRig':
-        return turnedPart(model, seam, 0, winch);
-      default:
-        return model;
-    }
-  };
   return {
     parts: shipParts(ship, from),
-    poses: ship.parts.map((part) => ({ ...seated, model: placed(part) })),
+    poses: ship.parts.map((part) => (part.slot === 'gear' ? { ...seated, model: raised } : seated)),
     whole: ship.whole,
   };
 }

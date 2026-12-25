@@ -76,6 +76,11 @@ older than its requirements file.
   each into a file of its own in `src/rendering/hangar/hero/meshes/` (`pack.py`
   owns the layout, `heroMeshes.ts` reads it). A new part also needs its line in
   `loadHeroMeshes.ts`.
+- `scripts/models/play/` models the hulls ships wear in play. It is plain Python: run
+  `python3 scripts/models/play/build.py`, which writes every part into
+  `src/rendering/scene/play-hulls.bin` (`playHulls.ts` reads it). A part is a few slabs and
+  bodies from `kit.py`, each with a coat named in `COATS` (`shipBake.ts`). Judge it at play size with
+  the [blur test](../georoids-art/style-guide.md#crew-hulls), never enlarged.
 - Panels, seams, doors, chips and soot are the shader's work (`heroLight.ts`), so
   they cost no triangles. A piece takes panels with `plated=True`, which stores
   where each corner lies on its plate, and `worn=` (0 to 1) says how far its paint

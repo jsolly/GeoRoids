@@ -2,32 +2,56 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-1",
-      "case": "1",
+      "id": "command-wide-fly-turns",
+      "case": "wide-fly-turns",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-2",
-      "case": "2",
+      "id": "command-wide-fly-hauler",
+      "case": "wide-fly-hauler",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-3",
-      "case": "3",
+      "id": "command-wide-tow",
+      "case": "wide-tow",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     },
     {
-      "id": "command-4",
-      "case": "4",
+      "id": "command-phone-fly-turns",
+      "case": "phone-fly-turns",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-fly-hauler",
+      "case": "phone-fly-hauler",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-phone-hud-crew",
+      "case": "phone-hud-crew",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-fly-cruise",
+      "case": "wide-fly-cruise",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 40
+    },
+    {
+      "id": "command-wide-smash",
+      "case": "wide-smash",
       "runner": "ubuntu-24.04-arm",
       "minutes": 40
     }
   ],
-  "collect": "results",
-  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json --shard=$REMOTE_CASE/4",
-  "askedAt": 1798175878416,
-  "target": "76e8b6ebc84664b542adc17de47be879fedbfa40"
+  "collect": "sout",
+  "command": "node .gauntlet/aaa-2-5d/harness/stepped.mjs --checkout . --out sout --profiles ${REMOTE_CASE%%-*} --scenarios ${REMOTE_CASE#*-} --settle 4 ",
+  "askedAt": 1798175892652,
+  "target": "140d49d01d445d2830caed39102eda4a1bd54fd3 with uncommitted edits"
 }

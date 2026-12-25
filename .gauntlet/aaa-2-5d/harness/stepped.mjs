@@ -5,11 +5,10 @@
 //   node stepped.mjs --out DIR [--checkout DIR] [--dist DIR] [--profiles desktop,phone]
 //     [--scenarios mine,rock-field] [--pilots 3] [--dpr N] [--settle S] [--clip-from S]
 //     [--clip-seconds S]
-//     [--no-sound] [--reduced-motion] [--music on|off] [--port 4330] [--seed N] [--crf 14]
+//     [--no-sound] [--music on|off] [--port 4330] [--seed N] [--crf 14]
 //
 //   --profiles     desktop, phone (the default is both) or wide, a 16:9 desktop
 //   --dpr          the recorded page's device scale (desktop and wide 1, phone 2)
-//   --reduced-motion  the recorded page asks for less motion (prefers-reduced-motion: reduce)
 //   --settle       seconds the staged scene runs before the scenario starts (3): the ships finish
 //                  appearing and the launch music fades, as they have by then in a live capture
 //   --clip-from    seconds after the scene is staged at which the clip starts (0)
@@ -114,7 +113,7 @@ class SteppedPilot extends Pilot {
     this.context = await this.browser.newContext({
       ...look,
       colorScheme: 'dark',
-      reducedMotion: recorded && this.recorder.reducedMotion === true ? 'reduce' : 'no-preference',
+      reducedMotion: 'no-preference',
       locale: 'en-US',
       timezoneId: 'UTC',
     });
@@ -510,8 +509,8 @@ function readMotion(frames) {
 
 /** Plays frames on every page and the server, and keeps the picture of the ones in the clip. */
 class Recorder {
-  constructor({ clock, origin, dir, settle, fromFrames, maxFrames, crf, reducedMotion }) {
-    Object.assign(this, { clock, origin, dir, settle, fromFrames, maxFrames, crf, reducedMotion });
+  constructor({ clock, origin, dir, settle, fromFrames, maxFrames, crf }) {
+    Object.assign(this, { clock, origin, dir, settle, fromFrames, maxFrames, crf });
     this.observerTag = '1';
     this.pilots = [];
     this.owed = {};
@@ -841,7 +840,6 @@ async function main() {
     pilots: intArg(args.pilots, 3),
     dpr: numArg(args.dpr, undefined),
     sound: args['no-sound'] !== true,
-    reducedMotion: args['reduced-motion'] === true,
     music: args.music === undefined ? undefined : args.music === 'on',
     settle: numArg(args.settle, 3),
     fromFrames: Math.round(numArg(args['clip-from'], 0) * FPS),

@@ -1,3 +1,4 @@
+import { segmentCircleContact } from '../../shared/asteroidPhenomena';
 import {
   asteroidPolygonPoints,
   findNearestAsteroidImpact,
@@ -29,6 +30,12 @@ interface AdvanceOptions {
   hosts: Iterable<AsteroidData>;
   players: readonly Actor[];
   nowFrame: number;
+}
+interface BodyHit {
+  kind: 'spider';
+  spiderId: string;
+  point: Position;
+  distance: number;
 }
 interface Crawler extends TerrainSpider {
   crawler: NonNullable<TerrainSpider['crawler']>;
@@ -632,25 +639,49 @@ export class BeltCrawlerManager {
     );
   }
 
-  /** The crawlers a bolt may strike: each on a rock that still stands. */
-  public boltTargets(): readonly TerrainSpider[] {
-    return [...this.bodies.values()].filter(
-      ({ host }) => !this.liveHost || this.liveHost(host.id) === host
-    );
+  public findLaserHit(start: Position, end: Position): BodyHit | null {
+    let closest: BodyHit | null = null;
+    const obstacle = this.impact(start, end);
+    for (const body of this.bodies.values()) {
+      if (this.liveHost && this.liveHost(body.host.id) !== body.host) {
+        continue;
+      }
+      const fraction = segmentCircleContact(start, end, body.position, BELT_CRAWLER.HIT_RADIUS);
+      if (fraction === undefined) {
+        continue;
+      }
+      const distance = fraction * Math.hypot(end.x - start.x, end.y - start.y);
+      if (
+        (obstacle != null && obstacle.distance <= distance) ||
+        (closest && closest.distance <= distance)
+      ) {
+        continue;
+      }
+      closest = {
+        kind: 'spider',
+        spiderId: body.id,
+        distance,
+        point: {
+          x: start.x + (end.x - start.x) * fraction,
+          y: start.y + (end.y - start.y) * fraction,
+        },
+      };
+    }
+    return closest;
   }
 
-  /** A bolt struck this crawler. */
-  public strike(id: string, damage: number): void {
-    const body = this.bodies.get(id);
-    if (!body) {
-      return;
+  public resolveLaserHit(start: Position, end: Position, damage: number): BodyHit | null {
+    const hit = this.findLaserHit(start, end);
+    const body = hit && this.bodies.get(hit.spiderId);
+    if (body) {
+      body.health = Math.max(0, body.health - damage);
+      if (body.host.beltCrawlerHealth) {
+        body.host.beltCrawlerHealth[body.index] = body.health;
+      }
+      if (body.health === 0) {
+        this.bodies.delete(body.id);
+      }
     }
-    body.health = Math.max(0, body.health - damage);
-    if (body.host.beltCrawlerHealth) {
-      body.host.beltCrawlerHealth[body.index] = body.health;
-    }
-    if (body.health === 0) {
-      this.bodies.delete(id);
-    }
+    return hit;
   }
 }

@@ -12,8 +12,9 @@
  * `SEAM_REACH` of its middle. A line that misses a convex block near a cell
  * leaves it through an outline edge in the same reach, so a block's listed
  * faces also tell every pixel past its outline that it is outside. Only a block
- * none of whose bare surface comes that near is left out whole. A bite is an
- * open pit, not a closed block: a cell near any wall of one lists them all.
+ * none of whose bare surface comes that near is left out whole. A bite is no
+ * such block but an open cone: its few faces run on past the polygons kept of
+ * them, so a cell that lists one lists them all, or it would be bitten clean through.
  */
 
 import {
@@ -38,16 +39,16 @@ const CELLS = GRID * GRID;
 /** No point of a cell lies farther than this from its middle. */
 const CELL_REACH = (GRID_REACH / GRID) * Math.SQRT2;
 /**
- * Lists hold while a rock's rim moves up to `travel` (world units) from where they were written,
- * between a `least` and a `most` turn (radians). The shorter a list may hold the fewer planes it
- * needs: a big rock covers the most pixels and turns slowly, so its lists are short and often
- * written; a small one spins fast over few pixels.
+ * Lists hold while a rock turns up to this far (radians) from where they were written. A small rock
+ * covers few pixels, so longer lists cost it little and it is written half as often.
  */
-const LISTS_HOLD = { travel: 2, least: 0.025, most: 0.11 } as const;
+const LISTS_HOLD = { large: 0.05, small: 0.11, smallTo: 28, largeFrom: 70 } as const;
 
 /** How far a rock of radius `size` (world units) may turn before its cells are written again. */
 export function listsHold(size: number): number {
-  return Math.min(LISTS_HOLD.most, Math.max(LISTS_HOLD.least, LISTS_HOLD.travel / size));
+  const { large, small, smallTo, largeFrom } = LISTS_HOLD;
+  const share = Math.min(1, Math.max(0, (size - smallTo) / (largeFrom - smallTo)));
+  return small + (large - small) * share;
 }
 /** Every seam, valley, rim and soft shadow edge ends this near the edge it runs along (unit radius). */
 export const SEAM_REACH = 0.14;
@@ -90,7 +91,10 @@ interface Part {
   readonly faces: readonly (Listed & { points: readonly number[] })[];
   /** Its corners, x, y, z in turn, each once. */
   readonly corners: Float64Array;
-  /** What of a block lies in no other block and in no bite, and the walls bites leave in it. */
+  /**
+   * What of a block lies in no other block, and the walls bites leave in it. What a bite took away
+   * still counts: the shadow is the whole rock's.
+   */
   readonly bare: readonly Bare[];
 }
 
@@ -193,7 +197,7 @@ function partsOf({ rows, count }: RockBody): Part[] {
       for (const { n, points } of sides) {
         let pieces: (readonly number[])[] = [points];
         for (const other of groups) {
-          if (other.header !== header) {
+          if (other.header !== header && !other.bite) {
             pieces = clearOf(pieces, other.faces);
           }
         }
@@ -444,56 +448,61 @@ function fill(body: RockBody, turn: Readonly<Turn>, holds: number): boolean {
   bitten.fill(0);
   depths.fill(Number.NEGATIVE_INFINITY);
   for (const part of all) {
+    needed.fill(part.bite ? 1 : 0);
     asked.first = 0;
     asked.end = GRID;
     spans.fill(-1);
-    near.fill(0);
-    if (part.bite) {
-      // A pit has no far end to leave it by, so a cell lists all its walls or none: with one
-      // missing, a pixel beside the pit would read as inside it, a square hole in the rock.
-      for (const { points } of part.faces) {
-        markNear(points, turn, beside, beside);
-      }
-      for (let cell = 0; cell < CELLS; cell++) {
-        if (near[cell] === 1) {
-          bitten[cell] = 1;
-          if (!add(cell, part.header) || !part.faces.every(({ row }) => add(cell, row))) {
-            return false;
-          }
+    if (!part.bite) {
+      near.fill(0);
+      let first: number = GRID;
+      let end = 0;
+      for (const { n, points } of part.bare) {
+        if (turned(turn, n[0], n[1], n[2])[2] > -swing) {
+          const rows = markNear(points, turn, reach, reach);
+          first = Math.min(first, rows.first);
+          end = Math.max(end, rows.end);
         }
       }
-      continue;
+      needed.set(near);
+      measureInside(part, turn);
+      asked.first = first;
+      asked.end = end;
     }
-    let first: number = GRID;
-    let end = 0;
-    for (const { n, points } of part.bare) {
-      if (turned(turn, n[0], n[1], n[2])[2] > -swing) {
-        const rows = markNear(points, turn, reach, reach);
-        first = Math.min(first, rows.first);
-        end = Math.max(end, rows.end);
-      }
-    }
-    needed.set(near);
-    measureInside(part, turn);
-    asked.first = first;
-    asked.end = end;
     opened.fill(0);
     // The flattest face first: the walk bounds the outline by each pair of faces it passes, and
     // where a steep one came first it would hide the pair that cuts a corner off.
     const seen = part.faces
       .map((face) => ({ face, z: turned(turn, face.n[0], face.n[1], face.n[2])[2] }))
       .sort((a, b) => Math.abs(b.z) - Math.abs(a.z));
+    if (part.bite) {
+      near.fill(0);
+      for (const { points } of part.faces) {
+        markNear(points, turn, reach, beside);
+      }
+    }
     for (const { face, z } of seen) {
       const { points, row } = face;
-      near.fill(0);
-      const marked = markNear(points, turn, reach, beside);
-      for (let cell = marked.first * GRID; cell < marked.end * GRID; cell++) {
+      let rows: Readonly<Rows> = asked;
+      if (!part.bite) {
+        near.fill(0);
+        rows = markNear(points, turn, reach, beside);
+      }
+      const { first, end } = rows;
+      for (let cell = first * GRID; cell < end * GRID; cell++) {
         if (near[cell] === 0 || needed[cell] === 0) {
           continue;
         }
         // Deep inside its outline a block's far side bounds nothing, unless a bite cuts down to it.
-        if (z < -swing && (spans[cell] as number) > reach && bitten[cell] === 0) {
+        if (
+          !part.bite &&
+          z < -swing &&
+          (spans[cell] as number) > reach &&
+          (bitten[cell] as number) === 0
+        ) {
           continue;
+        }
+        if (part.bite) {
+          bitten[cell] = 1;
         }
         if (opened[cell] === 0) {
           opened[cell] = 1;

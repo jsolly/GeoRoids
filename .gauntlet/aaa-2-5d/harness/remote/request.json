@@ -2,68 +2,21 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command-universe-map",
-      "case": "universe-map",
-      "runner": "ubuntu-24.04",
+      "id": "command-head",
+      "case": "head",
+      "runner": "macos-15",
       "minutes": 40
     },
     {
-      "id": "command-tools",
-      "case": "tools",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-multiplayer",
-      "case": "multiplayer",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-joining",
-      "case": "joining",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-hangar",
-      "case": "hangar",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-flight",
-      "case": "flight",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-wiki",
-      "case": "wiki",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-1",
-      "case": "server-1",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-2",
-      "case": "server-2",
-      "runner": "ubuntu-24.04",
-      "minutes": 40
-    },
-    {
-      "id": "command-server-3",
-      "case": "server-3",
-      "runner": "ubuntu-24.04",
+      "id": "command-base",
+      "case": "base",
+      "runner": "macos-15",
       "minutes": 40
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results\nrun=\"npx vitest run --config config/testing/vitest.ts --reporter=default --reporter=json --outputFile.json=results/results.json\"\ncase $REMOTE_CASE in\n  server-*) export TEST_SUITE=server; $run --shard=${REMOTE_CASE#server-}/3 ;;\n  wiki) export TEST_SUITE=e2e; npm run build && $run tests/wiki ;;\n  *) export TEST_SUITE=e2e; npm run build && $run tests/game/$REMOTE_CASE.test.ts ;;\nesac",
-  "askedAt": 1798160932829,
-  "target": "39df061d1948d3880e9b60f51f27333da785116e"
+  "command": "mkdir -p results; D=$PWD; if [ \"$REMOTE_CASE\" = base ]; then D=$BESIDE_DIR; fi; for i in 1 2 3; do node \"$HARNESS_DIR/stack.mjs\" start --checkout \"$D\" --client-port 4320 --netem --delay 150 --jitter 30 --loss 0.02; code=0; node \"$HARNESS_DIR/sync.mjs\" --client-port 4320 --out \"$PWD/results/$i\" > results/$i.log 2>&1 || code=$?; echo \"RUN $i exit $code\" | tee -a results/exits.txt; tail -30 results/$i.log; node \"$HARNESS_DIR/stack.mjs\" stop --client-port 4320 || true; done",
+  "askedAt": 1798160944918,
+  "target": "39df061d1948d3880e9b60f51f27333da785116e",
+  "beside": "3275ea8db8c7ebaa0089813a98d4ae417b677bca"
 }

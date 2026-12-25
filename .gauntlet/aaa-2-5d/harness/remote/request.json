@@ -3,7 +3,7 @@
   "jobs": [
     {
       "id": "play",
-      "runner": "ubuntu-24.04",
+      "runner": "macos-15",
       "minutes": 20
     }
   ],
@@ -15,8 +15,8 @@
     "--loss",
     "0.02"
   ],
-  "command": "'node' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s/sync-run.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/sync-slow' '--world-renderer' 'webgl2'",
-  "askedAt": 1798159337761,
+  "command": "'node' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s/sync-run.mjs' '--client-port' '4480' '--out' '/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/sync-bad' '--world-renderer' 'webgl2'",
+  "askedAt": 1798159337782,
   "scratch": {
     "cwd": "/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/s",
     "folders": [
@@ -24,7 +24,7 @@
     ],
     "links": [
       [
-        "/home/user/wt-speed-terrain",
+        "/tmp/claude-0/s/855914813762/scratchpad/checks-review/r2/bad",
         "."
       ],
       [
@@ -37,5 +37,5 @@
       ]
     ]
   },
-  "target": "cd076c162b6b00cda6540ef23815fa3fe5bcd74c"
+  "target": "cd076c162b6b00cda6540ef23815fa3fe5bcd74c with uncommitted edits"
 }

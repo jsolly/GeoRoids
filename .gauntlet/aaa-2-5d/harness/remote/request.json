@@ -2,13 +2,68 @@
   "kind": "run",
   "jobs": [
     {
-      "id": "command",
+      "id": "command-brakep",
+      "case": "brakep",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-brakel",
+      "case": "brakel",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-near",
+      "case": "near",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-lock",
+      "case": "lock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-dock",
+      "case": "dock",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-menu",
+      "case": "menu",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-wreck",
+      "case": "wreck",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-taps",
+      "case": "taps",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-hop",
+      "case": "hop",
+      "runner": "ubuntu-24.04-arm",
+      "minutes": 30
+    },
+    {
+      "id": "command-tow",
+      "case": "tow",
       "runner": "ubuntu-24.04-arm",
       "minutes": 30
     }
   ],
   "collect": "results",
-  "command": "mkdir -p results; npm run build > results/build.log 2>&1; T() { TEST_SUITE=e2e npx vitest run --config config/testing/vitest.ts tests/game/joining.test.ts -t \"watches the whole launch|offered the ship to turn\" 2>&1 | grep -v \"^{\\\"version\\\"\" > results/$1.log; }; T small1; T small2; sed -i \"/setViewportSize(TURNING_WINDOW)/d;/setViewportSize(LAUNCH_WINDOW)/d\" tests/game/joining.test.ts; T full1; T full2",
-  "askedAt": 1798191834202,
-  "target": "6e4c92b88c01558b6ac88af93fa16818ebcdc70d with uncommitted edits"
+  "command": "mkdir -p results; export TEST_SUITE=e2e; npm run build && npx vitest run --config config/testing/vitest.ts tests/game/probe.test.ts | grep -v snapshotAck",
+  "askedAt": 1798191864552,
+  "target": "357ed668ec4f411d80b36d22b19ed21d713afe26 with uncommitted edits"
 }

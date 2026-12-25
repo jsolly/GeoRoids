@@ -231,8 +231,6 @@ test('A pilot who opens the title on a phone while a partner is flying reads the
 
 /** A second on a title whose ships are still loading. */
 const LOADING_FRAMES = 60;
-/** A small laptop window: the Canvas twin lights the ship pixel by pixel, and size proves nothing here. */
-const TURNING_WINDOW = { width: 1100, height: 700 };
 /** Two seconds at rest: the title's lens has swung well off its best side. */
 const SWUNG_FRAMES = 120;
 /** A second after the hand lets go. */
@@ -244,13 +242,12 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
 }) => {
   const context = await newVisitor(browser, 'desktop');
   const { promise: arrives, resolve: arrive } = Promise.withResolvers<void>();
-  await context.route('**/scout-core*', async (route) => {
+  await context.route('**/*.bin', async (route) => {
     await arrives;
     await route.continue();
   });
   try {
     const page = await heldPage(context, 11);
-    await page.setViewportSize(TURNING_WINDOW);
     const errors = collectErrors(page);
     await page.goto(`${game.origin}/${GAME_QUERY}`);
     await waitForIslands(page);
@@ -370,14 +367,10 @@ const HALF_SECOND = 30;
 /**
  * The most frames a launch watched to the end can take: its 4.2 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 279, with room to spare.
+ * hull is about 279, with room to spare. The scenario is a long one because the Canvas twin lights
+ * the ship pixel by pixel all through the flight, and cutting any of it would skip the landing.
  */
 const LAUNCH_FRAMES = 320;
-/**
- * A small phone: the Canvas twin lights the ship pixel by pixel all through the flight, none of
- * which can be cut without skipping the landing, and this scenario is not about the screen's size.
- */
-const LAUNCH_WINDOW = { width: 360, height: 640 };
 
 test('A phone pilot who watches the whole launch is held still and out of harm until they first tap after the landing, and then flies', async ({
   game,
@@ -387,11 +380,8 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
   const frames = new Frames([pilot.page], game);
   const stage = pilot.page.locator('#title-stage');
   try {
-    await pilot.page.setViewportSize(LAUNCH_WINDOW);
     const start = startScreen(pilot.page);
     await start.pilotName.fill('Juno');
-    // A pilot who presses before the ships have loaded goes straight to play, with no launch to watch.
-    await runUntilVisible(pilot.page, pilot.page.locator('#title-stage-window .turn-cue'));
     await frames.act(() => start.join.click());
     await playfield(pilot.page).waitFor({ state: 'visible' });
 

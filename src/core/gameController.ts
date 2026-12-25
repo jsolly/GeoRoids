@@ -21,14 +21,15 @@ import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { advanceRemotePlayerShips } from '../entities/player/remoteLasers';
+import { advanceRemotePlayerShips } from '../entities/player/remoteShips';
 import { Roid, RoidBelt } from '../entities/roid/Roid';
 import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/harpoonField';
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
 import { playLocalHaptic } from '../fx/haptics';
 import { resetDesktopMouse } from '../input/mouse';
 import { updateMovementLock } from '../input/movementLock';
-import { tickTouchControls } from '../input/touchControls';
+import { controlSources } from '../input/controlSources';
+import { readTouchControlDiagnostics, tickTouchControls } from '../input/touchControls';
 import { advanceMeteors } from '../network/meteorField';
 import { resolveLocalShipContacts } from '../network/prediction/localShipContacts';
 import type { MotionReport } from '../network/prediction/motionDiagnostics';
@@ -340,6 +341,7 @@ export class GameController {
           at: roid.position,
           ...(roid.material ? { material: roid.material } : {}),
           size: roid.r,
+          own: event.breakerId === this.networkManager.getLocalPlayerId(),
           ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
           ...(event.cause === 'smash' ? { smash: true } : {}),
           ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),
@@ -560,6 +562,23 @@ export class GameController {
       resetDesktopMouse(currPlayer);
     }
     tickTouchControls(currPlayer);
+    const probed = currPlayer.ship;
+    (globalThis as unknown as { __probe: unknown }).__probe = {
+      nose: probed.angle,
+      heading: controlSources.pointerHeading,
+      offset: { ...canvasManager.shipScreenOffset() },
+      locked: probed.contourLocked,
+      hover: probed.cargoHover,
+      cargo: currPlayer.cargo,
+      moveLock: probed.movementLocked,
+      health: probed.health,
+      exploding: probed.exploding,
+      speed: Math.hypot(probed.velocity.x, probed.velocity.y),
+      pos: { ...probed.position },
+      charging: (probed as unknown as { weaponChargeStartedAt: number | null }).weaponChargeStartedAt !== null,
+      brake: controlSources.brakeHeld,
+      diag: readTouchControlDiagnostics(),
+    };
     const network = this.networkManager;
     network.netClock.advanceFrame();
     advanceMeteors(network.netClock.predictionTick());
@@ -599,6 +618,14 @@ export class GameController {
       network.motionDiagnostics
     );
     network.rockMotion.present();
+    // Bolts fly on once the rocks they may strike stand where this step has them.
+    network.boltMotion.step();
+    ship.lasers = network.boltMotion.drawnFor(undefined);
+    for (const player of allPlayers) {
+      if (player !== currPlayer) {
+        player.ship.lasers = network.boltMotion.drawnFor(player.id);
+      }
+    }
     network.localCorrection.decay();
     this.publishLiveHarpoonField();
 

@@ -559,9 +559,12 @@ than the link's shortest trip, the bytes in flight are held to what the link
 lands in that trip, and grow again by a frame a trip while nothing queues; more
 would arrive no sooner and make all of it late. A link is not held for being
 long, nor for a lost segment, whose snapshots land together; only a run of
-losses can pass for a full link, and then for a few seconds. The first snapshot
-goes alone, so the trip of the second is the link's own, and no more is in
-flight than the link has lately landed in 1200 ms.
+losses can pass for a full link, and then for a few seconds. The first two
+snapshots after a join each go alone: the keyframe, then one that measures the
+link's own trip, because the next is taken to be as large as the last to land.
+Every later one goes as soon as the bytes in flight stay within what the link has
+lately landed in 1200 ms. At 150 ms each way that is about 14 snapshots in the
+first second instead of 26.
 
 Ordinary outstanding snapshots are bounded besides by 256 KiB, more than the
 belt fills in that time, and by a 1200 ms offering-age limit, which outlasts a

@@ -154,7 +154,7 @@ export function fireNoise(): Uint8Array {
 }
 
 /** The tile at (`u`, `v`), filtered and wrapped the way the GPU samples it. */
-function fireNoiseAt(channel: 0 | 1, u: number, v: number): number {
+export function fireNoiseAt(channel: 0 | 1, u: number, v: number): number {
   const tile = fireNoise();
   const size = FIRE_NOISE_SIZE;
   const [x, y] = [u * size - 0.5, v * size - 0.5];

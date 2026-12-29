@@ -46,13 +46,14 @@ export function stagePartNames(loadout: ShipLoadout): readonly string[] {
   return [...shipPartNames('scout', loadout, null), ...shipPartNames('hauler', loadout, null)];
 }
 
-export function stageModels(loadout: ShipLoadout): StageModels {
+/** The stage round `ships`, all of which one page builds once. */
+export function stageModels(ships: StageShips): StageModels {
   const pad = (kit: ShipKitId) => {
     const { pedestal, names } = stageTurntable(kit, STAGE_FLOOR_Z, gridMetres(kit));
     return setPiece(joined([pedestal, ...names]));
   };
   return {
-    ships: stageShips(loadout),
+    ships,
     pads: { scout: pad('scout'), hauler: pad('hauler') },
     foundry: setPiece(stageFoundry(STAGE_FLOOR_Z)),
     rocks: stageRocks(),

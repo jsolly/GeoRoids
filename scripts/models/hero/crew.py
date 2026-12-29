@@ -12,7 +12,7 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from kit import AFT, FORE, UP, P2, P3, Part, contour, fair, lifted, rect, rounded, slot, spline
+from kit import FORE, UP, P2, P3, Part, contour, fair, lifted, rect, rounded, slot, spline
 from mathutils import Vector
 
 # Joints of the pilot's throttle arm, its neck and the lever; `JOINTS` in heroCrew.ts has them too.
@@ -151,7 +151,7 @@ def torso(p: Part) -> None:
         hip, knee, foot = (0.004, side * 0.021, 0.0), (0.104, side * 0.03, 0.03), (0.168, side * 0.03, -0.034)
         _limb(p, hip, knee, _sleeve(0.0205, ((0.16, 0.0016), (0.3, 0.0012), (0.84, 0.0016), (0.93, 0.0012)), 0.24))
         _limb(p, knee, foot, _sleeve(0.0158, ((0.08, 0.0014), (0.2, 0.001), (0.74, 0.0012)), 0.22))
-        p.lathe(knee, (0.35, 0, 1), contour([(0.0125, 0.0145), (0.017, 0.012), (0.0195, 0.0)], 3), "slate", fillet=0, sides=16, split=1, smooth=70)
+        _guard(p, knee, (0.42, 0, 1), 0.0128, 0.0115, 0.0142)
         p.box((0.176, side * 0.03, -0.042), (0.036, 0.021, 0.016), "rubber", 0.0045, split=1)
         for t in (0.42, 0.62):
             q = Vector(hip).lerp(Vector(knee), t)
@@ -167,6 +167,16 @@ def _facing(out: Sequence[float]):  # noqa: ANN202
     from kit import frame
 
     return frame(out)
+
+
+def _guard(p: Part, joint: P3, out: P3, off: float, half: float, long: float) -> None:
+    """A joint's hard guard: a scuffed plate `off` it along `out`, with a padded shell, three grip ribs."""
+    way = Vector(out).normalized()
+    with p.at(at=tuple(Vector(joint) + way * off), axes=_facing(out)):
+        p.slab(rounded(rect(-long, -half, long, half), half * 0.45), -0.006, 0.0012, "rubber", 0.0022, segments=1, split=1, tone=0.4)
+        p.slab(rounded(rect(-long * 0.8, -half * 0.78, long * 0.8, half * 0.78), half * 0.34), 0.0008, 0.0036, "mech", 0.0012, split=1, worn=1.0)
+        for k in (-1, 0, 1):
+            p.slab(slot((long * 0.36 * k, -half * 0.42), (long * 0.36 * k, half * 0.42), 0.0011, 2), 0.0032, 0.0048, "rubber", 0, split=1, tone=0.4)
 
 
 def sleeve_and_hand(p: Part, elbow: P3, hand: P3, grip: P3) -> None:
@@ -206,7 +216,7 @@ def stick_arm(p: Part) -> None:
     """The right arm, at rest on the side stick."""
     shoulder, elbow, hand = (0.02, -0.051, 0.1), (0.026, -0.073, 0.052), (0.09, -0.06, 0.08)
     _limb(p, shoulder, elbow, _sleeve(0.0185, ((0.3, 0.0013), (0.5, 0.0012), (0.82, 0.0016), (0.92, 0.0012)), 0.14))
-    p.lathe(elbow, (-0.35, -0.5, -0.6), contour([(0.0095, 0.0135), (0.014, 0.0115), (0.0168, 0.0)], 3), "slate", fillet=0, sides=16, split=1, smooth=70)
+    _guard(p, elbow, (-0.35, -0.5, -0.6), 0.0112, 0.0095, 0.0112)
     sleeve_and_hand(p, elbow, hand, (0.08, 0.12, 1))
     p.tube([(0.091, -0.0597, 0.036), (0.0915, -0.0596, 0.066), (0.0945, -0.058, 0.0985)], 0.0052, "mech", bend=0.01, sides=12, split=1)
     p.lathe((0.0945, -0.0578, 0.0978), UP, [(0, 0.0062), (0.0062, 0.0066), (0.0085, 0.0052)], ["slate", "slate", "steel"], fillet=0.001, sides=16, split=1)
@@ -224,7 +234,7 @@ def grip(p: Part) -> None:
     """The throttle arm below the elbow, its hand closed on the lever."""
     with p.surroundings():
         quadrant(p)
-    p.lathe(ELBOW, (-0.35, 0.5, -0.6), contour([(0.0095, 0.0135), (0.014, 0.0115), (0.0168, 0.0)], 3), "slate", fillet=0, sides=16, split=1, smooth=70)
+    _guard(p, ELBOW, (-0.35, 0.5, -0.6), 0.0112, 0.0095, 0.0112)
     # Its own mirror of the stick hand: the back of the glove faces outboard.
     with p.at(scale=(1, -1, 1)):
         sleeve_and_hand(p, (ELBOW[0], -ELBOW[1], ELBOW[2]), (HAND[0], -HAND[1], HAND[2]), (-0.05, 0.1, 1))
@@ -345,7 +355,7 @@ def _toggles(p: Part, a: P3, b: P3, count: int, flip: Callable[[int], float] = l
     for k in range(count):
         t = k / max(1, count - 1)
         at = tuple(u + (v - u) * t for u, v in zip(a, b, strict=True))
-        p.lathe(at, UP, [(0, 0.0021), (0.0008, 0.0021), (0.0008, 0.0012)], "steel", fillet=0, sides=6, split=1)
+        p.lathe(at, UP, [(0, 0.0021), (0.0008, 0.0021), (0.0008, 0.0012)], "steel", fillet=0, sides=5, split=1)
         lean = math.radians(flip(k))
         p.tube([(at[0], at[1], at[2] + 0.0006), (at[0] + 0.006 * math.sin(lean), at[1], at[2] + 0.006 * math.cos(lean))], 0.0008, "bone", sides=6, split=1)
 
@@ -388,7 +398,7 @@ def _panel(p: Part, x: float, half: float, z0: float, z1: float) -> None:
         with p.at(at=(x - lean / 2 - 0.0005, y, (z0 + z1) / 2), turn=(180, tilt, 0)):
             p.slab(rounded(rect(-wide * 0.44, -(z1 - z0) * 0.42, wide * 0.44, (z1 - z0) * 0.42), 0.002), -0.002, 0.003, "slate", 0.0008, plane="yz", split=1)
             p.slab(rounded(rect(-wide * 0.37, -(z1 - z0) * 0.33, wide * 0.37, (z1 - z0) * 0.36), 0.001), 0.002, 0.004, "screen", 0, plane="yz", plated=True, tone=(0.2, 0.0, 0.4)[k], split=1)
-    hood = [(x - 0.022, z1 - 0.001), (x - 0.024, z1 + 0.004), (x + 0.002, z1 + 0.0095), (x + 0.042, z1 - 0.004), (x + 0.04, z1 - 0.012), (x + 0.004, z1)]
+    hood = [(x - 0.022, z1 - 0.001), (x - 0.024, z1 + 0.004), (x + 0.002, z1 + 0.0095), (x + 0.0155, z1 + 0.004), (x + 0.0145, z1 - 0.005), (x + 0.004, z1)]
     p.slab(hood, -half * 1.02, half * 1.02, "rubber", 0.0022, plane="xz", split=0.05, tone=0.6)
     # A row of warning lamps along the hood's lip, a compass, and a stitched seam of bolts.
     for k in range(7):
@@ -397,12 +407,46 @@ def _panel(p: Part, x: float, half: float, z0: float, z1: float) -> None:
     p.lathe((x + 0.006, half * 0.62, z1 + 0.006), UP, [(0, 0.0075), (0.004, 0.0075), (0.006, 0.0062)], ["mech", "steel", "steel"], fillet=0.0006, sides=18, split=1)
     p.lathe((x + 0.006, half * 0.62, z1 + 0.0115), UP, contour([(0, 0.0062), (0.0035, 0.0055), (0.0065, 0.0)], 3), "lens", fillet=0, sides=16, split=1, smooth=70)
     p.slab(rounded(rect(-half * 0.26, z1 + 0.004, half * 0.26, z1 + 0.0135), 0.002), x + 0.004, x + 0.013, "slate", 0.0012, plane="yz", split=1)
-    for k in range(5):
-        p.slab(rounded(rect(-half * 0.24, z1 + 0.002, half * 0.24, z1 + 0.0125 - 0.0012 * k), 0.001), x + 0.0145 + 0.003 * k, x + 0.016 + 0.003 * k, "steel", 0, plane="yz", split=1)
     p.slab(rounded(rect(-half * 0.22, z1 + 0.008, half * 0.22, z1 + 0.0125), 0.001), x + 0.0025, x + 0.0045, "lens", 0, plane="yz", split=1)
     for side in (1, -1):
-        for dx in (-0.012, 0.004, 0.02):
-            p.bolt((x + dx, side * half * 0.92, z1 + 0.0062 - max(0, dx) * 0.28), UP, 0.0012)
+        p.bolt((x - 0.004, side * half * 0.92, z1 + 0.0062), UP, 0.0012)
+
+
+def _nose(p: Part) -> None:
+    """What runs the Scout's dish, open under the glass ahead of the panel: its gyro, rams, cooler and looms on a cast deck."""
+    deck = 0.116
+    p.slab(rounded([(0.423, -0.05), (0.496, -0.036), (0.496, 0.036), (0.423, 0.05)], 0.004), deck - 0.014, deck, "mech", 0.0016, split=0.08, worn=0.9)
+    # The back of the panel: racked cards behind a perforated plate, each with its lamp.
+    for k in range(7):
+        y = -0.039 + 0.013 * k
+        p.slab(rounded(rect(y - 0.0048, deck, y + 0.0048, 0.158 - 0.0035 * abs(k - 3)), 0.0012), 0.4215, 0.432 + 0.003 * (k % 2), ("slate", "mech", "slate", "carbon")[k % 4], 0.0009, plane="yz", split=1, worn=0.9)
+        p.box((0.4275, y, 0.159 - 0.0035 * abs(k - 3)), (0.005, 0.0055, 0.002), ("light", "bone", "amber")[k % 3], 0.0005, segments=1, split=1, tone=0.3)
+    # The gyro: a drum in a bolted cradle, with a copper winding round its waist.
+    at = (0.458, 0.0, deck)
+    p.lathe(at, UP, [(0, 0.0205), (0.005, 0.0205), (0.006, 0.0165), (0.012, 0.0165)], ["slate", "steel", "mech", "mech"], fillet=0, sides=24, split=1, worn=1.0)
+    p.bolt_ring((0.458, 0.0, deck + 0.005), UP, 0.0186, 6, 0.0012)
+    p.lathe(at, UP, [(0.012, 0.0148), (0.021, 0.0148)], "copper", fillet=0, sides=20, split=1)
+    for k in range(2):
+        p.lathe(at, UP, [(0.0142 + 0.0022 * k, 0.0148), (0.0142 + 0.0022 * k, 0.0156), (0.0156 + 0.0022 * k, 0.0156), (0.0156 + 0.0022 * k, 0.0148)], "copper", fillet=0, closed=True, sides=20, split=1)
+    p.lathe(at, UP, [(0.021, 0.0165), (0.025, 0.0165), (0.0275, 0.0135), (0.0275, 0.0085), (0.0255, 0.0078), (0.0255, 0.0045), (0.029, 0.004)], ["steel", "steel", "slate", "steel", "mech", "mech", "amber"], fillet=0.0006, sides=24, split=1, worn=1.0)
+    p.bolt_ring((0.458, 0.0, deck + 0.0275), UP, 0.011, 5, 0.0011)
+    for side in (1, -1):
+        # A ram to each side of it, sleeve and bright rod, on trunnions.
+        y = side * 0.0285
+        p.lathe((0.434, y, deck + 0.0125), (1, -side * 0.1, 0), [(0, 0.0058), (0.002, 0.0074), (0.028, 0.0074), (0.0295, 0.0084), (0.0335, 0.0084), (0.0335, 0.0036), (0.056, 0.0036)], ["steel", "slate", "steel", "steel", "steel", "steel", "steel"], fillet=0, sides=16, split=1, worn=1.0)
+        for x in (0.441, 0.456):
+            p.slab(rounded(rect(y - 0.0098, deck - 0.001, y + 0.0098, deck + 0.0125), 0.002), x - 0.0022, x + 0.0022, "slate", 0.0007, plane="yz", split=1, worn=1.0)
+            p.lathe((x, y, deck + 0.0125), FORE, [(-0.0022, 0.0076), (-0.0022, 0.0092), (0.0022, 0.0092), (0.0022, 0.0076)], "amber" if x < 0.45 else "mech", fillet=0, closed=True, sides=16, split=1)
+        _hose(p, [(0.433, side * 0.012, deck + 0.026), (0.442, side * 0.019, deck + 0.034), (0.462, side * 0.024, deck + 0.0285), (0.484, side * 0.02, deck + 0.004)], 0.0024, "rubber", rings=5)
+        _hose(p, [(0.434, side * 0.041, deck + 0.022), (0.45, side * 0.0415, deck + 0.012), (0.468, side * 0.0385, deck + 0.004)], 0.0016, "copper" if side > 0 else "amber")
+        p.strip([(0.43, side * 0.0465, deck + 0.0015), (0.462, side * 0.0415, deck + 0.0015), (0.49, side * 0.0345, deck + 0.0015)], 0.0011)
+        for x in (0.429, 0.49):
+            p.bolt((x, side * (0.0445 - 0.18 * (x - 0.429)), deck), UP, 0.0012)
+    # The yoke the rods push, and a finned cooler across the front of it.
+    p.slab(rounded(rect(-0.031, deck, 0.031, deck + 0.014), 0.003), 0.487, 0.4935, "slate", 0.0012, plane="yz", split=0.05, worn=1.0)
+    for k in range(7):
+        y = -0.0144 + 0.0048 * k
+        p.slab(rounded(rect(0.478, deck, 0.4865, deck + 0.0115), 0.0008), y - 0.0007, y + 0.0007, "steel", 0, plane="xz", split=1)
 
 
 def scout_cabin(p: Part) -> None:
@@ -410,21 +454,19 @@ def scout_cabin(p: Part) -> None:
     line = ((0.1, 0.066, 0.206), (0.16, 0.084, 0.198), (0.26, 0.087, 0.178), (0.38, 0.073, 0.152), (0.49, 0.049, 0.128), (0.53, 0.034, 0.121))
     floor = 0.036
     _tub(p, line, floor)
-    sx, sy, sz = SCOUT_SEAT.at
     with p.at(at=SCOUT_SEAT.at):
         pilot(p)
     for side in (1, -1):
         y = side * 0.0615
         x0, x1 = (0.206, 0.29) if side > 0 else (0.206, 0.3)
         _console(p, x0, x1, y, 0.0125, 0.108, 1 if side > 0 else 2)
-        _console(p, 0.372, 0.412, side * 0.056, 0.011, 0.112, 3 if side > 0 else 0)
     p.slab(rounded(rect(0.302, -0.074, 0.352, -0.048), 0.003), 0.06, 0.1105, "slate", 0.0016, split=0.05)
     p.lathe((0.327, -0.0597, 0.1105), UP, [(0, 0.0125), (0.003, 0.0125), (0.0055, 0.0085), (0.01, 0.006)], ["steel", "rubber", "rubber", "rubber"], fillet=0.0006, sides=18, split=1)
     _panel(p, 0.404, 0.06, 0.112, 0.168)
     # A lit line under each sill: what the cabin is seen by with the stage dark.
     for side in (1, -1):
         p.tube([(x, side * (fair(line, x)[0] - 0.0045), fair(line, x)[1] + 0.0005) for x in (0.13 + 0.044 * k for k in range(9))], 0.0014, "light", sides=6, tone=0.0)
-    _walls(p, line, floor, (0.135, 0.185, 0.235, 0.29, 0.345, 0.4, 0.455))
+    _walls(p, line, floor, (0.135, 0.185, 0.235, 0.29, 0.345))
     # Behind the seat: racked black boxes, a bottle, and looms that come down the bulkhead.
     for x, y, w, d, h, m in ((0.135, 0.03, 0.04, 0.034, 0.17, "slate"), (0.135, -0.03, 0.04, 0.034, 0.18, "mech"), (0.172, 0.0, 0.022, 0.046, 0.15, "slate")):
         p.slab(rounded(rect(x - w / 2, y - d / 2, x + w / 2, y + d / 2), 0.003), floor + 0.03, h, m, 0.0018, split=0.05, worn=0.9)
@@ -433,13 +475,8 @@ def scout_cabin(p: Part) -> None:
         p.tube([(x - w * 0.3, y + d * 0.2, h), (x - w * 0.3, y + d * 0.2, h + 0.008), (x + w * 0.3, y + d * 0.2, h + 0.008), (x + w * 0.3, y + d * 0.2, h)], 0.0016, "steel", bend=0.003, sides=7, split=1)
     for k, (y, m, r) in enumerate(((0.052, "rubber", 0.005), (0.04, "copper", 0.0024), (-0.05, "rubber", 0.004), (-0.04, "amber", 0.0018), (0.012, "copper", 0.0024))):
         _hose(p, [(0.106, y * 0.8, 0.17), (0.13, y, 0.188 - 0.003 * k), (0.175, y * 1.08, 0.176), (0.205, y * 1.1, 0.13), (0.215, y * 1.1, 0.085)], r, m, rings=9 if r > 0.0035 else 0)
-    # Ahead of the panel: its looms, two pumps and the nose bulkhead's gauges.
-    for y, m, r in ((0.03, "rubber", 0.0032), (0.014, "copper", 0.0022), (-0.012, "amber", 0.0018), (-0.028, "rubber", 0.0032)):
-        _hose(p, [(0.424, y, 0.15), (0.447, y * 1.05, 0.146), (0.47, y * 0.9, 0.118), (0.492, y * 0.8, 0.08)], r, m, rings=6 if r > 0.003 else 0)
-    p.lathe((0.44, 0.0, 0.098), FORE, contour([(0, 0.009), (0.006, 0.013), (0.032, 0.013), (0.04, 0.008)], 3), "foil", fillet=0, sides=18, split=0.05)
+    _nose(p)
     p.slab(rounded(rect(-0.022, 0.1, 0.022, 0.126), 0.004), 0.496, 0.508, "slate", 0.0015, plane="yz", split=1)
-    for y in (-0.011, 0.011):
-        p.lathe((0.496, y, 0.113), AFT, [(0, 0.0078), (0.003, 0.0078), (0.003, 0.0064), (0.0015, 0.0062)], ["steel", "steel", "screen", "screen"], fillet=0, sides=16, split=1, tone=0.6)
 
     def frame_at(u: float, v: float) -> P3:
         half, z0, z1 = fair(((0.085, 0.066, 0.214, 0.25), (0.16, 0.092, 0.2, 0.294), (0.26, 0.095, 0.18, 0.287), (0.38, 0.081, 0.154, 0.24), (0.49, 0.057, 0.13, 0.179), (0.548, 0.03, 0.12, 0.14)), u)

@@ -772,7 +772,9 @@ play uses it.
   the visor, chest and gloves. The pilot looks about, turns to the viewer when its ship is chosen, and
   shoves the throttle at launch; the engines answer on that frame. The glass is bright only at grazing
   angles, with one highlight that slides and light smudges. Nothing in the cab may touch the glass,
-  which would cut it off.
+  which would cut it off. Joints wear flat ribbed guards, not domes, which read as balls. Under the
+  Scout's nose glass the hood ends at the panel, and the dish's gyro, rams, cooler and cable looms
+  lie open on their deck. A visor mirrors the panel at about twice its size, so its pictures read.
 - **Pedestal and names.** The pedestal is a dark plinth with one thin steel edge. Its axes are named
   beside their lines in the HUD's lettering (`stencil.ts`), never across them.
   Each callout stands against its own part, on the side that covers least of the
@@ -819,8 +821,8 @@ play uses it.
   over the horizon, and one great moon, lit from the upper left, whose night
   side burns with contour lines. It stays darker than the hero's lit planes.
 - **Launch.** Two shots with one cut, on the frame the engines light. On the press the lens
-  pushes in on the canopy from high above and ahead, over the panel's hood to the crew's hands, never square to the visor and never nearer than the
-  crew's detail holds, with the Hauler's bumper out of the shot, and rides there while the stage dims and the hand shoves the throttle home.
+  pushes in on the canopy from high above and ahead, over the panel's hood to the crew's hands. The crew read the panel, then look up and ahead so the visors carry it through the hold.
+  The lens is never square to a visor and never nearer than the crew's detail holds, with the Hauler's bumper out of the shot, and rides there while the stage dims and the hand shoves the throttle home.
   The hull stays lit, and its edges read to the last frame. The hit cuts to the bells, the ship up
   off its pad with its engines to the lens, low behind one shoulder and close, and the blast throws
   the lens back. **Ignition is light, not a

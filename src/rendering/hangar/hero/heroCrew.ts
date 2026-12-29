@@ -199,8 +199,12 @@ export interface CabinLight {
 }
 export const CABIN_IDLE: CabinLight = { level: 1, seconds: 0, slide: -1 };
 
-/** Where the main panel's face stands before a seat, and how far it runs across and up. */
-const PANEL = { x: 0.16, half: 0.058, low: 0.038, high: 0.094 } as const;
+/**
+ * The main panel as a visor mirrors it: where its face stands before a seat, and how far it runs
+ * across and up. About twice the size it is modelled at, so its pictures read on a helmet a few
+ * dozen pixels wide.
+ */
+const PANEL = { x: 0.16, half: 0.11, low: 0.02, high: 0.15 } as const;
 /** The side consoles' tops. */
 const CONSOLE = {
   z: 0.035,

@@ -854,7 +854,7 @@ const LAUNCH = {
   cockpit: {
     in: 0.36,
     distance: { scout: 0.5, hauler: 0.5 },
-    aft: { scout: 0.04, hauler: 0 },
+    aft: { scout: -0.01, hauler: 0 },
     compact: { scout: 1.3, hauler: 1.5 },
     down: { scout: 0.5, hauler: 0.72 },
     aside: { scout: 0.75, hauler: 0.5 },
@@ -3091,13 +3091,14 @@ export class TitleStageScene {
     if (flight !== null) {
       const { hit, shove } = LAUNCH;
       const t = flight - late;
-      const read = smooth(t / 0.22) * (1 - smooth((t - 0.62) / 0.3));
+      const read = smooth(t / 0.16) * (1 - smooth((t - 0.34) / 0.24));
+      const up = smooth((t - 0.34) / 0.3);
       const drawn = smooth((t - 0.4) / 0.34);
       const home = clamp01((flight - hit + shove) / shove) ** 2.2;
       return {
-        // Across the panel from one side to the other, then up and ahead.
-        aside: lerp(0.34, -0.3, smooth((t - 0.2) / 0.5)) * read,
-        down: 0.18 * read + 0.03 - 0.1 * home,
+        // Down across the panel, then up and ahead, so the visor carries the panel through the hold.
+        aside: lerp(0.34, -0.2, smooth((t - 0.1) / 0.3)) * read + 0.1 * up,
+        down: 0.18 * read - 0.2 * up - 0.06 * home,
         throttle: lerp(lerp(CRUISE_THROTTLE, 0, drawn), 1, home),
       };
     }

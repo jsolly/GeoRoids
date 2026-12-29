@@ -70,6 +70,10 @@ export interface HullRow {
   glow: number;
   /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
   mark: number;
+  /** The one bar of light over parts just fitted: 0..1 of its way along the hull; 0 is none. */
+  glint: number;
+  /** Which parts take it: a bit for each place in `hullParts`. */
+  glintOn: number;
 }
 
 /** Whether two hulls may touch on screen. */

@@ -1,6 +1,7 @@
 import {
   isShipLoadout,
   kitSlots,
+  type LoadoutSlot,
   type ShipLoadout,
   STOCK_LOADOUT,
   shipModule,
@@ -44,14 +45,21 @@ export function setPreferredLoadout(loadout: ShipLoadout): void {
   setStoredItem(LOADOUT_STORAGE_KEY, JSON.stringify(loadout));
 }
 
+/** The mounts that carry something else than they did in `before`. */
+export function changedSlots(
+  kitId: ShipKitId,
+  loadout: ShipLoadout,
+  before: ShipLoadout = STOCK_LOADOUT
+): LoadoutSlot[] {
+  return kitSlots(kitId).filter((slot) => loadout[slot] !== before[slot]);
+}
+
 /**
  * The launch notice: what this flight is fitted with, so a refit chosen in the
  * hangar is named the moment the ship appears ("Refit: Torch Drive · Lance").
  */
 export function launchNotice(kitId: ShipKitId, loadout: ShipLoadout): string {
-  const refits = kitSlots(kitId)
-    .filter((slot) => loadout[slot] !== STOCK_LOADOUT[slot])
-    .map((slot) => shipModule(loadout[slot]).name);
+  const refits = changedSlots(kitId, loadout).map((slot) => shipModule(loadout[slot]).name);
   return refits.length > 0
     ? `Refit: ${refits.join(' · ')}`
     : `Stock fit · ${shipModule(loadout.engine).name}`;

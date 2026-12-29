@@ -88,6 +88,8 @@ interface Surface {
   readonly ny: Float32Array;
   /** Its coat's floats, as where they start in `COAT_LOOKS`; `NONE` off the hull. */
   readonly coat: Int16Array;
+  /** Which of the hull's parts it belongs to (`hullParts`). */
+  readonly part: Uint8Array;
 }
 const NONE = -1;
 const COAT_NAMES = Object.keys(COATS);
@@ -109,9 +111,10 @@ function raster(parts: readonly PlayPart[]): Surface {
   const low = new Float32Array(size).fill(Infinity);
   const [nx, ny] = [new Float32Array(size), new Float32Array(size)];
   const coat = new Int16Array(size).fill(NONE);
+  const part = new Uint8Array(size);
   const scale = TEXELS * SAMPLES;
   const onGrid = (place: number) => place * scale + GRID / 2 - 0.5;
-  for (const { places, normals, index, coat: worn, coats } of parts) {
+  for (const [place, { places, normals, index, coat: worn, coats }] of parts.entries()) {
     const looks = coats.map(lookOf);
     for (let i = 0; i < index.length; i += 3) {
       const [a, b, c] = [index[i], index[i + 1], index[i + 2]].map((k) => (k as number) * 3) as [
@@ -165,12 +168,13 @@ function raster(parts: readonly PlayPart[]): Surface {
               wb * (normals[b + 1] as number) +
               wc * (normals[c + 1] as number);
             coat[o] = look;
+            part[o] = place;
           }
         }
       }
     }
   }
-  return { top, low, nx, ny, coat };
+  return { top, low, nx, ny, coat, part };
 }
 
 /** The surface per texel: coverage, and the means of what its covered samples hold. */
@@ -182,6 +186,7 @@ interface Texels {
   readonly ny: Float32Array;
   /** `LOOK` floats a texel. */
   readonly look: Float32Array;
+  readonly part: Uint8Array;
 }
 
 function gather(surface: Surface): Texels {
@@ -190,6 +195,7 @@ function gather(surface: Surface): Texels {
   const cover = field();
   const means = { top: field(), low: field(), nx: field(), ny: field() };
   const look = new Float32Array(size * LOOK);
+  const part = new Uint8Array(size);
   const fields = ['top', 'low', 'nx', 'ny'] as const;
   const share = 1 / (SAMPLES * SAMPLES);
   for (let s = 0; s < surface.coat.length; s++) {
@@ -199,6 +205,7 @@ function gather(surface: Surface): Texels {
     }
     const o = Math.floor(s / GRID / SAMPLES) * HULL_MAP + Math.floor((s % GRID) / SAMPLES);
     cover[o] = (cover[o] as number) + share;
+    part[o] = surface.part[s] as number;
     for (const name of fields) {
       means[name][o] = (means[name][o] as number) + (surface[name][s] as number) * share;
     }
@@ -218,7 +225,7 @@ function gather(surface: Surface): Texels {
       }
     }
   }
-  return { cover, ...means, look };
+  return { cover, ...means, look, part };
 }
 
 /** `values` averaged over a square of `radius` texels each way, three times over: nearly a round blur. */
@@ -371,6 +378,7 @@ export function bakeShip(fit: ShipFit): ShipBake {
       relief[at + 1] = byte((texels.ny[o] as number) * 0.5 + 0.5);
       light[at] = byte(fire);
       light[at + 1] = byte(lampAt(guns, BAKE.gunReach, x, y));
+      light[at + 2] = texels.part[o] as number;
       light[at + 3] = byte(openSky(height, o));
     }
   }

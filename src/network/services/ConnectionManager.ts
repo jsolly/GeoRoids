@@ -441,6 +441,8 @@ export class ConnectionManager {
   private joinCompletionTimer: ReturnType<typeof setTimeout> | null = null;
   private joinCompletionPending: boolean = false;
   private joinAcknowledged: boolean = false;
+  /** The refit this join asked for has no answer yet. */
+  private refitUnanswered = false;
   private joinWait?: { resolve: (outcome: PlayerJoinOutcome) => void };
 
   // Only unexpected closes retry; terminal join failures already report an error.
@@ -1501,6 +1503,8 @@ export class ConnectionManager {
         window.dispatchEvent(new CustomEvent('townStoreResult', { detail: data }));
         break;
       case 'loadoutResult':
+        // Every world after this one shows the ship as it was answered.
+        this.refitUnanswered = false;
         window.dispatchEvent(new CustomEvent('loadoutResult', { detail: data }));
         break;
       case 'furnaceDelivery':
@@ -1767,7 +1771,13 @@ export class ConnectionManager {
         clientPerformance.stateApplied();
       }
     }
-    if (this.joinCompletionPending && this.joinAcknowledged && localStateApplied) {
+    // The refit a join asks for is part of it: the pilot enters in the ship they fly.
+    if (
+      this.joinCompletionPending &&
+      this.joinAcknowledged &&
+      localStateApplied &&
+      !this.refitUnanswered
+    ) {
       this.clearJoinCompletionTimer();
       this.settleJoinWait(true);
       this.completeReconnect();
@@ -2261,6 +2271,7 @@ export class ConnectionManager {
       this.tools.adoptNextRow();
       // The title hangar's refit flies with the pilot inside the launch window.
       const refit = getPreferredLoadout();
+      this.refitUnanswered = refit !== null;
       if (refit) {
         this.sendMessage({ type: 'setLoadout', id: localPlayer.id, data: { loadout: refit } });
       }

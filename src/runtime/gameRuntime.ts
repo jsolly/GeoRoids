@@ -40,6 +40,7 @@ import { ConnectionManager } from '../network/services/ConnectionManager';
 import { readStoredResumeName } from '../network/services/resumeCredential';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
 import { crewCallsigns } from '../rendering/crewCallsigns';
+import { fitOf, requestOwnShip, ShipHullError } from '../rendering/scene/shipHulls';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
@@ -78,7 +79,7 @@ import {
 } from './overlayState';
 import { watchPilotsOnline } from './pilotsOnline';
 import { createPresentation, type PresentationSubscription } from './presentation';
-import { preferredOrStockLoadout } from './shipLoadout';
+import { changedSlots, preferredOrStockLoadout } from './shipLoadout';
 import { getSelectedShipKitId, setSelectedShipKitId } from './shipSelection';
 import { equipShipTool, openShipTools, readShipToolsView } from './shipTools';
 import {
@@ -220,6 +221,10 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         paintPortraits();
       }
     };
+    // The pilot's own hull is baked first, ahead of the stock ships the world renderer asks for.
+    const expectOwnShip = () =>
+      requestOwnShip(fitOf({ kitId: getSelectedShipKitId(), loadout: preferredOrStockLoadout() }));
+    expectOwnShip();
     cleanup.push(() => canvasManager.destroy());
     canvasManager.initialize(hosts.canvas, hosts.placeChrome, hosts.worldCanvas ?? null);
     const controller = GameController.getInstance();
@@ -386,6 +391,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         titleStage.arrive(readLaunchArrival, {
           steer: (view) => canvasManager.setLaunchView(view),
           landed: (flown) => {
+            const ship = PlayerManager.getInstance().getLocalPlayer()?.ship;
+            ship?.showRefit(changedSlots(ship.kitId, ship.loadout));
             setLaunchArrival('landed');
             soundEngine.holdWorld(false);
             presentation.transition();
@@ -691,9 +698,12 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
                 joinError = 'The game could not join the server. Please try again.';
               }
             },
-            () => {
+            (error: unknown) => {
               if (!disposed) {
-                joinError = 'Cannot connect to the game server. Please try again.';
+                joinError =
+                  error instanceof ShipHullError
+                    ? 'Your ship could not be built. Check your connection and enter again.'
+                    : 'Cannot connect to the game server. Please try again.';
               }
             }
           )
@@ -715,6 +725,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         activateAudio();
         const changed = getSelectedShipKitId() !== kit;
         setSelectedShipKitId(kit);
+        expectOwnShip();
         titleStage.select(kit);
         if (changed) {
           playCue(kit === 'scout' ? 'select-scout' : 'select-hauler');

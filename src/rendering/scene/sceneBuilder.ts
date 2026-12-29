@@ -1151,10 +1151,10 @@ export class SceneBuilder {
     }
     for (const player of order) {
       const ship = player.ship;
-      if (frame.isVisible(ship.position.x, ship.position.y, HULL_AHEAD)) {
+      const isLocal = player.id === localId;
+      if (!isLocal && frame.isVisible(ship.position.x, ship.position.y, HULL_AHEAD)) {
         this.shipScene.expect(ship);
       }
-      const isLocal = player.id === localId;
       const crew: CrewRole = isLocal
         ? 'local'
         : player.botRole === 'worker'

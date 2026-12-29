@@ -58,6 +58,7 @@ function stateOf(row: HullRow, frame: SceneFrame, side: number): string {
     Math.round(row.glow * 3),
     Math.round(row.beacon * 2),
     row.mark,
+    Math.round(row.glint * 24),
     row.identity.join(),
     frame.burstLightCount > 0 ? frame.time : 0,
   ].join('|');

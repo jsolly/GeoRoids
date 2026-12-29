@@ -257,6 +257,8 @@ function renderHull(
     wound: 0,
     cargo: 0,
     cargoLamp: 0,
+    glint: 0,
+    glintOn: 0,
     glow: 1,
     beacon: 0.4,
     mark: -1,

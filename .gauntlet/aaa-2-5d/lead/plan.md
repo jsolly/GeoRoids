@@ -2062,6 +2062,16 @@ progress on 2026-12-29 is each piece's last: floor 13, ships 16, rocks 14, HUD 1
 The hangar gets round 11 only for faults named after its round 10. Ride waves and the quick title keep
 their own limits. Each piece's last score and open faults go in the known-limits list.
 
+John's two card answers (2026-12-29):
+
+1. **Scope:** the seven pieces plus the green roly-poly redrawn as a lit creature. The parts that never had
+   rounds of their own (mining hits, big explosions, weapons, tow cable, furnace and delivery, Town Square and
+   conduits, satellites and loot, spiders, ship damage, camera feel, phone layout) go on the known-limits list
+   and into Todoist (`jsolly/georoids`).
+2. **Final merge: "Merge once green".** The lead merges to `main` without another yes, once every check, the
+   final join's review and its preview play are green. The merge puts the game live and wipes the saved
+   world (approved). Then tell John at once, with the link and the known limits.
+
 ## The floor after its round 13
 
 STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
@@ -2078,6 +2088,44 @@ STOP. The round before this one was the piece's last. Change nothing, commit not
 and return at once, saying that the piece is closed.
 
 ## The title after its round 12
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.
+
+## Hangar after its round 10 (2026-12-29)
+
+**11 of 12 and a tie, wow 8.4** (8 before). **Round 11 is this piece's LAST.** Finish the named faults, in this
+order, and stop. Whatever is left when 1 to 7 are done goes in your report as a known limit. No new
+features, no new parts, no repaint. Leave the hero models, cards' numbers, slot views and phone layout alone.
+
+1. **A refit is not damage.** Fitting a lighter hull shows a red `-70 HULL` or `-98 HULL` on return to play and
+   sets off the hurt sounds. Cause, read by the lead: `src/rendering/localHit.ts` `observe` counts any fall in
+   `ship.health` as a blow. When the ship's *full* hull changed in the same frame, take the new values as
+   the baseline, as it already does for a new ship. You own this one change in that file; the HUD's
+   builder has a two-line edit there, so keep yours small. Prove it with a scenario: refit from heavy to light
+   while docked, return to play, no loss figure and no hurt cue, then a real blow still shows.
+2. **Closing the hangar freezes the page.** The first close on the title after a refit stops the page about
+   three times for 0.3 to 1.2 s each. Find what is rebuilt then (likely the title's ship) and make it in the
+   worker or before the close. *Limit:* no block over 50 ms on a Mac.
+3. **The seat-and-ignite second** is the critic's biggest gap. On the contact frame the hull drops visibly on
+   its struts and rebounds once. The straight pale streaks become full plumes: hot core, shock diamonds, a
+   shape and color of its own for each of the three engines. Soft, round smoke rolls out over the turntable,
+   lit by the engines, never in square-edged blotches. Sparks differ in size, fall in curves and bounce.
+   *Limits:* the ship stays readable through all of it, and the whole beat gets no longer.
+4. **The floor is smeared.** Look at the hero still: the cable shadows, the big `07` and the side backdrop are
+   blurry streaks beside a crisp ship, and that cost the tied set. Draw cable shadows with a clean edge that
+   softens only with height, and crisp deck marks. *Limit:* still darker and calmer than the ship.
+5. **Text that runs out of room at 1440x900:** the third hull card's button is cut in half, and long names
+   wrap under the zoom buttons. All three cards fit without scrolling, and every name fits one line.
+6. **Exploded view:** the yellow cart and the drone leave the space behind parts and labels while it is open.
+7. **Phone, away from the dock:** "Dock at Town Square to refit" gets one full-width line instead of a tiny
+   five-line button.
+
+If time is left: larger, higher-contrast percentages on the cards; a preview that hovers unpowered until FIT
+clamps it; current hull shown when the ship arrives damaged. **Known limits already accepted:** the thin
+Equipment tab, camera cuts between slots, and the wait at the doors on a crowded machine.
+
+## The hangar after its round 11
 
 STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
 and return at once, saying that the piece is closed.

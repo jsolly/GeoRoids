@@ -96,7 +96,10 @@
     class={['rescue-panel hud-slab', { 'is-reviving': view.rescuer?.state === 'reviving' }]}
     aria-label="Hull down"
   >
-    <div class="rescue-ring" style={`--left: ${view.downedLeft}`} aria-hidden="true"></div>
+    <svg class="rescue-ring" viewBox="0 0 76 76" aria-hidden="true">
+      <circle cx="38" cy="38" r="34.75" />
+      <circle cx="38" cy="38" r="34.75" pathLength="1" stroke-dasharray="{view.downedLeft} 1" />
+    </svg>
     <span class="rescue-clock" role="timer" aria-label="Seconds left for a rescue">
       {view.downedSeconds}
     </span>
@@ -181,15 +184,17 @@
     grid-column: 1;
     grid-row: 1 / span 3;
   }
+  /* Strokes, not a conic gradient: that is a shader of its own, and it held play for 0.4 s. */
   .rescue-ring {
     width: 76px;
     height: 76px;
-    border-radius: 50%;
-    background: conic-gradient(
-      var(--rescue-ink) calc(var(--left) * 360deg),
-      rgb(148 163 184 / 22%) 0
-    );
-    mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+    transform: rotate(-90deg);
+    fill: none;
+    stroke: rgb(148 163 184 / 22%);
+    stroke-width: 6.5px;
+  }
+  .rescue-ring circle + circle {
+    stroke: var(--rescue-ink);
   }
   .rescue-clock {
     justify-self: center;
@@ -233,12 +238,14 @@
   /* Nobody left to wait for: the way back into the fight is the thing to press. */
   .rescue-panel :global(.is-only-hope) {
     border-color: #fde68a;
-    background: linear-gradient(180deg, #fbbf24, #b45309);
+    /* Under a solid round border the browser cuts a gradient to shape with a shader of its own, which
+       held the page for 0.4 s as a pilot went down alone. Kept inside the border, it needs none. */
+    background: linear-gradient(180deg, #fbbf24, #b45309) padding-box;
     color: #1c0f02;
     font-weight: 800;
   }
   .rescue-panel :global(.is-only-hope:hover:not(:disabled)) {
-    background: linear-gradient(180deg, #fcd34d, #c2640c);
+    background: linear-gradient(180deg, #fcd34d, #c2640c) padding-box;
     color: #1c0f02;
   }
   @media (max-width: 600px) {

@@ -128,8 +128,9 @@ export class RockTarget {
   private noteBreak(now: number): void {
     this.chain += 1;
     this.brokeAt = now;
+    // Over the burst, not on it: the fire rolls out a little over two radii from the middle.
     this.brokeWhere.x = this.at.x;
-    this.brokeWhere.y = this.at.y;
+    this.brokeWhere.y = this.at.y - this.r * 2.5;
     this.brokeTogether = this.mateId !== null && now - this.mateAt < SHARED_MS;
     if (this.chain > 1) {
       playCue('hud-chain', {

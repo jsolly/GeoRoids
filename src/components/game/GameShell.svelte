@@ -46,6 +46,7 @@
       },
       portraits: {},
       pilotsOnline: null,
+      soundWaits: false,
     },
     inPlay: false,
     hud: null,

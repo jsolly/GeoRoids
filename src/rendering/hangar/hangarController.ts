@@ -83,7 +83,7 @@ interface GlStage {
 
 /**
  * The WebGL2 stage of the last visit, its programs, parts and grids still on the GPU: building them
- * again froze every visit. It holds no picture while the hangar is shut.
+ * again froze every visit. While the hangar is shut it keeps only the canvas's one flat picture.
  */
 let resting: GlStage | null = null;
 
@@ -98,11 +98,12 @@ function glStage(canvas: HTMLCanvasElement): GlStage | null {
     return known;
   }
   const gl = canvas.getContext('webgl2', {
-    antialias: true,
+    // The renderer has samples and a depth of its own.
+    antialias: false,
     alpha: true,
     powerPreference: 'high-performance',
     premultipliedAlpha: true,
-    depth: true,
+    depth: false,
   });
   return gl && { gl, fresh: true, renderer: new GlHangarRenderer(gl, HANGAR_LOOK) };
 }
@@ -1110,12 +1111,8 @@ export class HangarStageController {
     this.hum?.stop(0.6);
     this.hum = null;
     if (this.gl && !this.gl.gl.isContextLost()) {
-      // One pixel is all the picture it needs until the next visit: the full-size ones go. Shut
-      // before its programs were linked it has drawn none, and drawing would hold the page for them.
-      if (programsLinked(this.gl.gl)) {
-        this.gl.renderer.draw(this.stage.frame(this.stageTime, 1, 1), 1, this.grid.spacing);
-      }
       resting = { ...this.gl, fresh: this.gl.fresh && this.fitting !== null };
+      this.gl.renderer.rest();
     }
   }
 }

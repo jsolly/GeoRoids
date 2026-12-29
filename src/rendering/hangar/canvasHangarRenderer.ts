@@ -7,6 +7,7 @@
  */
 
 import type { Rgb } from '../scene/shading';
+import { CanvasHangarFire } from './canvasHangarFire';
 import type { StageSet } from './glHangarRenderer';
 import type { HangarLook } from './hangarFloor';
 import type { StagePart } from './hangarModel';
@@ -78,10 +79,14 @@ export class CanvasHangarRenderer {
   private readonly a = { x: 0, y: 0, depth: 0 };
   private readonly b = { x: 0, y: 0, depth: 0 };
 
+  private readonly fire: CanvasHangarFire;
+
   constructor(
     private readonly ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
     private look: HangarLook
-  ) {}
+  ) {
+    this.fire = new CanvasHangarFire(ctx);
+  }
 
   setLook(look: HangarLook): void {
     this.look = look;
@@ -204,7 +209,32 @@ export class CanvasHangarRenderer {
     );
     blit(this.plate.finish());
     ctx.setTransform(dpr, 0, 0, dpr, view.shakeX * dpr, view.shakeY * dpr);
+    this.drawFires(frame, width);
     this.drawGlows(frame, width);
+  }
+
+  private drawFires(frame: HangarFrame, rasterWidth: number): void {
+    const { view } = frame;
+    const perCss = rasterWidth / view.width;
+    for (const fire of frame.fires) {
+      const other = fire.kind === 'plume' ? fire.b : fire.from;
+      const { a, b } = this;
+      if (!projectWorldPoint(view, ...fire.a, a) || !projectWorldPoint(view, ...other, b)) {
+        continue;
+      }
+      // A plume is hidden by what stands before its flame, not by the bell round its root.
+      const share = fire.kind === 'plume' ? 0.3 : 0;
+      const [x, y] = [a.x + (b.x - a.x) * share, a.y + (b.y - a.y) * share];
+      const depth = a.depth + (b.depth - a.depth) * share;
+      if (this.raster.depthAt(x * perCss, y * perCss, rasterWidth) < depth - 0.03) {
+        continue;
+      }
+      if (fire.kind === 'plume') {
+        this.fire.plume(fire, a, b, view.focalPx);
+      } else {
+        this.fire.smoke(fire, a, b, view.focalPx);
+      }
+    }
   }
 
   private drawGlows(frame: HangarFrame, rasterWidth: number): void {

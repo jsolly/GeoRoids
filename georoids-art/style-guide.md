@@ -691,7 +691,8 @@ play uses it.
   the exploded ship and in flight.
 - **Title hulls.** The title and its ship cards draw the hangar's own hero models
   with the pilot's refit on them, so the ship on the pad, in the hangar and in
-  the card is one ship. Both renderers shade every pixel of it.
+  the card is one ship. Both renderers shade every pixel of it. A worker builds
+  them (`stageMaker.ts`), so a refit never holds the page.
 - **Hangar models.** The hangar's hulls and modules are modelled in Blender
   (`scripts/models/hero/`) and stand up to a camera a hand's breadth away: round
   parts are round, edges are bevelled, ends are closed, and structure shows under
@@ -725,8 +726,9 @@ play uses it.
   tell-tale part (a panel, a dish, a radar) turned so nothing hides it. The two ore pods are shown at
   one scale: the Scout's is a small drum, the Hauler's a caged crate of three bays. The ore in
   them is the belt's four minerals in their own colors, breaking out of dull stone.
-- **The bay.** A few big worn marks (the bay's number on the floor and the doors, the lane out, tyre
-  tracks) break up its large planes. It stays darker and calmer than the ship.
+- **The bay.** A few big marks (the bay's number on the floor and the doors, the lane out) break up
+  its large planes. Every mark has a clean edge, and a hose's shadow is as crisp where it lies on the
+  floor, softening only as far as it hangs over it. It stays darker and calmer than the ship.
 - **Closer.** The wheel or a pinch brings the camera in, eased, toward what is under it, from the
   whole ship down to its rivets, and never shows more bay than the whole view did. Choosing a part
   or opening the ship steps back out. Looked down on from high up, the ship stands in a pool of light.
@@ -758,14 +760,18 @@ play uses it.
   go cold. As they seat, the turntable brings the tail quarter toward the player,
   and the drive fires a one-second test burn in its own color and shape: amber for
   the Kestrel, a long blue-white jet for the Torch, a short green wash for the Vane
-  (`enginePlume.ts`, shared with flight). The bay lights drop for it while the ship keeps her key
-  and her fill and rim come up, so she and her flame are the brightest things in the room, and
-  mist rolls off the turntable; the camera stands back,
-  then pushes in as the lights come up. The ship turns home to its three-quarter view, holds
+  (colors in `enginePlume.ts`, shared with flight; shapes in `hangarFire.ts`). Each has a white-hot
+  core and standing shock diamonds. On the contact frame the hull drops on its struts and comes
+  back up once. The bay lights drop for the burn while the ship keeps her key and her fill and rim
+  come up, so she and her flame are the brightest things in the room. Thick, round smoke rolls out
+  over the turntable and off its lip, bright on the side the engines burn and thinning out where it
+  meets the deck, never cut off by it; it stays low, so the ship reads through all of it. The camera
+  stands back, then pushes in as the lights come up. The ship turns home to its three-quarter view, holds
   it for a moment, and the turntable gathers speed over about a second.
-- **Sparks.** No two alike: a few long bright streaks among many short dull ones,
-  cooling from white to ember as they fall, bouncing once on the deck. A seat's
-  flash is a real light on the hull round its mount.
+- **Sparks.** No two alike: a few big bright ones on curved trails among many short dull ones,
+  cooling from white to ember as they fall and bouncing on the deck, each hop lower. The last seat
+  also knocks off a few flakes of metal that tumble and glint. A seat's flash is a real light on the
+  hull round its mount.
 - **Opening shot.** The bay doors part on the first finished picture, and the
   camera pushes in while the turntable brings the ship round to its three-quarter
   view; every new subject gets a shorter push. Reduced motion skips all of it and
@@ -774,7 +780,8 @@ play uses it.
   bay's tug hauls crates past the blast door, the ground crew go about their work, a
   welder works in bursts, floor vents breathe steam, and one warm lamp swings so its
   light travels over the hull. Whatever stands on the floor stands in its own pool of
-  shade. All of it stays dimmer than the ship, and none of it runs with reduced motion.
+  shade. All of it stays dimmer than the ship, and none of it runs with reduced motion. The tug and
+  the drone leave while the hull is open, so nothing passes behind its parts and their labels.
 - **Title stage.** The model sits on a measured grid with fore and port axis
   labels, in GeoRoids' colors, over the contour floor or the dark backdrop; the
   labels are lines on the deck that turn with the model.

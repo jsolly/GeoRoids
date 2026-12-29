@@ -675,17 +675,7 @@ export class Solid {
     sides = roundness(radius),
     steps = 7
   ): void {
-    const path: Vec3[] = [];
-    for (let i = 0; i + 1 < points.length; i++) {
-      const p0 = points[Math.max(0, i - 1)] as Vec3;
-      const p1 = points[i] as Vec3;
-      const p2 = points[i + 1] as Vec3;
-      const p3 = points[Math.min(points.length - 1, i + 2)] as Vec3;
-      for (let s = 0; s < steps; s++) {
-        path.push(catmullRom(p0, p1, p2, p3, s / steps));
-      }
-    }
-    path.push(points[points.length - 1] as Vec3);
+    const path = curved(points, steps);
     let up: Vec3 = [0, 0, 1];
     const rings = path.map((point, index) => {
       const dir = unit(
@@ -892,33 +882,45 @@ export class Solid {
   }
 
   /**
-   * A soft dark streak on a level floor along `path`: `lit` down its middle, the bare floor at its
-   * sides, so where it crosses paint it has worn it off.
+   * The shadow a hose `radius` thick lays along `points` on a level floor at `ground`: dark, with a
+   * clean edge where the hose lies on it, and wider, fainter and softer only as far as it hangs over it.
    */
-  streak(path: readonly Vec3[], width: number, material: HeroMaterial, lit: number): void {
+  hoseShadow(
+    points: readonly Vec3[],
+    radius: number,
+    ground: number,
+    material: HeroMaterial
+  ): void {
+    const path = curved(points, 9);
     const rails = path.map((at, k) => {
       const [before, after] = [path[Math.max(0, k - 1)] ?? at, path[k + 1] ?? at];
       const [dx, dy] = [after[0] - before[0], after[1] - before[1]];
       const length = Math.hypot(dx, dy) || 1;
-      const end = k === 0 || k === path.length - 1;
-      return ([-1, 0, 1] as const).map((side) => {
-        const out = (side * width) / 2 / length;
-        const tone = side === 0 && !end ? lit : 1;
-        return this.flat([at[0] - dy * out, at[1] + dx * out, at[2]], material, tone);
-      });
+      const over = Math.max(0, at[2] - radius - ground);
+      const [soft, lit] = [0.003 + 0.2 * over, Math.min(0.85, 0.16 + 1.1 * over)];
+      // The bay's key stands up and to the left.
+      const [x, y] = [at[0] + 0.5 * (over + radius), at[1] - 0.33 * (over + radius)];
+      return (
+        [
+          [-radius - soft, 1],
+          [-radius, lit],
+          [radius, lit],
+          [radius + soft, 1],
+        ] as const
+      ).map(([out, tone]) =>
+        this.flat([x - (dy / length) * out, y + (dx / length) * out, ground], material, tone)
+      );
     });
     for (let k = 1; k < rails.length; k++) {
       const [from, to] = [rails[k - 1] as number[], rails[k] as number[]];
-      for (const rail of [0, 1]) {
-        const [a, b, c, d] = [from[rail], from[rail + 1], to[rail + 1], to[rail]] as number[];
-        this.index.push(
-          a as number,
-          d as number,
-          c as number,
-          a as number,
-          c as number,
-          b as number
-        );
+      for (const rail of [0, 1, 2]) {
+        const [a, b, c, d] = [from[rail], from[rail + 1], to[rail + 1], to[rail]] as [
+          number,
+          number,
+          number,
+          number,
+        ];
+        this.index.push(a, d, c, a, c, b);
       }
     }
   }
@@ -1078,6 +1080,22 @@ function dot(a: Vec3, b: Vec3): number {
 
 export function scaleOf(a: Vec3, scale: number): Vec3 {
   return [a[0] * scale, a[1] * scale, a[2] * scale];
+}
+
+/** A smooth path through `points`, `steps` to each span. */
+function curved(points: readonly Vec3[], steps: number): Vec3[] {
+  const path: Vec3[] = [];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const p0 = points[Math.max(0, i - 1)] as Vec3;
+    const p1 = points[i] as Vec3;
+    const p2 = points[i + 1] as Vec3;
+    const p3 = points[Math.min(points.length - 1, i + 2)] as Vec3;
+    for (let s = 0; s < steps; s++) {
+      path.push(catmullRom(p0, p1, p2, p3, s / steps));
+    }
+  }
+  path.push(points[points.length - 1] as Vec3);
+  return path;
 }
 
 function catmullRom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: number): Vec3 {

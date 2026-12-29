@@ -188,7 +188,7 @@ function floor(s: Solid, z: number): void {
   floorMarks(s, joint + 0.001);
 }
 
-/** The bay's few big marks, and the traffic that has worn them: its number, the lane out and the way to the doors. */
+/** The bay's few big marks, crisp and quiet: its number, the lane out and the way to the doors. */
 function floorMarks(s: Solid, z: number): void {
   const number = 1.25;
   stencilText(s, '07', [-stencilLength('07', number) / 2, 3.35, z], FORE, UP, number, faded);
@@ -207,54 +207,6 @@ function floorMarks(s: Solid, z: number): void {
         s.mark([x, 2.5 + k * 0.55, z], FORE, UP, [0.17, 0.4], faded, arm * -1.15);
       }
     }
-  }
-  // Tyre tracks swing off the lane to the stores, taking the paint with them.
-  for (const [cx, cy, r, from, to] of [
-    [2.5, 3.5, 2.05, 186, 264],
-    [2.5, 3.5, 2.3, 184, 262],
-    [-2.7, 3.9, 2.2, 276, 350],
-    [-2.7, 3.9, 2.45, 278, 352],
-  ] as const) {
-    const steps = 24;
-    const path = Array.from({ length: steps + 1 }, (_, k): Vec3 => {
-      const turn = ((from + (k / steps) * (to - from)) * Math.PI) / 180;
-      return [cx + Math.cos(turn) * r, cy + Math.sin(turn) * r, z + 0.0015];
-    });
-    s.streak(path, 0.13, HERO.floor, 0.42);
-  }
-  // What has been dragged over it.
-  for (const [x, y, turn, length, width] of [
-    [-0.42, 2.55, 0.5, 0.9, 0.16],
-    [-0.2, 2.98, 0.42, 1.2, 0.1],
-    [0.5, 2.7, 2.6, 1.0, 0.14],
-    [0.7, 3.12, 2.74, 0.8, 0.08],
-    [-1.3, 3.2, 1.2, 0.8, 0.12],
-    [1.33, 2.2, 1.9, 0.7, 0.14],
-    [3.1, 2.8, 0.3, 1.1, 0.13],
-    [-3.0, 3.1, 2.9, 1.2, 0.16],
-  ] as const) {
-    const [dx, dy] = [(Math.cos(turn) * length) / 2, (Math.sin(turn) * length) / 2];
-    const at = z + 0.001;
-    s.streak(
-      [
-        [x - dx, y - dy, at],
-        [x - dx * 0.3, y - dy * 0.3 + 0.02, at],
-        [x + dx * 0.4, y + dy * 0.4 + 0.02, at],
-        [x + dx, y + dy, at],
-      ],
-      width,
-      HERO.floor,
-      0.72
-    );
-  }
-  // Oil and coolant, soaked in for years.
-  for (const [x, y, rx, ry, turn, open] of [
-    [-1.75, 1.45, 0.62, 0.34, 24, 0.45],
-    [1.55, 1.75, 0.5, 0.26, -30, 0.55],
-    [-3.6, 1.2, 0.8, 0.45, 60, 0.5],
-    [3.4, 1.35, 0.7, 0.5, 10, 0.55],
-  ] as const) {
-    s.shade([x, y, z + 0.002], [rx, ry], HERO.floor, turn, open);
   }
 }
 
@@ -448,17 +400,14 @@ function stores(s: Solid, z: number): void {
       s.box([x, y, z + 0.07], [0.06, 0.34, 0.14], steel, { bevel: 0.012 });
     }
   }
-  s.pipe(
-    [
-      [-2.25, 1.75, z + 0.3],
-      [-1.95, 1.6, z + 0.1],
-      [-1.75, 1.2, z + 0.03],
-      [-1.45, 0.8, z + 0.03],
-    ],
-    0.03,
-    rubber,
-    18
-  );
+  const hose: readonly Vec3[] = [
+    [-2.25, 1.75, z + 0.3],
+    [-1.95, 1.6, z + 0.1],
+    [-1.75, 1.2, z + 0.03],
+    [-1.45, 0.8, z + 0.03],
+  ];
+  s.hoseShadow(hose, 0.03, z + 0.002, HERO.floor);
+  s.pipe(hose, 0.03, rubber, 18);
   for (const [x, y, size, material, level] of [
     [2.6, 1.95, 0.44, paint, 0],
     [3.1, 2.05, 0.4, slate, 0],

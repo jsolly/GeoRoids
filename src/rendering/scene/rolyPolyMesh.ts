@@ -29,6 +29,17 @@ export const ROLY_CURLS = [
   'roly-curl-6',
   'roly-curl-7',
 ] as const;
+/** The same with the pale plates where the dark ones were, for a ball that stopped one plate round. */
+export const ROLY_CURLS_TURNED = [
+  'roly-turned-0',
+  'roly-turned-1',
+  'roly-turned-2',
+  'roly-turned-3',
+  'roly-turned-4',
+  'roly-turned-5',
+  'roly-turned-6',
+  'roly-turned-7',
+] as const;
 /** The closed ball, rolled forward by equal steps of one `ROLL_REPEAT`. */
 export const ROLY_ROLLS = [
   'roly-roll-0',
@@ -48,16 +59,20 @@ export const ROLY_ROLLS = [
   'roly-roll-14',
   'roly-roll-15',
 ] as const;
-export type RolyMeshId = (typeof ROLY_CURLS)[number] | (typeof ROLY_ROLLS)[number];
+/** Every model of the animal. */
+export const ROLY_MESHES = [...ROLY_CURLS, ...ROLY_CURLS_TURNED, ...ROLY_ROLLS] as const;
+export type RolyMeshId = (typeof ROLY_MESHES)[number];
 
 /** Plates round the closed ball; a walking body shows all but the one its head and tail close over. */
 const PLATES = 8;
+/** The turn (radians) from one plate of the ball to the next. */
+export const PLATE = (Math.PI * 2) / PLATES;
 /** Plates alternate between two tones, so the ball looks the same again after turning by two. */
-export const ROLL_REPEAT = (Math.PI * 2 * 2) / PLATES;
+export const ROLL_REPEAT = 2 * PLATE;
 /** Faces of one plate from flank to flank: odd, so the middle one runs down the back. */
 const ACROSS = 5;
-/** How bright the two kinds of plate are, and how much brighter their worn edges. */
-const TONE = { pale: 0.36, dark: 0.06, lip: 0.4 } as const;
+/** How bright the two kinds of plate and the head are, and how much brighter a plate's worn edge. */
+const TONE = { pale: 0.36, dark: 0.06, lip: 0.4, head: 0.8 } as const;
 /** Drawn height of the relief against its true one: objects are shallow, their light is not. */
 const RELIEF = 0.32;
 /** How far the shell's lowest edge clears the sheet under it that casts the shadow. */
@@ -97,7 +112,7 @@ const WALKING: Pose = {
 /** Its plates are the same seen from either end, so a ball that sets off backward shows no jump. */
 const BALL: Pose = {
   bend: 1,
-  pitch: (Math.PI * 2) / PLATES,
+  pitch: PLATE,
   width: 1,
   taper: 0,
   arch: 1,
@@ -187,7 +202,13 @@ function plateRows(pose: Pose, front: number, end: number): Row[] {
     .map((along) => ({ along, share: (front - along) / pose.pitch }));
 }
 
-function addShell(builder: MeshBuilder, pose: Pose, closed: boolean, roll: number): void {
+function addShell(
+  builder: MeshBuilder,
+  pose: Pose,
+  closed: boolean,
+  roll: number,
+  turned: boolean
+): void {
   const end = Math.min(Math.PI / 2, ((PLATES - 1) / 2) * pose.pitch);
   const foot = Math.cos(end) * pose.bend - pose.arch * (1 - pose.taper) - LIFT_OFF;
   const half = closed ? PLATES / 2 : PLATES / 2 - 1;
@@ -199,7 +220,8 @@ function addShell(builder: MeshBuilder, pose: Pose, closed: boolean, roll: numbe
       const [ahead, behind] = [rows[r] as Row, rows[r + 1] as Row];
       const middle = (ahead.share + behind.share) / 2;
       const worn = middle > 1 - pose.lip ? TONE.lip : 0;
-      const tone = middle < pose.gap ? -1 : (plate % 2 === 0 ? TONE.pale : TONE.dark) + worn;
+      const tone =
+        middle < pose.gap ? -1 : ((plate % 2 === 0) !== turned ? TONE.pale : TONE.dark) + worn;
       for (let k = 0; k < ACROSS; k++) {
         const [from, to] = [k, k + 1].map((n) => (n / ACROSS - 0.5) * Math.PI) as [number, number];
         addShellFace(
@@ -260,11 +282,18 @@ export function rolyPolyMesh(builder: MeshBuilder, id: RolyMeshId): Point2[] {
   const curl = closed ? 1 : step / ROLY_CURLS.length;
   const pose = between(curl);
   const shell = createMeshBuilder(builder.seed);
-  addShell(shell, pose, closed, closed ? (step / ROLY_ROLLS.length) * ROLL_REPEAT : 0);
+  const roll = closed ? (step / ROLY_ROLLS.length) * ROLL_REPEAT : 0;
+  addShell(shell, pose, closed, roll, id.startsWith('roly-turned-'));
   if (curl < 0.6) {
     // The head tucks under the first plate as the body curls.
     const front = Math.sin(((PLATES - 1) / 2) * pose.pitch) * pose.bend + pose.shift;
+    const from = shell.vertices.length;
     addDome(shell, front + 0.03 - curl * 0.5, 0, 0.2, 0.27, 0.015, 0.12, MESH_MATERIAL.shell);
+    // Paler than any plate, so that the way it faces reads from far off.
+    for (let v = from + MESH_FLOATS_PER_VERTEX - 1; v < shell.vertices.length; ) {
+      shell.vertices[v] = (shell.vertices[v] as number) + TONE.head;
+      v += MESH_FLOATS_PER_VERTEX;
+    }
   }
   // Under everything, the one body that casts the shadow, soft at its edge.
   const outline = outlineOf(shell.vertices, 16);

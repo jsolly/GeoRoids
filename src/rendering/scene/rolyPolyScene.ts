@@ -9,26 +9,36 @@ import { ROLY_POLY } from '../../../shared/rolyPoly';
 import type { RolyPolyState } from '../../../shared-types';
 import { getRolyPolys } from '../../physics/terrain/rolyPolySession';
 import { meshAtlas } from './meshes';
-import { ROLL_REPEAT, ROLY_CURLS, ROLY_ROLLS } from './rolyPolyMesh';
+import {
+  PLATE,
+  ROLL_REPEAT,
+  ROLY_CURLS,
+  ROLY_CURLS_TURNED,
+  ROLY_ROLLS,
+  type RolyMeshId,
+} from './rolyPolyMesh';
 import { type LineLook, pushLine, pushMesh, type SceneFrame } from './sceneFrame';
 import { hexToRgb } from './shading';
 
 /** Seconds a curl and an uncurl take; a hull that knocks one mid-curl shuts it `knocked` times as fast. */
 const CURL = { shut: 0.24, open: 0.4, knocked: 3 } as const;
-/** How fast (radians per second) a ball that came to rest rocks level, its head under it, before it opens. */
-const ROCK_LEVEL = 7;
+/**
+ * How fast (radians per second) a ball that has stopped runs on, about as fast as it rolled. It goes
+ * less than one plate, until its head is under it and it can open.
+ */
+const RUN_ON = 6.4;
 /** How fast (radians per second) a walking body turns onto a new course. */
 const TURN = 5;
 /** The drawn animal glides between snapshots, closes on the server's within this many seconds, and jumps past `jump` units. */
 const GLIDE = { seconds: 0.07, ahead: 4, jump: 60 } as const;
 
-/** Legs down each side, in hit radii: where they leave the shell, how far out they stand and step. */
+/** Legs down each side, in hit radii: where they stand, how much of each is drawn, how far they step. */
 const LEGS = {
   pairs: 7,
   first: 0.56,
   apart: 0.215,
-  root: 0.4,
   foot: 0.77,
+  length: 0.26,
   /** Half the length of a step, the share of it a foot is down, and how far each pair trails the one ahead. */
   step: 0.1,
   down: 0.62,
@@ -60,7 +70,7 @@ interface DrawnAnimal {
   angle: number;
   /** 0 walking, 1 a closed ball. */
   curl: number;
-  /** Radians the ball has rolled forward past level, within half a `ROLL_REPEAT`. */
+  /** Radians the ball has rolled forward, within half a `ROLL_REPEAT`. It opens at 0 or at one plate. */
   roll: number;
   /** Ground walked, in strides. */
   strides: number;
@@ -104,7 +114,10 @@ function glide(animal: DrawnAnimal, row: RolyPolyState, nowMs: number, seconds: 
   return speed > 0 ? (dx * vx + dy * vy) / speed : 0;
 }
 
-/** Turn the animal onto its course. A closed ball is the same from both ends: it just rolls the other way. */
+/**
+ * Turn the animal onto its course. A closed ball is the same from both ends: it just rolls the other
+ * way. One knocked while it closes turns whichever end is nearer, and is on course as it shuts.
+ */
 function steer(animal: DrawnAnimal, row: RolyPolyState, seconds: number, still: boolean): void {
   const { x, y } = row.velocity;
   if (x === 0 && y === 0) {
@@ -117,20 +130,28 @@ function steer(animal: DrawnAnimal, row: RolyPolyState, seconds: number, still: 
       animal.roll = -animal.roll;
     }
     animal.angle = course;
+  } else if (row.phase === 'rolling') {
+    const shutIn = ((1 - animal.curl) * CURL.shut) / CURL.knocked;
+    animal.angle += (wrapped(turn, Math.PI) * seconds) / (seconds + shutIn);
   } else {
     animal.angle += Math.max(-TURN * seconds, Math.min(TURN * seconds, turn));
   }
 }
 
+/** The end of the plate the ball is rolling over: 0 or one plate either way. */
+function nextLevel(roll: number): number {
+  return Math.ceil(roll / PLATE - 1e-9) * PLATE;
+}
+
 function bend(animal: DrawnAnimal, phase: RolyPolyState['phase'], seconds: number): void {
-  if (phase !== 'walking') {
+  const level = nextLevel(animal.roll);
+  if (animal.curl >= 1 && phase !== 'rolling' && animal.roll !== level) {
+    animal.roll = Math.min(level, animal.roll + RUN_ON * seconds);
+  } else if (phase === 'walking') {
+    animal.curl = Math.max(0, animal.curl - seconds / CURL.open);
+  } else {
     const pace = phase === 'rolling' ? CURL.knocked : 1;
     animal.curl = Math.min(1, animal.curl + (seconds / CURL.shut) * pace);
-  } else if (animal.roll !== 0) {
-    const level = Math.max(0, Math.abs(animal.roll) - ROCK_LEVEL * seconds);
-    animal.roll = Math.sign(animal.roll) * level;
-  } else {
-    animal.curl = Math.max(0, animal.curl - seconds / CURL.open);
   }
 }
 
@@ -142,13 +163,14 @@ function advance(
   still: boolean
 ): void {
   const gone = glide(animal, row, nowMs, seconds);
-  steer(animal, row, seconds, still);
   if (still) {
     animal.curl = row.phase === 'walking' ? 0 : 1;
     animal.roll = 0;
+    steer(animal, row, seconds, true);
     return;
   }
   bend(animal, row.phase, seconds);
+  steer(animal, row, seconds, false);
   if (animal.curl >= 1 && row.phase === 'rolling') {
     animal.roll = wrapped(animal.roll + gone / ROLY_POLY.radius, ROLL_REPEAT);
   } else if (animal.curl === 0) {
@@ -191,8 +213,9 @@ function emitLimbs(frame: SceneFrame, animal: DrawnAnimal, out: number): void {
       // The outer pairs stand in toward the narrow ends of the body.
       const reach = LEGS.foot - 0.35 * (at + 0.1) ** 2;
       const splay = at * 0.22;
-      const footY = side * (LEGS.root + (reach - LEGS.root) * out);
-      limb(frame, animal, at, side * LEGS.root, at + (splay + swing * LEGS.step) * out, footY);
+      const root = reach - LEGS.length;
+      const foot = at + (splay + swing * LEGS.step) * out;
+      limb(frame, animal, at, side * root, foot, side * (root + LEGS.length * out));
     }
     const elbow = 0.86 + 0.17 * out;
     limb(frame, animal, 0.8, side * 0.1, elbow, side * (0.1 + 0.16 * out));
@@ -209,13 +232,15 @@ function emitLimbs(frame: SceneFrame, animal: DrawnAnimal, out: number): void {
 
 function emitRolyPoly(frame: SceneFrame, animal: DrawnAnimal): void {
   const { x, y, angle, curl } = animal;
-  let id: (typeof ROLY_CURLS)[number] | (typeof ROLY_ROLLS)[number];
+  let id: RolyMeshId;
   if (curl >= 1) {
     const step = Math.round((animal.roll / ROLL_REPEAT) * ROLY_ROLLS.length);
     id = ROLY_ROLLS[(step + ROLY_ROLLS.length) % ROLY_ROLLS.length] ?? 'roly-roll-0';
   } else {
     const eased = curl * curl * (3 - 2 * curl);
-    id = ROLY_CURLS[Math.floor(eased * ROLY_CURLS.length)] ?? 'roly-curl-0';
+    // One that stopped a plate further round opens with its pale and dark plates the other way.
+    const curls = animal.roll === 0 ? ROLY_CURLS : ROLY_CURLS_TURNED;
+    id = curls[Math.floor(eased * curls.length)] ?? 'roly-curl-0';
     if (eased < 0.5) {
       emitLimbs(frame, animal, 1 - eased * 2);
     }

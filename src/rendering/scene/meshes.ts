@@ -22,7 +22,7 @@ import {
   type Point2,
   pillowHeightAt,
 } from './meshGeometry';
-import { ROLY_CURLS, ROLY_ROLLS, type RolyMeshId, rolyPolyMesh } from './rolyPolyMesh';
+import { ROLY_MESHES, type RolyMeshId, rolyPolyMesh } from './rolyPolyMesh';
 
 const MESH_IDS = [
   'eo-landsat-7',
@@ -47,8 +47,7 @@ const MESH_IDS = [
   'spider-stripe',
   'spider-chevrons',
   'spider-spots',
-  ...ROLY_CURLS,
-  ...ROLY_ROLLS,
+  ...ROLY_MESHES,
 ] as const;
 export type MeshId = (typeof MESH_IDS)[number];
 

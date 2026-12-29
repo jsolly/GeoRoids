@@ -463,10 +463,11 @@ rings, rubble scatters.
   emits light. Seven plates of sage armour overlap from a small head with two feelers to the tail,
   each with a worn pale edge and a dark gap under it, and the side away from the key wears a thin
   rim. All its motion is ground covered: a foot that is down stays put while the body passes over
-  it, and a ball turns by exactly as far as it rolls, along its way, never sliding or spinning on
-  the spot. It shuts in a quarter of a second, legs drawn in and back swelling to fill its hit
-  circle, and opens in under half, rocking level first. Under reduced motion it changes pose at
-  once, its feet still and its shell unturned (`rolyPolyMesh.ts`, `rolyPolyScene.ts`).
+  it, and a ball turns by exactly as far as it rolls, along its way, never sliding. One that stops
+  runs on forward by less than a plate, until its head is under it. It shuts in a quarter of a
+  second, legs drawn in and back swelling to fill its hit circle, and opens in under half. The head
+  is paler than any plate, so the way it faces reads at play size. Under reduced motion it changes
+  pose at once, its feet still and its shell unturned (`rolyPolyMesh.ts`, `rolyPolyScene.ts`).
 
 See [cooperative ships](cooperative-ships.md) for kit roles and
 [EO satellites](eo-satellites/roster-and-briefs.md) for the hardware briefs.

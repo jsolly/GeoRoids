@@ -753,15 +753,22 @@ float castShade(vec2 world, float height) {
   return 1.0 - smoothstep(${glslFloat(FLOOR_LIGHT.cast.from)}, ${glslFloat(FLOOR_LIGHT.cast.to)}, away);
 }`;
 
-/** For a vertex stage: which of the lights reach within `around` of a point, one bit each. */
+/**
+ * For a vertex stage: which of the lights reach into a box round `middle`, one bit each. `axis` is the
+ * way its first side runs, `around` half its sides, and `share` how much of each light's reach counts.
+ */
 export const FLOOR_LIGHT_NEAR_GLSL = `
 uniform vec4 u_lights[${LIGHT_VEC4S}];
 uniform int u_lightCount;
-uint floorLightsNear(vec2 world, float around) {
+uint floorLightsNear(vec2 middle, vec2 axis, vec2 around, float share) {
   uint near = 0u;
   for (int i = 0; i < u_lightCount; i++) {
     vec4 light = u_lights[i * 3];
-    if (distance(light.xy, world) < light.z + around) { near |= 1u << uint(i); }
+    vec2 off = light.xy - middle;
+    vec2 past = max(abs(vec2(dot(off, axis), dot(off, vec2(-axis.y, axis.x)))) - around, 0.0);
+    // A body's shade counts as far as it goes.
+    float reach = max(light.z * share, min(light.z, u_lights[i * 3 + 1].w));
+    if (length(past) < reach) { near |= 1u << uint(i); }
   }
   return near;
 }`;
@@ -1653,7 +1660,8 @@ vec4 terraceAt(vec4 relief, float footprint, float css) {
   float height = mix(relief.x, (floor(level) + 0.5 + edge) * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)}, cut);
   float facing = dot(relief.yz, vec2(${glslFloat(KEY_PLANAR[0])}, ${glslFloat(KEY_PLANAR[1])})) / steep;
   float crowd = crowdedAt(run / css);
-  vec3 light = stepLight(above, run, footprint, facing);
+  // Between the two ways to draw the steps lies a narrow band; everywhere else only one shows.
+  vec3 light = crowd < 1.0 ? stepLight(above, run, footprint, facing) : vec3(0.0);
   if (crowd > 0.0) {
     vec3 broad = stepLight(fract(level * ${glslFloat(1 / CONTOUR_INDEX_EVERY)}), run * ${glslFloat(CONTOUR_INDEX_EVERY)}, footprint, facing);
     broad = vec3(mix(${glslFloat(MEAN_RISE)}, broad.x, ${glslFloat(CROWD.band)}), broad.yz * ${glslFloat(CROWD.edge)});

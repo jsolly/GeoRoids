@@ -921,8 +921,8 @@ const LAUNCH = {
    * where the blast throws it back to.
    */
   close: { cut: 0.5, hit: 0.44, thrown: 0.84 },
-  /** A phone's narrow shot needs this much more room for the Hauler, whose bells stand wide. */
-  broad: 1.34,
+  /** The Hauler's bells stand wide, so its shot needs this much more room, a phone's most of all. */
+  broad: { wide: 1.16, compact: 1.34 },
   /** Hull radii the ship wins over the hold, ever faster. */
   creep: 0.9,
   /** How far it rears on its fire, in radians: the bells blow down at the pad. */
@@ -3497,7 +3497,8 @@ export class TitleStageScene {
     const astern = TOWARD_CAMERA - aim * Math.sign(THREE_QUARTER[this.selected]);
     const tail = LAUNCH.tail * HERO;
     const waited = smooth((flight - LAUNCH.cut) / (LAUNCH.hit - LAUNCH.cut));
-    const broad = viewport.compact && this.selected === 'hauler' ? LAUNCH.broad : 1;
+    const broad =
+      this.selected === 'hauler' ? LAUNCH.broad[viewport.compact ? 'compact' : 'wide'] : 1;
     const held: StagePose = {
       ...drifting,
       targetX: drifting.targetX + Math.cos(astern) * tail + shake * Math.sin(flight * 53),

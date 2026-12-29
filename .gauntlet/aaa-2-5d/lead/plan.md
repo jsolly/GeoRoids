@@ -2150,3 +2150,10 @@ Kept here as each last round reports, so that the joiner has them in one place.
   rocks alone leaned worse there (42 against 45 frames a second, long tasks 126 against 79 ms a second) inside a
   wide spread, so first-use hitches from the relief may be real. The break sound now leads the burst by the 84 ms
   the last crack holds: start it with the burst. `fireballFilm.ts` is deleted; joining no longer waits for it.
+- **Graphics time on phones is the join's main debt.** Round 9 joined (d2d4a933) against the round 8 preview
+  (36df0441), median of seven takes in Hauler flight on a Mac: 7.1 to 9.6 ms a frame at phone size, 10.4 to
+  10.95 ms on desktop. By pass on the phone: ground 2.4 to 3.55, contour 0.7 to 0.9, rock unchanged. A field of
+  rocks (one take only) went from 12.0 to 15.7. Goal for the final join: no dearer than round 8 plus 0.5 ms at phone
+  size. Measure with `harness/gpu-replay.mjs.txt` (whole frame and each pass, real GPU timer; copy it into a
+  private copy of the harness without the `.txt`, and read its takes with `gpu-replay-read.py.txt`). Start with the
+  ground pass in `src/rendering/gl/glShaders.ts`.

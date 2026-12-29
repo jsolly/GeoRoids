@@ -5,12 +5,13 @@
  * reads the same one to voice its stingers and pickups in the chord that is
  * sounding, so the two can never disagree.
  *
- * Four sections share one tempo and one family of keys, so any of them can follow any
+ * Five sections share one tempo and one family of keys, so any of them can follow any
  * other on a bar line:
  *
- *   explore  A minor, half time: open space and a slow tune
+ *   explore  A minor: open space, a light groove and a slow tune
  *   home     C major: the hearth in reach, and the game's motif sung out
- *   work     D minor: the groove of mining and hauling
+ *   work     D minor: the whole kit and the riff of mining
+ *   haul     D minor, half time: a heavy thing on a line, tightening as the furnace nears
  *   danger   E phrygian: every drum, a driving bass and a lead that never resolves
  *
  * Each is 64 s long, two eight-bar phrases of an A idea and two of a B idea, and each phrase is
@@ -40,15 +41,15 @@ export const CHORD_ROOTS: Record<ScoreChord, { root: number; minor: boolean }> =
   E: { root: 4, minor: false },
 };
 
-export const SCORE_SECTIONS = ['explore', 'home', 'work', 'danger'] as const;
+export const SCORE_SECTIONS = ['explore', 'home', 'work', 'haul', 'danger'] as const;
 export type ScoreSection = (typeof SCORE_SECTIONS)[number];
 
 /**
- * A phrase's layers. `core` is everything that belongs in the middle of the field (kick, bass,
- * snare), stored in mono; `bed` the harmony, the tune and the air round it; `lift` what the band
- * adds as the moment asks for more: flight, effort, the hearth coming close.
+ * A phrase's layers. `kit` is the drums (and a haul's bass), in the middle of the field and stored in
+ * mono; `bed` the bass, the harmony, the tune and the air round them; `lift` what the band
+ * adds as the moment asks for more: flight, effort, breaks in a row, the furnace coming close.
  */
-export const SCORE_LAYERS = ['core', 'bed', 'lift'] as const;
+export const SCORE_LAYERS = ['kit', 'bed', 'lift'] as const;
 export type ScoreLayer = (typeof SCORE_LAYERS)[number];
 
 type Bars = readonly [
@@ -81,6 +82,12 @@ export const SCORE_CHORDS: Record<ScoreSection, readonly [Bars, Bars, Bars, Bars
     ['Dm', 'Dm', 'Bb', 'C', 'Am', 'Am', 'Bb', 'C'],
     ['Bb', 'Bb', 'F', 'F', 'C', 'C', 'Dm', 'Dm'],
     ['Bb', 'F', 'C', 'Dm', 'Bb', 'F', 'G', 'Am'],
+  ],
+  haul: [
+    ['Dm', 'Dm', 'Bb', 'Bb', 'F', 'F', 'C', 'C'],
+    ['Dm', 'Dm', 'Bb', 'Bb', 'F', 'F', 'Am', 'Am'],
+    ['Bb', 'Bb', 'C', 'C', 'Dm', 'Dm', 'Dm', 'C'],
+    ['Bb', 'Bb', 'C', 'C', 'Am', 'Am', 'Dm', 'C'],
   ],
   danger: [
     ['Em', 'Em', 'F', 'F', 'Em', 'Em', 'G', 'F'],
@@ -134,72 +141,40 @@ interface PhrasePlan {
 /** How many drum fills there are to lead out of a phrase with. */
 export const SCORE_FILLS = 3;
 
+/** Eight bars with no drums: every pass has one, always the second half of an idea, so a section never opens on it. */
+const BREATHER: readonly Rest[] = [{ layer: 'kit', from: 0, to: 8 }];
+
 /**
- * The arrangement of each pass through a section's four phrases. The first plays everything; the
- * next ones take a layer away for a few bars, so the same writing is a drum break, a breakdown or a tune
+ * The arrangement of each pass through a section's four phrases: a breather somewhere in it, and in the later ones
+ * another layer away for a few bars, so the same writing is a drum break or a tune
  * left alone. With the fills on a cycle of their own, no pass sounds like another for over
- * three minutes.
+ * three minutes. A haul's breather is written into its last phrase, which keeps its bass.
  */
 const PASSES: Record<ScoreSection, ReadonlyArray<ReadonlyArray<readonly Rest[]>>> = {
   explore: [
-    [[], [], [], []],
-    [
-      [{ layer: 'core', from: 0, to: 4 }],
-      [{ layer: 'lift', from: 0, to: 4 }],
-      [{ layer: 'core', from: 0, to: 2 }],
-      [{ layer: 'core', from: 6, to: 8 }],
-    ],
-    [
-      [{ layer: 'lift', from: 0, to: 6 }],
-      [{ layer: 'core', from: 4, to: 6 }],
-      [{ layer: 'lift', from: 4, to: 8 }],
-      [{ layer: 'core', from: 0, to: 4 }],
-    ],
+    [[], [], [], BREATHER],
+    [[{ layer: 'lift', from: 0, to: 4 }], BREATHER, [], [{ layer: 'lift', from: 4, to: 8 }]],
+    [[{ layer: 'bed', from: 0, to: 2 }], [], [{ layer: 'lift', from: 0, to: 6 }], BREATHER],
   ],
   home: [
-    [[], [], [], []],
-    [
-      [{ layer: 'core', from: 0, to: 2 }],
-      [{ layer: 'lift', from: 4, to: 8 }],
-      [{ layer: 'core', from: 6, to: 8 }],
-      [{ layer: 'lift', from: 0, to: 4 }],
-    ],
-    [
-      [{ layer: 'lift', from: 0, to: 4 }],
-      [{ layer: 'core', from: 0, to: 2 }],
-      [{ layer: 'bed', from: 0, to: 2 }],
-      [{ layer: 'core', from: 6, to: 7 }],
-    ],
+    [[], [], [], BREATHER],
+    [[], BREATHER, [{ layer: 'lift', from: 4, to: 8 }], []],
+    [[{ layer: 'lift', from: 0, to: 4 }], [], [{ layer: 'bed', from: 0, to: 2 }], BREATHER],
   ],
   work: [
+    [[], [], [], BREATHER],
+    [[{ layer: 'bed', from: 0, to: 2 }], BREATHER, [], [{ layer: 'bed', from: 4, to: 6 }]],
+    [[{ layer: 'lift', from: 4, to: 8 }], [], [{ layer: 'bed', from: 0, to: 4 }], BREATHER],
+  ],
+  haul: [
     [[], [], [], []],
-    [
-      [{ layer: 'bed', from: 0, to: 2 }],
-      [{ layer: 'core', from: 6, to: 7 }],
-      [{ layer: 'lift', from: 0, to: 4 }],
-      [{ layer: 'bed', from: 4, to: 6 }],
-    ],
-    [
-      [{ layer: 'lift', from: 4, to: 8 }],
-      [{ layer: 'bed', from: 0, to: 4 }],
-      [{ layer: 'core', from: 0, to: 1 }],
-      [{ layer: 'lift', from: 0, to: 4 }],
-    ],
+    [[{ layer: 'bed', from: 0, to: 2 }], [], [{ layer: 'lift', from: 0, to: 4 }], []],
+    [[], [{ layer: 'lift', from: 4, to: 8 }], [], []],
   ],
   danger: [
-    [[], [], [], []],
-    [
-      [{ layer: 'lift', from: 0, to: 2 }],
-      [{ layer: 'core', from: 7, to: 7.5 }],
-      [{ layer: 'bed', from: 0, to: 2 }],
-      [{ layer: 'lift', from: 4, to: 6 }],
-    ],
-    [
-      [{ layer: 'bed', from: 4, to: 6 }],
-      [{ layer: 'lift', from: 0, to: 4 }],
-      [{ layer: 'core', from: 3.5, to: 4 }],
-      [{ layer: 'bed', from: 0, to: 2 }],
-    ],
+    [[], [], [], BREATHER],
+    [[{ layer: 'lift', from: 0, to: 2 }], BREATHER, [{ layer: 'bed', from: 0, to: 2 }], []],
+    [[{ layer: 'bed', from: 4, to: 6 }], [], [{ layer: 'kit', from: 3.5, to: 4 }], BREATHER],
   ],
 };
 

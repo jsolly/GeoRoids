@@ -398,6 +398,30 @@ function impactCrack(variant: number): Stereo {
 }
 
 /**
+ * The first 25 ms of anything that matters: a square slap of the whole band, from a fist at 170 Hz to grit at 9 kHz,
+ * pinned flat and then gone. It carries no tail and names no mineral; what it is laid over does. A blow that
+ * stands on it is several dB taller than its own body, so it is heard as struck and not as switched on.
+ */
+function impactFront(variant: number): Stereo {
+  const seed = 9050 + variant;
+  const hold = [0.013, 0.015, 0.012, 0.016][variant - 1] ?? 0.014;
+  const flat = (t: number) => Math.min(1, t / 0.0006) * Math.exp(-Math.max(0, t - hold) / 0.005);
+  return oneShot(0.09, seed, null, (bus, rng) => {
+    const slap = noise(0.09, rng);
+    filter(slap, 'highpass', 500, 0.7);
+    filter(slap, 'peak', 2600 + 300 * variant, 0.8, 7);
+    shape(saturate(slap, 4), flat);
+    mixStereo(bus, widen(slap, 0.25, seed), 0, 0.8);
+    const fist = oscillator(0.09, (t) => 120 + 160 * Math.exp(-t / 0.008), 'sine', 0.25);
+    shape(
+      saturate(fist, 3),
+      (t) => Math.min(1, t / 0.0008) * Math.exp(-Math.max(0, t - hold) / 0.012)
+    );
+    place(bus, fist, 0, 0.7, 0);
+  });
+}
+
+/**
  * The push of air under a hit. Short on purpose: it is gone within a fifth of
  * a second, so it weights the burst rather than sounding as a low note.
  */
@@ -416,7 +440,7 @@ function impactSub(variant: number): Stereo {
 
 /**
  * The drop under a towed rock's smash, and under nothing else: a sine falling
- * from 95 to 36 Hz over a third of a second and holding the floor for most of
+ * from 95 to 36 Hz over a third of a second and holding the floor for a fifth of
  * another, driven until its harmonics reach a small speaker.
  */
 function smashDrop(variant: number): Stereo {
@@ -430,7 +454,7 @@ function smashDrop(variant: number): Stereo {
       (t) =>
         (0.35 + 0.65 * Math.min(1, t / 0.035)) *
         Math.min(1, t / 0.0015) *
-        Math.exp(-Math.max(0, t - 0.14) / 0.3)
+        Math.exp(-Math.max(0, t - 0.07) / 0.2)
     );
     saturate(fall, 2.6);
     place(bus, fall, 0, 1, 0);
@@ -522,9 +546,8 @@ const COLLAPSE: Record<
 
 /**
  * The rock coming down after it breaks: a second and a half of pieces thrown
- * wide and tumbling, held almost level for the first half second so the break
- * is still speaking when a chip has long gone, then thinning out piece by
- * piece. Stone falls as knocks and gravel, metal clatters on its own plate, ice
+ * wide and tumbling, falling away from the first of them, so the break is a blow
+ * with a trail and never a block of noise. Stone falls as knocks and gravel, metal clatters on its own plate, ice
  * showers as splinters and crystal as chimes.
  */
 function rockCollapse(mineral: Mineral, variant: number): Stereo {
@@ -533,9 +556,7 @@ function rockCollapse(mineral: Mineral, variant: number): Stereo {
   const length = 1.55;
   return oneShot(length + 0.25, seed, { ...SMALL_ROOM, decay: 0.8, mix: 0.14 }, (bus, rng) => {
     const settle = (t: number) =>
-      Math.min(1, t / 0.03) *
-      (t < 0.5 ? 1 - 0.3 * (t / 0.5) : 0.7 * Math.exp(-(t - 0.5) / 0.3)) *
-      Math.max(0, 1 - (t / length) ** 6);
+      Math.min(1, t / 0.03) * Math.exp(-t / 0.34) * Math.max(0, 1 - (t / length) ** 6);
     const tumble = grain(length, 0.048, rng);
     const slide = noise(length, rng, 'pink');
     filter(
@@ -584,7 +605,7 @@ function rockCollapse(mineral: Mineral, variant: number): Stereo {
       // Thick at first, then each piece further from the last.
       at += 0.034 + 0.013 * k + rng.range(0, 0.02);
     }
-    setWidth(bus, 1.35);
+    setWidth(bus, 1.7);
   });
 }
 
@@ -615,8 +636,11 @@ function rockShatter(mineral: Mineral, variant: number): Stereo {
         place(bus, shimmer, 0.024 * k, 0.16, -pan);
       });
       const dust = crackle(0.5, 2600, rng);
-      filter(dust, 'highpass', 5200, 0.7);
-      mixStereo(bus, widen(shape(dust, strike(0.001, 0.07)), 1, seed), 0, 0.5);
+      filter(dust, 'highpass', 4600, 0.7);
+      mixStereo(bus, widen(shape(dust, strike(0.001, 0.1)), 1, seed), 0, 0.9);
+      const edge = noise(0.12, rng);
+      filter(edge, 'bandpass', 6400, 0.6);
+      mixStereo(bus, widen(saturate(shape(edge, strike(0.0005, 0.018)), 3), 0.8, seed + 8), 0, 0.8);
     });
   }
   return oneShot(mineral === 'rubble' ? 0.8 : 1.3, seed, SMALL_ROOM, (bus, rng) => {
@@ -648,6 +672,21 @@ function rockShatter(mineral: Mineral, variant: number): Stereo {
         shape(shard, strike(0.0004, rng.range(0.02, 0.05)));
         place(bus, shard, t, 0.34 * (1 - k / 15), rng.range(-0.95, 0.95));
       }
+      // What rings on is the pane's own note: three glass partials that hold still while the shards fall past them.
+      const ring = modes(
+        1.2,
+        [1, 1.62, 2.43].map((ratio, k) => ({
+          frequency: 2310 * tune * ratio,
+          gain: 0.5 - 0.12 * k,
+          decay: 0.34 - 0.07 * k,
+        })),
+        rng
+      );
+      mixStereo(bus, widen(ring, 0.8, seed + 7), 0.004, 0.75);
+      // And the first instant is all edge, 3-10 kHz.
+      const edge = noise(0.12, rng);
+      filter(edge, 'bandpass', 5600, 0.6);
+      mixStereo(bus, widen(saturate(shape(edge, strike(0.0005, 0.02)), 3), 0.8, seed + 8), 0, 0.9);
       const spray = crackle(0.5, 4200, rng);
       filter(spray, 'highpass', 4200, 0.7);
       mixStereo(bus, widen(shape(spray, strike(0.0008, 0.06)), 1, seed), 0, 0.7);
@@ -2589,8 +2628,9 @@ function engineLoop(heavy: boolean): Stereo {
     place(bus, partial, 0, (gain ?? 0) * 0.32, index % 2 === 0 ? -0.15 : 0.15);
   });
   const thrum = oscillator(render, base, 'saw', 0);
-  // Dark enough to leave everything above 400 Hz to the score's tune.
-  filter(thrum, 'lowpass', heavy ? 340 : 360, 0.9);
+  // Open to 800 Hz, so a phone still plays an engine and not only its air; the score's tune sits over that.
+  filter(thrum, 'lowpass', heavy ? 760 : 820, 0.8);
+  saturate(thrum, 1.6);
   // The Hauler chugs, seven strokes a second; the Scout's turbine only flutters.
   const stroke = (t: number) => Math.exp(-((t * 7) % 1) * 3.2);
   shape(
@@ -2628,8 +2668,10 @@ function engineLoop(heavy: boolean): Stereo {
 }
 
 /**
- * The Hauler's weight, under its engine while it pushes: big pistons at 45-90 Hz, seven strokes a
- * second, each with a knock at 200-500 Hz that a phone can play and a loose plate rattling after it.
+ * The Hauler's weight, under its engine while it pushes: big pistons, seven strokes a second, each
+ * a thump falling from 160 to 85 Hz, a knock at 200-500 Hz that a phone can play and a loose plate rattling
+ * after it. It plays for as long as the ship flies, so it stays out of the sub: held at 45 Hz it was
+ * 40% of all the sound in a cruise, and the score's kick and every impact had to be heard over it.
  */
 function engineHeftLoop(): Stereo {
   const seconds = 2;
@@ -2642,11 +2684,12 @@ function engineHeftLoop(): Stereo {
   };
   // Every other stroke is the heavier one, over fourteen strokes: a gait, not a buzz.
   const gait = (t: number) => (Math.floor(t * 7) % 2 === 0 ? 1 : 0.7);
+  const pistonHz = (t: number) => 85 + 75 * Math.exp(-((t * 7) % 1) * 7);
   const piston = sum(render, [
-    [oscillator(render, 45, 'sine', 0), 0.8],
-    [oscillator(render, 90, 'saw', 0.1), 0.35],
+    [oscillator(render, pistonHz, 'sine', 0), 0.8],
+    [oscillator(render, pistonHz, 'saw', 0.1), 0.3],
   ]);
-  filter(piston, 'lowpass', 190, 0.8);
+  filter(piston, 'lowpass', 320, 0.8);
   shape(piston, (t) => stroke(2)(t) * gait(t));
   place(bus, saturate(piston, 2.4), 0, 1, 0);
   const knock = noise(render, rng, 'pink');
@@ -2657,8 +2700,8 @@ function engineHeftLoop(): Stereo {
   filter(plate, 'bandpass', 1450, 3);
   shape(plate, (t) => stroke(11)(t + 0.05) * (0.4 + 0.6 * gait(t)));
   mixStereo(bus, widen(plate, 0.9, 14121), 0, 0.16);
-  filter(bus.left, 'highpass', 36, 0.7, 0, 2);
-  filter(bus.right, 'highpass', 36, 0.7, 0, 2);
+  filter(bus.left, 'highpass', 70, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 70, 0.7, 0, 2);
   return crossfadeLoop(bus, seconds);
 }
 
@@ -3127,6 +3170,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'hit-rubble': (v) => hit('rubble', v),
   'hit-crystal': (v) => hit('crystal', v),
   'impact-crack': (v) => impactCrack(v),
+  'impact-front': (v) => impactFront(v),
   'impact-sub': (v) => impactSub(v),
   'body-ice': (v) => impactBody('ice', v),
   'body-metal': (v) => impactBody('metal', v),

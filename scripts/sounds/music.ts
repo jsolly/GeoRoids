@@ -16,6 +16,7 @@ import {
   TITLE_BARS,
   TITLE_BPM,
 } from '../../src/audio/soundBank';
+import { clap, crash, kick, snare, tom } from './drums';
 import {
   eq,
   fadeTail,
@@ -44,22 +45,17 @@ import {
   bellVoice,
   boom,
   brassVoice,
-  clap,
-  crash,
   foldLoop,
   glassPluck,
   hits,
   hookVoice,
-  kick,
   type Note,
   padVoice,
   playPart,
   pump,
   riser,
-  snare,
   stabVoice,
   subVoice,
-  tom,
 } from './instruments';
 
 type StingerChord = (typeof STINGER_CHORDS)[number];

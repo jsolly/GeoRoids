@@ -142,7 +142,9 @@ export function playRockDestroyed(event: RockDestruction, now: number): void {
 }
 
 /** A rock that goes on the first shot breaks this far under one that was worked for, dB. */
-const ONE_SHOT_DB = -4.7;
+const ONE_SHOT_DB = -2.5;
+/** And a colossal rock's fall this far over an ordinary one: only it and a smash reach the ceiling, dB. */
+const COLOSSAL_DB = 5;
 /** Breaks of the pilot's own within this long (ms) of each other are a run. */
 const RUN_WITHIN_MS = 1100;
 /** Breaks after the first over which a run climbs to its top. */
@@ -169,7 +171,10 @@ function voiceOwnBreak(event: RockDestruction, intensity: number, delaySeconds: 
       rewardShift(readScoreChord(delaySeconds) ?? 'C') +
       (RUN_CHIME[run.count % RUN_CHIME.length] ?? 0) +
       (event.size < HIGH_CHIME_SIZE ? 12 : 0),
-    levelDb: (event.tough === true ? 0 : ONE_SHOT_DB) + RUN_STEP_DB * climbed,
+    levelDb:
+      (event.tough === true ? 0 : ONE_SHOT_DB) +
+      (event.size >= ROID.COLOSSAL_MIN_SIZE ? COLOSSAL_DB : 0) +
+      RUN_STEP_DB * climbed,
     delaySeconds,
   });
   noteRockBroken(event.size, delaySeconds);

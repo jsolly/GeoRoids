@@ -120,6 +120,7 @@ function lowEndFloor(
     'tow-latch',
     'tow-snap',
     'contour-lock',
+    'hangar-mass',
   ];
   return impacts.includes(id) ? IMPACT_FLOOR_HZ : LIGHT_FLOOR_HZ;
 }

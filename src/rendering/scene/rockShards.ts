@@ -71,13 +71,13 @@ const ROCK_SHARD = {
   trailSeconds: 0.34,
   trailLife: 0.3,
   /** Out of a fire, this many of the biggest pieces draw smoke after them: its puffs, the seconds they span, each one's life, and how far out (radii of the rock) the fire ends and the smoke begins. */
-  smoking: 8,
+  smoking: 6,
   smokes: 14,
   smokeSeconds: 0.6,
   smokeFrom: 1,
   /** A slab thrown out of a fire comes to rest at least this far (radii) from where it lay. */
   clears: 1.15,
-  smokeLife: 0.75,
+  smokeLife: 0.6,
   /** Shards start this high over the floor (in their radius) and sink to `liftEnd`. */
   liftStart: 0.45,
   liftEnd: 0.1,
@@ -417,7 +417,7 @@ export class RockShards {
       if (Math.hypot(x - from.x, y - from.y) < burstRadius(from.size) * ROCK_SHARD.smokeFrom) {
         continue;
       }
-      const thin = 1 - (0.5 * i) / smokes;
+      const thin = 1 - (0.72 * i) / smokes;
       particles.spawn({
         x: x + (this.random() - 0.5) * size * 0.4,
         y: y + (this.random() - 0.5) * size * 0.4,

@@ -41,9 +41,9 @@ const LOOK = {
    * It is one soft bright flame until `youth` of its life, hotter by `fed`; by `smothered` smoke has closed
    * over it from outside in, a front `front` radii deep.
    */
-  youth: [0.12, 0.32],
+  youth: [0.2, 0.4],
   fed: 0.08,
-  smothered: [0.16, 0.82],
+  smothered: [0.24, 0.86],
   front: 0.75,
   /** The heat that hides the smoke, young and old: between them smoke glows with the fire under it. */
   burns: [0.06, 0.4],

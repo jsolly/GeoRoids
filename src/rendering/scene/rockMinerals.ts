@@ -141,7 +141,7 @@ const SURFACES: readonly RockSurface[] = [
   // metal
   {
     identity: hexToRgb('#FDE68A'),
-    lit: [1.16, 0.77, 0.2],
+    lit: [0.96, 0.63, 0.16],
     deep: [0.17, 0.09, 0.018],
     litFrom: 0.36,
     litTo: 0.88,

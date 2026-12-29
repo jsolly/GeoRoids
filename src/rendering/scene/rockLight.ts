@@ -47,7 +47,7 @@ const GOLD = {
   /** Colors between the mineral's `deep` and `lit`, and where on the ramp each step runs. */
   bronze: [0.76, 0.38, 0.025] as Rgb,
   bronzeTo: 0.46,
-  gold: [1.02, 0.58, 0.08] as Rgb,
+  gold: [0.94, 0.53, 0.07] as Rgb,
   goldFrom: 0.42,
   goldTo: 0.78,
   paleFrom: 0.8,

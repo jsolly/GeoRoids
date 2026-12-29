@@ -14,7 +14,6 @@ import { rollTurn } from './rockBodies';
 import { ROCK_SHARD_VARIANTS, ROCK_WEDGE_VARIANTS, rockForms } from './rockForms';
 import { ROCK_MINERAL, type RockMineralId, rockSurface } from './rockMinerals';
 import { pushRock, type SceneFrame } from './sceneFrame';
-import type { Rgb } from './shading';
 
 /** How a break throws its shards and how they live. */
 const ROCK_SHARD = {
@@ -71,10 +70,6 @@ const ROCK_SHARD = {
   trail: 9,
   trailSeconds: 0.34,
   trailLife: 0.3,
-  /** Out of a fire a big chunk drags smoke as well: this many puffs over that many seconds. */
-  smokes: 9,
-  smokeSeconds: 0.62,
-  smokeLife: 1.4,
   /** Shards start this high over the floor (in their radius) and sink to `liftEnd`. */
   liftStart: 0.45,
   liftEnd: 0.1,
@@ -213,12 +208,10 @@ export class RockShards {
   /**
    * A rock broke at effects time `time`: throw 15-30 shards of mixed sizes from
    * all through its body, each `lead` seconds or less into its flight. The slabs
-   * its fissures had cut fly slowest and live longest, each off the way it lay,
-   * and out of a `fire` (its color) they drag smoke.
+   * its fissures had cut fly slowest and live longest, each off the way it lay.
    */
   shatter(
     rock: BrokenRock,
-    fire: Readonly<Rgb> | null,
     time: number,
     lead: number,
     obstacles: readonly ShardObstacle[],
@@ -278,9 +271,6 @@ export class RockShards {
       this.deflect(row, obstacles);
       if (i < mediumUntil) {
         this.trail(row, particles);
-      }
-      if (chunk && fire) {
-        this.smoke(row, fire, particles);
       }
     }
   }
@@ -386,40 +376,7 @@ export class RockShards {
     }
   }
 
-  /** Burning smoke a big chunk drags out of the fire: each puff lit as the chunk passes, then left hanging. */
-  private smoke(index: number, fire: Readonly<Rgb>, particles: ParticleRing): void {
-    const d = this.rows;
-    const o = index * SHARD_FLOATS;
-    const size = d[o + 8] as number;
-    for (let i = 1; i <= ROCK_SHARD.smokes; i++) {
-      const share = i / ROCK_SHARD.smokes;
-      const age = share * ROCK_SHARD.smokeSeconds;
-      if (age >= (d[o + 7] as number)) {
-        return;
-      }
-      const slowed = Math.exp(-ROCK_SHARD.drag * age) * 0.18;
-      const thick = size * (0.75 - 0.3 * share) * (0.8 + 0.4 * this.random());
-      particles.spawn({
-        x: particlePositionAt(d[o] as number, d[o + 2] as number, ROCK_SHARD.drag, age),
-        y: particlePositionAt(d[o + 1] as number, d[o + 3] as number, ROCK_SHARD.drag, age),
-        vx: (d[o + 2] as number) * slowed + (this.random() - 0.5) * 16,
-        vy: (d[o + 3] as number) * slowed + (this.random() - 0.5) * 16,
-        t0: (d[o + 6] as number) + age,
-        life: ROCK_SHARD.smokeLife * (0.75 + 0.5 * this.random()),
-        size0: thick,
-        size1: thick * 1.9,
-        r: fire[0],
-        g: fire[1],
-        b: fire[2],
-        a: 0.9 - 0.3 * share,
-        kind: PARTICLE_KIND.blaze,
-        drag: 1.6,
-        seed: this.random(),
-      });
-    }
-  }
-
-  /** A big chunk's last moment: it falls to crumbs in a puff of its own dust. */
+  /** A big chunk's last moment: it falls to crumbs in a thin breath of its own dust. */
   private crumble(o: number, x: number, y: number, frame: SceneFrame): void {
     const d = this.rows;
     const mineral = d[o + 9] as RockMineralId;
@@ -458,13 +415,13 @@ export class RockShards {
         vx: Math.cos(angle) * 16,
         vy: Math.sin(angle) * 16,
         t0: frame.time,
-        life: 0.5 + 0.4 * this.random(),
-        size0: size * 0.4,
-        size1: size * 1.1,
+        life: 0.4 + 0.3 * this.random(),
+        size0: size * 0.3,
+        size1: size * 0.8,
         r: tint[0] * lit,
         g: tint[1] * lit,
         b: tint[2] * lit,
-        a: 0.4,
+        a: 0.2,
         kind: PARTICLE_KIND.dust,
         drag: 1.4,
         seed: this.random(),

@@ -5,6 +5,7 @@
  */
 
 import { BURST_LIGHT_GLSL } from '../scene/burstLights';
+import { FIREBALL_GLSL, FIREBALL_VERTEX_GLSL } from '../scene/fireballs';
 import {
   CONTOUR_INK,
   CONTOUR_LOCK_GLSL,
@@ -22,7 +23,12 @@ import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../s
 import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headlights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
-import { GLINT_WINK_GLSL, PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
+import {
+  CINDER_GLSL,
+  GLINT_WINK_GLSL,
+  PARTICLE_KIND,
+  PARTICLE_MOTION_GLSL,
+} from '../scene/particles';
 import { PUFF_ACROSS, PUFF_DOWN, PUFF_FLUNG, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
@@ -611,11 +617,15 @@ flat out float v_stretch;
 flat out vec2 v_axis;
 out vec2 v_puff; // where on the tile of puffs
 flat out vec2 v_away; // the way it was thrown
+flat out vec4 v_film; // a fireball's frame, the share of the next, and how much of each its quad spans
+flat out vec2 v_cast; // which blast it plays, and its mirroring
 uniform bool u_low; // the puffs, which lie under every body, or all the rest
 ${PARTICLE_MOTION_GLSL}
+${CINDER_GLSL}
+${FIREBALL_VERTEX_GLSL}
 void main() {
   float age = u_time - p_b.x;
-  bool low = p_d.x == ${PARTICLE_KIND.dust}.0 || p_d.x == ${PARTICLE_KIND.blaze}.0;
+  bool low = p_d.x == ${PARTICLE_KIND.dust}.0 || p_d.x == ${PARTICLE_KIND.blaze}.0 || p_d.x == ${PARTICLE_KIND.fireball}.0;
   if (age < 0.0 || age > p_b.y || p_b.y <= 0.0 || low != u_low) { ${OFFSCREEN} }
   float progress = age / p_b.y;
   float drag = p_d.y;
@@ -626,14 +636,32 @@ void main() {
     vec2 normal = launch > 1e-3 ? vec2(-p_a.w, p_a.z) / launch : vec2(0.0, 1.0);
     position += normal * particleCurl(p_d.z, p_d.w, age, progress);
   }
+  float streak = 0.035;
+  if (p_d.x == ${PARTICLE_KIND.cinder}.0) {
+    float swerve = cinderSwerve(p_d.w, progress);
+    vec2 flown = position - p_a.xy;
+    position = p_a.xy + cos(swerve) * flown + sin(swerve) * vec2(-flown.y, flown.x);
+    velocity = cos(2.0 * swerve) * velocity + sin(2.0 * swerve) * vec2(-velocity.y, velocity.x);
+    streak *= cinderStreak(p_d.w);
+  }
   float size = particleSize(p_b.z, p_b.w, progress);
   vec2 axis = vec2(1.0, 0.0);
   vec2 extent = vec2(size);
   v_stretch = 1.0;
-  if (p_d.x == ${PARTICLE_KIND.spark}.0) {
+  v_film = vec4(0.0);
+  v_cast = vec2(0.0);
+  if (p_d.x == ${PARTICLE_KIND.fireball}.0) {
+    vec3 role = fireballCast(p_d.w);
+    vec4 film = fireballFrame(role.x, progress);
+    float reach = mix(film.z, film.w, film.y);
+    axis = vec2(cos(role.y), sin(role.y));
+    extent = vec2(size * reach);
+    v_film = vec4(film.xy, reach / film.zw);
+    v_cast = role.xz;
+  } else if (p_d.x == ${PARTICLE_KIND.spark}.0 || p_d.x == ${PARTICLE_KIND.cinder}.0) {
     float speed = length(velocity);
     axis = speed > 1e-3 ? velocity / speed : vec2(1.0, 0.0);
-    extent = vec2(size + speed * 0.035, size);
+    extent = vec2(size + speed * streak, size);
     v_stretch = extent.x / extent.y;
   } else {
     float spin = p_d.w * 6.2831853 + age * (fract(p_d.w * 7.0) - 0.5) * 1.5;
@@ -667,9 +695,12 @@ flat in float v_stretch;
 flat in vec2 v_axis;
 in vec2 v_puff;
 flat in vec2 v_away;
+flat in vec4 v_film;
+flat in vec2 v_cast;
 uniform sampler2D u_puffs;
 out vec4 outColor;
 ${PUFF_GLSL}
+${FIREBALL_GLSL}
 ${GLINT_WINK_GLSL}
 void main() {
   float kind = v_kind.x;
@@ -682,6 +713,12 @@ void main() {
     float m = max(0.0, 1.0 - length(q));
     m *= m;
     c = mix(vec3(1.0, 0.93, 0.75), v_color.rgb, smoothstep(0.0, 0.45, f)) * m * (1.0 - f) * v_color.a;
+  } else if (kind == ${PARTICLE_KIND.cinder}.0) {
+    // Sharp at its head and thinning out behind, white before it cools to its color.
+    vec2 q = vec2(max(abs(v_uv.x) * v_stretch - (v_stretch - 1.0), 0.0), v_uv.y);
+    float m = max(0.0, 1.0 - length(q));
+    float tail = mix(0.12, 1.0, smoothstep(-1.0, 0.9, v_uv.x));
+    c = mix(v_color.rgb, vec3(1.5, 1.42, 1.25), exp(-4.5 * f)) * m * m * tail * (1.0 - f * f) * v_color.a;
   } else if (kind == ${PARTICLE_KIND.fire}.0) {
     float m = smoothstep(1.0, 0.0, r);
     m *= m * (0.8 + 0.2 * sin(v_uv.x * 7.0 + v_kind.w * 40.0) * sin(v_uv.y * 6.0 + v_kind.w * 23.0));
@@ -699,6 +736,19 @@ void main() {
     vec2 n = heap.rg * 2.0 - 1.0;
     n = v_axis * n.x + side * n.y;
     vec4 light = puffAt(n, heap.b, heap.a, f, kind == ${PARTICLE_KIND.blaze}.0 ? 1.0 : 0.0, v_color.rgb, v_away) * v_color.a;
+    c = light.rgb;
+    a = light.a;
+  } else if (kind == ${PARTICLE_KIND.fireball}.0) {
+    vec2 at = v_uv * vec2(v_cast.y, 1.0);
+    vec3 body;
+    vec3 next;
+    vec2 slant;
+    vec2 slantNext;
+    fireballTexel(v_cast.x, v_film.x, at * v_film.z, body, slant);
+    fireballTexel(v_cast.x, v_film.x + 1.0, at * v_film.w, next, slantNext);
+    slant = mix(slant, slantNext, v_film.y) * vec2(v_cast.y, 1.0);
+    slant = v_axis * slant.x + vec2(-v_axis.y, v_axis.x) * slant.y;
+    vec4 light = fireballAt(mix(body, next, v_film.y), slant, f, v_color.rgb) * v_color.a;
     c = light.rgb;
     a = light.a;
   } else if (kind == ${PARTICLE_KIND.flash}.0) {

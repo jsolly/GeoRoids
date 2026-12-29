@@ -13,6 +13,7 @@ import { type GlFrameStats, GlSceneRenderer } from './gl/glSceneRenderer';
 import { QualityGovernor } from './qualityGovernor';
 import { CanvasSceneRenderer } from './scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from './scene/canvasStyle';
+import { fetchFireballs, unpackFireballs } from './scene/fireballFilm';
 import { type SceneCapacity, type SceneDroppedRows, SceneFrame } from './scene/sceneFrame';
 
 export type WorldBackend = 'webgl2' | 'canvas2d';
@@ -68,12 +69,19 @@ export class WorldRenderer {
   private droppedReported = false;
   /** Whether the programs have been drawn once at a real size (see `warmOnce`). */
   private warmed = false;
+  /**
+   * Settles once the fireballs' film has arrived (and sits on the graphics card), so the first
+   * rock that breaks never waits for it; without it blasts are only sparks and rubble.
+   */
+  readonly filmed: Promise<void>;
+  private film: Blob | null = null;
   private readonly onLost = (event: Event): void => {
     // Without preventDefault the browser never offers a restore.
     event.preventDefault();
     this.contextLost = true;
     this.losses += 1;
     logger.warn('RENDER', 'WebGL2 context lost; painting the world with the Canvas 2D twin');
+    void this.showFilm();
   };
   private readonly onRestored = (): void => {
     this.restores += 1;
@@ -85,9 +93,21 @@ export class WorldRenderer {
     this.createGl();
   };
 
+  private readonly onFilmFailed = (error: unknown): void => {
+    logger.error(
+      'RENDER',
+      'Fireballs failed to load; rocks will break without them',
+      boundedDiagnosticError(error, 'Unknown download failure')
+    );
+  };
+
   constructor(phone: boolean) {
     this.phone = phone;
     this.frame = new SceneFrame(sceneCapacity(phone));
+    this.filmed = fetchFireballs().then((film) => {
+      this.film = film;
+      return this.showFilm();
+    }, this.onFilmFailed);
   }
 
   /** Attach to the world canvas; `null` (or a forced twin) paints into the HUD canvas instead. */
@@ -116,6 +136,25 @@ export class WorldRenderer {
         'WebGL2 world renderer unavailable; using the Canvas 2D twin',
         boundedDiagnosticError(error, 'Unknown browser failure')
       );
+    }
+    void this.showFilm();
+  }
+
+  /** Hand the fireballs' film, once it has arrived, to the renderer that draws now. */
+  private async showFilm(): Promise<void> {
+    if (!this.film) {
+      return;
+    }
+    try {
+      const sheet = await unpackFireballs(this.film);
+      if (this.gl && !this.contextLost) {
+        this.gl.takeFireballs(sheet);
+        sheet.close();
+      } else {
+        this.twin.takeFireballs(sheet);
+      }
+    } catch (error) {
+      this.onFilmFailed(error);
     }
   }
 

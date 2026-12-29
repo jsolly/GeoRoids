@@ -179,9 +179,9 @@ const DENSE_SHARD_MASS = 0.5;
 
 /**
  * A break's payoff is a splinter of its rock, cut and lit like the rock it came
- * from, burning in its seams over a pool of its own light.
+ * from, wearing its rim and no other, over a pool of its own light.
  */
-const NUGGET = { damage: 0.55, heat: 0.22, halo: 0.75, haloReach: 2.6 } as const;
+const NUGGET = { damage: 0.2, heat: 0.08, halo: 0.85, haloReach: 2.9 } as const;
 
 function emitNugget(
   frame: SceneFrame,
@@ -240,8 +240,8 @@ function emitBlastFront(frame: SceneFrame, x: number, y: number, reach: number, 
   }
   const left = 1 - age;
   const radius = reach * (1 - 0.75 * left ** 3);
-  BLAST_RING.halfWidth = 0.4 + 2 * left;
-  BLAST_RING.alpha = 0.9 * left;
+  BLAST_RING.halfWidth = 0.4 + 0.9 * left;
+  BLAST_RING.alpha = 0.6 * left ** 1.5;
   const step = (Math.PI * 2) / BLAST_SEGMENTS;
   for (let i = 0; i < BLAST_SEGMENTS; i++) {
     const a = i * step;

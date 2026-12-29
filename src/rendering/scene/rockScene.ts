@@ -16,11 +16,10 @@ import { SHADING } from './shading';
 /** Rocks float this high over the floor (in units of their radius), growing with size. */
 const ROCK_LIFT = { min: 0.17, range: 0.12, fullRadius: 84 } as const;
 /**
- * A flying piece that still hurts: it burns along its rim for as long as it flies, between these
- * heats, inside a heavy black outline this share of its radius wide. Debris that only looks like
- * one has neither.
+ * A flying piece that still hurts: it burns for as long as it flies, between these heats, over a pool of
+ * its own light this far across (radii). Debris that only looks like one has neither.
  */
-const ROCK_THREAT = { heat: [0.42, 0.7], beats: 3, outline: 0.1 } as const;
+const ROCK_THREAT = { heat: [0.4, 0.75], beats: 3, glow: 2.3, alpha: 1.1 } as const;
 
 interface MineralRock {
   x: number;
@@ -126,8 +125,7 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
   // A blow punches the body a few percent smaller, then it recoils: only ever inward. The
   // trembling of a rock about to go takes the room it needs the same way.
   const shake = rock.still === true ? 0 : rockFailing(rock.damage) * ROCK_LIGHT.failTremble;
-  const shrunk =
-    (1 - (pose?.punch ?? 0)) * (1 - shake) * (rock.threat === true ? 1 - ROCK_THREAT.outline : 1);
+  const shrunk = (1 - (pose?.punch ?? 0)) * (1 - shake);
   const size = rock.size * shrunk;
   const form = mineralRockForm(rock);
   const scorch = pose?.scorch ?? 0;
@@ -150,17 +148,12 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
     rock.y +
     rock.size * (shake * Math.sin(beats * 23 + rock.seed * 2) * 0.7 - pressed * (pose?.pushY ?? 0));
   if (rock.threat === true) {
-    // The outline is the piece's own shadow shape at its hit size, the lit piece a little inside
-    // and over it.
-    pushRock(frame, x, y, size / (1 - ROCK_THREAT.outline), turn, {
-      form,
-      mineral,
-      seed: rock.seed,
-      glow: 0,
-      lift: 0,
-      damage: 0,
-      heat: -1,
-      alpha: rock.alpha ?? 1,
+    pushLine(frame, 'floor', x, y, x, y, {
+      color: surface.veinColor,
+      halfWidth: 0,
+      glow: rock.size * ROCK_THREAT.glow,
+      alpha: ROCK_THREAT.alpha * heat * (rock.alpha ?? 1),
+      occlusion: 0,
     });
   }
   pushRock(frame, x, y, size, turn, {

@@ -56,7 +56,7 @@ const LEAD = 0.9;
 /** A pose this far (radians) from the last one written was no roll, and says nothing of where the rock turns next. */
 const ROLL = 0.2;
 /** Damage stages: chunks lost. */
-const ROCK_WEAR_STAGES = [0.26, 0.56, 0.8] as const;
+const ROCK_WEAR_STAGES = [0.24, 0.48, 0.78] as const;
 
 /** Chunks a rock has lost at 0..1 `damage`. */
 export function rockWearStage(damage: number): number {

@@ -17,6 +17,7 @@
  */
 
 import { GpuResources } from '../gpuResources';
+import { FIREBALL_SHEET } from '../scene/fireballs';
 import { floorGrainTile, GRAIN_SIZE } from '../scene/floorGrain';
 import {
   CONTOUR_INK,
@@ -211,7 +212,7 @@ export class GlSceneRenderer {
   >;
   private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
-  private readonly particle: Program<'u_view' | 'u_time' | 'u_low' | 'u_puffs'>;
+  private readonly particle: Program<'u_view' | 'u_time' | 'u_low' | 'u_puffs' | 'u_fireballs'>;
   private readonly ribbon: Program<'u_view'>;
   private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
   private readonly blur: Program<'u_source' | 'u_direction'>;
@@ -239,6 +240,8 @@ export class GlSceneRenderer {
   private readonly atlas: WebGLTexture;
   private readonly grain: WebGLTexture;
   private readonly puffs: WebGLTexture;
+  /** The film of the fireballs: empty, so none shows, until it has been fetched. */
+  private readonly fireballs: WebGLTexture;
   private readonly heroes: HeroHulls;
   private readonly contourArray: WebGLVertexArrayObject;
   private readonly contourBuffer: WebGLBuffer;
@@ -365,6 +368,7 @@ export class GlSceneRenderer {
       'u_time',
       'u_low',
       'u_puffs',
+      'u_fireballs',
     ]);
     this.ribbon = this.link(RIBBON_VERTEX_SHADER, RIBBON_FRAGMENT, ['u_view']);
     this.bright = this.link(FULLSCREEN_VERTEX, BRIGHT_FRAGMENT, [
@@ -443,6 +447,10 @@ export class GlSceneRenderer {
     );
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+    this.fireballs = owner.texture(FIREBALL_SHEET.width, FIREBALL_SHEET.height, gl.R8);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
     const corners = owner.buffer();
@@ -536,6 +544,24 @@ export class GlSceneRenderer {
       targetBytes: 0,
       heroTiles: 0,
     };
+  }
+
+  /** Put the fireballs' film on the graphics card; until then their blasts show no fire. */
+  takeFireballs(film: ImageBitmap): void {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.fireballs);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      FIREBALL_SHEET.width,
+      FIREBALL_SHEET.height,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      film
+    );
   }
 
   isContextLost(): boolean {
@@ -1163,6 +1189,9 @@ export class GlSceneRenderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.puffs);
     gl.uniform1i(pu.u_puffs as WebGLUniformLocation, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.fireballs);
+    gl.uniform1i(pu.u_fireballs as WebGLUniformLocation, 1);
     gl.bindVertexArray(this.particleArray);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.particleCapacity);
   }

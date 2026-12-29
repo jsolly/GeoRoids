@@ -301,8 +301,8 @@ export const ROCK_LIGHT = {
   /** Light thrown on a face lifts its brightest channel no higher: it keeps its mineral's hue. */
   thrownPeak: 1.15,
   /** Nor past this many times what it was, plus a little: a rock lit by a blow keeps its dark side. */
-  thrownLift: 1.7,
-  thrownFloor: 0.2,
+  thrownLift: 2.1,
+  thrownFloor: 0.42,
   /** The pit it leaves glows, cooling, for `scorchMs`. */
   scorchMs: 880,
   scorchSize: 0.02,
@@ -350,7 +350,7 @@ export const ROCK_LIGHT = {
   /** A hit lights a halo this bright round any rock at full flash. */
   flashHalo: 0.7,
   /** Light from a burst nearby, on faces turned toward it, at the body's own color. */
-  burstGain: 1.7,
+  burstGain: 2.6,
   /** A burst shines from this high over the floor, in world units. */
   burstHeight: 34,
 } as const;

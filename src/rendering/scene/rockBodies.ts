@@ -579,7 +579,7 @@ function cutCrystal(cut: BodyCutter): void {
     }
   } else if (family === 3) {
     // A geode: a cracked half shell of dark stone, points bursting out of its open side.
-    const shell = cut.boulder([a[0] * -0.2, a[1] * -0.2, a[2] * -0.2], 0.72, 10, ROCK_MATRIX_TAG);
+    const shell = cut.boulder([a[0] * -0.2, a[1] * -0.2, a[2] * -0.2], 0.58, 10, ROCK_MATRIX_TAG);
     shell.axis = a;
     shell.faces.push(cut.face(a, 0, ROCK_MATRIX_TAG + 0.5));
     const turn = cut.random() * TAU;
@@ -589,8 +589,11 @@ function cutCrystal(cut: BodyCutter): void {
       const out = i % 2 ? cut.between(0.7, 1) : cut.between(1.6, 3);
       grow(mix3(a, 1, b, Math.cos(angle) * out, c, Math.sin(angle) * out), i % 2 ? 0.86 : 1, 0.29);
     }
-    // One has grown right through the back of it.
-    grow(mix3(a, -1, b, Math.cos(turn) * 0.7, c, Math.sin(turn) * 0.7), 1, 0.27);
+    // Four have grown right through the back of it.
+    for (let i = 0; i < 4; i++) {
+      const angle = turn + (i / 4) * TAU + cut.between(-0.2, 0.2);
+      grow(mix3(a, -1, b, Math.cos(angle) * 0.9, c, Math.sin(angle) * 0.9), i % 2 ? 0.84 : 1, 0.29);
+    }
   } else {
     // Blades crossing in one plane: a star from one side, a fin from the other.
     const turn = cut.random() * TAU;
@@ -920,7 +923,7 @@ const SHEAR_SALT = 42_000;
 /** Points gone from a crystal at each damage stage. */
 const CRYSTAL_SNAPPED = [0, 3, 6, 9] as const;
 /** How thick a slab metal loses with each chunk, off every side one was torn from. */
-const METAL_SHEARED = [0, 0.16, 0.24, 0.32] as const;
+const METAL_SHEARED = [0, 0.25, 0.32, 0.36] as const;
 /** Where each lost chunk sat, round from the side the rock was first struck, and how far fore or aft. */
 const BITES = [
   { round: 0, lean: 0 },

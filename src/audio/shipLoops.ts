@@ -167,19 +167,25 @@ const CLOSING_FROM = 0.25;
 
 /**
  * Frames until a body moving at `v` relative to a spot `d` away comes within
- * `reach` of it on a straight course, or null when it never does.
+ * `reach` of it on a straight course, or null when it never does. A course that passes within `graze` counts
+ * too, as a contact where it comes nearest.
  */
-function framesToContact(d: Position, v: Position, reach: number): number | null {
+function framesToContact(
+  d: Position,
+  v: Position,
+  reach: number,
+  graze: number = reach
+): number | null {
   const speedSquared = v.x * v.x + v.y * v.y;
   if (speedSquared < (CLOSING_FROM * SHIP.MAX_VELOCITY) ** 2) {
     return null;
   }
   const along = (d.x * v.x + d.y * v.y) / speedSquared;
   const missSquared = d.x * d.x + d.y * d.y - along * along * speedSquared;
-  if (along <= 0 || missSquared > reach * reach) {
+  if (along <= 0 || missSquared > graze * graze) {
     return null;
   }
-  return Math.max(0, along - Math.sqrt((reach * reach - missSquared) / speedSquared));
+  return Math.max(0, along - Math.sqrt(Math.max(0, reach * reach - missSquared) / speedSquared));
 }
 
 /**
@@ -281,8 +287,8 @@ function updateBreakHole(ship: LocalShip | null, rocks: readonly PassingRock[]):
   }
 }
 
-/** A swing's curve bends the course a little, so a near miss by this share of the reach still counts. */
-const SMASH_REACH = 1.25;
+/** A swing's curve bends the course a little, so a course that passes within this share of the reach still counts. */
+const SMASH_GRAZE = 1.25;
 /** The rock the last hole was for; it is not made twice for one approach. */
 let holedFor: string | null = null;
 
@@ -293,10 +299,12 @@ function updateSmashHole(cargo: Cargo | null, rocks: readonly PassingRock[]): vo
     if (cargo === null || rock.position === cargo.position) {
       continue;
     }
+    const reach = rock.r + cargo.r;
     const frames = framesToContact(
       { x: rock.position.x - cargo.position.x, y: rock.position.y - cargo.position.y },
       { x: cargo.velocity.x - rock.velocity.x, y: cargo.velocity.y - rock.velocity.y },
-      (rock.r + cargo.r) * SMASH_REACH
+      reach,
+      reach * SMASH_GRAZE
     );
     if (frames !== null && frames <= (target?.frames ?? HOLE_FRAMES)) {
       target = { id: rock.id, frames };

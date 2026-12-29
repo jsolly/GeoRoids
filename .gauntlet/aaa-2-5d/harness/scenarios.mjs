@@ -253,9 +253,9 @@ function haulScene(layout, cargo, extra = []) {
 }
 
 /**
- * A rock a wingman mines for the whole clip without breaking it. It has to be metal: any other
- * mineral below the colossal size (90) breaks on its first bolt, whatever its health
- * (`takesManyLaserHits` in shared/asteroidScale.ts).
+ * A rock a wingman mines for the whole clip without breaking it. Metal spends health
+ * hit by hit at any size; other minerals do in some sizes only (`takesManyLaserHits` in
+ * shared/asteroidScale.ts).
  */
 function wingRock(name, at, look = 0) {
   return { name, material: 'metal', size: 26, look, spin: 0.006, health: 100_000, at };
@@ -489,6 +489,58 @@ export const scenarios = {
           preview: 'preview',
           swapped: 'swapped',
           reassembled: 'reassembled',
+        },
+      },
+    ],
+  },
+
+  'hangar-launch': {
+    description:
+      'Fit the Torch and the Bastion in the title hangar, seat, launch: the ship built, then flown.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 1200 },
+      {
+        action: 'refitAndLeave',
+        modules: [
+          ['engine', 'engine-torch'],
+          ['hull', 'frame-bastion'],
+        ],
+        captures: { last: 'hangar-last' },
+      },
+      { action: 'joinCrew', skipFlyIn: false },
+      { action: 'capture', name: 'play-first' },
+      { action: 'wait', ms: 1000 },
+      { action: 'capture', name: 'play-later' },
+      { action: 'wait', ms: 1000 },
+    ],
+  },
+
+  'hangar-docked': {
+    description:
+      'Docked at Town Square, a Hauler opens the hangar in play, fits three modules and flies off.',
+    observerKit: 'hauler',
+    pilots: 1,
+    stage: (layout) => ({ ...openScene(layout), observer: { x: 0, y: 120 } }),
+    steps: [
+      { action: 'capture', name: 'docked' },
+      {
+        action: 'refitAndLeave',
+        docked: true,
+        modules: [
+          ['engine', 'engine-torch'],
+          ['laser', 'laser-lance'],
+          ['hull', 'frame-bastion'],
+        ],
+        captures: {
+          engine: 'fitted-engine',
+          laser: 'fitted-laser',
+          hull: 'fitted-hull',
+          last: 'hangar-last',
+          left: 'play-first',
+          later: 'play-later',
         },
       },
     ],
@@ -737,7 +789,7 @@ export const scenarios = {
           size,
           look,
           spin: 0.004,
-          // Metal alone spends health hit by hit; the others break on their first bolt.
+          // Metal goes in three bolts here; the others take as many as their size asks for.
           ...(material === 'metal' ? { health: 60 } : {}),
           at,
         })),
@@ -1238,6 +1290,41 @@ export const scenarios = {
       { action: 'cruise', ms: 4000, radius: 320 },
       { action: 'wreck', pilot: 'Lyra' },
       { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 700, name: 'lost-far' }] },
+    ],
+  },
+
+  'hud-edge': {
+    description:
+      'Three crewmates off the same edge of the screen: Orion badly hurt, Lyra whole and Draco just ' +
+      'destroyed, so three marks want one place, at five screen sizes. Record it on the desktop profile: a ' +
+      'stepped phone keeps its own size.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout', 'scout'],
+    pilots: 4,
+    stage: (layout) => ({
+      observer: layout.at(0),
+      // Off every one of the five screens, and near enough that the radar shows a wreck there.
+      wingmen: [layout.at(860, 60), layout.at(930, 0), layout.at(840, -70)],
+      rocks: ring(layout.at(0), 420, 7),
+      hulls: { Orion: 0.2 },
+      holdField: true,
+    }),
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: false },
+      { action: 'waitVulnerable' },
+      { action: 'capture', name: 'crew' },
+      { action: 'wreck', pilot: 'Draco' },
+      {
+        action: 'resize',
+        settleMs: 500,
+        sizes: [
+          ['portrait', 390, 844],
+          ['se', 375, 667],
+          ['small', 360, 640],
+          ['landscape', 844, 390],
+          ['desktop', 1440, 900],
+        ],
+      },
     ],
   },
 

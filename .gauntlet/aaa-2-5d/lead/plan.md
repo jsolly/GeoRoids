@@ -2161,3 +2161,38 @@ Kept here as each last round reports, so that the joiner has them in one place.
   that still uses it. The launch swell and the title's flash share `LAUNCH_SWELL_SECONDS` in
   `src/audio/soundBank.ts`; if the title's round 12 moved the landing, set `LAUNCH_CLOUD_SECONDS` to match and
   render that sound again. Its scenarios ran before its last two level changes.
+
+## The ride wave is approved (045ef0a2)
+
+A fresh reviewer: "Riding is fun now, and it was not before." Two hundred rides: median 3.9 s before, 12.8 s now; under
+1 s 22 before, none now; first presses refused 11 of 200, always for a rock. The lead accepts those refusals: they are
+the price of no ride that dies at birth.
+
+One bounded round runs on top (`gauntlet-ride-crew`): a gentle brush with a crewmate no longer ends a ride, and the red
+line tells the truth while Brake is held. If it is not approved, 045ef0a2 ships as it is.
+
+Known limits: in the thickest belt rides last about 2.5 s and a press can be refused many times running; a small rock
+sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for a line costs up to 12 ms at worst.
+
+## Final scores of the last rounds
+
+| Piece | Last round | Blind sets won | Wow | Head |
+| --- | --- | --- | --- | --- |
+| Ships | 16 | 6 of 12, 1 more tied | 7 | b9ece270 |
+| Rocks | 14 | 7 of 12, 1 more tied | 7.5 | 29fedab3 |
+
+**Ships: ship as they are, with one tone pass in the final join, no new models.** Every close-up still they lost,
+they lost on lit metal: level or at rest a hull is one even mid tone. In the coherence pass, on material and light
+settings only: near-black recesses between modules, a light side and a shadow side at zero roll, the even bright
+outline turned into a rim on the side away from the key light, a brighter nozzle core at idle, and a burst never
+drawn over the local hull. Take it only if side by side pictures at play size are plainly better; otherwise leave it.
+
+Known limits: teal pilot over teal contours; overlapping crew ships merge; the blue crewmate is the weakest color.
+
+**Rocks: ship as they are, with one smoke pass in the final join.** The minerals, the hits and the damage states won;
+the fire and the surfaces of gold and rubble in close-ups lost. In the coherence pass, on effect settings only: smoke
+that thins and tears apart instead of standing as a hard brown ball for a second, and no flash, fire or smoke drawn
+over the local ship (the ships' critic asked for the same: one rule for both).
+
+Known limits: some gold reads as crumpled foil with a black shadow side; some large crystals have one flat dark face;
+small ice is hard to see on cyan ground; the smash fireball has a cartoon edge.

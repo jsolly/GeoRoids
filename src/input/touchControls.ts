@@ -15,7 +15,7 @@ import {
   setActionStateListener,
 } from './controlSources';
 import { FirePress } from './firePress';
-import { reconcilePlayerInput, togglePlayerContourLock, turnsAwayFrom } from './keybindings';
+import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
 import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter } from './pointerSteering';
 import { readToolCycleNotice } from './toolCycleNotice';
@@ -82,8 +82,8 @@ type Gesture = {
   /** A second finger, a menu or a wreck came in between: lifting this one is no tap or flick. */
   steersOnly: boolean;
   /**
-   * Where the finger was when cargo stopped the ship at a furnace, until it moves to turn the ship
-   * or the stop ends: the turn it was still making must not take the ship off again.
+   * Where the finger was when cargo stopped the ship at a furnace, until the ship leaves: the turn
+   * it was still making must not take the ship off again (`heldAtDock`).
    */
   dockedAt: { x: number; y: number } | null;
   /** Whether the ship was at a cargo stop when this finger was last asked. */
@@ -100,8 +100,8 @@ const FLICK_MIN_PX = 24;
 const FLICK_MIN_PX_PER_MS = 0.25;
 /** Hold this long, without dragging, on the ship to open the tool picker. */
 const SHIP_LONG_PRESS_MS = 500;
-/** A finger that drifts farther than this from where it landed is steering, not holding. */
-const SHIP_LONG_PRESS_SLOP_PX = 10;
+/** A finger that drifts farther than this from where it was held is steering, not holding. */
+const HOLD_SLOP_PX = 10;
 /**
  * The press must land within the hull's steering rest zone, where a tap never steers, plus
  * this margin for a fingertip that lands just off the hull.
@@ -308,7 +308,7 @@ function fromShip({ x, y }: { x: number; y: number }): { x: number; y: number } 
     y: y - rect.top - rect.height / 2 - offset.y,
   };
 }
-/** The way a finger at a client point points the ship; null too close to the hull to tell. */
+/** The way a finger points the ship; null too close to the hull to tell. */
 function headingTo(p: Player, finger: { x: number; y: number }): number | null {
   const point = fromShip(finger);
   return point && pointerHeadingFromCenter(point.x, point.y, p.ship.r);
@@ -325,11 +325,7 @@ function steer(p: Player): void {
   }
   // A ship the server moved can be stopped before its finger is asked.
   noteCargoStop(p, g);
-  const heading = p.ship.contourLocked ? null : headingTo(p, g.now);
-  if (g.dockedAt && steersOffDock(p, g.dockedAt, heading)) {
-    g.dockedAt = null;
-  }
-  controlSources.pointerHeading = g.dockedAt ? null : heading;
+  controlSources.pointerHeading = heldAtDock(g) ? null : headingTo(p, g.now);
   reconcilePlayerInput(p);
   noteCargoStop(p, g);
 }
@@ -342,16 +338,12 @@ function noteCargoStop(p: Player, g: Gesture): void {
   g.stopped = p.ship.cargoHover;
 }
 /**
- * Whether the finger has moved to turn the ship since a cargo stop caught it at `dockedAt`. Both
- * places are read from the ship as the camera shows it now, which swings back over a ship that stops.
+ * Whether a cargo stop still holds back the finger it caught: until the finger has moved. That is
+ * measured on the glass and not from the ship, because the camera swings back over a ship that stops
+ * and may bring it under a still finger.
  */
-function steersOffDock(
-  p: Player,
-  dockedAt: { x: number; y: number },
-  heading: number | null
-): boolean {
-  const before = headingTo(p, dockedAt);
-  return before !== null && turnsAwayFrom(before, heading);
+function heldAtDock({ dockedAt, now }: Gesture): boolean {
+  return dockedAt !== null && Math.hypot(now.x - dockedAt.x, now.y - dockedAt.y) <= HOLD_SLOP_PX;
 }
 /** A second finger on the playfield charges the beam; lifting either finger fires it. */
 function beginTwoFingerCharge(p: Player, g: Gesture, id: number): void {
@@ -444,7 +436,7 @@ function armShipLongPress(p: Player, ev: PointerEvent): void {
 function move(ev: PointerEvent): void {
   if (
     longPress?.id === ev.pointerId &&
-    Math.hypot(ev.clientX - longPress.x, ev.clientY - longPress.y) > SHIP_LONG_PRESS_SLOP_PX
+    Math.hypot(ev.clientX - longPress.x, ev.clientY - longPress.y) > HOLD_SLOP_PX
   ) {
     cancelLongPress();
   }

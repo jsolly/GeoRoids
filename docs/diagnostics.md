@@ -170,10 +170,11 @@ while preserving the last accepted state and requesting resynchronization.
 Copied playfield diagnostics include an `input` object: `pointerHeading`,
 `touchFire`, `steerPointerHeld`, and `liveTouches`. A finger that steers does so
 every simulation step until it lifts, moving or still, so `steerPointerHeld: true`
-with `pointerHeading: null` means the finger rests on the ship, or a caught
-contour, a cargo stop or an open menu holds the steering. `steerPointerHeld: false`
-with a finger in `liveTouches` means the page lost focus, the phone was turned
-under it, or the other finger of a two-finger press lifted: it steers once it moves.
+with `pointerHeading: null` means the finger rests on the ship, or a cargo stop or
+an open menu holds the steering; a ship on a contour ignores the heading.
+`steerPointerHeld: false` with a finger in `liveTouches` means the page lost focus,
+the phone was turned under it, or the other finger of a two-finger press lifted: it
+steers once it moves.
 
 For rendering investigations, copied diagnostics also include the terrain seed,
 ship angle, device pixel ratio, canvas CSS/backing dimensions, and active graphics

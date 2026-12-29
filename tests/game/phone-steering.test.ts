@@ -9,8 +9,14 @@ const FAR_FLOOR = { x: -8_150, y: 8_950 };
 const SHORT_OF_A_LINE = { x: 700, y: 300 };
 /** Over the hearth's intake in the Town Square, where a ship with ore stops to unload. */
 const ON_THE_INTAKE = { x: -100, y: 0 };
+/** On the way to that intake, for a ship heading east: far enough to arrive at cruise. */
+const SHORT_OF_THE_INTAKE = { x: -350, y: 0 };
 /** Ore the furnace takes about two seconds to unload: long enough for a ship that left to be gone. */
 const ORE = 250;
+/** Ore it takes many seconds to unload. */
+const MUCH_ORE = 1_500;
+/** Moves in a thumb's slow swing of a quarter circle. */
+const SWING_MOVES = 6;
 const ONE_SECOND = 60;
 /** The phone's pads are redrawn ten times a second; this shows what a tap did. */
 const PAD_FRAMES = 12;
@@ -21,7 +27,7 @@ const FLIES_THERE = 0.05;
 /** A turn no pilot could miss, in radians: a quarter of a circle. */
 const QUARTER_TURN = Math.PI / 2;
 
-test('A Hauler on a phone at cruise who holds Brake with one thumb turns all the way to where the other rests, though that thumb never moves', async ({
+test('A pilot can hold Brake on a phone and turn all the way to where a still thumb points', async ({
   game,
   browser,
 }) => {
@@ -49,7 +55,7 @@ test('A Hauler on a phone at cruise who holds Brake with one thumb turns all the
   }
 });
 
-test('A pilot on a phone who keeps a thumb down rides the line they catch whatever that thumb points at, and steers with it again as soon as they let the line go', async ({
+test('A pilot can ride a line with a thumb down and steer with it again once they let go', async ({
   game,
   browser,
 }) => {
@@ -86,7 +92,7 @@ test('A pilot on a phone who keeps a thumb down rides the line they catch whatev
   }
 });
 
-test('A pilot on a phone stopped by the furnace in the middle of a turn unloads everything first, then flies where the thumb they never lifted points', async ({
+test('A pilot can unload at a furnace in mid-turn, then fly where the same thumb points', async ({
   game,
   browser,
 }) => {
@@ -114,6 +120,50 @@ test('A pilot on a phone stopped by the furnace in the middle of a turn unloads 
     await frames.until(() => game.hold(id) === 0, 'the furnace takes all the ore', 5 * ONE_SECOND);
     await frames.play(ONE_SECOND);
     expect(await noseOff(page, thumb)).toBeLessThan(FLIES_THERE);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+test('A pilot can swing a thumb they never lifted to leave a furnace with ore aboard', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'phone', 54);
+  const { page } = pilot;
+  const frames = new Frames([page], game);
+  try {
+    await frames.act(() => joinAs(page, 'Ada'));
+    const id = await pilot.seen.pilotId();
+    game.leaveBouldersAt();
+    game.load(id, MUCH_ORE);
+    game.place(id, SHORT_OF_THE_INTAKE);
+    await frames.play(ONE_SECOND / 2);
+    const fingers = await Fingers.on(page, frames);
+    // A little ahead of a ship flying east. The view swings back over it as it stops, and brings it
+    // almost under the thumb.
+    await fingers.press('thumb', { x: 220, y: 422 });
+    const unloading = () => game.hold(id) < MUCH_ORE;
+    await frames.until(unloading, 'the ship stops and unloads', 5 * ONE_SECOND);
+
+    // Out from the ship, then round to its left in small moves.
+    const swung = (angle: number) => ({
+      x: 195 + 140 * Math.cos(angle),
+      y: 422 - 140 * Math.sin(angle),
+    });
+    const left = swung(QUARTER_TURN);
+    expect(await noseOff(page, left)).toBeGreaterThan(QUARTER_TURN / 2);
+    for (let move = 0; move <= SWING_MOVES; move++) {
+      await fingers.drag('thumb', swung((move / SWING_MOVES) * QUARTER_TURN));
+      await frames.play(6);
+    }
+    await frames.play(ONE_SECOND / 2);
+    const aboard = game.hold(id);
+    expect(aboard).toBeGreaterThan(0);
+    expect(await noseOff(page, left)).toBeLessThan(FLIES_THERE);
+    await frames.play(ONE_SECOND / 2);
+    expect(game.hold(id)).toBe(aboard);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

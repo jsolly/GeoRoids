@@ -202,9 +202,14 @@ export class Fingers {
     await this.press(finger, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
   }
 
+  /** Drags `finger`, without lifting it, to a point of the page in one move. */
+  async drag(finger: string, point: { x: number; y: number }): Promise<void> {
+    this.down.set(finger, { ...point, id: this.held(finger).id });
+    await this.send('touchMove', [...this.down.values()]);
+  }
+
   async lift(finger: string): Promise<void> {
-    const point = this.down.get(finger);
-    assert(point, `The ${finger} is not on the screen`);
+    const point = this.held(finger);
     this.down.delete(finger);
     await this.send('touchEnd', [point]);
   }
@@ -215,7 +220,16 @@ export class Fingers {
     await this.lift(finger);
   }
 
-  private send(type: 'touchStart' | 'touchEnd', touchPoints: { x: number; y: number }[]) {
+  private held(finger: string): { x: number; y: number; id: number } {
+    const point = this.down.get(finger);
+    assert(point, `The ${finger} is not on the screen`);
+    return point;
+  }
+
+  private send(
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    touchPoints: { x: number; y: number }[]
+  ) {
     return this.frames.act(() =>
       this.session.send('Input.dispatchTouchEvent', { type, touchPoints })
     );

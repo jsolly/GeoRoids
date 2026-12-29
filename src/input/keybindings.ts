@@ -147,12 +147,12 @@ function dropSteering(player: Player): void {
 const CARGO_RELEASE_TURN = (20 * Math.PI) / 180;
 
 function pointerSteersAway(player: Player): boolean {
-  return turnsAwayFrom(player.ship.angle, controlSources.pointerHeading);
-}
-
-/** Whether a pointer heading is a deliberate turn from `from`. */
-export function turnsAwayFrom(from: number, heading: number | null): boolean {
-  return heading !== null && Math.abs(steeringTurn(from, heading, Math.PI)) > CARGO_RELEASE_TURN;
+  const heading = controlSources.pointerHeading;
+  if (heading === null) {
+    return false;
+  }
+  const delta = heading - player.ship.angle;
+  return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) > CARGO_RELEASE_TURN;
 }
 
 const cargoHoverSessions = new WeakMap<Player, { furnaceId: string; released: boolean }>();

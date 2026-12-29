@@ -140,12 +140,27 @@ interface Rect {
   readonly height: number;
 }
 
-interface Tag {
-  readonly slot: LoadoutSlot;
-  /** The part's centre and bounds, on screen. */
+interface Stand {
   readonly x: number;
   readonly y: number;
+  readonly depth: number;
   readonly box: Rect;
+}
+
+/** A place a plate could take. */
+interface Spot {
+  readonly stand: Stand;
+  readonly side: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+interface Tag {
+  readonly slot: LoadoutSlot;
+  /** Centre and bounds on screen of each part the module shows; the nearest one first. */
+  readonly stands: Stand[];
+  /** The one its plate stands by. */
+  at: Stand;
   readonly lit: boolean;
   readonly name: string;
   readonly label: string;
@@ -557,7 +572,8 @@ export class HangarStageController {
       dock: 'hangar-dock',
       servo: 'hangar-seat',
       ignite: 'hangar-ignite',
-      seat: event.kind === 'seat' && event.last ? 'hangar-lock' : 'ui-tick',
+      // The modules before the last seat in the hush it lands in.
+      seat: event.kind === 'seat' && event.last ? 'hangar-lock' : null,
     };
     const cue = cues[event.kind];
     if (cue) {
@@ -718,7 +734,7 @@ export class HangarStageController {
   }
 
   /**
-   * One tag per module, on the part of it nearest the viewer: all of them while
+   * One tag per module: all of them while
    * the whole ship is open, else only the one under the pointer. The screen names
    * the selected module over the stage, so nothing stands on it here.
    */
@@ -728,7 +744,7 @@ export class HangarStageController {
   ): { tags: Tag[]; bodies: readonly (readonly ScreenPoint[])[] } {
     const { exploded, selectedSlot, hovered, hoverSlot, parts } = this.stage;
     const hoveredSlot = mountOf(hovered === null ? undefined : parts[hovered]);
-    const nearest = new Map<LoadoutSlot, Tag & { depth: number }>();
+    const tags = new Map<LoadoutSlot, Tag>();
     const bodies: (readonly ScreenPoint[])[] = [];
     const p = { x: 0, y: 0, depth: 0 };
     const small = clear.width < 560;
@@ -751,30 +767,35 @@ export class HangarStageController {
         shown === 0 ||
         ((!exploded || selectedSlot !== null) && !lit) ||
         !projectModelPoint(view, pose.model, ...part.anchor, p) ||
-        !contains(clear, p.x, p.y) ||
-        p.depth >= (nearest.get(slot)?.depth ?? Infinity)
+        !contains(clear, p.x, p.y)
       ) {
         continue;
       }
-      nearest.set(slot, {
+      const stand = { x: p.x, y: p.y, depth: p.depth, box: seen.box };
+      const known = tags.get(slot);
+      if (known) {
+        known.stands.push(stand);
+        known.stands.sort((a, b) => a.depth - b.depth);
+        known.at = known.stands[0] ?? stand;
+        continue;
+      }
+      tags.set(slot, {
         slot,
-        x: p.x,
-        y: p.y,
-        depth: p.depth,
+        stands: [stand],
+        at: stand,
         lit,
         name: shipModule(part.moduleId).name,
         label: SLOT_LABEL[slot].toUpperCase(),
-        box: seen.box,
         look: small ? TAG.short : TAG.large,
         shown,
         plate: seen.box,
       });
     }
-    return { tags: [...nearest.values()], bodies };
+    return { tags: [...tags.values()], bodies };
   }
 
   /**
-   * Stand each plate against its own part, on whichever side covers the least
+   * Stand each plate against a part of its own, on whichever side covers the least
    * of the ship and of the other plates. A plate keeps its side until another
    * is clearly better, and eases to a new place rather than jumping there.
    */
@@ -786,28 +807,31 @@ export class HangarStageController {
   ): void {
     const ctx = this.overlay;
     const placed: Rect[] = [];
-    tags.sort((a, b) => a.y - b.y);
+    tags.sort((a, b) => a.at.y - b.at.y);
     for (const tag of tags) {
-      const { look, box } = tag;
+      const { look, at: home } = tag;
       ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
       const labelWidth = ctx.measureText(tag.label).width;
       ctx.font = `650 ${look.name}px ${DISPLAY_FONT}`;
       const width = Math.ceil(Math.max(labelWidth, ctx.measureText(tag.name).width)) + look.pad * 2;
       const { height } = look;
       const known = this.plates.get(tag.slot);
-      const [midX, midY] = [box.x + box.width / 2, box.y + box.height / 2];
-      const spots: { side: string; x: number; y: number }[] = [];
-      for (const [k, shift] of [0, -0.5, 0.5].entries()) {
-        const x = midX - width / 2 + shift * box.width;
-        const y = midY - height / 2 + shift * box.height;
-        spots.push(
-          { side: `over${k}`, x, y: box.y - TAG.gap - height },
-          { side: `under${k}`, x, y: box.y + box.height + TAG.gap },
-          { side: `left${k}`, x: box.x - TAG.gap - width, y },
-          { side: `right${k}`, x: box.x + box.width + TAG.gap, y }
-        );
+      const spots: Spot[] = [];
+      for (const [n, stand] of tag.stands.entries()) {
+        const { box } = stand;
+        const [midX, midY] = [box.x + box.width / 2, box.y + box.height / 2];
+        for (const [k, shift] of [0, -0.5, 0.5].entries()) {
+          const x = midX - width / 2 + shift * box.width;
+          const y = midY - height / 2 + shift * box.height;
+          spots.push(
+            { stand, side: `${n}over${k}`, x, y: box.y - TAG.gap - height },
+            { stand, side: `${n}under${k}`, x, y: box.y + box.height + TAG.gap },
+            { stand, side: `${n}left${k}`, x: box.x - TAG.gap - width, y },
+            { stand, side: `${n}right${k}`, x: box.x + box.width + TAG.gap, y }
+          );
+        }
       }
-      let best: { side: string; x: number; y: number } | null = null;
+      let best: Spot | null = null;
       let least = Infinity;
       for (const [rank, spot] of spots.entries()) {
         const x = clamp(spot.x, clear.x + TAG.inset, clear.x + clear.width - TAG.inset - width);
@@ -817,19 +841,19 @@ export class HangarStageController {
         const cost =
           bodies.reduce((sum, body) => sum + covered(plate, body), 0) +
           (placed.reduce((sum, other) => sum + overlap(plate, other, TAG.gap), 0) / area) * 8 +
-          (Math.hypot(x + width / 2 - tag.x, y + height / 2 - tag.y) / width) * 0.35 +
+          (Math.hypot(x + width / 2 - spot.stand.x, y + height / 2 - spot.stand.y) / width) * 0.35 +
           rank * 0.01 -
           (known?.side === spot.side ? TAG.keep : 0);
         if (cost < least) {
           least = cost;
-          best = { side: spot.side, x, y };
+          best = { stand: spot.stand, side: spot.side, x, y };
         }
       }
       if (!best) {
         continue;
       }
       // Held relative to the part, so a plate rides with it and only a change of side slides.
-      const goal = { x: best.x - tag.x, y: best.y - tag.y };
+      const goal = { x: best.x - home.x, y: best.y - home.y };
       const ease = known && !reducedMotion() ? 1 - Math.exp(-step / TAG.easeMs) : 1;
       const from = known ?? goal;
       const at = {
@@ -838,13 +862,14 @@ export class HangarStageController {
         y: from.y + (goal.y - from.y) * ease,
       };
       this.plates.set(tag.slot, at);
-      tag.plate = { x: tag.x + at.x, y: tag.y + at.y, width, height };
+      tag.plate = { x: home.x + at.x, y: home.y + at.y, width, height };
+      tag.at = best.stand;
       placed.push({ x: best.x, y: best.y, width, height });
     }
   }
 
   /** A dark plate with a lit edge, and a short leader to the part it names. */
-  private drawTag({ x, y, lit, name, label, look, plate }: Tag): void {
+  private drawTag({ at: { x, y }, lit, name, label, look, plate }: Tag): void {
     const ctx = this.overlay;
     const color = lit ? LIT : QUIET;
     this.drawLeader(x, y, plate, lit, color);

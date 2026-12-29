@@ -396,9 +396,9 @@ export const HERO_LIGHT = {
    */
   heldRim: 0.5,
   scanColor: [1, 0.97, 0.9] as Rgb,
-  scanGain: 3.4,
-  scanWidth: 0.045,
-  scanEdge: 0.9,
+  scanGain: 0.8,
+  scanWidth: 0.038,
+  scanEdge: 0.3,
   /** Seat flash: a hot light at the mount that falls on the part's own paint, hottest on its edges. */
   flashColor: [2.4, 1.75, 1] as Rgb,
   flashGain: 0.55,

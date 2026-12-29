@@ -1445,6 +1445,46 @@
     opacity: 0.88;
   }
   /* A short list has room to show what it holds: each picture takes the column's width. */
+  /* Plating moves four figures: a smaller picture and closer rows keep its three cards in one column. */
+  @media (min-width: 761px) and (min-height: 521px) {
+    .module-card.is-full {
+      grid-template-columns: 8.5rem minmax(0, 1fr);
+      row-gap: 0.3rem;
+    }
+    .is-full .module-render {
+      width: 100%;
+    }
+    .is-full .module-stats :global(.stat-bars) {
+      gap: 0.08rem;
+    }
+  }
+  /* On a short screen the figures speak for the parts, so all three stand in view. */
+  @media (min-width: 761px) and (min-height: 521px) and (max-height: 820px) {
+    .modules {
+      gap: 0.35rem;
+    }
+    .module-cards {
+      gap: 0.4rem;
+    }
+    .module-card {
+      row-gap: 0.25rem;
+      padding-block: 0.4rem;
+    }
+    .module-card .module-render {
+      align-self: center;
+      height: 5.6rem;
+      min-height: 0;
+    }
+    .module-role {
+      display: none;
+    }
+    .module-stats :global(.stat-bars) {
+      gap: 0.2rem;
+    }
+    .is-full .module-stats :global(.stat-bars) {
+      gap: 0;
+    }
+  }
   @media (min-width: 761px) and (min-height: 521px) {
     .is-few .item-row {
       flex-direction: column;
@@ -1568,6 +1608,11 @@
     /* Four figures a card, and their keys under them, stand in view together. */
     .hangar:has(.is-full) {
       grid-template-rows: auto auto minmax(29dvh, 1fr) fit-content(57dvh);
+    }
+    @media (max-height: 760px) {
+      .hangar:has(.modules) {
+        grid-template-rows: auto auto minmax(25dvh, 1fr) fit-content(61dvh);
+      }
     }
     /* Named areas are a desktop grid: here every row is placed in order. */
     .hangar-stage::after {
@@ -1972,6 +2017,17 @@
     }
     .module-card .module-stats :global(.value .was) {
       font-size: 0.76rem;
+    }
+    .is-full.module-card .module-stats :global(.value) {
+      gap: 0.08rem;
+      font-size: 0.7rem;
+      letter-spacing: -0.02em;
+    }
+    .is-full.module-card .module-stats :global(.value .was) {
+      font-size: 0.7rem;
+    }
+    .is-full.module-card .module-stats :global(.value strong) {
+      font-size: 0.86rem;
     }
     .module-card .module-stats :global(.value strong) {
       font-size: 0.95rem;

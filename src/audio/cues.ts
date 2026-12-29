@@ -860,7 +860,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'hangar-seat',
-    gainDb: -5,
+    gainDb: -8,
     voices: 1,
     pitchJitter: 0.3,
     priority: 4,

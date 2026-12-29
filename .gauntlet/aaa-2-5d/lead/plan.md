@@ -1753,3 +1753,44 @@ lines was offered. **Not chosen:** rocks drift, so clear lanes do not last, and 
 *Target on the same 190 rides:* median at least 5 s for both kits, half as many rides under 1 s, and still at
 least a third of rides ended by a heavy rock within 20 s. The frame rule holds: only rocks near a
 rider are looked at, through the spatial index.
+
+## Rocks after their round 12 (2026-12-29)
+
+10 wins, 1 tie, 1 loss of 12; wow 8.3 (7 of 12 and 7.5 before). The four materials win every still, and the
+simulated fire was the right method. **Keep the bodies, the ice break, the gold break and the crystal.**
+Three things stand between this and a pass. **First merge `gauntlet/aaa-2-5d`.**
+
+1. **A hit must not squeeze a rock.** On the first bolt the colossal ice loses a quarter of its width in one
+   frame, and the flash hangs 30 to 40 px off the surface for three frames. It is the most repeated
+   moment in the game.
+   - Stone, ice and metal do not squash: at most 2% for a colossal rock, 4% for a small one, none for ice
+     and gold. Weight comes from recoil of a few px, a small turn and a shudder that dies in 0.2 s.
+   - Only the struck facets dent. Flash, sparks and puff are pinned to the drawn surface every frame.
+   - A crack of light runs from the struck point through the body in about 0.15 s: refraction in ice, a
+     ripple of glints over gold, glowing seams in rubble, a pulse up the spires in crystal.
+2. **Fire, one more step.** `lead-look/montB.jpg` (ours) and `montA.jpg` (theirs) in the lead's scratchpad show the
+   same three seconds. Ours opens as flat white shapes with hard edges, breaks into loose puffs and
+   ends as thin red fog. Theirs is one body the whole time.
+   - *One body:* the flame stays joined and swells to about 1.3 times the rock's width, then rolls in place.
+     Slabs leave it; the fire does not follow them.
+   - *Folds:* cauliflower detail at three sizes, each fold with a lit top and a dark underside. White only in
+     the core and never with a hard edge: a yellow and orange rind is round it from the first frame.
+   - *Cooling:* the skin turns to grey-brown smoke while orange still shows in the cracks between the folds.
+     Red is a thin band between the two, never a field of its own.
+   - *Embers:* 150 to 250 fine ones on desktop, half on a phone, in one drawing call, slowed by drag and
+     lit until they die. The present ring stays off the fire.
+   - *Limits:* the 400 KB total stays; one more sheet may replace a present one. The floor's red lines are
+     fine, but the whole ground must not go red: light falls off within two rock widths.
+3. **Every rock shows its best.** Small rocks burst on the first bolt, so most pilots never see a crack. From
+   about 24 px up, a rock takes at least two bolts: the first leaves an open crack. The very small ones
+   still pop at once. Change health in the shared rule, and keep the time to fill a hold within 10%.
+4. **Gold:** hits throw bright filings, a short orange glow on the struck facet and thin grey smoke, in place of the
+   dark red lump that reads as meat. Damage tears plates with sharp, bright edges, no round dimples.
+5. **Nearly broken ice** clips to one flat cyan. Keep steps of value between facets under the glow.
+6. **Rock on rock:** chips of each mineral, a scuff that stays on both and a shove that grows with size.
+7. **On a dark or blue floor:** a faint seam glow or rim on rubble's dark side, and a darker contact edge with
+   a paler rim on small ice.
+8. **Beside your own ship** no burst washes over the hull: mask the glow round it.
+
+*Check:* step through the first hit on the colossal ice frame by frame, and the two fire clips side by side.
+Timing on a Mac with three pilots and many breaks at once is being done by the join.

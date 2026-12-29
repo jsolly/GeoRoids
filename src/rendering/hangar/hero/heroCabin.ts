@@ -10,7 +10,8 @@
  */
 
 import { glslFloat, glslVec3, type Rgb } from '../../scene/shading';
-import { C, hash3, normalize, smooth } from './heroMath';
+import { C, normalize } from './heroMath';
+import { hash3, smooth } from './heroNoise';
 import type { Vec3 } from './solid';
 
 /** What a crew is doing, all shares 0 to 1 but the angles. */

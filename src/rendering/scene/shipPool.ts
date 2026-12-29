@@ -25,16 +25,20 @@ export const SHIP_POOL = {
 
 /**
  * The fire on the floor, hull radii: how far behind the middle it is brightest, how far it runs on
- * aft, forward and to each side, its light at full thrust, and the share of the shade it lifts.
+ * aft, forward and to each side, its light at full thrust, and the share of the shade it lifts. From
+ * `fades` out it dies away, and it is gone where the pool ends (`SHIP_POOL.reach`): nothing is drawn beyond.
  */
 const POOL_FIRE = {
   behind: 1.35,
   aft: 1.7,
   fore: 0.55,
   side: 0.92,
-  light: 0.48,
+  light: 0.56,
   lifts: 0.55,
+  fades: 1.6,
 } as const;
+
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
 /** How deep the shade of `row` can be: a deploying hull brings its own in as its pieces close. */
 export function poolStrength(row: HullRow): number {
@@ -43,10 +47,7 @@ export function poolStrength(row: HullRow): number {
 
 /** 0..1: how deep the shade of a hull of radius `radius` and `strength` is `far` from its middle. */
 export function poolDepth(far: number, radius: number, strength: number): number {
-  const t = Math.min(
-    1,
-    Math.max(0, (far / radius - SHIP_POOL.core) / (SHIP_POOL.reach - SHIP_POOL.core))
-  );
+  const t = clamp((far / radius - SHIP_POOL.core) / (SHIP_POOL.reach - SHIP_POOL.core));
   return strength * (1 - t * t * t * (t * (t * 6 - 15) + 10));
 }
 
@@ -57,7 +58,10 @@ export function poolFire(row: HullRow, dx: number, dy: number): number {
   const along = -(dx * cos + dy * sin) - POOL_FIRE.behind;
   const across = (dy * cos - dx * sin) / POOL_FIRE.side;
   const run = along / (along > 0 ? POOL_FIRE.aft : POOL_FIRE.fore);
-  return Math.exp(-(run * run + across * across)) * row.fire;
+  const t = clamp(
+    (Math.hypot(dx, dy) / row.radius - POOL_FIRE.fades) / (SHIP_POOL.reach - POOL_FIRE.fades)
+  );
+  return Math.exp(-(run * run + across * across)) * (1 - t * t * (3 - 2 * t)) * row.fire;
 }
 
 /** The colour the fire of `row` adds to the floor for each unit of `poolFire`. */
@@ -78,7 +82,7 @@ float poolFire(vec2 offset, float radius, vec3 burns) {
   float along = -dot(p, burns.xy) - ${glslFloat(POOL_FIRE.behind)};
   float across = (p.y * burns.x - p.x * burns.y) * ${glslFloat(1 / POOL_FIRE.side)};
   along *= along > 0.0 ? ${glslFloat(1 / POOL_FIRE.aft)} : ${glslFloat(1 / POOL_FIRE.fore)};
-  return exp(-(along * along + across * across)) * burns.z;
+  return exp(-(along * along + across * across)) * (1.0 - smoothstep(${glslFloat(POOL_FIRE.fades)}, ${glslFloat(SHIP_POOL.reach)}, length(p))) * burns.z;
 }
 const float FIRE_LIGHT = ${glslFloat(POOL_FIRE.light)};
 float shadeUnderFire(float depth, float fire) { return depth * (1.0 - ${glslFloat(POOL_FIRE.lifts)} * min(1.0, fire)); }`;

@@ -2026,17 +2026,17 @@ function contourRelease(): Stereo {
         2.76,
         (t) => 3.2 * Math.exp(-t / 0.09) + 0.35
       );
-      shape(whip, strike(0.0008, 0.2 - k * 0.05));
+      shape(whip, strike(0.0008, 0.32 - k * 0.07));
       place(bus, whip, 0.004 * k, 0.42 - 0.1 * k, k === 0 ? -0.6 : 0.6);
     });
     const push = oscillator(0.4, (t) => 178 + 120 * Math.exp(-t / 0.03), 'triangle', 0.25);
     shape(push, strike(0.001, 0.07));
-    place(bus, saturate(push, 2), 0, 0.6, 0);
+    place(bus, saturate(push, 2), 0, 0.35, 0);
     // The wave it leaves: air torn open and closing behind the ship.
     const wave = noise(1.4, rng, 'pink');
-    filter(wave, 'bandpass', (t) => 700 + 5600 * Math.exp(-t / 0.24), 0.9);
-    shape(wave, (t) => Math.min(1, t / 0.012) * Math.exp(-t / 0.42));
-    mixStereo(bus, widen(wave, 1, 12101), 0.004, 1.9);
+    filter(wave, 'bandpass', (t) => 900 + 4200 * Math.exp(-t / 0.34), 0.8);
+    shape(wave, (t) => Math.min(1, t / 0.012) * Math.exp(-Math.max(0, t - 0.2) / 0.4));
+    mixStereo(bus, widen(wave, 1, 12101), 0.004, 2.8);
     const sparks = crackle(1.5, 620, rng);
     filter(sparks, 'highpass', 3200, 0.7);
     shape(sparks, (t) => Math.min(1, t / 0.02) * Math.exp(-t / 0.42));

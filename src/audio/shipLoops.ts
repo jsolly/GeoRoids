@@ -477,7 +477,8 @@ function updateContourHum(speed: number | null, turn: number): void {
   }
   const bend = Math.min(1, turn);
   const charge = Math.min(1, (performance.now() - humSince) / HUM_CHARGE_MS);
-  const level = 0.14 + (0.18 + 0.1 * charge + 0.1 * bend) * speed ** 2;
+  // Kept under the band, so that letting go is the loud part of a ride.
+  const level = 0.09 + (0.11 + 0.06 * charge + 0.07 * bend) * speed ** 2;
   if (differs(level, humLevel)) {
     const rate = 0.7 + 0.5 * speed + 0.1 * charge + 0.24 * bend;
     hum.set(level, rate, 2200 + (6200 + 4600 * charge) * speed ** 2, 0.1);

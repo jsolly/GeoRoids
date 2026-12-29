@@ -598,7 +598,7 @@ export const CUES = {
   'contour-release': {
     ...base,
     asset: 'contour-release',
-    gainDb: -16,
+    gainDb: -13.7,
     duck: [6, 0.3],
     voices: 2,
     pitchJitter: 0,

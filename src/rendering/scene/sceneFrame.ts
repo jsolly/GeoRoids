@@ -73,15 +73,14 @@ export interface HullRow {
   cargoLamp: number;
   /** 0..1 running lights. */
   glow: number;
-  /** 0..1: how far it has gone dim, a partner's hull lying under the pilot's own. */
-  yields: number;
   /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
   mark: number;
 }
 
-/** Whether two hulls may touch on screen. */
-export function overlaps(a: HullRow, b: HullRow): boolean {
-  return Math.hypot(a.x - b.x, a.y - b.y) < a.reach + b.reach;
+/** How far one hull lies over another, 0 to 1: none until they may touch, whole from half way in. */
+export function crossingOf(a: HullRow, b: HullRow): number {
+  const apart = Math.hypot(a.x - b.x, a.y - b.y) / (a.reach + b.reach);
+  return Math.min(1, Math.max(0, 2 - 2 * apart));
 }
 
 /**

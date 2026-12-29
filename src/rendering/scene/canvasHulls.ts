@@ -6,31 +6,30 @@
  */
 
 import type { SceneCanvasContext } from './canvasStyle';
-import { type HullRow, overlaps, type SceneFrame } from './sceneFrame';
+import { crossingOf, type HullRow, type SceneFrame } from './sceneFrame';
 import { type Rgb, SHADOW_DIRECTION, tonemapShoulder } from './shading';
 import type { ShipHull } from './shipHulls';
-import { HullLight, YIELD_DIM } from './shipLight';
+import { HullLight } from './shipLight';
 import { HULL_MAP, HULL_REACH } from './shipPictures';
 import {
+  calmUnderFire,
+  HULL_SHADOW,
   POOL_FIRE_LIGHT,
   poolDepth,
   poolFire,
   poolStrength,
   SHIP_POOL,
-  shadeUnderFire,
 } from './shipPool';
 
 /** The largest picture a hull is lit into, in pixels a side. */
 const LARGEST = 144;
-/** Pixels a side of a hull's soft shadow. */
-const SHADOW_SIDE = 64;
-/** How it falls from a level hull, model units, its strength, and how far a full bank slides it. */
-const SHADOW = { offset: 0.3, alpha: 0.75, bankSlide: 0.72 } as const;
-/** The closer shadow a hull lays on another it flies over; a glow along its outline in its pilot's colour parts the two. */
-const CONTACT = { offset: 0.1, alpha: 0.9 } as const;
-/** How far in from its outline that glow reaches, in pixels of the hull's picture, and its strength. */
-const CROSSING_RIM = { width: 2, alpha: 0.5 } as const;
-/** Pixels across the shade round a ship; it is smooth enough to be stretched from few. */
+/** Pixels a side of a hull's shadow. */
+const SHADOW_SIDE = 128;
+/** The closer, lighter shadow a hull lays on another it flies over; light along both outlines parts the two. */
+const CONTACT = { offset: 0.1, alpha: 0.45 } as const;
+/** How far in from its outline that light reaches, in pixels of the hull's picture, and its strength. */
+const CROSSING_RIM = { width: 2, alpha: 0.95 } as const;
+/** Pixels across the calm round a ship; it is smooth enough to be stretched from few. */
 const POOL_SIDE = 40;
 /** Pieces a side a deploying hull's picture is cut into. */
 const PIECES = 8;
@@ -58,7 +57,6 @@ function stateOf(row: HullRow, frame: SceneFrame, side: number): string {
     Math.round(row.recoil * 2),
     Math.round(row.engine * 4),
     Math.round(row.muzzle * 3),
-    Math.round(row.yields * 4),
     Math.round(row.heat * 3),
     Math.round(row.flash * 3),
     Math.round(row.damage * 8),
@@ -73,8 +71,8 @@ function stateOf(row: HullRow, frame: SceneFrame, side: number): string {
   ].join('|');
 }
 
-/** Lay a glow of `tint` inside the outline of what `image` holds, brightest at the edge. */
-function ring({ data, width: side }: ImageData, tint: Readonly<Rgb>): void {
+/** Lay a glow of `tint` inside the outline of what `image` holds, brightest at the edge, at `strength`. */
+function ring({ data, width: side }: ImageData, tint: Readonly<Rgb>, strength: number): void {
   const cover = Uint8Array.from({ length: side * side }, (_, o) => data[o * 4 + 3] as number);
   const reach = CROSSING_RIM.width;
   for (let o = 0; o < cover.length; o++) {
@@ -86,7 +84,7 @@ function ring({ data, width: side }: ImageData, tint: Readonly<Rgb>): void {
       }
     }
     const open = 1 - near / (255 * (2 * reach + 1) ** 2);
-    const share = Math.min(1, 2 * open) * CROSSING_RIM.alpha;
+    const share = Math.min(1, 2 * open) * CROSSING_RIM.alpha * strength;
     for (const c of [0, 1, 2] as const) {
       const at = o * 4 + c;
       data[at] = (data[at] as number) + tint[c] * 255 * share;
@@ -103,7 +101,7 @@ export class CanvasHulls {
 
   constructor(private readonly createCanvas: () => HTMLCanvasElement) {}
 
-  /** Take the painted floor down round every ship, the deepest shade that reaches a pixel, and lay their fire on it. */
+  /** Calm the painted floor round every ship, the deepest calm that reaches a pixel, and lay their fire on it. */
   paintPools(ctx: SceneCanvasContext, frame: SceneFrame): void {
     const pools = frame.hulls;
     if (pools.length === 0) {
@@ -147,8 +145,12 @@ export class CanvasHulls {
             light[c] += burning * ship.identity[c] * POOL_FIRE_LIGHT;
           }
         }
-        // The canvas keeps colour apart from cover, so light with no shade to lie in brings its own.
-        const cover = Math.min(1, Math.max(shadeUnderFire(depth, fire), ...light));
+        // The canvas keeps colour apart from cover, so light with no calm to lie in brings its own.
+        const calm = calmUnderFire(depth, fire);
+        for (const c of [0, 1, 2] as const) {
+          light[c] += SHIP_POOL.tone[c] * calm;
+        }
+        const cover = Math.min(1, Math.max(calm, ...light));
         const o = (row * width + column) * 4;
         for (const c of [0, 1, 2] as const) {
           image.data[o + c] = cover > 0 ? (light[c] / cover) * 255 : 0;
@@ -162,7 +164,7 @@ export class CanvasHulls {
 
   paintShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
     for (const row of frame.hulls) {
-      const { offset, alpha, bankSlide } = SHADOW;
+      const { offset, alpha, bankSlide } = HULL_SHADOW;
       const slide = Math.sin(row.bank) * bankSlide;
       this.paintSilhouette(
         ctx,
@@ -197,12 +199,15 @@ export class CanvasHulls {
   paint(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     let relit = false;
     // The first hull is on top, so it is painted last; it is also the first to be lit anew.
-    const crossing = frame.hulls.map((row, i) =>
-      frame.hulls.slice(i + 1).some((below) => overlaps(row, below))
+    const crossing = frame.hulls.map((row) =>
+      Math.max(0, ...frame.hulls.map((other) => (other === row ? 0 : crossingOf(row, other))))
+    );
+    const over = frame.hulls.map((row, i) =>
+      frame.hulls.slice(i + 1).some((below) => crossingOf(row, below) > 0)
     );
     const pictures = frame.hulls.map((row, i) => {
       const side = Math.min(LARGEST, 2 * Math.ceil((HULL_REACH * row.scale) / pixel));
-      const ringed = crossing[i] === true && row.spread === 0;
+      const ringed = row.spread > 0 ? 0 : Math.ceil((crossing[i] as number) * 4) / 4;
       const state = `${stateOf(row, frame, side)}|${ringed}`;
       let lit = this.lit.get(row);
       if (!lit) {
@@ -220,7 +225,7 @@ export class CanvasHulls {
       const { picture, angle, reach } = pictures[i] as LitHull;
       // At the scale of the roll it was lit in, so a picture a few frames old keeps its hit radius.
       const half = (HULL_REACH * row.radius) / reach;
-      if (crossing[i] === true) {
+      if (over[i] === true) {
         const [dx, dy] = SHADOW_DIRECTION.map((way) => way * CONTACT.offset) as [number, number];
         this.paintSilhouette(ctx, row, this.shadowOf(row.hull), CONTACT.alpha, dx, dy);
       }
@@ -272,7 +277,7 @@ export class CanvasHulls {
     row: HullRow,
     side: number,
     state: string,
-    ringed: boolean
+    ringed: number
   ): void {
     lit.state = state;
     lit.angle = row.angle;
@@ -293,7 +298,6 @@ export class CanvasHulls {
     light.pose(frame, row, unit);
     const [cos, sin] = [Math.cos(row.angle), Math.sin(row.angle)];
     const image = ctx.createImageData(side, side);
-    const kept = 1 - YIELD_DIM * row.yields;
     for (let y = 0; y < side; y++) {
       for (let x = 0; x < side; x++) {
         const wx = (x + 0.5) * unit - HULL_REACH;
@@ -301,18 +305,18 @@ export class CanvasHulls {
         const o = y * side + x;
         const share = light.at(cos * wx + sin * wy, cos * wy - sin * wx, color);
         for (const c of [0, 1, 2] as const) {
-          image.data[o * 4 + c] = tonemapShoulder(color[c] * kept) * 255;
+          image.data[o * 4 + c] = tonemapShoulder(color[c]) * 255;
         }
         image.data[o * 4 + 3] = share * 255;
       }
     }
-    if (ringed) {
-      ring(image, row.identity);
+    if (ringed > 0) {
+      ring(image, row.identity, ringed);
     }
     ctx.putImageData(image, 0, 0);
   }
 
-  /** The hull's coverage in black, small enough that stretching it back makes it soft. */
+  /** The hull's coverage in black, small enough that stretching it back softens its edge. */
   private shadowOf(hull: ShipHull): HTMLCanvasElement {
     let picture = this.shadows.get(hull);
     if (!picture) {

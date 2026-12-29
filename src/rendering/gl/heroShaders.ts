@@ -66,9 +66,8 @@ void main() {
 }`;
 
 /**
- * The hull's shadow on the floor: its own silhouette, read from a coarse level of its
- * coverage so the edge is soft, rolled and turned with the hull and set down away from the
- * key; plus a tight contact shade straight below.
+ * The hull's shadow: its own silhouette, its edge softened by a pixel or two, rolled and turned with
+ * the hull and set down away from the key.
  */
 export const HULL_SHADOW_VERTEX = `${HEADER}
 uniform vec4 u_view;
@@ -92,18 +91,15 @@ float cover(vec2 p, float level) {
 }
 void main() {
   vec2 dropped = (v_hull - u_cast.xy) * vec2(1.0, u_cast.z);
-  vec2 below = v_hull * vec2(1.0, u_cast.z);
   float drop = 0.0;
-  float contact = 0.0;
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(i < 2 ? -1.0 : 1.0, (i & 1) == 0 ? -1.0 : 1.0);
-    drop += cover(dropped + o * 0.035, 4.6);
-    contact += cover(below + o * 0.03, 4.0);
+    drop += cover(dropped + o * 0.014, 2.6);
   }
-  outColor = vec4(0.0, 0.0, 0.0, max(drop * 0.155, contact * 0.2) * u_cast.w);
+  outColor = vec4(0.0, 0.0, 0.0, drop * 0.25 * u_cast.w);
 }`;
 
-/** The shade round every ship and its fire on the ground (`shipPool.ts`): one square a hull, each drawn where its own shade is the deepest. */
+/** The calm round every ship and its fire on the ground (`shipPool.ts`): one square a hull, each drawn where its own calm is the deepest. */
 export const SHIP_POOL_VERTEX = `${HEADER}
 uniform vec4 u_view;
 uniform vec4 u_pools[${HULL_SLOTS}]; // world x, y, hull radius, strength
@@ -139,11 +135,12 @@ void main() {
     fire += burning;
     light += burning * u_fires[i];
   }
-  outColor = vec4(light * FIRE_LIGHT, shadeUnderFire(own, fire));
+  float calm = calmUnderFire(own, fire);
+  outColor = vec4(light * FIRE_LIGHT + CALM * calm, calm);
 }`;
 
-/** Strength of the glow along the outline of a hull that lies over another. */
-const CROSSING_GLOW = 0.5;
+/** Strength of the line of light along the outlines of two hulls that cross. */
+const CROSSING_GLOW = 0.95;
 
 /** Lay the finished tiles over the composited world, supersampled down, the local hull last. */
 export const HULL_QUAD_VERTEX = `${HEADER}
@@ -163,8 +160,7 @@ export const HULL_QUAD_FRAGMENT = `${HEADER}
 in vec2 v_uv;
 in vec2 v_screen;
 uniform float u_span;
-uniform float u_dim;  // how much of its light it has lost under another
-uniform vec4 u_rim; // over another hull: a glow along its outline in its pilot's colour, and its reach in canvas pixels
+uniform vec4 u_rim; // where it crosses another hull: light along its outline in its pilot's colour, and its reach in canvas pixels
 uniform sampler2D u_hull;
 uniform sampler2D u_bloom;
 uniform float u_bloomGain;
@@ -202,7 +198,7 @@ void main() {
   vec3 glare = texture(u_bloom, v_screen).rgb;
   float strongest = max(glare.r, max(glare.g, glare.b));
   c += mix(glare, strongest * h.rgb / max(max(h.r, max(h.g, h.b)), 0.02), 0.7) * u_bloomGain * 0.35 * h.a;
-  c = screenFinish(c * (1.0 - u_dim), v_screen, u_aspect, 1.0);
+  c = screenFinish(c, v_screen, u_aspect, 1.0);
   // Past the edge the same glow falls off over whatever lies below.
   float halo = smoothstep(0.0, 0.6, near) * (1.0 - h.a) * ${glslFloat(CROSSING_GLOW)};
   outColor = vec4(c + u_rim.rgb * halo * 0.6, max(h.a, halo * 0.6));

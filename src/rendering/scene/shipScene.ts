@@ -274,6 +274,8 @@ const ENGINE_TRAIL = {
   kickMs: 170,
   /** An idling engine still burns this low, in the pilot's own colour: a ship at rest is never dead. */
   idle: 0.24,
+  /** And its hot metal never lights the plates round it by less than this, thrust or none. */
+  embers: 0.6,
   /** The bells soak up heat as fast as this and give it back slower: orange for about half a second. */
   soakMs: 90,
   coolMs: 230,
@@ -408,8 +410,6 @@ const CHANNELS = [0, 1, 2] as const;
 
 /** Share of a teammate's flash and flame lost right over the local ship. */
 const YIELD_DEPTH = 0.7;
-/** How far their hulls must overlap for the lower to have dimmed fully, as a share of both their radii. */
-const YIELD_OVER = 0.4;
 
 /** Share of the contour-speed violet an engine at full bonus speed takes on. */
 const BOOST_TINT_MAX = 0.2;
@@ -422,7 +422,7 @@ const BOOST_TINT_MAX = 0.2;
 const VAPOUR = {
   from: 0.5,
   full: 0.85,
-  tip: { scout: [-0.68, 0.83], hauler: [-0.46, 0.86] } as Readonly<
+  tip: { scout: [-0.69, 0.75], hauler: [-0.5, 0.92] } as Readonly<
     Record<ShipKitId, readonly [x: number, y: number]>
   >,
   life: 0.3,
@@ -435,7 +435,7 @@ const VAPOUR = {
   wobble: 0,
 } as const;
 /** The Hauler's boom in a turn: how far its tip trails (model units), and the spring it hangs on. */
-const BOOM_SWING = { most: 0.12, rate: 9, damping: 0.38 } as const;
+const BOOM_SWING = { most: 0.17, rate: 9, damping: 0.38 } as const;
 /** Time constant of a main nozzle's swing to `GIMBAL_MOST` in a hard turn, in ms. */
 const NOZZLE_SWING_MS = 60;
 /** A heading jump larger than this in one frame is a respawn or correction, not a turn. */
@@ -883,12 +883,11 @@ export class ShipScene {
       ),
       recoil: pose.recoil,
       fire: Math.min(1, fire * blaze * (1 + 0.3 * pose.kick)),
-      yields: Math.max(0, Math.min(1, (input.crowds - 1) / YIELD_OVER)),
       radius: ship.r,
       reach: ship.r + spread * scale,
       spread,
       identity: color,
-      engine: Math.max(fire, 0.4 * pose.heat * ignition) * blaze,
+      engine: Math.max(fire, 0.4 * pose.heat * ignition, ENGINE_TRAIL.embers * ignition) * blaze,
       heat: pose.heat * ignition,
       struck: pose.struck,
       wound: pose.wound,

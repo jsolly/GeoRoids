@@ -159,7 +159,7 @@ export class WorldRenderer {
     yield* gl.programsReady();
     this.configureTargets();
     yield;
-    this.warm(gl);
+    yield* this.warm(gl);
   }
 
   private buildStep(): void {
@@ -232,9 +232,10 @@ export class WorldRenderer {
 
   /**
    * Draw every program once, while nothing shows this canvas, so the driver compiles them then: a
-   * software GPU otherwise stalls the title launch for a second on play's first full frame.
+   * software GPU otherwise stalls the title launch for a second on play's first full frame. Play
+   * hands the graphics card nothing more until that is done.
    */
-  private warm(gl: GlSceneRenderer): void {
+  private warm(gl: GlSceneRenderer): Generator<false, void> {
     this.frame.begin(
       {
         centerX: 0,
@@ -245,7 +246,7 @@ export class WorldRenderer {
       },
       0
     );
-    gl.warm(this.frame, this.governor.scale());
+    return gl.warm(this.frame, this.governor.scale());
   }
 
   private configureTargets(): void {

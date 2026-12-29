@@ -241,10 +241,10 @@ function skipsLaunch(event: Event): boolean {
 
 /**
  * The title's stage, made in a worker with the ship cards' pictures (`stageKit.worker.ts`), while the
- * browser builds its programs: the menu answers from the moment it shows. Until the stage is there this only keeps what the
- * menu last asked of it; a pilot who launches first sees the ship off as soon as it stands. Play's
- * own hulls (`shipBake.worker.ts`) are baked after it: side by side they slow each other, and the
- * ship on its pad is wanted first.
+ * browser builds its programs: the menu answers from the moment it shows. Until the stage is there
+ * this only keeps what the menu last asked of it; a pilot who launches first sees the ship off as
+ * soon as it stands. Play's own hulls (`shipBake.worker.ts`) are baked after it: side by side they
+ * slow each other, and the ship on its pad is wanted first.
  */
 export function mountTitleStage(
   canvas: HTMLCanvasElement,

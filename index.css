@@ -127,12 +127,34 @@
       background-image: url("./src/rendering/stage/stills/hauler-compact.webp");
     }
   }
-  /* While a launch waits for the stage the panels are gone: the still has the screen to itself. */
-  #title-stage:not([data-painted], [hidden]) ~ #gameWrapper .start-screen.launching {
-    background: #050b16;
+  /* While a launch waits for the stage the panels are gone: the still has the screen to itself,
+     and melts into a blur of itself wherever the window is wider or taller than it. */
+  .start-screen.launching {
+    overflow: hidden;
+  }
+  #title-stage:not([data-painted], [hidden]) ~ #gameWrapper .start-screen.launching::before {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    inset: -40px;
+    background: #050b16 center / cover url("./src/rendering/stage/stills/scout-wide.webp");
+    filter: blur(28px) brightness(0.5);
+  }
+  #title-stage ~ #gameWrapper .start-screen.launching:has([data-ship="hauler"])::before {
+    background-image: url("./src/rendering/stage/stills/hauler-wide.webp");
   }
   .start-screen.launching .stage-window::before {
-    mask: linear-gradient(#000 86%, transparent 99%);
+    mask:
+      linear-gradient(90deg, transparent, #000 12% 88%, transparent) intersect,
+      linear-gradient(transparent, #000 12% 88%, transparent);
+  }
+  @media (max-width: 760px), (max-aspect-ratio: 0.9999) {
+    #title-stage ~ #gameWrapper .start-screen.launching::before {
+      background-image: url("./src/rendering/stage/stills/scout-compact.webp");
+    }
+    #title-stage ~ #gameWrapper .start-screen.launching:has([data-ship="hauler"])::before {
+      background-image: url("./src/rendering/stage/stills/hauler-compact.webp");
+    }
   }
   /* The live shot has come up under it, in the same place. */
   #title-stage[data-painted] ~ #gameWrapper .stage-window::before {

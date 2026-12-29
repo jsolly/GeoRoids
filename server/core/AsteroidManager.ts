@@ -20,7 +20,8 @@ import type { RockFragments } from './RockFragments';
 import type { RockCourse, RockPasts } from './RockPasts';
 import type { WorldIds } from './WorldIds';
 
-export type AsteroidHitCause = 'laser' | 'collision';
+/** `shoulder` is a rock a contour rider broke by knocking it off the rail: it pays nothing. */
+export type AsteroidHitCause = 'laser' | 'collision' | 'shoulder';
 
 export type AsteroidHitOutcome =
   | {

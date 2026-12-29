@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { Browser, Locator, Page } from 'playwright';
+import type { Browser, CDPSession, Locator, Page } from 'playwright';
 import { WebSocket } from 'ws';
 import {
   playfield,
@@ -105,6 +105,19 @@ export async function crewmateOverWire(
 }
 
 /**
+ * Waits as a pilot does until the title has drawn the ship it launches. That picture loads in its
+ * own time and the title draws on its page's frames, so the page plays until it is up; the world
+ * waits, and only the test's own limit bounds a ship that never comes.
+ */
+export async function titleShipDrawn(page: Page): Promise<void> {
+  const title = new Frames([page]);
+  const drawn = page.locator('#title-stage[data-painted]');
+  while ((await drawn.count()) === 0) {
+    await title.play(1);
+  }
+}
+
+/**
  * Types a pilot name on the start screen and flies in, skipping the title's launch. Any key skips
  * the launch once play has started under it; S, the brake, also hands the pilot their parked ship,
  * and neither fires (Space fires on its release) nor steers it. The playfield shows only once the server
@@ -144,23 +157,130 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
     await map.waitFor({ state: 'visible' });
     return map;
   }
+  const finger = await touchRadar(page);
+  try {
+    await frames.act(() => finger.down());
+    await frames.until(() => map.isVisible(), 'the held radar opens the map', RADAR_HOLD_FRAMES);
+  } finally {
+    await frames.act(() => finger.cancel());
+  }
+  return map;
+}
+
+/** A finger over the middle of the radar, to press, lift or have taken away by the browser. */
+export async function touchRadar(
+  page: Page
+): Promise<{ down(): Promise<void>; up(): Promise<void>; cancel(): Promise<void> }> {
+  const { radar } = universeMapControls(page);
   await radar.tap({ trial: true });
   const box = await radar.boundingBox();
   assert(box, 'The radar has no on-screen box to hold');
-  const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const session = await page.context().newCDPSession(page);
-  try {
-    await frames.act(() =>
-      session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] })
-    );
-    await frames.until(() => map.isVisible(), 'the held radar opens the map', RADAR_HOLD_FRAMES);
-  } finally {
-    await frames.act(() =>
-      session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
-    );
+  const lift = async (type: 'touchEnd' | 'touchCancel') => {
+    await session.send('Input.dispatchTouchEvent', { type, touchPoints: [] });
     await session.detach();
+  };
+  return {
+    async down() {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    },
+    up: () => lift('touchEnd'),
+    cancel: () => lift('touchCancel'),
+  };
+}
+
+/** What the radar says it opens, on the dial. */
+export function radarTag(page: Page): Locator {
+  return page.locator('.radar-map-toggle').getByText('Open map', { exact: true });
+}
+
+/** How far, in radians, `page`'s ship last reported its nose from the way to a point of the page. */
+export async function noseOff(page: Page, point: { x: number; y: number }): Promise<number> {
+  const nose = (await reportedHeadings(page)).at(-1);
+  assert(nose !== undefined, 'The page has reported no heading');
+  const field = await boxOf(playfield(page));
+  // A braked ship stands in the middle of the playfield; headings count up from east, anticlockwise.
+  const bearing = Math.atan2(
+    field.y + field.height / 2 - point.y,
+    point.x - field.x - field.width / 2
+  );
+  return Math.abs(headingChange(nose, bearing));
+}
+
+/** Fingers held on a phone's screen, each down until it is lifted, whatever the others do. */
+export class Fingers {
+  private readonly down = new Map<string, { x: number; y: number; id: number }>();
+  private pressed = 0;
+
+  private constructor(
+    private readonly session: CDPSession,
+    private readonly frames: Frames
+  ) {}
+
+  static async on(page: Page, frames: Frames): Promise<Fingers> {
+    return new Fingers(await page.context().newCDPSession(page), frames);
   }
-  return map;
+
+  /** Puts `finger` down at a point of the page, where it stays. */
+  async press(finger: string, point: { x: number; y: number }): Promise<void> {
+    this.down.set(finger, { ...point, id: ++this.pressed });
+    await this.send('touchStart', [...this.down.values()]);
+  }
+
+  /** Puts `finger` down on the middle of a control. */
+  async hold(finger: string, control: Locator): Promise<void> {
+    const box = await boxOf(control);
+    await this.press(finger, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  }
+
+  /** Drags `finger`, without lifting it, to a point of the page in one move. */
+  async drag(finger: string, point: { x: number; y: number }): Promise<void> {
+    this.down.set(finger, { ...point, id: this.held(finger).id });
+    await this.send('touchMove', [...this.down.values()]);
+  }
+
+  async lift(finger: string): Promise<void> {
+    const point = this.held(finger);
+    this.down.delete(finger);
+    await this.send('touchEnd', [point]);
+  }
+
+  /** Presses a control and lifts at once, with the other fingers still down. */
+  async tap(finger: string, control: Locator): Promise<void> {
+    await this.hold(finger, control);
+    await this.lift(finger);
+  }
+
+  /** Taps a control while another finger, held down, slides to a point of the page. */
+  async tapWhileSliding(
+    finger: string,
+    control: Locator,
+    sliding: string,
+    to: { x: number; y: number }
+  ): Promise<void> {
+    const from = this.held(sliding);
+    const halfway = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    await this.drag(sliding, halfway);
+    await this.hold(finger, control);
+    await this.drag(sliding, to);
+    await this.lift(finger);
+  }
+
+  private held(finger: string): { x: number; y: number; id: number } {
+    const point = this.down.get(finger);
+    assert(point, `The ${finger} is not on the screen`);
+    return point;
+  }
+
+  private send(
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    touchPoints: { x: number; y: number }[]
+  ) {
+    return this.frames.act(() =>
+      this.session.send('Input.dispatchTouchEvent', { type, touchPoints })
+    );
+  }
 }
 
 /** Every goal of the crew's build order beside the open map, each as its name and count. */
@@ -189,10 +309,57 @@ export async function openHangar(page: Page, frames: Frames): Promise<void> {
   await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
 }
 
+/** Plays the opened hangar until both its bay doors have parted, which they do once the ship stands behind them. */
+export async function doorsPart(page: Page, frames: Frames): Promise<void> {
+  const doors = page.locator('#hangar-dialog .door');
+  let hung = false;
+  const ceiling = setTimeout(() => {
+    hung = true;
+  }, HANG_GUARD_MS);
+  try {
+    while ((await doors.filter({ visible: true }).count()) > 0) {
+      if (hung) {
+        throw new Error('Timed out: the bay doors part');
+      }
+      await frames.play(1);
+    }
+  } finally {
+    clearTimeout(ceiling);
+  }
+}
+
 /** Opens the hangar from the title and its refit at `slot`, so that slot's module cards stand. */
 export async function openRefit(page: Page, frames: Frames, slot: LoadoutSlot): Promise<void> {
   await openHangar(page, frames);
-  await frames.act(() => page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`).click());
+  await frames.act(() => mountKey(page, slot).click());
+}
+
+/** The key of one mount in the hangar's strip: it names the module fitted there and opens its cards. */
+export function mountKey(page: Page, slot: LoadoutSlot): Locator {
+  return page.locator(`#hangar-dialog [data-hangar-slot="${slot}"]`);
+}
+
+/**
+ * The lines of text on `key` that run past its left or right edge, by more than a pixel's rounding,
+ * once the page's own fonts are in: until then a stand-in of another width holds their place.
+ */
+export async function spillOver(key: Locator): Promise<string[]> {
+  return await key.evaluate(async (host) => {
+    await document.fonts.ready;
+    const { left, right } = host.getBoundingClientRect();
+    const spilled: string[] = [];
+    const texts = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const line = document.createRange();
+      line.selectNodeContents(texts.currentNode);
+      for (const box of line.getClientRects()) {
+        if (box.left < left - 1 || box.right > right + 1) {
+          spilled.push(texts.currentNode.textContent ?? '');
+        }
+      }
+    }
+    return spilled;
+  });
 }
 
 /** Turns the open hangar to one of its inventory tabs. */
@@ -253,6 +420,16 @@ export async function shipSystem(page: Page, stat: 'thrust' | 'turn'): Promise<n
   return Number((await value.textContent())?.replaceAll(',', ''));
 }
 
+/** How far the refits have moved one of those figures from the stock ship's; nothing where they have not. */
+export function systemChange(page: Page, stat: 'hull' | 'thrust' | 'speed' | 'turn'): Locator {
+  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] .delta`);
+}
+
+/** The name of one of those figures, in the room it has beside its value. */
+export function systemName(page: Page, stat: 'thrust' | 'speed' | 'turn'): Locator {
+  return page.locator(`#hangar-dialog .systems [data-stat="${stat}"] dt`);
+}
+
 /** One of the chosen ship's figures on the title, as a number. */
 export async function titleFigure(page: Page, label: 'Agility'): Promise<number> {
   const row = page.locator('.ship-spec .spec-stat').filter({ hasText: label });
@@ -264,6 +441,39 @@ export async function closeHangar(page: Page, frames: Frames): Promise<void> {
   await frames.act(() => page.locator('#hangar-close').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(async () => !(await hangar.isVisible()), 'the hangar closes', HANGAR_FRAMES);
+}
+
+/**
+ * Plays on until the open hangar has its ship ready, then waits for the bay doors to slide clear of
+ * it. The ship's parts load and the graphics card draws each of them first, so no count of frames
+ * bounds the first wait; the doors slide without the game's frames.
+ */
+export async function bayOpens(page: Page, frames: Frames): Promise<void> {
+  const stage = page.locator('#hangar-dialog .hangar-stage');
+  const rollingOut = stage.getByText('Rolling out');
+  const hung = Date.now() + HANG_GUARD_MS;
+  while ((await rollingOut.count()) > 0) {
+    if (Date.now() > hung) {
+      throw new Error('Timed out: the ship rolls out in the hangar');
+    }
+    await frames.play(2);
+  }
+  await page.waitForFunction(
+    () => {
+      const bay = document.querySelector('#hangar-dialog .hangar-stage')?.getBoundingClientRect();
+      const doors = [...document.querySelectorAll('#hangar-dialog .door')];
+      return (
+        bay !== undefined &&
+        doors.length === 2 &&
+        doors.every((door) => {
+          const { left, right } = door.getBoundingClientRect();
+          return right <= bay.left || left >= bay.right;
+        })
+      );
+    },
+    undefined,
+    { polling: 50, timeout: HANG_GUARD_MS }
+  );
 }
 
 /** A ship's latest pose in the frames a page received. */

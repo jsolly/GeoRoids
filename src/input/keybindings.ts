@@ -130,10 +130,12 @@ export function togglePlayerContourLock(player: Player): boolean {
   return active;
 }
 
-/** Locking and releasing both discard steering that predates the new flight mode. */
+/**
+ * Locking and releasing both discard steering that predates the new flight mode. A finger still down
+ * on the playfield steers again once the ship is off the line (`steer` in `touchControls.ts`).
+ */
 function dropSteering(player: Player): void {
   controlSources.pointerHeading = null;
-  controlSources.steeringEpoch++;
   const pressed = getPressedKeysForPlayer(player);
   for (const code of TURN_KEYS) {
     pressed.delete(code);

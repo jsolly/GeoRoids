@@ -1,17 +1,21 @@
+import type { CrewReturn } from '../crewLosses';
 import type { HudLayout } from './hudLayout';
 import { crewHullInk, HULL_FAILING, HULL_WORN, type HudCrewMember } from './hudModel';
 import {
+  backIcon,
   chevron,
   drawValue,
   fitText,
   formatClock,
   formatRange,
+  type Glass,
   HUD_INK,
   type HudRect,
   paintPanel,
   RESCUE_INK,
   segmentedBar,
   valueFont,
+  writeOn,
 } from './hudStyle';
 
 /** A partner who drops off the server keeps their row this long: most are back within seconds. */
@@ -19,7 +23,7 @@ const GONE_MS = 20_000;
 
 /**
  * The roster's rows: your partners. A partner never just disappears from it: one who is down,
- * respawning or cut off keeps their row, and the row says which. Nor do rows trade places as the
+ * destroyed or cut off keeps their row, and the row says which. Nor do rows trade places as the
  * crew moves: the ones with room are whoever needs help and then the nearest, but each stands
  * where it joined, so a glance always finds the same partner in the same place.
  */
@@ -54,7 +58,7 @@ export class CrewRows {
       }
     }
     const rows = known.map(({ member, seenAt }) =>
-      seenAt === now ? member : { ...member, gone: true, rescue: null }
+      seenAt === now ? member : { ...member, gone: true, rescue: null, loss: null }
     );
     if (rows.length <= room) {
       return rows;
@@ -62,6 +66,7 @@ export class CrewRows {
     const urgent = [...rows].sort(
       (a, b) =>
         Number(a.gone) - Number(b.gone) ||
+        Number(b.loss !== null) - Number(a.loss !== null) ||
         Number(b.rescue !== null) - Number(a.rescue !== null) ||
         Number(failing(b)) - Number(failing(a)) ||
         a.distance - b.distance
@@ -93,7 +98,7 @@ const ROW = {
     arrow: 7.5,
     tab: 14,
   },
-  phone: { pad: 8, name: 13.5, range: 13, hurt: 13, line: 10, sub: 23, bar: 6, arrow: 5.5, tab: 8 },
+  phone: { pad: 8, name: 14, range: 14, hurt: 14, line: 10, sub: 23, bar: 7, arrow: 5.5, tab: 8 },
 } as const;
 /** The same cut as the pilot panel's, mirrored: what flies in past the corner stays in sight. */
 const CUT = 16;
@@ -107,14 +112,15 @@ type RowLook = (typeof ROW)['desktop' | 'phone'];
  * their callsign color, how far and which way, and what is left of their hull. A partner in trouble
  * keeps the same places: the hull's figure joins its bar in amber, a partner about to go down has
  * their whole row beat red, and a downed one's takes the medic's cross and its bar turns into the
- * time left to reach them.
+ * time left to reach them. The loudest is a partner destroyed: a solid red row that says so and counts
+ * down to their return.
  */
 export function drawCrewRoster(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
   rows: readonly HudCrewMember[],
   now: number,
-  clear: number
+  glass: Glass
 ): void {
   const { roster, compact } = layout;
   if (rows.length === 0) {
@@ -127,23 +133,28 @@ export function drawCrewRoster(
   paintPanel(ctx, rect, {
     rim: visible.some((member) => member.downed)
       ? RESCUE_INK
-      : visible.some(failing)
+      : visible.some((member) => failing(member) || member.loss !== null)
         ? HUD_INK.danger
         : HUD_INK.teammate,
     now,
-    clear,
+    glass,
     cut: compact ? 10 : CUT,
   });
-  visible.forEach((member, index) => {
-    const y = rect.y + 2 + index * roster.rowHeight;
-    drawRow(ctx, member, rect, y, roster.rowHeight, compact ? ROW.phone : ROW.desktop, now);
+  writeOn(glass, () => {
+    visible.forEach((member, index) => {
+      const y = rect.y + 2 + index * roster.rowHeight;
+      drawRow(ctx, member, rect, y, roster.rowHeight, compact ? ROW.phone : ROW.desktop, now);
+    });
   });
   ctx.restore();
 }
 
 /** Still flying, but one more blow from going down. */
 function failing(member: HudCrewMember): boolean {
-  return !(member.dead || member.gone || member.downed) && member.health < HULL_FAILING;
+  return (
+    !(member.dead || member.gone || member.downed || member.loss !== null) &&
+    member.health < HULL_FAILING
+  );
 }
 
 function drawRow(
@@ -167,10 +178,7 @@ function drawRow(
 
   // It starts under the cut corner.
   const top = Math.max(y + 2, rect.y + look.tab);
-  if (dying) {
-    // The whole row beats red, clear of the panel's edges.
-    ctx.fillStyle = HUD_INK.danger;
-    ctx.globalAlpha = 0.24 + 0.34 * beat;
+  const flood = () => {
     ctx.beginPath();
     ctx.moveTo(rect.x + 2, top);
     ctx.lineTo(rect.x + 2 + top - y, y + 1);
@@ -178,6 +186,16 @@ function drawRow(
     ctx.lineTo(rect.x + rect.width - 2, y + height - 1);
     ctx.lineTo(rect.x + 2, y + height - 1);
     ctx.fill();
+  };
+  if (member.loss !== null) {
+    drawLossRow(ctx, member, member.loss, { left, right, lineY, subY }, look, flood);
+    return;
+  }
+  if (dying) {
+    // The whole row beats red, clear of the panel's edges.
+    ctx.fillStyle = HUD_INK.danger;
+    ctx.globalAlpha = 0.24 + 0.34 * beat;
+    flood();
   }
   // The tab in the pilot's color marks the row as theirs; in trouble it is broad and beats.
   ctx.fillStyle = dying ? HUD_INK.danger : trouble ? RESCUE_INK : member.color;
@@ -214,6 +232,7 @@ function drawRow(
     // The medic's cross of the beacon over their wreck.
     const arm = look.name * 0.36;
     const cx = left + arm;
+    backIcon(ctx, cx, lineY, arm * 1.4);
     ctx.fillStyle = rescue.revive === null ? RESCUE_INK : HUD_INK.health;
     ctx.fillRect(cx - arm, lineY - arm * 0.36, arm * 2, arm * 0.72);
     ctx.fillRect(cx - arm * 0.36, lineY - arm, arm * 0.72, arm * 2);
@@ -259,4 +278,42 @@ function drawRow(
     hurt ? `${Math.ceil(member.health * 100)}%` : null,
     dying ? BRIGHT : HUD_INK.warning
   );
+}
+
+/** A partner just destroyed: solid red, near-white words, and the wait for them running out. */
+function drawLossRow(
+  ctx: CanvasRenderingContext2D,
+  member: HudCrewMember,
+  loss: CrewReturn,
+  at: { left: number; right: number; lineY: number; subY: number },
+  look: RowLook,
+  flood: () => void
+): void {
+  const { left, right, lineY, subY } = at;
+  ctx.fillStyle = '#C8102E';
+  flood();
+  const seconds = String(loss.seconds);
+  const px = look.name + (subY - lineY) * 0.6;
+  // The countdown is as tall as the row, in the place the range and the arrow have on the others.
+  const figure = drawValue(ctx, seconds, right, (lineY + subY) / 2 + 1, px, BRIGHT, 'right', 800);
+  ctx.font = valueFont(look.name, 800);
+  const room = right - figure - 8 - left;
+  drawValue(
+    ctx,
+    fitText(ctx, member.name, room),
+    left,
+    lineY - 0.5,
+    look.name,
+    BRIGHT,
+    'left',
+    800
+  );
+  ctx.font = valueFont(look.hurt - 2.5, 800);
+  const word = fitText(ctx, 'DESTROYED', room);
+  drawValue(ctx, word, left, subY, look.hurt - 2.5, '#FFD5DC', 'left', 800);
+  // The wait itself, draining along the row's foot.
+  ctx.fillStyle = 'rgba(20, 0, 6, 0.45)';
+  ctx.fillRect(left, subY + look.hurt * 0.5, room, 2);
+  ctx.fillStyle = BRIGHT;
+  ctx.fillRect(left, subY + look.hurt * 0.5, room * loss.remaining, 2);
 }

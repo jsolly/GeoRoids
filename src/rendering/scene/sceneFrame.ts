@@ -41,6 +41,13 @@ export interface HullRow {
   bank: number;
   /** How far across, in model units, the tip of a Hauler's boom has swung out of line. */
   sway: number;
+  /** How far across, in model units, its main nozzles have swung, and 0..1 how far a shot has driven its barrels back. */
+  gimbal: number;
+  recoil: number;
+  /** 0..1: how bright its two strobes burn this instant. */
+  beacon: number;
+  /** World radius the finished hull is drawn to, its hit radius. */
+  radius: number;
   /** World radius that holds all of it, a deploying hull's far-flung pieces too. */
   reach: number;
   /** A deploying hull: its pieces are this many model units out and close as it falls to 0. */
@@ -49,6 +56,8 @@ export interface HullRow {
   identity: Readonly<Rgb>;
   /** 0..1 thrust: how much the engine bells light the plating round them. */
   engine: number;
+  /** 0..1 how hard they burn, on the floor behind them. */
+  fire: number;
   /** 0..1 how hot the bells are: an idling engine shows a low flame in the pilot's colour. */
   heat: number;
   /** 0..1 light a shot just fired throws back on the nose. */
@@ -64,6 +73,8 @@ export interface HullRow {
   cargoLamp: number;
   /** 0..1 running lights. */
   glow: number;
+  /** 0..1: how far it has gone dim, a partner's hull lying under the pilot's own. */
+  yields: number;
   /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
   mark: number;
 }
@@ -75,7 +86,8 @@ export function overlaps(a: HullRow, b: HullRow): boolean {
 
 /**
  * x, y, size, lift | form row (`rockForms`), seed, flash, alpha |
- * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat |
+ * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat (under
+ * zero: harmless litter, that much dimmer and with no shadow) |
  * struck x, y, z (first blow, body axes), scorch | turn x, y, z, w (body to view).
  */
 export const ROCK_ROW = 24;
@@ -95,7 +107,7 @@ export const SURGE_ROW = 12;
 export interface SceneCapacity {
   meshes: number;
   rocks: number;
-  /** Floor lines (stars, conduits, spokes, the boundary, legs) draw under every body. */
+  /** Floor lines (stars, conduits, the boundary, legs) draw under every body. */
   floorLines: number;
   /** Air lines (shots, cables) draw over bodies at effect height. */
   lines: number;
@@ -103,6 +115,8 @@ export interface SceneCapacity {
   ribbonSegments: number;
   /** Swells of the floor's surge (`floorSurge.ts`). */
   surges: number;
+  /** Pushes of the floor's heave (`floorHeave.ts`). */
+  heaves: number;
   particles: number;
 }
 
@@ -124,6 +138,7 @@ export interface SceneDroppedRows {
   lines: number;
   ribbons: number;
   surges: number;
+  heaves: number;
 }
 
 /**
@@ -140,6 +155,7 @@ export class SceneFrame {
   readonly lines: Float32Array;
   readonly ribbons: Float32Array;
   readonly surges: Float32Array;
+  readonly heaves: Float32Array;
   meshCount = 0;
   /** The crew's hulls, the first on top. */
   readonly hulls: HullRow[] = [];
@@ -148,6 +164,7 @@ export class SceneFrame {
   lineCount = 0;
   ribbonSegmentCount = 0;
   surgeCount = 0;
+  heaveCount = 0;
   readonly particles: ParticleRing;
   readonly view: SceneView = { centerX: 0, centerY: 0, zoom: 1, width: 1, height: 1 };
   /** Effects-clock seconds; particles are evaluated at this time. */
@@ -155,10 +172,15 @@ export class SceneFrame {
   contours: readonly ContourLayer[] = [];
   /** The relief under the visible contours (shaded by `shadeRelief`), or plain void when null. */
   floor: FloorRelief | null = null;
-  /** Half-length vector (world units) of the star dust's speed streak (`dustStreak`). */
-  readonly dustStreak: [number, number] = [0, 0];
   /** How far the light over the flats has drifted (`sheenDrift`), in turns of its two tiles. */
   readonly sheenDrift: [number, number] = [0, 0];
+  /** How far the slow light along the index lines has run (`idleRun`), in waves. */
+  idleRun = 0;
+  /**
+   * The one building whose shadow falls over whole terraces (Town Square's deck): its middle and
+   * radius, and the height of the ground it stands on. `radius` 0: none in view.
+   */
+  readonly cast = { x: 0, y: 0, radius: 0, ground: 0 };
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;
@@ -199,6 +221,7 @@ export class SceneFrame {
   droppedLines = 0;
   droppedRibbons = 0;
   droppedSurges = 0;
+  droppedHeaves = 0;
   /** Rows not yet open to what is being drawn. */
   held: Readonly<Record<keyof typeof CREW_ROOM, number>> = CREW_ROOM;
 
@@ -211,6 +234,7 @@ export class SceneFrame {
       capacity.ribbonSegments * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX
     );
     this.surges = new Float32Array(capacity.surges * SURGE_ROW);
+    this.heaves = new Float32Array(capacity.heaves * SURGE_ROW);
     this.particles = new ParticleRing(capacity.particles);
   }
 
@@ -228,11 +252,13 @@ export class SceneFrame {
     this.headlightCount = 0;
     this.ribbonSegmentCount = 0;
     this.surgeCount = 0;
+    this.heaveCount = 0;
     this.droppedMeshes = 0;
     this.droppedRocks = 0;
     this.droppedLines = 0;
     this.droppedRibbons = 0;
     this.droppedSurges = 0;
+    this.droppedHeaves = 0;
     this.view.centerX = view.centerX;
     this.view.centerY = view.centerY;
     this.view.zoom = view.zoom;
@@ -243,6 +269,7 @@ export class SceneFrame {
     this.contourFocus.pulseStrength = 0;
     this.contourFocus.flowStrength = 0;
     this.contourFocus.hush = 0;
+    this.cast.radius = 0;
     this.contourFocus.blocked = 0;
     this.contourFocus.contact = 0;
     this.particles.retire(time);
@@ -340,6 +367,7 @@ interface RockLook {
   flash?: number;
   hit?: Readonly<Vec3>;
   /** 0..1: the pit the last blow left, still glowing. */
+  /** 1..0 as the pit of a bolt cools; under zero, the dark dent of a knock. */
   scorch?: number;
   /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
   squash?: number;
@@ -494,8 +522,14 @@ interface FloorLightLook {
   /** World radius the light reaches on the floor. */
   reach: number;
   intensity: number;
-  /** World radius of the body's contact shadow; 0 for pure light. */
-  shadow?: number;
+  /** How a body presses the ground round it down; none for pure light. */
+  shade?: FloorShade;
+}
+
+/** A body's soft shade on the ground: how far across it is (world units) and how dark at its middle, 0..1. */
+export interface FloorShade {
+  radius: number;
+  depth: number;
 }
 
 /**
@@ -536,7 +570,8 @@ export function pushFloorLight(
   rows[o + 4] = look.color[0];
   rows[o + 5] = look.color[1];
   rows[o + 6] = look.color[2];
-  rows[o + 7] = look.shadow ?? 0;
+  rows[o + 7] = look.shade?.radius ?? 0;
+  rows[o + 8] = look.shade?.depth ?? 0;
 }
 
 /** Where a swell's gaussian ends, in radii from its middle line. */
@@ -586,6 +621,49 @@ export function pushSurge(
   d[o + 10] = fromLight;
   d[o + 11] = light;
   frame.surgeCount += 1;
+}
+
+/**
+ * Add one push of the floor's heave: the ground along the line from (`fromX`, `fromY`) to (`toX`,
+ * `toY`), dying out over `radius` to either side, is shoved by the first push at its start and
+ * the second at its end (world units). A row is a swell's, drawn by the same shader into a field of
+ * its own: the push along x is its height, and along y the green of its light.
+ */
+export function pushHeave(
+  frame: SceneFrame,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  radius: number,
+  fromPushX: number,
+  fromPushY: number,
+  toPushX: number,
+  toPushY: number
+): void {
+  const reach = radius * SURGE_EDGE + Math.hypot(toX - fromX, toY - fromY) / 2;
+  if (!frame.isVisible((fromX + toX) / 2, (fromY + toY) / 2, reach)) {
+    return;
+  }
+  if (frame.heaveCount >= frame.capacity.heaves) {
+    frame.droppedHeaves += 1;
+    return;
+  }
+  const o = frame.heaveCount * SURGE_ROW;
+  const d = frame.heaves;
+  d[o] = fromX;
+  d[o + 1] = fromY;
+  d[o + 2] = toX;
+  d[o + 3] = toY;
+  d[o + 4] = 0;
+  d[o + 5] = 1;
+  d[o + 6] = 0;
+  d[o + 7] = radius;
+  d[o + 8] = fromPushX;
+  d[o + 9] = toPushX;
+  d[o + 10] = fromPushY;
+  d[o + 11] = toPushY;
+  frame.heaveCount += 1;
 }
 
 /** Glow strength relative to the core for every line but the contours. */

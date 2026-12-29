@@ -82,6 +82,7 @@ globalThis.georoidsShaderCheck = async () => {
       lines: 1,
       ribbonSegments: 1,
       surges: 1,
+      heaves: 1,
       particles: 1,
     });
     // Asks each program for all its uniforms: one it does not have throws.
@@ -96,7 +97,8 @@ globalThis.georoidsShaderCheck = async () => {
       stageGrids(),
       stageStars()
     ).dispose();
-    // So does the hangar's.
+    // So does the hangar's. Nothing asks whether its programs linked until one is used, and
+    // disposing of them uses every one: a broken program throws here.
     new GlHangarRenderer(document.createElement('canvas').getContext('webgl2'), HANGAR_LOOK).dispose();
   } catch (failure) {
     error = String(failure?.message ?? failure);

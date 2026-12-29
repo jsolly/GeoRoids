@@ -89,9 +89,10 @@ import { landMeteor } from '../meteorField';
 import { BoltMotion } from '../prediction/boltMotion';
 import { BoltTargets } from '../prediction/boltTargets';
 import { LocalCorrection } from '../prediction/localCorrection';
-import { localHullRams, rockEndsRideAt } from '../prediction/localShipContacts';
+import { localHullRams } from '../prediction/localShipContacts';
 import { MotionDiagnostics } from '../prediction/motionDiagnostics';
 import { NetClock } from '../prediction/netClock';
+import { rideAhead } from '../prediction/rideAhead';
 import { RockMotion } from '../prediction/rockMotion';
 import { getWorldCampaign, setWorldCampaign } from '../worldCampaign';
 import {
@@ -493,7 +494,7 @@ export class ConnectionManager {
       get pilotId() {
         return connection.getLocalPlayerId();
       },
-      rockEndsRideAt: (ship, pose, frames) => rockEndsRideAt(ship, pose, frames, this.rockMotion),
+      rideAhead: (ship, rail, pose, after) => rideAhead(ship, rail, pose, after, this.rockMotion),
       sendCharge: (action) =>
         this.chargedWeapons &&
         this.joinAcknowledged &&
@@ -2461,11 +2462,13 @@ export class ConnectionManager {
 
     this.applyAuthoritativeDamageHealth(targetPlayer, data.remainingHealth, data.isDestroyed);
 
-    if (data.remainingHealth > 0 && data.damage > 0) {
-      targetPlayer.ship.takeDamage(0);
-      if (isLocalTarget && beforeHealth !== undefined && data.remainingHealth < beforeHealth) {
-        playLocalHaptic(true, 'hit');
-      }
+    if (
+      isLocalTarget &&
+      beforeHealth !== undefined &&
+      data.remainingHealth > 0 &&
+      data.remainingHealth < beforeHealth
+    ) {
+      playLocalHaptic(true, 'hit');
     }
 
     if (data.isDestroyed && !targetPlayer.ship.exploding) {

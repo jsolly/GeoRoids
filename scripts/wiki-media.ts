@@ -84,12 +84,12 @@ import { extractIsoContours } from '../src/physics/terrain/contours';
 import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
 import type { DrawingContext } from '../src/rendering/drawingContext';
-import { loadHeroMeshes } from '../src/rendering/hangar/hero/loadHeroMeshes';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
 import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
 import { localFloorColor } from '../src/rendering/scene/floorLook';
 import { emitHearth } from '../src/rendering/scene/furnaceScene';
+import { loadPlayHulls } from '../src/rendering/scene/loadPlayHulls';
 import { eoMeshId, type MeshId, meshAtlas } from '../src/rendering/scene/meshes';
 import { emitMineralRock } from '../src/rendering/scene/rockScene';
 import {
@@ -169,6 +169,7 @@ function createWorldFrame(): SceneFrame {
     lines: 4096,
     ribbonSegments: 4096,
     surges: 1024,
+    heaves: 256,
     particles: 2000,
   });
 }
@@ -219,7 +220,7 @@ function stockHull(kitId: ShipKitId): ShipHull {
   };
   return { fit, bake: bakeShip(fit) };
 }
-await loadHeroMeshes();
+await loadPlayHulls();
 const hulls: Readonly<Record<ShipKitId, ShipHull>> = {
   scout: stockHull('scout'),
   hauler: stockHull('hauler'),
@@ -243,10 +244,14 @@ function renderHull(
     angle: -angle,
     bank: 0,
     sway: 0,
+    gimbal: 0,
+    recoil: 0,
+    radius,
     reach: radius,
     spread: 0,
     identity: hexToRgb(color),
     engine: 0,
+    fire: 0,
     heat: 0,
     muzzle: 0,
     flash: 0,
@@ -256,6 +261,8 @@ function renderHull(
     cargo: 0,
     cargoLamp: 0,
     glow: 1,
+    beacon: 0.4,
+    yields: 0,
     mark: -1,
   };
   pushHull(world, row);
@@ -2013,7 +2020,7 @@ function makeSurvivalDemo(): Demo {
           rock.position = next.position;
           rock.velocity = next.velocity;
           if (circlesOverlap(ship.position, ship.r, rock.position, rock.size)) {
-            ship.takeDamage(DAMAGE.ASTEROID_COLLISION);
+            ship.health -= DAMAGE.ASTEROID_COLLISION;
             applyShipImpactFlash(ship);
             ship.velocity = { x: 0.85, y: 0 };
             impacted = true;

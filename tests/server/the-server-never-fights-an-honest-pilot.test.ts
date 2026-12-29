@@ -1079,7 +1079,7 @@ test('A pilot who taps the rail control on and off as they shatter a rubble boul
   // The boulder comes head on to where the taps have carried the pilot when they meet, a little to
   // one side, so the pilot scrapes along the pieces instead of parting them.
   const drift = { x: -2.5, y: 0 };
-  const meeting = { frame: 85, x: 2515, y: 978 };
+  const meeting = { frame: 85, x: 2530, y: 962 };
   const world = await testWorld({
     seed: TERRAIN.DEFAULT_SEED,
     scene: {

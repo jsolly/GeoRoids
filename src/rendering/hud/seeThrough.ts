@@ -1,18 +1,25 @@
 import type { Position, Velocity } from '../../../shared-types';
+import type { Ship } from '../../entities/ship/Ship';
 import { coverTouches } from './edgeMarkers';
-import type { HudCover } from './hudStyle';
+import type { Glass, HudCover, Silhouette } from './hudStyle';
+import { traceHull } from './hullTrace';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
 /** The glass the HUD can see through: its canvas slabs, the radar and the page's own keys. */
 type Pane = 'pilot' | 'objective' | 'roster' | 'event' | 'radar' | 'controls';
 
-/** Something no plate may hide: a body about to strike, or the furnace a load is bound for. */
-interface MustSee {
+/** Something no plate may hide: a body about to strike, a crewmate, or the furnace a load is bound for. */
+export interface MustSee {
   position: Position;
   /** World units per tick. */
   velocity?: Velocity;
   r: number;
+  ink: string;
+  /** A ship is outlined by the hull it is drawn with; every other body by its disc. */
+  ship?: Ship;
+  /** On course for the pilot: the one thing worth drawing over the radar's glass too. */
+  danger?: boolean;
 }
 
 /** A plate clears for a body that will be behind it within this many ticks: about half a second. */
@@ -25,11 +32,13 @@ const CLOSE_MS = 320;
 const at = { x: 0, y: 0 };
 
 /**
- * Which plates stand in front of a danger or a goal. A plate is solid until one is behind it or about
- * to be; then its glass clears, what is written on it stays, and it closes again once the body is out.
+ * Which plates stand in front of a danger, a goal or a crewmate. A plate is solid until one is behind
+ * it or about to be; then its glass goes to half strength and shows the body's outline, what is
+ * written on it keeps a dark ground of its own, and it closes again once the body is out. The radar
+ * never clears: only a danger's outline is drawn over its glass.
  */
 export class SeeThrough {
-  private readonly clear = new Map<Pane, number>();
+  private readonly panes = new Map<Pane, { clear: number; behind: Silhouette[] }>();
   private lastNow = Number.NaN;
 
   observe(
@@ -43,10 +52,20 @@ export class SeeThrough {
     const elapsed = Number.isNaN(this.lastNow) ? 0 : Math.max(0, now - this.lastNow);
     this.lastNow = now;
     for (const [pane, cover] of Object.entries(panes) as Array<[Pane, HudCover | null]>) {
-      const hides =
-        cover !== null && bodies.some((body) => this.passes(cover, body, project, worldScale));
-      const step = hides ? elapsed / CLEAR_MS : -elapsed / CLOSE_MS;
-      this.clear.set(pane, Math.max(0, Math.min(1, this.of(pane) + step)));
+      const glass = this.panes.get(pane) ?? { clear: 0, behind: [] };
+      this.panes.set(pane, glass);
+      glass.behind.length = 0;
+      for (const body of bodies) {
+        if (
+          cover !== null &&
+          (pane !== 'radar' || body.danger === true) &&
+          this.passes(cover, body, project, worldScale)
+        ) {
+          glass.behind.push(silhouette(body, project, worldScale));
+        }
+      }
+      const step = glass.behind.length > 0 ? elapsed / CLEAR_MS : -elapsed / CLOSE_MS;
+      glass.clear = Math.max(0, Math.min(1, glass.clear + step));
     }
   }
 
@@ -66,13 +85,32 @@ export class SeeThrough {
     });
   }
 
-  /** 0 (solid) to 1 (clear). */
-  of(pane: Pane): number {
-    return this.clear.get(pane) ?? 0;
+  of(pane: Pane): Glass {
+    return this.panes.get(pane) ?? { clear: 0, behind: [] };
   }
 
   reset(): void {
-    this.clear.clear();
+    this.panes.clear();
     this.lastNow = Number.NaN;
   }
+}
+
+/** The body's outline where it stands this frame. */
+function silhouette(
+  { position, r, ink, ship }: MustSee,
+  project: WorldToScreen,
+  worldScale: number
+): Silhouette {
+  project(at, position);
+  const { x, y } = at;
+  return {
+    ink,
+    trace: (ctx) => {
+      if (ship) {
+        traceHull(ctx, ship, x, y, worldScale);
+      } else {
+        ctx.arc(x, y, r * worldScale, 0, Math.PI * 2);
+      }
+    },
+  };
 }

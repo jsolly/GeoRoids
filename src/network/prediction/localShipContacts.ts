@@ -2,14 +2,15 @@ import { isCombatantImmune } from '../../../shared/combat';
 import { emptyContactBody, shipBodyInto } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
 import {
-  contactEndsRide,
+  contactStrikes,
   FLOWN_HULL_SEPARATION,
   hullRams,
+  hullShoulders,
   IMPULSE_ONLY,
   rockTakesRam,
+  shoulderedSpeed,
 } from '../../../shared/physics/shipContact';
 import { hullRadiusForKit } from '../../../shared/shipKits';
-import type { Position, Velocity } from '../../../shared-types';
 import type { Ship } from '../../entities/ship/Ship';
 import type { MotionDiagnostics } from './motionDiagnostics';
 import type { RockMotion } from './rockMotion';
@@ -55,7 +56,9 @@ export function localHullRams(ship: Ship, spawnProtectionFrames: number): boolea
  * hull on a contour rail is not eased at all: the push would take it off the
  * rail its pose claims, which the server refuses. The bounce is the ship's
  * own motion, flown until it fades as a server knockback is (`Ship.takeBlow`),
- * and a rail ride ends on it. Returns how many rocks the hull hit.
+ * and a rail ride ends on it. A rider shoulders a light rock aside instead
+ * (`hullShoulders`): the rock takes the same blow and the ride goes on, slower.
+ * Returns how many rocks the hull hit.
  */
 export function resolveLocalShipContacts(
   ship: Ship,
@@ -67,6 +70,8 @@ export function resolveLocalShipContacts(
     return 0;
   }
   const radius = hullRadiusForKit(ship.kitId);
+  const flown = { ...ship.velocity };
+  let shouldered = false;
   let hits = 0;
   for (const predicted of rocks.predicted()) {
     const roid = predicted.roid;
@@ -83,42 +88,24 @@ export function resolveLocalShipContacts(
     shipBodyInto(hull, ship, ship.kitId, radius);
     predicted.contactBodyInto(rock);
     const separation = ship.contourLock ? IMPULSE_ONLY : FLOWN_HULL_SEPARATION;
-    if (!resolveContact(hull, rock, separation, contact) || !contactEndsRide(contact)) {
+    if (!resolveContact(hull, rock, separation, contact) || !contactStrikes(contact)) {
       continue;
     }
     body.angularVelocity = rock.spin;
-    ship.takeBlow();
+    if (ship.contourLock && hullShoulders(hull, rock)) {
+      shouldered = true;
+    } else {
+      ship.takeBlow();
+    }
     rocks.noteBounce(roid.id);
     diagnostics.noteLocalContact();
     hits += 1;
   }
+  if (shouldered && ship.contourLock) {
+    // The pose about to go says how the hull flew this step; the next step pays for the blow.
+    const left = shoulderedSpeed(flown, ship.velocity);
+    ship.velocity = flown;
+    ship.slowRide(left);
+  }
   return hits;
-}
-
-/**
- * Whether a rock would end this ship's ride where it stands at `pose`, `frames` from now: the same
- * contact as above, on copies, against the same rocks drifted on.
- */
-export function rockEndsRideAt(
-  ship: Ship,
-  pose: { position: Position; velocity: Velocity },
-  frames: number,
-  rocks: RockMotion
-): boolean {
-  const radius = hullRadiusForKit(ship.kitId);
-  return rocks.predicted().some((predicted) => {
-    const { roid, body } = predicted;
-    if (roid.health <= 0 || !rocks.isThere(roid, frames) || !rockTakesRam(ship, roid)) {
-      return false;
-    }
-    shipBodyInto(hull, { ...pose, loadout: ship.loadout }, ship.kitId, radius);
-    hull.velocity = { ...pose.velocity };
-    predicted.contactBodyInto(rock);
-    rock.velocity = { ...body.velocity };
-    rock.position = {
-      x: body.position.x + body.velocity.x * frames,
-      y: body.position.y + body.velocity.y * frames,
-    };
-    return resolveContact(hull, rock, IMPULSE_ONLY, contact) && contactEndsRide(contact);
-  });
 }

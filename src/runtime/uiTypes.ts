@@ -89,12 +89,13 @@ export interface GameCommands {
   stopPhoneCollection(): void;
   recoverPhoneCollection(): void;
   downloadPhoneCollection(): Promise<PhoneCollectorDownload | null>;
+  openShipTools(): void;
   closeShipTools(): void;
   openHangar(): void;
   closeHangar(): void;
   selectHangarTab(tab: HangarTab): void;
   fitModule(id: ShipModuleId): void;
-  /** Equip a tool from the picker overlay or the phone Tool chip. */
+  /** Equip a tool from the phone's tool picker or the hangar. */
   equipShipTool(id: HaulerUtilityId | ScoutUtilityId): void;
 }
 

@@ -1,9 +1,9 @@
 /**
  * The score's phrases on their way from the server to the speakers.
  *
- * A decoded phrase is about 17 MB, so all sixteen would cost a phone 280 MB. The shelf holds only what
+ * A decoded phrase is about 17 MB, so all twenty would cost a phone 340 MB. The shelf holds only what
  * `music.ts` asks for: the phrase that plays, the one after it and the one danger would open with.
- * What it no longer asks for is dropped at once. The compressed files are kept once fetched (about 10 MB in all),
+ * What it no longer asks for is dropped at once. The compressed files are kept once fetched (about 12 MB in all),
  * so a section already heard comes back without the network, and with nothing else to do the
  * shelf fetches the rest of them one at a time.
  *
@@ -66,12 +66,12 @@ async function fetchPhrase(ref: PhraseRef): Promise<ArrayBuffer[]> {
 async function decodePhrase(context: BaseAudioContext, ref: PhraseRef): Promise<void> {
   const loaded = await fetchPhrase(ref);
   // Decoding takes its bytes away, so it is given a copy and the file stays on the shelf.
-  const [core, bed, lift] = await Promise.all(
+  const [kit, bed, lift] = await Promise.all(
     loaded.map((bytes) => context.decodeAudioData(bytes.slice(0)))
   );
   const stillWanted = wanted.some((other) => keyOf(other) === keyOf(ref));
-  if (owner === context && stillWanted && core && bed && lift) {
-    decoded.set(keyOf(ref), { core, bed, lift });
+  if (owner === context && stillWanted && kit && bed && lift) {
+    decoded.set(keyOf(ref), { kit, bed, lift });
   }
 }
 

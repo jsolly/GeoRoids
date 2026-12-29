@@ -61,6 +61,8 @@ function shoulderAt(x: number, up: number): { at: Vec3; out: Vec3 } {
 const LOWER_MARKS: readonly (readonly [string, number, number, number, HeroMaterial])[] = [
   ['LIFT HERE', 0.272, 0.082, 0.0075, slate],
   ['GROUND POINT', 0.5, 0.075, 0.006, slate],
+  ['NO PUSH', 0.15, 0.09, 0.006, slate],
+  ['DRAIN 2', 0.395, 0.062, 0.005, slate],
 ];
 
 /** Paint shop marks: what a ground crew reads, from the hull number down to the smallest line. */
@@ -86,6 +88,9 @@ function lettering(s: Solid): void {
     );
   };
   line('GR-07', -0.252, 0.36, 0.042, stencil);
+  line('SERIAL 2250-4', -0.252, 0.27, 0.0055, stencil);
+  line('VENT - STAND CLEAR', -0.07, 0.17, 0.005, stencil);
+  line('HOIST POINT', -0.2, 0.74, 0.0055, amber);
   line('SURVEY CORPS', 0.03, 0.3, 0.0085, stencil);
   line('RESCUE', 0.224, 0.8, 0.0085, amber);
   line('BAY 2', 0.045, 0.58, 0.0075, stencil);

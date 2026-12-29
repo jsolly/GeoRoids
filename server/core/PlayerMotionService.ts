@@ -14,7 +14,7 @@ import {
 import { GAME_TICK_MS, MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
 import { loadoutCruise } from '../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../shared/navigationSalvage';
-import { SHIP_CONTACT } from '../../shared/physics/shipContact';
+import { SHIP_CONTACT, velocityAtRocks } from '../../shared/physics/shipContact';
 import {
   CONNECTION_STALE_TIMEOUT_MS,
   capMotionVelocity,
@@ -145,8 +145,8 @@ interface PoseContactPort {
   ran(tick: number): boolean;
   /**
    * The fastest `actor` can be moving after the contacts this pose shows, or
-   * undefined when it touches nothing. `incoming` is the hull's velocity
-   * before the pose, and `tick` the one it meets the rocks on (`flownFor`).
+   * undefined when it touches nothing. `incoming` is the velocity the hull
+   * met its rocks with (`velocityAtRocks`), and `tick` the one it meets the rocks on (`flownFor`).
    * Changes nothing.
    */
   probe(
@@ -969,14 +969,16 @@ export class PlayerMotionService {
     // envelope; the pose's own claim never does.
     const incoming = { x: session.actor.velocity.x, y: session.actor.velocity.y };
     const tick = this.contacts.flownFor(pose.tick, steps);
-    const contactSpeed = this.contacts.probe(session.actor, pose, incoming, tick);
+    const metAt = { ...velocityAtRocks(pose, incoming) };
+    const contactSpeed = this.contacts.probe(session.actor, pose, metAt, tick);
     // The kicks this pose is the first to feel, on the velocity the server
     // held before it: the server's own figures, like a contact's.
     const felt = session.unfelt.filter((kick) => kick.count <= (pose.kicked ?? 0));
     const kickAllowance = fastestKicked(incoming, felt);
-    // A kick felt on the step of a contact adds to the bounce the server computed without it.
+    // A kick felt on the step of a contact adds to the bounce the server computed without it. A hull
+    // still on its rail bounced off nothing: what it shoulders only slows it.
     const contactAllowance =
-      contactSpeed === undefined
+      contactSpeed === undefined || candidate
         ? 0
         : contactSpeed + fastestKicked({ x: 0, y: 0 }, felt) + SHIP_CONTACT.SPEED_TOLERANCE;
     const flownSteps = pose.sequence - session.ack - (standsStill(session.actor, pose) ? 1 : 0);
@@ -1090,7 +1092,7 @@ export class PlayerMotionService {
     }
     this.publish(session);
     if (contactSpeed !== undefined) {
-      this.contacts.commit(session.actor, pose, incoming, tick);
+      this.contacts.commit(session.actor, pose, metAt, tick);
     }
     return { ok: true, blockedMs, tookOver };
   }

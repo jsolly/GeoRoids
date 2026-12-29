@@ -62,7 +62,9 @@ import { createLaser } from '../../src/entities/laser/laserUtils';
 import { Player } from '../../src/entities/player/Player';
 import { Roid } from '../../src/entities/roid/Roid';
 import type { Ship } from '../../src/entities/ship/Ship';
+import { togglePlayerContourLock } from '../../src/input/keybindings';
 import { steeringTurn } from '../../src/input/pointerSteering';
+import type { FallingMeteor } from '../../src/network/meteorField';
 import { BoltMotion } from '../../src/network/prediction/boltMotion';
 import { BoltTargets } from '../../src/network/prediction/boltTargets';
 import { LocalCorrection } from '../../src/network/prediction/localCorrection';
@@ -72,11 +74,18 @@ import {
 } from '../../src/network/prediction/localShipContacts';
 import { MotionDiagnostics } from '../../src/network/prediction/motionDiagnostics';
 import { NetClock } from '../../src/network/prediction/netClock';
+import { rideAhead } from '../../src/network/prediction/rideAhead';
 import { type RockFrame, RockMotion } from '../../src/network/prediction/rockMotion';
 import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
 import { PresentationCamera } from '../../src/rendering/camera';
 import { scanViewZoom } from '../../src/rendering/playfieldCamera';
+import { MeteorScene } from '../../src/rendering/scene/meteorScene';
+import { PLANE_FLOATS, type Turn } from '../../src/rendering/scene/rockBodies';
+import { listedRows, listsHold, SEAM_REACH } from '../../src/rendering/scene/rockCells';
+import { RockEffects } from '../../src/rendering/scene/rockEffects';
+import { posed, rockForms, sampleRock } from '../../src/rendering/scene/rockForms';
+import { ROCK_ROW, SceneFrame } from '../../src/rendering/scene/sceneFrame';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { clearTheSky, rock } from '../helpers/rocks';
 import { WireClient } from '../helpers/wire-client';
@@ -224,6 +233,8 @@ class Pilot {
   private toolSequence = 0;
   id = '';
   resumeToken = '';
+  /** Whether this pilot's page acknowledges what it hears itself (`PredictingClient.acknowledge`). */
+  pageAcknowledges = false;
 
   /**
    * `broadcast` sends every pilot the frame the server's periodic broadcast would send now and
@@ -265,7 +276,7 @@ class Pilot {
         message: this.wire.mark() - 1,
         state: result.state,
       });
-      if (this.wire.ws.readyState === WebSocket.OPEN) {
+      if (!this.pageAcknowledges && this.wire.ws.readyState === WebSocket.OPEN) {
         this.send('snapshotAck', { sequence: result.metadata.sequence });
       }
       return;
@@ -1159,6 +1170,133 @@ export function chipsSince(
     .map((message) => message.data as { asteroidId: string; position: Position });
 }
 
+/** `rocksWithHoles` looks at this many pixels of each body in each picture, no two the same. */
+const HOLE_LOOKS = 500;
+/** The sides of a rock it is seen from, by its roll in radians. */
+const HOLE_SIDES = [0, 1, 2, 3, 4, 5];
+/** How far each rock rolls between two of its pictures, of what its own lists hold for. */
+const HOLE_ROLL = 0.9;
+
+/**
+ * Which of `rocks` and `meteors`, all in view together, a pilot's screen would draw with holes in,
+ * by id. The WebGL2 rock shader tests at each pixel only the planes the rock's texture row lists
+ * there. That renderer writes a row again once its rock has turned far enough, a few of them a
+ * little sooner, so most rocks on a full screen are drawn through lists written for another roll.
+ * This draws the field from six sides, and each time once more a little on, and keeps the rows as
+ * that renderer does. A hole is a point where the listed planes show another surface, or none,
+ * where the whole rock has one. A pixel also draws the seams and soft edges that run up to
+ * `SEAM_REACH` away from it, so its list must show the rock right all round it, that far.
+ */
+export function rocksWithHoles(
+  rocks: readonly AsteroidData[],
+  meteors: readonly FallingMeteor[]
+): string[] {
+  const all = [...rocks, ...meteors];
+  // Side by side, so where a body is drawn tells which it is.
+  const apart = 1000;
+  const roids = rocks.map(
+    (row, place) => new Roid({ ...row, position: { x: place * apart, y: 0 } })
+  );
+  const falling = meteors.map((meteor, place) => ({
+    ...meteor,
+    position: { x: (rocks.length + place) * apart, y: 0 },
+  }));
+  const frame = new SceneFrame({
+    meshes: 64,
+    rocks: all.length,
+    floorLines: 64,
+    lines: 64,
+    ribbonSegments: 64,
+    particles: 64,
+    surges: 64,
+    heaves: 64,
+  });
+  const effects = new RockEffects(() => 0.5);
+  const scene = new MeteorScene(() => 0.5);
+  const width = 2 * all.length * apart;
+  const texture = new Map<number, Float32Array>();
+  const holed = new Set<string>();
+  let version = 0;
+  let looked = 0;
+
+  /**
+   * Draw every body at `seconds`, each rock rolled to `side` and on by `share` of what its lists
+   * hold for; returns how many rows were written.
+   */
+  const picture = (seconds: number, side: number, share: number): number => {
+    for (const roid of roids) {
+      roid.angle = side + share * listsHold(roid.r);
+    }
+    frame.begin({ centerX: 0, centerY: 0, zoom: 1, width, height: 900 }, seconds);
+    effects.draw(frame, roids, [], seconds * 1000, 1000 / GAME.FPS);
+    scene.bodies(frame, falling, 1000 / GAME.FPS);
+    let written = 0;
+    for (let slot = 0; slot < rockForms.slots; slot++) {
+      if (rockForms.changedSince(slot, version)) {
+        texture.set(slot, rockForms.row(slot).slice());
+        written += 1;
+      }
+    }
+    version = rockForms.version;
+    expect([frame.rockCount, frame.droppedRocks], 'every body is drawn').toEqual([all.length, 0]);
+    for (let drawn = 0; drawn < frame.rockCount; drawn++) {
+      const row = frame.rocks.subarray(drawn * ROCK_ROW);
+      const id = all[Math.round((row[0] as number) / apart)]?.id as string;
+      if (hasHole(row[4] as number, [...row.subarray(20, 24)] as Turn, texture, looked)) {
+        holed.add(id);
+      }
+      looked += HOLE_LOOKS;
+    }
+    return written;
+  };
+
+  for (const side of HOLE_SIDES) {
+    picture(side, side, 0);
+    const written = picture(side + 1 / GAME.FPS, side, HOLE_ROLL);
+    expect(written, 'rows written again a picture later').toBeLessThan(all.length / 2);
+  }
+  return [...holed];
+}
+
+/**
+ * Whether the planes a pixel lists for the body in row `slot`, drawn turned by `turn`, show less than
+ * the whole body does somewhere within `SEAM_REACH` of it. `looked` pixels were looked at before: the
+ * next ones fall between those, spread evenly over the body and a little past it, never in step
+ * with the grid the lists are kept in.
+ */
+function hasHole(
+  slot: number,
+  turn: Readonly<Turn>,
+  texture: ReadonlyMap<number, Float32Array>,
+  looked: number
+): boolean {
+  const { body } = rockForms.form(slot);
+  const texels = texture.get(slot);
+  if (!texels) {
+    throw new Error(`Rock form row ${slot} was drawn but never written`);
+  }
+  const whole = posed(body, turn);
+  for (let look = looked; look < looked + HOLE_LOOKS; look++) {
+    // The plastic number's sequence: however many points are taken, they leave no gap or cluster.
+    const out = 1.05 * Math.sqrt((look * 0.754877666) % 1);
+    const round = 2 * Math.PI * ((look * 0.569840291) % 1);
+    const pixel = { x: out * Math.cos(round), y: out * Math.sin(round) };
+    const listed = listedRows(texels, pixel.x, pixel.y);
+    const rows = new Float32Array(listed.length * PLANE_FLOATS);
+    for (const [at, row] of listed.entries()) {
+      rows.set(body.rows.subarray(row * PLANE_FLOATS, (row + 1) * PLANE_FLOATS), at * PLANE_FLOATS);
+    }
+    const away = SEAM_REACH * Math.sqrt((look * 0.618033989) % 1);
+    const x = pixel.x + away * Math.cos(look);
+    const y = pixel.y + away * Math.sin(look);
+    const drawn = sampleRock(posed({ rows, count: listed.length }, turn), x, y);
+    if (drawn.height !== sampleRock(whole, x, y).height) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** The first message of `type` that `client` receives from now on. */
 export function nextMessage(client: WireClient, type: string): Promise<unknown> {
   const after = client.mark();
@@ -1844,6 +1982,7 @@ export class PredictingClient {
       satellites: this.seen?.satellitePickups ?? [],
     }))
   );
+  readonly player: Player;
   readonly ship: Ship;
   /** Every motion epoch a frame showed this pilot; a correction or takeover opens a new one. */
   readonly epochs = new Set<number>();
@@ -1886,6 +2025,9 @@ export class PredictingClient {
   private heldUntil = 0;
   /** No pose this client sends before then reaches the server sooner (`losePose`). */
   private sentUntil = 0;
+  /** Bytes the connection brings this client a frame, and when it has brought all it was sent. */
+  private bandwidth = Number.POSITIVE_INFINITY;
+  private broughtAt = 0;
 
   constructor(
     readonly pilot: Pilot,
@@ -1897,7 +2039,22 @@ export class PredictingClient {
     if (!(own.playerMotion && kitId)) {
       throw new Error(`${pilot.name} has no motion session or kit`);
     }
-    this.ship = new Player({ id: pilot.id, name: pilot.name, type: 'local', kitId }).ship;
+    this.player = new Player({
+      id: pilot.id,
+      name: pilot.name,
+      type: 'local',
+      kitId,
+      // The page looks down its rails as `ConnectionManager` has it; shots and tools go by `pilot`.
+      combatNetwork: {
+        isConnected: false,
+        pilotId: pilot.id,
+        rideAhead: (ship, rail, pose, after) => rideAhead(ship, rail, pose, after, this.rocks),
+        sendShoot: () => {},
+        sendAbility: () => false,
+        sendCharge: () => false,
+      },
+    });
+    this.ship = this.player.ship;
     this.ship.kitId = kitId;
     this.ship.health = own.health;
     this.ship.blinkCount = 0;
@@ -1939,6 +2096,14 @@ export class PredictingClient {
       throw new Error(`${this.pilot.name} found no contour rail to lock`);
     }
     return { ...this.ship.contourLock };
+  }
+
+  /**
+   * The pilot presses Contour Lock on the keyboard, and the page answers as it does in play: it
+   * takes a line, holds the press for one, or refuses it.
+   */
+  pressContourLock(): void {
+    togglePlayerContourLock(this.player);
   }
 
   /**
@@ -1986,6 +2151,14 @@ export class PredictingClient {
     this.heldUntil = this.played + this.latency + frames;
   }
 
+  /**
+   * The connection is a slow one: from now on it brings this client `bytesPerSecond` at most, and
+   * whatever the server sends waits until it has brought everything sent before.
+   */
+  squeeze(bytesPerSecond: number): void {
+    this.bandwidth = bytesPerSecond / GAME.FPS;
+  }
+
   /** The connection finds a shorter way: from now on each message takes `latency` frames. */
   quicken(latency: number): void {
     this.latency = latency;
@@ -1997,6 +2170,14 @@ export class PredictingClient {
    */
   losePose(frames: number): void {
     this.sentUntil = this.played + this.latency + frames;
+  }
+
+  /**
+   * From now on the server hears that a frame was applied only once this page has heard the frame
+   * and its word has crossed the connection, held up and lost with its poses, as a real page's is.
+   */
+  acknowledge(): void {
+    this.pilot.pageAcknowledges = true;
   }
 
   /**
@@ -2012,15 +2193,27 @@ export class PredictingClient {
 
   /** After the world played a frame: whatever the socket received starts its trip, in order. */
   hear(): void {
-    const due = Math.max(this.played + this.latency, this.heldUntil);
     const frames = new Map(
       this.pilot.frames.slice(this.heard).map((frame) => [frame.message, frame])
     );
-    for (const [index, { type, data }] of this.pilot.wire.messages.slice(this.read).entries()) {
+    const heard = this.pilot.wire.wireMessages.slice(this.read);
+    for (const [index, { raw, message }] of heard.entries()) {
+      const { type, data } = message;
       const frame = frames.get(this.read + index);
+      this.broughtAt =
+        Math.max(this.played, this.broughtAt) + Buffer.byteLength(raw) / this.bandwidth;
+      const due = Math.max(this.broughtAt + this.latency, this.heldUntil);
       if (frame) {
         const seen = structuredClone(frame.state);
-        this.inbox.push({ due, arrive: () => this.receive(frame.tick, seen) });
+        this.inbox.push({
+          due,
+          arrive: () => {
+            this.receive(frame.tick, seen);
+            if (this.pilot.pageAcknowledges) {
+              this.send('snapshotAck', { sequence: frame.sequence });
+            }
+          },
+        });
       } else if (type === 'shotAcknowledged') {
         this.inbox.push({
           due,
@@ -2243,6 +2436,82 @@ export async function flyTogether(
   }
 }
 
+/** A rock as one browser drew it on one frame, stamped with the tick it drew it at. */
+interface DrawnPose {
+  frame: number;
+  tick: number;
+  at: Position;
+  speed: number;
+}
+
+/** Everywhere one browser drew rock `id`, frame by frame. */
+export class DrawnRock {
+  private readonly poses: DrawnPose[] = [];
+
+  constructor(
+    readonly client: PredictingClient,
+    private readonly id: string
+  ) {}
+
+  /** Notes where the browser drew the rock on `frame`, once it has heard of it. */
+  record(frame: number): void {
+    const roid = this.client.roid(this.id);
+    if (roid) {
+      this.poses.push({
+        frame,
+        tick: this.client.drawnTick(roid),
+        at: { ...roid.position },
+        speed: Math.hypot(roid.velocity.x, roid.velocity.y),
+      });
+    }
+  }
+
+  /** Where the browser drew the rock at whole server `tick`, between the two frames about it. */
+  at(tick: number): Position | undefined {
+    const next = this.poses.findIndex((pose) => pose.tick >= tick);
+    const [a, b] = [this.poses[next - 1], this.poses[next]];
+    if (!(a && b)) {
+      return undefined;
+    }
+    const part = (tick - a.tick) / (b.tick - a.tick);
+    return { x: a.at.x + (b.at.x - a.at.x) * part, y: a.at.y + (b.at.y - a.at.y) * part };
+  }
+
+  /** The first frame the browser drew the rock over a pixel from where it first drew it. */
+  firstMoved(): number {
+    const first = this.poses[0];
+    const moved = this.poses.find(({ at }) => first && gap(at, first.at) > 1);
+    if (!moved) {
+      throw new Error(`${this.client.pilot.name} never drew ${this.id} move`);
+    }
+    return moved.frame;
+  }
+
+  /** The fastest the browser ever drew the rock flying, in px a tick. */
+  fastest(): number {
+    return Math.max(...this.poses.map(({ speed }) => speed));
+  }
+
+  /** The furthest the drawn rock ever moved in one frame past what its own speed explains. */
+  furthestLeap(): number {
+    return Math.max(
+      ...this.poses.slice(1).map(({ at, speed }, index) => {
+        const last = this.poses[index];
+        return last ? gap(at, last.at) - Math.max(speed, last.speed) : 0;
+      })
+    );
+  }
+
+  /** The last frame this browser drew the rock over `px` from where `other` drew it at that tick. */
+  lastApart(other: DrawnRock, px: number): number {
+    const apart = this.poses.filter(({ tick }) => {
+      const [mine, theirs] = [this.at(Math.floor(tick)), other.at(Math.floor(tick))];
+      return mine && theirs && gap(mine, theirs) > px;
+    });
+    return apart.at(-1)?.frame ?? 0;
+  }
+}
+
 /** The widest gap between two clients' drawn rock `id`, each carried to the latest tick drawn. */
 export function rockSpread(clients: readonly PredictingClient[], id: string): number {
   const seen = clients.map((client) => {
@@ -2390,6 +2659,8 @@ export class ScriptedRider {
   at: Position;
   rail: ContourLockState;
   sequence: number;
+  /** Rocks each pose claims to have bounced off. */
+  bounced: string[] = [];
   private epoch: number | undefined;
 
   constructor(
@@ -2425,6 +2696,7 @@ export class ScriptedRider {
       angle: Math.PI,
       thrusting: true,
       contourLock: this.rail,
+      ...(this.bounced.length > 0 ? { bounced: this.bounced } : {}),
     });
   }
 
@@ -2729,6 +3001,33 @@ export function alongRail(at: Position, rail: ContourLockState, distance: number
     cursor = { x: cursor.x + step.x, y: cursor.y + step.y };
   }
   return cursor;
+}
+
+/** A point `distance` px along `rail` from `at` and `aside` px off it, left of the way it is ridden. */
+export function besideRail(
+  at: Position,
+  rail: ContourLockState,
+  distance: number,
+  aside: number
+): Position {
+  const on = alongRail(at, rail, distance);
+  const next = alongRail(on, rail, 1);
+  const step = gap(on, next);
+  return {
+    x: on.x + ((next.y - on.y) / step) * aside,
+    y: on.y - ((next.x - on.x) / step) * aside,
+  };
+}
+
+/** The same line ridden the other way. */
+export function theOtherWay(rail: ContourLockState): ContourLockState {
+  return { ...rail, direction: rail.direction === 1 ? -1 : 1 };
+}
+
+/** The nose heading, in radians, of a hull at `at` pointing the way `rail` is ridden there. */
+export function headingAlong(at: Position, rail: ContourLockState): number {
+  const next = alongRail(at, rail, 1);
+  return Math.atan2(-(next.y - at.y), next.x - at.x);
 }
 
 /** How far an unladen hull sprints along `rail` from rest at `at` in `frames` frames. */

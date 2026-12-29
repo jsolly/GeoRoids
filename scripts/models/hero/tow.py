@@ -28,7 +28,7 @@ def drum(p: Part, at: tuple[float, float, float], half: float, core: float, flan
     for layer, (first, last) in enumerate(((0, turns), (1, turns * 0.62))):
         r = core + pitch * (0.5 + 0.86 * layer)
         points = []
-        steps = int((last - first) * 24)
+        steps = int((last - first) * 17)
         for k in range(steps + 1):
             t = first + (last - first) * k / steps
             a = t * 2 * math.pi
@@ -38,11 +38,11 @@ def drum(p: Part, at: tuple[float, float, float], half: float, core: float, flan
     for side in (1, -1):
         with p.at(at=(x, y + side * half, z), scale=(1, side, 1)):
             holes = [
-                circle((flange * 0.68 * math.cos(t), flange * 0.68 * math.sin(t)), flange * 0.14, 20)
+                circle((flange * 0.68 * math.cos(t), flange * 0.68 * math.sin(t)), flange * 0.14, 14)
                 for t in (math.pi * k / 4 + math.pi / 8 for k in range(8))
             ]
             p.slab(
-                circle((0, 0), flange * 0.95, 72), 0.0, 0.007, "steel", 0.0015, plane="xz", holes=holes, inner="mech",
+                circle((0, 0), flange * 0.95, 56), 0.0, 0.007, "steel", 0.0015, plane="xz", holes=holes, inner="mech",
             )
             # The rolled rim cable never climbs over, and the hub cap on its bearing.
             p.lathe(

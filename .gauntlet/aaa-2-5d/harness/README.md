@@ -199,6 +199,7 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `contour-lock` | Scout | 3 | crew only, on a band of long rails at (2380, 1000), flying east | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
 | `mine` | Scout | 3 | metal r30 ahead; each wingman its own metal rock | `approach`, `hit`, `break`, `debris` |
 | `mine-damage` | Scout | 3 | metal r40, health 300, likewise | `approach`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
+| `break-minerals` | Scout | 1 | ice, crystal, rubble and metal r40 on four sides, each mined in turn | `<mineral>`, `<mineral>-break`, `<mineral>-debris` for each |
 | `rock-field` | Scout | 3 | about 20 rocks of every mineral and size, spinning, the metal ones damaged, one pair drifting into a knock; colossal ice r90 ahead, health 400 | `field`, `field-knock`, `field-late`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
 | `tow` | Hauler | 1 | ice r34 behind, 110 from the hull | `aim`, `attach`, `drag-a`, `drag-b` |
 | `tow-fire` | Hauler | 1 | as `tow`; three bolts are in flight when the cable goes out | `aim`, `attach` |
@@ -206,14 +207,15 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `hud-haul` | Hauler | 3 | ore-bearing crystal r34 behind, scanned by both wingmen, who fly along; hearth 620 ahead | `attach`, `approach-furnace`, `burst`, `pour`, `landed` |
 | `smash` | Hauler | 1 | ice r56 behind; metal r50 700 ahead, just off the line | `attach`, `swing`, `impact`, `debris` |
 | `take-damage` | Scout | 1 | rubble r40 420 ahead | `impact`, `after` |
+| `heavy-damage` | Scout | 1 | a hull at 45; rubble r40 420 ahead | `half`, `impact`, `quarter`, `limping-a`, `limping-b` |
 | `hud-crew` | Scout | 3 | ring at 640 | `together`, `split-a`, `split-b` |
 | `hud-distress` | Scout | 3 | ring at 640, one wingman at 4% hull, healing | `beside`, `away`, `back` |
 | `town-square` | Scout | 3 | crew 900 short of the hearth | `arrive`, `lap-a`, `lap-b`, `menu` |
 
 A rock a wingman mines has to outlast the clip, or the crew sits idle in the
-rest of it. Only metal, and any rock of size 90 and up, spends health hit by hit;
-every other rock breaks on its first bolt whatever its `health`
-(`takesManyLaserHits` in `shared/asteroidScale.ts`), so the stage server refuses a
+rest of it. Metal, any rock of size 90 and up and, since rocks round 13, any rock of
+size 24 and up spends health hit by hit; every other rock breaks on its first
+bolt whatever its `health` (`takesManyLaserHits` in `shared/asteroidScale.ts`), so the stage server refuses a
 `health` on one. A wingman that loses its rock is reported in `pageErrors`.
 `tow-crew`, `deliver-crew`, `smash-crew` and `take-damage-crew` add two mining
 wingmen beside the observer's start; they run only by name.
@@ -397,7 +399,8 @@ be `null`. (In `hud-busy` the wingmen stop mining when the storm comes and fly o
 there a rock one of them rams after its `lastHit` is no fault.)
 Its `clip.motion` says whether time ran evenly: `worldSteps` (the server) and
 `clientSteps` (the page's simulation) must be `[1]`,
-`samePicture` counts frames equal to the one before, and `unevenBoltSteps`
+`samePicture` lists the frames equal to the one before (the hangar's shut doors stand
+still while its stage is fitted out, about 16 frames, and that is no fault), and `unevenBoltSteps`
 lists each bolt move more than 10 % off that bolt's last one. With both steps
 even, such a move is the game's own: a bounce; a dead pilot's bolt, which the
 page moves only when a snapshot arrives; or a tool or purchase by any pilot, for
@@ -845,10 +848,14 @@ own button, which canvas gestures ignore, so it stays down through taps. The
 game only counts a finger lifted within 250 ms as a tap, by the touch events'
 own timestamps, and each CDP touch waits for a busy software-WebGL frame, so a
 tap carries explicit timestamps 40 ms apart, as a touchscreen stamps contact
-times in hardware. The game's 500 ms long press on the ship (the tool picker)
-runs on a real timer, though, so a lift delivered late can still open the
-picker and hold the hull; flight then closes any such overlay with its Close
-button and step reports count it (`strayOverlaysClosed`).
+times in hardware.
+
+In a stepped recording every finger move draws one frame of the page's own before
+the picture is taken. Chromium keeps a move for the next drawn frame, and the one
+`Page.captureScreenshot` draws has the page's scale taken off: the page was told the
+finger was at half its place (DPR 2), and a finger then held still stayed there, so
+ships stopped turning short of the target. A finger the page does not have where it
+was sent now stops the recording.
 
 Step reports carry what the action measured and, when a moment did not
 happen, a `note` saying why; they record no pass or fail. The staged rocks sit where
@@ -864,6 +871,17 @@ flies into its staged wall.
 
 ## Known limitations
 
+- The sync run judges only a machine that keeps up. A run in which any pilot's page drew
+  fewer than 10 frames a second over its slowest 3 s ends as `machine too slow` (exit 4),
+  whatever its rocks did. Exit 0 is `in step`, 2 `out of step`, 3 `plan not run` and 1
+  `not measured`. Run it on GitHub's Macs: `remote.mjs play --runner mac
+  "--stack-args=--netem --delay 75 --loss 0.02"` with `sync.mjs --world-renderer webgl2`.
+  Those Macs are shared and now and then stall for some seconds, which refuses about four
+  runs in ten: `slowestStretches` in `sync.json` then names the same moment for every page. Run
+  it again.
+- The hull measurement (`bounds.mjs`) needs a machine that draws fast as well, or it runs out
+  of time before it has met every heading and bank, and fails. Run it on GitHub's Macs:
+  `remote.mjs play --runner mac "--stack-args=--mode dev"`.
 - The sync run judges a rock only once every pilot has heard of its last
   contact. Ticks still in flight are reported beside the verdict with their own
   worst spread (tens of px at 150 ms one way) and never fail the run: nobody

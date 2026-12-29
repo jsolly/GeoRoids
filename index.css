@@ -112,7 +112,7 @@
   }
   @media (max-width: 760px), (max-aspect-ratio: 0.9999) {
     .stage-window::before {
-      --u: min(98cqw, 145cqh);
+      --u: min(98cqw, 125cqh);
       left: calc(50cqw - 0.8111 * var(--u));
       top: calc(77cqh - 1.0513 * var(--u));
       width: calc(1.6222 * var(--u));

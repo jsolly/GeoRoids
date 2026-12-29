@@ -13,6 +13,7 @@ import { type GlFrameStats, GlSceneRenderer } from './gl/glSceneRenderer';
 import { QualityGovernor } from './qualityGovernor';
 import { CanvasSceneRenderer } from './scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from './scene/canvasStyle';
+import { fetchFireballs, unpackFireballs } from './scene/fireballFilm';
 import { floorGrainSteps } from './scene/floorGrain';
 import { meshAtlas } from './scene/meshes';
 import { puffTileSteps } from './scene/puffs';
@@ -35,6 +36,7 @@ function sceneCapacity(phone: boolean): SceneCapacity {
     lines: 2048,
     ribbonSegments: 8192,
     surges: 4096,
+    heaves: 1024,
     particles: phone ? PARTICLE_CAPS.phone : PARTICLE_CAPS.desktop,
   };
 }
@@ -68,6 +70,7 @@ export class WorldRenderer {
     lines: 0,
     ribbons: 0,
     surges: 0,
+    heaves: 0,
   };
   private droppedReported = false;
   /** Whether the programs have been drawn once at a real size (see `warmOnce`). */
@@ -82,12 +85,19 @@ export class WorldRenderer {
       this.buildRequest = window.requestAnimationFrame(this.onBuildFrame);
     }
   };
+  /**
+   * Settles once the fireballs' film has arrived (and sits on the graphics card), so the first
+   * rock that breaks never waits for it; without it blasts are only sparks and rubble.
+   */
+  readonly filmed: Promise<void>;
+  private film: Blob | null = null;
   private readonly onLost = (event: Event): void => {
     // Without preventDefault the browser never offers a restore.
     event.preventDefault();
     this.contextLost = true;
     this.losses += 1;
     logger.warn('RENDER', 'WebGL2 context lost; painting the world with the Canvas 2D twin');
+    void this.showFilm();
   };
   private readonly onRestored = (): void => {
     this.restores += 1;
@@ -100,9 +110,21 @@ export class WorldRenderer {
     this.createGl();
   };
 
+  private readonly onFilmFailed = (error: unknown): void => {
+    logger.error(
+      'RENDER',
+      'Fireballs failed to load; rocks will break without them',
+      boundedDiagnosticError(error, 'Unknown download failure')
+    );
+  };
+
   constructor(phone: boolean) {
     this.phone = phone;
     this.frame = new SceneFrame(sceneCapacity(phone));
+    this.filmed = fetchFireballs().then((film) => {
+      this.film = film;
+      return this.showFilm();
+    }, this.onFilmFailed);
   }
 
   /** Attach to the world canvas; `null` (or a forced twin) paints into the HUD canvas instead. */
@@ -166,6 +188,27 @@ export class WorldRenderer {
         'WebGL2 world renderer unavailable; using the Canvas 2D twin',
         boundedDiagnosticError(error, 'Unknown browser failure')
       );
+    }
+    if (!this.building) {
+      void this.showFilm();
+    }
+  }
+
+  /** Hand the fireballs' film, once it has arrived, to the renderer that draws now. */
+  private async showFilm(): Promise<void> {
+    if (!this.film || this.building) {
+      return;
+    }
+    try {
+      const sheet = await unpackFireballs(this.film);
+      if (this.gl && !this.contextLost) {
+        this.gl.takeFireballs(sheet);
+        sheet.close();
+      } else {
+        this.twin.takeFireballs(sheet);
+      }
+    } catch (error) {
+      this.onFilmFailed(error);
     }
   }
 
@@ -297,7 +340,8 @@ export class WorldRenderer {
         frame.droppedRocks +
         frame.droppedLines +
         frame.droppedRibbons +
-        frame.droppedSurges ===
+        frame.droppedSurges +
+        frame.droppedHeaves ===
       0
     ) {
       return;
@@ -308,6 +352,7 @@ export class WorldRenderer {
     this.dropped.lines += frame.droppedLines;
     this.dropped.ribbons += frame.droppedRibbons;
     this.dropped.surges += frame.droppedSurges;
+    this.dropped.heaves += frame.droppedHeaves;
     if (this.droppedReported) {
       return;
     }
@@ -323,6 +368,7 @@ export class WorldRenderer {
         droppedLines: frame.droppedLines,
         droppedRibbons: frame.droppedRibbons,
         droppedSurges: frame.droppedSurges,
+        droppedHeaves: frame.droppedHeaves,
         capacity: { ...frame.capacity },
       }
     );

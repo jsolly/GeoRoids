@@ -3,15 +3,18 @@ import { type HudRect, valueFont } from './hudStyle';
 
 /**
  * Who keeps their place when two labels want the same spot, highest first. The pilot's own payouts
- * and damage lead, then crew identity, then work in hand, and the names of places last. The mark of
+ * and damage lead, then a partner who needs help, then what was just picked up, crew identity and
+ * work in hand, and the names of places last. The mark of
  * a blow that is coming (`ThreatMarks`) is no label: its ground, and its whole track, are reserved
  * before any of these is placed.
  */
 export const LABEL_RANK = {
   payout: 100,
   ownDamage: 95,
+  /** A partner about to go down, or already down. */
+  crewInNeed: 90,
+  oreGain: 85,
   crewName: 80,
-  oreGain: 70,
   rockReadout: 60,
   toolNotice: 54,
   warning: 48,
@@ -39,8 +42,6 @@ interface LabelRequest {
    * only changes sides once it has been blocked for `BLOCKED_MS`.
    */
   steady?: boolean;
-  /** Never hushed while the pilot is being hit: a partner who needs a rescue. */
-  urgent?: boolean;
   paint: (ctx: CanvasRenderingContext2D, x: number, y: number) => void;
 }
 
@@ -57,6 +58,12 @@ interface LabelMemory {
   seen: boolean;
 }
 
+/**
+ * How many things may speak round your own hull at once, and how far from its ring that is. The marks
+ * of a coming blow count first, then what the last one took, then what was picked up; the rest wait.
+ */
+const MOST_AT_SHIP = 3;
+const AT_SHIP = 64;
 /** Breathing room between two labels, and between a label and a panel. */
 const GAP = 3;
 const FADE_MS = 130;
@@ -73,7 +80,8 @@ const BLOCKED_MS = 1200;
  * One layout for every word painted over the playfield. Painters ask for a place each frame and
  * the layout hands places out by rank: a label that would cover a panel, a ship or a more
  * important label moves to its next spot, and when it has none it stays off the screen. Text
- * therefore never prints over text, however busy the fight.
+ * therefore never prints over text, however busy the fight, and no more than three things ever stand
+ * round the pilot's own hull.
  */
 export class HudLabels {
   private readonly requests: LabelRequest[] = [];
@@ -82,13 +90,23 @@ export class HudLabels {
   private readonly threatened: Ground[] = [];
   private readonly memory = new Map<string, LabelMemory>();
   private hush = 0;
+  private ship: { x: number; y: number; r: number } | null = null;
+  /** What stands round the pilot's own hull so far this frame. */
+  private atShip = 0;
 
   /**
    * Start a frame: `blocked` is the glass and controls no label may cover. `hush` is 0..1 how far
    * the names of the crew and of places step back, so a blow on the pilot is the only thing speaking.
+   * `ship` is the pilot's own hull with its ring, round which only so much may stand.
    */
-  begin(blocked: readonly HudRect[], hush = 0): void {
+  begin(
+    blocked: readonly HudRect[],
+    hush = 0,
+    ship: { x: number; y: number; r: number } | null = null
+  ): void {
     this.hush = hush;
+    this.ship = ship;
+    this.atShip = 0;
     this.requests.length = 0;
     this.taken.length = 0;
     this.threatened.length = 0;
@@ -109,6 +127,23 @@ export class HudLabels {
     yieldsAbove = Number.POSITIVE_INFINITY
   ): void {
     this.taken.push({ x: x - width / 2, y: y - height / 2, width, height, yieldsAbove });
+  }
+
+  /** Something painted outside this layout, centered here, that counts among what is round the hull. */
+  count(x: number, y: number, width: number, height: number): void {
+    if (this.roundShip(x, y, width, height)) {
+      this.atShip += 1;
+    }
+  }
+
+  private roundShip(x: number, y: number, width: number, height: number): boolean {
+    const { ship } = this;
+    if (ship === null) {
+      return false;
+    }
+    const dx = Math.max(0, Math.abs(x - ship.x) - width / 2);
+    const dy = Math.max(0, Math.abs(y - ship.y) - height / 2);
+    return Math.hypot(dx, dy) < ship.r + AT_SHIP;
   }
 
   /** Ground a coming blow needs open: every label keeps off it, a fixed one included. */
@@ -155,6 +190,12 @@ export class HudLabels {
       }
       const x = label.fixed === true ? within(at.x, label.width, viewport.width) : at.x;
       const y = label.fixed === true ? within(at.y, label.height, viewport.height) : at.y;
+      if (this.roundShip(x, y, label.width, label.height)) {
+        if (this.atShip >= MOST_AT_SHIP) {
+          continue;
+        }
+        this.atShip += 1;
+      }
       this.reserve(x, y, label.width, label.height);
       const entry = known ?? {
         spot,
@@ -173,7 +214,7 @@ export class HudLabels {
       const fade = label.fixed === true ? 1 : Math.min(1, (now - entry.shownAt) / FADE_MS);
       ctx.save();
       const named = label.rank === LABEL_RANK.crewName || label.rank <= LABEL_RANK.furnace;
-      const hushed = named && label.urgent !== true ? 1 - (1 - HUSHED) * this.hush : 1;
+      const hushed = named ? 1 - (1 - HUSHED) * this.hush : 1;
       ctx.globalAlpha *= Math.max(0, fade) * hushed;
       label.paint(ctx, x, y);
       ctx.restore();

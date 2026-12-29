@@ -222,6 +222,9 @@ function openScene(layout) {
  */
 const RAILS = { x: 2380, y: 1000 };
 
+/** Flat ground on the default seed's terrain with its nearest contour about 70 away: past a lock's reach. */
+const NO_RAIL = { x: -650, y: -600 };
+
 /** The crew at rest on the rail band, wingmen behind and either side, all heading east. */
 function railScene(layout) {
   const spread = layout.profile.followDistance;
@@ -250,9 +253,9 @@ function haulScene(layout, cargo, extra = []) {
 }
 
 /**
- * A rock a wingman mines for the whole clip without breaking it. It has to be metal: any other
- * mineral below the colossal size (90) breaks on its first bolt, whatever its health
- * (`takesManyLaserHits` in shared/asteroidScale.ts).
+ * A rock a wingman mines for the whole clip without breaking it. Metal spends health
+ * hit by hit at any size; other minerals do in some sizes only (`takesManyLaserHits` in
+ * shared/asteroidScale.ts).
  */
 function wingRock(name, at, look = 0) {
   return { name, material: 'metal', size: 26, look, spin: 0.006, health: 100_000, at };
@@ -370,6 +373,37 @@ function fieldScene(layout) {
   return { observer: crew[0], wingmen: [crew[1], crew[2]], rocks: placed };
 }
 
+/**
+ * The crew on a small circle amid rocks of every mineral, on the steep, close-lined slope
+ * south-east of Town Square: where the ground is loudest under the most to look at.
+ */
+const STEEPS = { x: 1016, y: 496, radius: 110 };
+
+function beltScene({ profile }) {
+  const phone = profile.touch === true;
+  const { radius } = STEEPS;
+  const at = (x, y) => ({ x: STEEPS.x + x, y: STEEPS.y + y });
+  const rocks = [];
+  for (const [index, [along, across, material, size, spin]] of FIELD.entries()) {
+    // Off the flown circle, however close the phone's narrower layout would put it.
+    const away = Math.hypot(along, across);
+    const out = Math.max(phone ? 0.62 : 1, (radius + HAULER_R + size + RING_GAP) / away);
+    const spot = phone ? at(across * out, along * out) : at(along * out, across * out);
+    const clear = ({ at: other, size: beside }) =>
+      Math.hypot(spot.x - other.x, spot.y - other.y) > size + beside + 16;
+    if (rocks.every(clear)) {
+      rocks.push({ name: `belt-${index}`, material, size, spin, look: index % 5, at: spot });
+    }
+  }
+  const onCircle = (turn) => at(Math.cos(turn) * radius, Math.sin(turn) * radius);
+  return {
+    observer: onCircle(-Math.PI / 2),
+    wingmen: [onCircle(Math.PI * 0.83), onCircle(Math.PI * 0.17)],
+    rocks,
+    holdField: true,
+  };
+}
+
 export const scenarios = {
   'title-rest': {
     description: 'Title at rest for eleven seconds on the Scout, then the Hauler chosen.',
@@ -460,6 +494,58 @@ export const scenarios = {
     ],
   },
 
+  'hangar-launch': {
+    description:
+      'Fit the Torch and the Bastion in the title hangar, seat, launch: the ship built, then flown.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 1200 },
+      {
+        action: 'refitAndLeave',
+        modules: [
+          ['engine', 'engine-torch'],
+          ['hull', 'frame-bastion'],
+        ],
+        captures: { last: 'hangar-last' },
+      },
+      { action: 'joinCrew', skipFlyIn: false },
+      { action: 'capture', name: 'play-first' },
+      { action: 'wait', ms: 1000 },
+      { action: 'capture', name: 'play-later' },
+      { action: 'wait', ms: 1000 },
+    ],
+  },
+
+  'hangar-docked': {
+    description:
+      'Docked at Town Square, a Hauler opens the hangar in play, fits three modules and flies off.',
+    observerKit: 'hauler',
+    pilots: 1,
+    stage: (layout) => ({ ...openScene(layout), observer: { x: 0, y: 120 } }),
+    steps: [
+      { action: 'capture', name: 'docked' },
+      {
+        action: 'refitAndLeave',
+        docked: true,
+        modules: [
+          ['engine', 'engine-torch'],
+          ['laser', 'laser-lance'],
+          ['hull', 'frame-bastion'],
+        ],
+        captures: {
+          engine: 'fitted-engine',
+          laser: 'fitted-laser',
+          hull: 'fitted-hull',
+          last: 'hangar-last',
+          left: 'play-first',
+          later: 'play-later',
+        },
+      },
+    ],
+  },
+
   'hangar-inventory': {
     description: 'Title hangar: the Equipment, Satellites and Cargo tabs, one after another.',
     observerKit: 'scout',
@@ -469,6 +555,15 @@ export const scenarios = {
       { action: 'wait', ms: 1200 },
       { action: 'hangarTabs', tabs: ['equipment', 'satellites', 'cargo'] },
     ],
+  },
+
+  'hangar-hands': {
+    description:
+      'Title hangar by hand: zoom in and out, point at a part, press it, then refit by keyboard.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [{ action: 'wait', ms: 1200 }, { action: 'hangarHands' }],
   },
 
   'fly-cruise': {
@@ -484,6 +579,28 @@ export const scenarios = {
         captures: [
           { atMs: 2500, name: 'cruise-a' },
           { atMs: 6000, name: 'cruise-b' },
+        ],
+      },
+    ],
+  },
+
+  'floor-belt': {
+    description:
+      'Three pilots circle among twenty rocks of every mineral on steep, close-lined ground: ' +
+      'whether hulls and rocks lead and the floor stays under them.',
+    observerKit: 'scout',
+    stage: beltScene,
+    steps: [
+      { action: 'wingmen', mode: 'orbit', fire: false },
+      {
+        action: 'cruise',
+        ms: 7000,
+        radius: STEEPS.radius,
+        offsetY: STEEPS.radius,
+        captures: [
+          { atMs: 1200, name: 'belt-a' },
+          { atMs: 3500, name: 'belt-b' },
+          { atMs: 6000, name: 'belt-c' },
         ],
       },
     ],
@@ -578,6 +695,34 @@ export const scenarios = {
     ],
   },
 
+  'lock-refused': {
+    description:
+      'At rest just out of reach of a contour: the nearest line shows faintly, and a Contour Lock ' +
+      'press that is refused burns it once in red.',
+    observerKit: 'scout',
+    stage: (layout) => ({
+      observer: { ...NO_RAIL },
+      wingmen: [
+        { x: NO_RAIL.x - 150, y: NO_RAIL.y - layout.profile.followDistance },
+        { x: NO_RAIL.x - 150, y: NO_RAIL.y + layout.profile.followDistance },
+      ],
+      rocks: [],
+    }),
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: false },
+      { action: 'wait', ms: 900 },
+      { action: 'capture', name: 'near' },
+      {
+        action: 'lockPress',
+        ms: 1100,
+        captures: [
+          { atMs: 60, name: 'refused' },
+          { atMs: 300, name: 'refused-late' },
+        ],
+      },
+    ],
+  },
+
   mine: {
     description: 'Shoot a rock until it breaks; wingmen mine their own rocks alongside.',
     observerKit: 'scout',
@@ -618,6 +763,47 @@ export const scenarios = {
       },
       { action: 'wait', ms: 1200 },
     ],
+  },
+
+  'break-minerals': {
+    description:
+      'Break one rock of each mineral in turn, ice, crystal, rubble and metal, from one spot: ' +
+      'judge how each comes apart.',
+    observerKit: 'scout',
+    pilots: 1,
+    // One rock on each side of the ship, all in range, so it only turns to the next.
+    stage: (layout) => {
+      const size = 40;
+      const reach = size + layout.profile.standoff + 20;
+      const sides = [
+        ['ice', layout.at(reach)],
+        ['crystal', layout.at(0, reach)],
+        ['rubble', layout.at(-reach)],
+        ['metal', layout.at(0, -reach)],
+      ];
+      return {
+        observer: layout.at(0),
+        rocks: sides.map(([material, at], look) => ({
+          name: material,
+          material,
+          size,
+          look,
+          spin: 0.004,
+          // Metal goes in three bolts here; the others take as many as their size asks for.
+          ...(material === 'metal' ? { health: 60 } : {}),
+          at,
+        })),
+      };
+    },
+    steps: ['ice', 'crystal', 'rubble', 'metal'].flatMap((rock) => [
+      {
+        action: 'mine',
+        rock,
+        breakDelayMs: 130,
+        captures: { approach: rock, break: `${rock}-break`, after: `${rock}-debris` },
+      },
+      { action: 'wait', ms: 1000 },
+    ]),
   },
 
   'mine-chain': {
@@ -780,6 +966,38 @@ export const scenarios = {
     ],
   },
 
+  'heavy-damage': {
+    description:
+      'A half-broken hull rams a rock, which leaves it a quarter, and flies on: judge the ' +
+      'scorched plating, the smoke and the sparks at a half and at a quarter.',
+    observerKit: 'scout',
+    pilots: 1,
+    // Just under half left, and no spawn protection to wait out. The hull mends about 5 points
+    // before the ram, the one `take-damage` makes, which costs 25; the flight on is over before
+    // it mends again, 5 s after a blow.
+    stage: (layout) => ({
+      observer: layout.at(0),
+      hulls: { Vega: 0.45 },
+      joinProtection: false,
+      rocks: [{ name: 'wall', material: 'rubble', size: 40, at: layout.at(420) }],
+    }),
+    steps: [
+      { action: 'capture', name: 'half', delayMs: 300 },
+      { action: 'ram', rock: 'wall', captures: { impact: 'impact', after: 'quarter' } },
+      // Back to open ground, away from the rock.
+      {
+        action: 'cruise',
+        ms: 4000,
+        radius: 120,
+        offsetY: 260,
+        captures: [
+          { atMs: 1200, name: 'limping-a' },
+          { atMs: 3000, name: 'limping-b' },
+        ],
+      },
+    ],
+  },
+
   'sound-session': {
     description:
       'About four minutes for the ear: one Hauler flies, mines, is struck twice, flies on, hauls a ' +
@@ -813,7 +1031,9 @@ export const scenarios = {
       { action: 'ram', rock: 'wall-2' },
       { action: 'flyTo', target: { x: -2300, y: -1300 }, arrive: 120, brake: false },
       { action: 'cruise', ms: 12_000, radius: 260 },
-      { action: 'flyTo', target: { x: -1890, y: 0 }, arrive: 60, timeoutMs: 30_000 },
+      // Straight at the cargo and short of it, so the nose is on it when the line is thrown: a
+      // phone's stick does not finish a half turn in place.
+      { action: 'flyTo', target: { x: -2100, y: 0 }, arrive: 250, timeoutMs: 30_000 },
       { action: 'tow', rock: 'cargo' },
       { action: 'deliver', furnace: TOWN, timeoutMs: 60_000 },
       { action: 'cruise', center: 'town', radius: 260, ms: 24_000 },
@@ -1042,6 +1262,69 @@ export const scenarios = {
       { action: 'cruise', ms: 6000, radius: 320, captures: [{ atMs: 5500, name: 'away' }] },
       { action: 'wingmen', mode: 'follow', fire: false },
       { action: 'cruise', ms: 5000, radius: 320, captures: [{ atMs: 4500, name: 'back' }] },
+    ],
+  },
+
+  'hud-lost': {
+    description:
+      'A partner is destroyed: Orion flies beside the observer, then its ship is lost on screen, ' +
+      'the call and the marker where it fell, and the pair flies on past the place; then Lyra far off.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    stage: (layout) => flightScene(layout, { ringRadius: 640 }),
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'cruise', ms: 3000, radius: 320 },
+      { action: 'wreck', pilot: 'Orion' },
+      {
+        action: 'cruise',
+        ms: 6000,
+        radius: 320,
+        captures: [
+          { atMs: 700, name: 'lost' },
+          { atMs: 2600, name: 'waiting' },
+          { atMs: 5500, name: 'after' },
+        ],
+      },
+      { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 9] },
+      { action: 'cruise', ms: 4000, radius: 320 },
+      { action: 'wreck', pilot: 'Lyra' },
+      { action: 'cruise', ms: 3000, radius: 320, captures: [{ atMs: 700, name: 'lost-far' }] },
+    ],
+  },
+
+  'hud-edge': {
+    description:
+      'Three crewmates off the same edge of the screen: Orion badly hurt, Lyra whole and Draco just ' +
+      'destroyed, so three marks want one place, at five screen sizes. Record it on the desktop profile: a ' +
+      'stepped phone keeps its own size.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout', 'scout'],
+    pilots: 4,
+    stage: (layout) => ({
+      observer: layout.at(0),
+      // Off every one of the five screens, and near enough that the radar shows a wreck there.
+      wingmen: [layout.at(860, 60), layout.at(930, 0), layout.at(840, -70)],
+      rocks: ring(layout.at(0), 420, 7),
+      hulls: { Orion: 0.2 },
+      holdField: true,
+    }),
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: false },
+      { action: 'waitVulnerable' },
+      { action: 'capture', name: 'crew' },
+      { action: 'wreck', pilot: 'Draco' },
+      {
+        action: 'resize',
+        settleMs: 500,
+        sizes: [
+          ['portrait', 390, 844],
+          ['se', 375, 667],
+          ['small', 360, 640],
+          ['landscape', 844, 390],
+          ['desktop', 1440, 900],
+        ],
+      },
     ],
   },
 

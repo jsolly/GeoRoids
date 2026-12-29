@@ -202,7 +202,10 @@ server repeats it against its own rock with the shared `resolvePoseContact`
 (`shared/physics/shipContact.ts`), at the hull's fitted mass, and only the speed
 the server itself computes for that bounce widens the pose envelope. Every
 contact is resolved from the velocity the server accepted before the pose, never
-from the velocity the pose reports, which is the pilot's own claim. A pose that
+from the velocity the pose reports, which is the pilot's own claim. A pose still
+on its rail is the exception: a rail takes a blow on the step after it, so that
+pose's velocity is the one it flew to the rock with, checked against the step it
+covered, and its contacts widen no envelope (`velocityAtRocks`). A pose that
 names a rock is the contact its browser resolved, and counts within
 `SHIP_CONTACT.POSE_SKIN` of that rock, since the browser predicted it a few px
 off. The server never infers a bounce from a changed velocity: brakes, a turn
@@ -551,20 +554,38 @@ frames. A receipt racing the send callback is retained without releasing credit
 until the transport succeeds. Future, regressing and superseded-owner receipts
 cannot change credit; a duplicate applied receipt is harmless.
 
-Ordinary outstanding snapshots are bounded by 64 KiB, eight frames and a
-750 ms offering-age limit. Offers blocked by pending writes, transport pressure
-or applied credit leave the sent baseline alone and prepare no recipient world;
-the next eligible offer samples current state and can remain a delta. A frame
-larger than the ordinary byte window travels alone, within the existing 1 MiB
-hard outbound bound. One reserved resync keyframe can follow rejected ordinary
-deltas without clearing their debt, preventing a full-window recovery deadlock.
-Its applied acknowledgment retires the older frames. Repeated resync requests
-coalesce; a rejected sole oversized frame requires a new socket instead of
-queuing a second oversized frame. Missing applied receipts close for recovery
-after six seconds, or ten seconds with oversized outstanding work. Failed
-transport writes also close and resume through a fresh socket; their receipt
-and baseline are never treated as successful delivery. These bounds cannot make
-an indivisible large keyframe arrive faster than the connection can transfer it.
+A pilot is sent every snapshot their link can carry, and no more. The server
+reads which from the acknowledgments (`SnapshotLink`): on a link that carries
+less than the game sends, each snapshot waits behind the ones before it, so they
+land one by one after ever longer trips. Once three in a row take 80 ms longer
+than the link's shortest trip, the bytes in flight are held to what the link
+lands in that trip, and grow again by a frame a trip while nothing queues; more
+would arrive no sooner and make all of it late. A link is not held for being
+long, nor for a lost segment, whose snapshots land together; only a run of
+losses can pass for a full link, and then for a few seconds. The first two
+snapshots after a join each go alone: the keyframe, then one that measures the
+link's own trip, because the next is taken to be as large as the last to land.
+Every later one goes as soon as the bytes in flight stay within what the link has
+lately landed in 1200 ms. At 150 ms each way that is about 14 snapshots in the
+first second instead of 26.
+
+Ordinary outstanding snapshots are bounded besides by 256 KiB, more than the
+belt fills in that time, and by a 1200 ms offering-age limit, which outlasts a
+lost segment on both legs at 150 ms each way: a pilot the server stops sending
+to hears late of every rock a crewmate rams. Offers blocked by pending writes,
+transport pressure, a full link or applied credit leave the sent baseline alone
+and prepare no recipient world; the next eligible offer samples current state
+and can remain a delta. A frame larger than 64 KiB travels alone, within the
+existing 1 MiB hard outbound bound. One reserved resync keyframe can follow
+rejected ordinary deltas without clearing their debt, preventing a full-window
+recovery deadlock. Its applied acknowledgment retires the older frames. Repeated
+resync requests coalesce; a rejected sole oversized frame requires a new socket
+instead of queuing a second oversized frame. Missing applied receipts close for
+recovery after six seconds, or ten seconds with oversized outstanding work.
+Failed transport writes also close and resume through a fresh socket; their
+receipt and baseline are never treated as successful delivery. These bounds
+cannot make an indivisible large keyframe arrive faster than the connection can
+transfer it.
 Excluded recipients keep their own baseline. Each recipient receives nearby
 asteroids, projectiles, loot and pickups within 2,800 world units on each axis.
 The crew roster, streamed shared exploration, and revealed `mapAssets` remain global.
@@ -794,10 +815,18 @@ The shared guidance and limits live in `shared/contourLock.ts`.
 Snapshot motion acknowledgments protect newer local capture/release input from
 older echoes. A new authoritative epoch rebases the lock along with the pose.
 Menus, death, pipe travel, any collision, knockback, and disconnect release the
-lock. A rock ends it only with a blow: one rule on both sides
-(`contactEndsRide` in `shared/physics/shipContact.ts`), so a hull the rail is
-already carrying clear of a rock it touches rides on. A blow under protection
-also releases it without removing protected health. Lasers pass through invulnerable hulls without breaking the lock; direct
+lock. A rock ends it only with a blow from one too heavy to shoulder: one rule on
+both sides (`contactStrikes` and `hullShoulders` in
+`shared/physics/shipContact.ts`), so a hull the rail is already carrying clear of
+a rock it touches rides on. A blow under protection
+also releases it without removing protected health. A movable rock of at most
+`SHIP_CONTACT.SHOULDER_MASS_SHARE` of the hull's fitted mass is shouldered off the
+line instead: it takes its share of the blow, breaks and hurts the hull as in any
+ram, and the rider keeps the along-rail part of the speed the blow left it
+(`shoulderedSpeed`) and builds the rest up again on the rail's own engine. The
+server sends no kick for it, and a rock broken this way pays no points, shard or
+drop. A pose that names a heavier rock but keeps claiming its rail is kicked off
+it. Lasers pass through invulnerable hulls without breaking the lock; direct
 crew shots also pass through without contact. A
 release itself changes no speed; the next flight step caps it back to ordinary contour
 cruise, except for server-owned knockback.

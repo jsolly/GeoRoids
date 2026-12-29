@@ -185,6 +185,16 @@ export const actions = {
     await ctx.capture(step.name);
   },
 
+  /** The observer's page at each of `sizes` ([name, width, height]), captured once it has settled. */
+  async resize(ctx, step) {
+    for (const [name, width, height] of step.sizes) {
+      await ctx.observer.page.setViewportSize({ width, height });
+      await sleep(step.settleMs ?? 700);
+      await ctx.capture(name);
+    }
+    return { sizes: step.sizes.length };
+  },
+
   mark(ctx, step) {
     ctx.mark(step.name);
     return Promise.resolve();
@@ -390,6 +400,21 @@ export const actions = {
     return { revived: !(await shown(mate, UI.downed)) };
   },
 
+  /** Destroy wingman `pilot`'s ship by one blow (stage-server.mjs), while everyone flies on. */
+  async wreck(ctx, step) {
+    const response = await fetch(`${ctx.session.serverOrigin}/harness/wreck`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pilot: step.pilot }),
+    });
+    const { error } = await response.json();
+    if (!response.ok) {
+      return { achieved: false, reason: error ?? `status ${response.status}` };
+    }
+    await captureIf(ctx, step.capture);
+    return { wrecked: step.pilot };
+  },
+
   /** Sit still in a hazard until it downs the observer. Captures: `downed`, then `waiting`. */
   async goDown(ctx, step) {
     const observer = ctx.observer;
@@ -407,6 +432,19 @@ export const actions = {
     await sleep(2500);
     await captureIf(ctx, captures.waiting);
     return downed ? { downed } : { achieved: false, reason: 'the observer was never downed' };
+  },
+
+  /** One press of Contour Lock, whatever comes of it, then timed captures counted from the press. */
+  async lockPress(ctx, step) {
+    await ctx.observer.toggleContourLock();
+    const due = scheduleCaptures(ctx, step.captures, { background: true });
+    const end = Date.now() + (step.ms ?? 1000);
+    while (Date.now() < end) {
+      await due();
+      await sleep(TICK_MS);
+    }
+    await due.settle();
+    return { locked: (await ctx.observer.state()).ship.contourLock != null };
   },
 
   /** Free flight around a centre (self start or Town Square), with timed captures. */
@@ -1077,6 +1115,203 @@ export const actions = {
       await sleep(step.settleMs ?? 2500);
       await hangarStill(page);
       await captureIf(ctx, `tab-${tab}`);
+    }
+    return { achieved: true };
+  },
+
+  /**
+   * The title hangar worked by hand: the camera brought in close and back (wheel or pinch), a
+   * part pointed at and pressed on the ship itself, then the refit driven from the keyboard alone.
+   * Captures: `whole`, `close-up`, `pointed-at`, `pressed`, `keyed-card`, `keyed-fit`. Desktop
+   * profiles do all of it; a phone pinches and presses. Run it once more with stepped.mjs's
+   * `--reduced-motion` for the still version.
+   */
+  async hangarHands(ctx, step) {
+    const { observer } = ctx;
+    const { page } = observer;
+    const timeout = 20_000;
+    const settle = step.settleMs ?? 900;
+    await observer.press('#open-hangar');
+    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
+    await sleep(step.heroMs ?? 2200);
+    await hangarStill(page);
+    await captureIf(ctx, 'whole');
+    const box = await page.locator('.hangar-stage').boundingBox();
+    const at = (x, y) => ({ x: box.x + box.width * x, y: box.y + box.height * y });
+    const middle = observer.touch ? at(0.5, 0.5) : at(0.58, 0.48);
+    // Each notch or finger move is a beat of its own, so the picture is seen easing in.
+    const closer = async (turns, direction) => {
+      if (!observer.touch) {
+        await page.mouse.move(middle.x, middle.y);
+      }
+      for (let k = 0; k < turns; k++) {
+        if (observer.touch) {
+          const reach = (direction > 0 ? k + 1 : turns - k - 1) * 14 + 30;
+          const fingers = [
+            ['pinch-a', { x: middle.x - reach, y: middle.y }],
+            ['pinch-b', { x: middle.x + reach, y: middle.y }],
+          ];
+          for (const [key, point] of fingers) {
+            await (k === 0 ? observer.touchDown(key, point) : observer.touchMove(key, point));
+          }
+        } else {
+          await page.mouse.wheel(0, -100 * direction);
+        }
+        await sleep(110);
+      }
+      if (observer.touch) {
+        await observer.touchUp('pinch-a');
+        await observer.touchUp('pinch-b');
+      }
+      await sleep(settle);
+      await hangarStill(page);
+    };
+    await closer(step.notches ?? 7, 1);
+    await captureIf(ctx, 'close-up');
+    await sleep(settle);
+    await closer(step.notches ?? 7, -1);
+    // Find a part under the pointer: the stage shows a hand over one. A phone's stage frames the
+    // ship lower and smaller, so its taps have spots of their own.
+    const phoneSpots = [
+      [0.44, 0.5],
+      [0.32, 0.5],
+      [0.56, 0.5],
+      [0.44, 0.42],
+      [0.44, 0.58],
+      [0.56, 0.58],
+      [0.2, 0.5],
+      [0.08, 0.58],
+    ];
+    const deskSpots = [
+      [0.42, 0.36],
+      [0.45, 0.4],
+      [0.48, 0.44],
+      [0.4, 0.46],
+      [0.44, 0.5],
+      [0.52, 0.5],
+      [0.36, 0.4],
+      [0.5, 0.36],
+      [0.56, 0.42],
+      [0.36, 0.52],
+      [0.6, 0.5],
+      [0.66, 0.56],
+    ].map(([x, y]) => [x + 0.02, y]);
+    const spots = (observer.touch ? phoneSpots : deskSpots).map(([x, y]) => at(x, y));
+    let part = null;
+    for (const spot of spots) {
+      if (observer.touch) {
+        await page.touchscreen.tap(spot.x, spot.y);
+        await sleep(200);
+        if ((await page.locator('[data-hangar]').getAttribute('data-selected')) !== '') {
+          part = spot;
+          break;
+        }
+        continue;
+      }
+      await page.mouse.move(spot.x, spot.y);
+      await sleep(120);
+      if (await page.locator('.hangar-stage').evaluate((host) => host.style.cursor === 'pointer')) {
+        part = spot;
+        break;
+      }
+    }
+    if (part && !observer.touch) {
+      await sleep(settle);
+      await captureIf(ctx, 'pointed-at');
+      await page.mouse.click(part.x, part.y);
+      await page.locator('[data-hangar][data-exploded="true"]').waitFor({ timeout });
+    }
+    await sleep(settle * 2);
+    await hangarStill(page);
+    await captureIf(ctx, 'pressed');
+    if (observer.touch) {
+      return { achieved: part !== null };
+    }
+    // From here on nothing but keys: a mount, the second card, its key, and close.
+    await page.mouse.move(2, 2);
+    await page.locator('[data-hangar-slot="laser"]').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('[data-hangar][data-selected="laser"]').waitFor({ timeout });
+    await sleep(settle);
+    for (let k = 0; k < 24; k++) {
+      await page.keyboard.press('Tab');
+      await sleep(90);
+      const held = await page.evaluate(
+        () =>
+          document.activeElement?.classList.contains('module-look') === true &&
+          document.activeElement.getAttribute('aria-pressed') === 'true'
+      );
+      if (held) {
+        break;
+      }
+    }
+    await sleep(settle);
+    await hangarStill(page);
+    await captureIf(ctx, 'keyed-card');
+    await page.keyboard.press('Tab');
+    await sleep(250);
+    await page.keyboard.press('Enter');
+    await sleep(settle);
+    await hangarStill(page);
+    await captureIf(ctx, 'keyed-fit');
+    await page.keyboard.press('Equal');
+    await page.keyboard.press('Equal');
+    await sleep(settle);
+    return { achieved: part !== null };
+  },
+
+  /**
+   * A refit made and flown at once: opens the hangar (from the title, or docked in play with H),
+   * fits each of `modules` ([slot, module] pairs), seats the ship and leaves. In play it captures
+   * `left`, the first frame after the doors, and `later`, a second on; from the title it captures
+   * `last`, the hangar's last frame, and the join that follows takes over.
+   */
+  async refitAndLeave(ctx, step) {
+    const { observer } = ctx;
+    const { page } = observer;
+    const captures = step.captures ?? {};
+    const timeout = 20_000;
+    const root = page.locator('[data-hangar]');
+    if (step.docked) {
+      await page.keyboard.press('KeyH');
+    } else {
+      await observer.press('#open-hangar');
+    }
+    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
+    await hangarStill(page);
+    await observer.press('[data-hangar-action="explode"]');
+    await page.locator('[data-hangar][data-exploded="true"]').waitFor({ timeout });
+    await hangarStill(page);
+    for (const [slot, module] of step.modules) {
+      await observer.press(`[data-hangar-slot="${slot}"]`);
+      await page.locator(`[data-hangar][data-selected="${slot}"]`).waitFor({ timeout });
+      await hangarStill(page);
+      const before = await root.getAttribute('data-loadout');
+      await observer.press(`[data-hangar-module="${module}"]`);
+      await page.waitForFunction(
+        (previous) => document.querySelector('[data-hangar]')?.dataset.loadout !== previous,
+        before,
+        { timeout }
+      );
+      await hangarStill(page);
+      await captureIf(ctx, captures[slot]);
+    }
+    const snaps = Number(await root.getAttribute('data-snaps'));
+    await observer.press('[data-hangar-action="assemble"]');
+    await page.waitForFunction(
+      (count) => Number(document.querySelector('[data-hangar]')?.dataset.snaps) > count,
+      snaps,
+      { timeout }
+    );
+    await sleep(step.seatedMs ?? 600);
+    await captureIf(ctx, captures.last);
+    await observer.press('#hangar-close');
+    await page.locator('#hangar-dialog').waitFor({ state: 'hidden', timeout: 60_000 });
+    if (step.docked) {
+      await captureIf(ctx, captures.left);
+      await sleep(1000);
+      await captureIf(ctx, captures.later);
+      await sleep(1500);
     }
     return { achieved: true };
   },

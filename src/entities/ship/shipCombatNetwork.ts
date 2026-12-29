@@ -1,17 +1,34 @@
-import type { Position, Velocity, WeaponChargeAction } from '../../../shared-types';
+import type {
+  ContourLockState,
+  Position,
+  Velocity,
+  WeaponChargeAction,
+} from '../../../shared-types';
 import type { Laser } from '../laser/Laser';
+import type { Roid } from '../roid/Roid';
 import type { Ship } from './Ship';
+
+/** Where an unsteered ride ends. */
+export interface RideEnd {
+  /** Frames from the start of the ride. */
+  frames: number;
+  /** How far along the rail the hull will have come, in world units. */
+  distance: number;
+  /** The rock that ends it, or null where the rail itself runs out. */
+  rock: Roid | null;
+}
 
 export interface ShipCombatNetwork {
   readonly isConnected: boolean;
   /** The id the server knows this browser's pilot by, as a rock's boost crew names them. */
   readonly pilotId: string;
-  /** Whether a rock this page predicts would end `ship`'s ride at `pose`, `frames` from now. */
-  rockEndsRideAt(
+  /** What ends an unsteered ride of `rail` that starts at `pose`, `after` frames from now. */
+  rideAhead(
     ship: Ship,
+    rail: ContourLockState,
     pose: { position: Position; velocity: Velocity },
-    frames: number
-  ): boolean;
+    after: number
+  ): RideEnd | null;
   sendShoot(laser: Laser): void;
   /** Uses the tool; `letsLineGo` says the press has let the ship's cargo go already. */
   sendAbility(letsLineGo: boolean): boolean;

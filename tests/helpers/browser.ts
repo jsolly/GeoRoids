@@ -5,6 +5,7 @@ import { HANG_GUARD_MS } from './hang-guard';
 // The Playwright wiring every browser scenario shares.
 
 const PHONE = { width: 390, height: 844 } as const;
+const PHONE_ON_ITS_SIDE = { width: PHONE.height, height: PHONE.width } as const;
 const DESKTOP = { width: 1280, height: 900 } as const;
 /** Two windows side by side on one desktop screen, for a scenario that draws two pages a frame. */
 const HALF_DESKTOP = { width: 640, height: 720 } as const;
@@ -27,7 +28,7 @@ export function launchLoopbackBrowser(): Promise<Browser> {
   });
 }
 
-export type Device = 'desktop' | 'half-desktop' | 'phone';
+export type Device = 'desktop' | 'half-desktop' | 'phone' | 'phone on its side';
 
 /** What a visitor's browser keeps once its pages close: the guest key and settings. */
 export type Kept = Awaited<ReturnType<BrowserContext['storageState']>>;
@@ -48,8 +49,14 @@ export async function newVisitor(
 ): Promise<BrowserContext> {
   const visitor = { ...EVERY_MACHINE, ...(keeps === undefined ? {} : { storageState: keeps }) };
   const context = await browser.newContext(
-    device === 'phone'
-      ? { ...visitor, viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }
+    device === 'phone' || device === 'phone on its side'
+      ? {
+          ...visitor,
+          viewport: device === 'phone' ? PHONE : PHONE_ON_ITS_SIDE,
+          isMobile: true,
+          hasTouch: true,
+          deviceScaleFactor: 1,
+        }
       : {
           ...visitor,
           viewport: device === 'half-desktop' ? HALF_DESKTOP : DESKTOP,
@@ -287,13 +294,19 @@ interface SteppedWorld {
  * page between frames (a key, a click, a touch) goes through `act`. So which world frame takes a
  * page's key or pose, in what order, and which page frame shows a world frame, is the same on
  * every run.
+ *
+ * With `perPicture` over 1 the pages paint only every that many frames, as a slower device does,
+ * while the clock and the world still pass every one of them. It is for a scenario of a long drawn
+ * sequence, whose length is fixed in seconds and whose every painted frame is dear.
  */
 export class Frames {
   private played = 0;
 
   constructor(
     private readonly pages: readonly Page[],
-    private readonly world?: SteppedWorld
+    private readonly world?: SteppedWorld,
+    /** World frames to each picture the pages draw: 2 is a device that draws 30 a second. */
+    private readonly perPicture = 1
   ) {}
 
   /**
@@ -308,26 +321,30 @@ export class Frames {
     }
   }
 
-  /** Plays exactly `count` frames on every page and in the world. */
+  /** Plays exactly `count` 60 Hz frames on every page and in the world, in whole paints. */
   async play(count: number): Promise<void> {
+    if (count % this.perPicture !== 0) {
+      throw new Error(`${count} frames are no whole number of pictures of ${this.perPicture}`);
+    }
     const world = this.world;
     if (world !== undefined) {
       // What the server sent between calls (a later pilot's join broadcast) lands first.
       await this.settle(world);
     }
-    for (let frame = 0; frame < count; frame++) {
+    for (let frame = 0; frame < count; frame += this.perPicture) {
       // Whole milliseconds that never drift from the world's 60 Hz ticks.
       const before = Math.round((this.played * 1000) / GAME.FPS);
-      this.played++;
+      this.played += this.perPicture;
       const ms = Math.round((this.played * 1000) / GAME.FPS) - before;
       for (const page of this.pages) {
-        await page.clock.runFor(ms);
+        // A jump wakes the page once however long it is, so it draws one picture.
+        await (this.perPicture === 1 ? page.clock.runFor(ms) : page.clock.fastForward(ms));
         if (world !== undefined) {
           await this.settle(world);
         }
       }
       if (world !== undefined) {
-        world.step(1);
+        world.step(this.perPicture);
         await this.settle(world);
       }
     }

@@ -2161,3 +2161,15 @@ Kept here as each last round reports, so that the joiner has them in one place.
   that still uses it. The launch swell and the title's flash share `LAUNCH_SWELL_SECONDS` in
   `src/audio/soundBank.ts`; if the title's round 12 moved the landing, set `LAUNCH_CLOUD_SECONDS` to match and
   render that sound again. Its scenarios ran before its last two level changes.
+
+## The ride wave is approved (045ef0a2)
+
+A fresh reviewer: "Riding is fun now, and it was not before." Two hundred rides: median 3.9 s before, 12.8 s now; under
+1 s 22 before, none now; first presses refused 11 of 200, always for a rock. The lead accepts those refusals: they are
+the price of no ride that dies at birth.
+
+One bounded round runs on top (`gauntlet-ride-crew`): a gentle brush with a crewmate no longer ends a ride, and the red
+line tells the truth while Brake is held. If it is not approved, 045ef0a2 ships as it is.
+
+Known limits: in the thickest belt rides last about 2.5 s and a press can be refused many times running; a small rock
+sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for a line costs up to 12 ms at worst.

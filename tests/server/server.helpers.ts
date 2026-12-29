@@ -36,11 +36,12 @@ import { STOCK_LOADOUT } from '../../shared/loadout';
 import { loadoutScanReach, loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { readTowEvent } from '../../shared/physics/towSpring';
+import { DEFAULT_SHIP_KIT_ID, hullRadiusForKit } from '../../shared/shipKits';
 import { isTowCableUtility } from '../../shared/shipUtilities';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import { probePosition, SURVEY_PROBE } from '../../shared/surveyProbe';
 import { TERRAIN } from '../../shared/terrainConfig';
-import { getTerrainField } from '../../shared/terrainField';
+import { ensureTerrain, getTerrainField } from '../../shared/terrainField';
 import { spiderHitRadius } from '../../shared/terrainSpider';
 import type {
   AsteroidData,
@@ -54,6 +55,7 @@ import type {
   Position,
   ServerEntityData,
   ServerGameSnapshot,
+  ShipKitId,
   TowEvent,
   Velocity,
 } from '../../shared-types';
@@ -2061,7 +2063,13 @@ export class PredictingClient {
     this.adopt(own, seen.tick);
     this.heard = pilot.frames.length;
     this.read = pilot.wire.mark();
-    this.rockFrame = { clock: this.clock, hull: this.ship, remoteCargo: this.remoteCargo };
+    this.rockFrame = {
+      clock: this.clock,
+      hull: this.ship,
+      remoteCargo: this.remoteCargo,
+      crew: [],
+      crewTick: 0,
+    };
   }
 
   /** The rock `id` as this browser draws it, once it has heard of it. */
@@ -2282,6 +2290,7 @@ export class PredictingClient {
       this.ship.haulerUtility = own.haulerUtility;
     }
     this.adopt(own, tick);
+    this.rockFrame.crewTick = tick;
     this.remoteCargo.clear();
     for (const remote of state.entities) {
       const target = remote.harpoonTargetId;
@@ -2329,6 +2338,17 @@ export class PredictingClient {
     ship.update();
     this.flightStep.x = ship.velocity.x - x;
     this.flightStep.y = ship.velocity.y - y;
+    this.rockFrame.crew = (this.seen?.entities ?? [])
+      .filter((row) => row.id !== this.pilot.id && row.health > 0 && !row.exploding)
+      .map(({ position, velocity, kitId = DEFAULT_SHIP_KIT_ID, loadout, contourLock, ...row }) => ({
+        position,
+        velocity,
+        kitId,
+        loadout,
+        contourLock,
+        r: hullRadiusForKit(kitId),
+        immune: isCombatantImmune({ ...row }),
+      }));
     this.rocks.step(this.rockFrame);
     this.rocks.takeHullPull(ship.towPull);
     const before = this.rocks.predicted().map((predicted) => ({ ...predicted.body.position }));
@@ -2907,21 +2927,26 @@ export async function flyThroughLostPoses(
 /** Frames a fired tow line needs to reach a rock just ahead, with room to spare. */
 const TOW_LINE_FLIGHT_FRAMES = 90;
 
-/** Each Hauler picks the tow cable, faces +x (its nose) and fires the line at its rock. */
+/**
+ * Each Hauler picks the tow cable, faces +x (its nose) and fires the line at its rock, while the
+ * pilots in `waiting` hold still.
+ */
 export async function latchAhead(
   world: TestWorld,
-  clients: readonly PredictingClient[]
+  clients: readonly PredictingClient[],
+  waiting: readonly PredictingClient[] = []
 ): Promise<void> {
+  const all = [...clients, ...waiting];
   for (const client of clients) {
     client.pilot.send('setHaulerUtility', { utilityId: 'tow_cable' });
     await client.pilot.settle();
   }
-  await flyTogether(world, clients, 2, () => hold);
+  await flyTogether(world, all, 2, () => hold);
   for (const client of clients) {
     client.pilot.send('useAbility');
     await client.pilot.settle();
   }
-  await flyTogether(world, clients, TOW_LINE_FLIGHT_FRAMES, () => hold);
+  await flyTogether(world, all, TOW_LINE_FLIGHT_FRAMES, () => hold);
 }
 
 /**
@@ -3043,3 +3068,59 @@ export function unladenSprint(at: Position, rail: ContourLockState, frames: numb
   }
   return Math.hypot(cursor.x - at.x, cursor.y - at.y);
 }
+
+/** Open field with a contour line running west, flown at the worst latency the game is tuned for. */
+export const RIDE_SCENE = {
+  seed: 43,
+  near: { x: -5000, y: 3400 },
+  /** 150 ms each way, in frames. */
+  oneWayFrames: 9,
+} as const;
+
+/** A ride under way on a line running west, and a partner's page that watches it. */
+export interface Ride {
+  readonly world: TestWorld;
+  readonly client: PredictingClient;
+  readonly partner: PredictingClient;
+  readonly rail: ContourLockState;
+}
+
+/**
+ * A pilot who locked onto a line running west `frames` frames ago, with no rock near it, and a
+ * partner parked beside it. A beat of the wave goes out with the lock and every second after.
+ */
+export async function riding(
+  kit: ShipKitId,
+  { frames = 45, partner = 'scout' }: { frames?: number; partner?: ShipKitId } = {}
+): Promise<Ride> {
+  ensureTerrain(RIDE_SCENE.seed);
+  const { at, rail } = westboundRail(RIDE_SCENE.near);
+  const world = await testWorld({
+    seed: RIDE_SCENE.seed,
+    scene: {
+      pilots: [
+        { name: 'Rider', kit, at },
+        { name: 'Partner', kit: partner, at: { x: at.x - 500, y: at.y + 400 } },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const page = async (name: string) => {
+    const pilot = world.pilot(name);
+    return new PredictingClient(pilot, await pilot.frame(), RIDE_SCENE.oneWayFrames);
+  };
+  const ride = { world, client: await page('Rider'), partner: await page('Partner'), rail };
+  const all = [ride.client, ride.partner];
+  await flyTogether(world, all, 30, (each) => (each === ride.client ? face(Math.PI) : hold));
+  const locked = ride.client.lockContour();
+  if (locked.height !== rail.height || locked.direction !== rail.direction) {
+    throw new Error('The rider caught another line');
+  }
+  await flyTogether(world, all, frames, (each) => (each === ride.client ? cruise(Math.PI) : hold));
+  return ride;
+}
+
+/** How fast something goes, in px a frame. */
+export const speedOf = ({ velocity }: { velocity: Position }): number =>
+  Math.hypot(velocity.x, velocity.y);

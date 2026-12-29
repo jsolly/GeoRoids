@@ -353,6 +353,25 @@ export async function reportedHeadings(page: Page): Promise<number[]> {
   );
 }
 
+/**
+ * How `page`'s client last reported its own ship flying: how fast, in px a frame, and which way along
+ * a contour, or null off one.
+ */
+export async function reportedRide(
+  page: Page
+): Promise<{ readonly speed: number; readonly way: number | null }> {
+  const report = (await reportedUpdates(page)).at(-1);
+  const velocity = report?.['velocity'];
+  if (!record(velocity)) {
+    throw new Error('The page has reported no pose');
+  }
+  const lock = report?.['contourLock'];
+  return {
+    speed: Math.hypot(Number(velocity['x']), Number(velocity['y'])),
+    way: record(lock) ? Number(lock['direction']) : null,
+  };
+}
+
 /** The server tick `page`'s client flew its latest reported pose for. */
 export async function latestFlownTick(page: Page): Promise<number> {
   const tick = (await reportedUpdates(page)).at(-1)?.['motionTick'];

@@ -140,8 +140,8 @@ function contourStrip(): Float32Array {
 }
 
 interface Program<Name extends string = string> {
-  program: WebGLProgram;
-  uniforms: Record<Name, WebGLUniformLocation>;
+  readonly program: WebGLProgram;
+  readonly uniforms: Readonly<Record<Name, WebGLUniformLocation>>;
 }
 
 interface Targets {
@@ -527,6 +527,11 @@ export class GlSceneRenderer {
 
   isContextLost(): boolean {
     return this.gl.isContextLost();
+  }
+
+  /** Gives way until every program can draw without holding the page (`GpuResources.programsReady`). */
+  programsReady(due: () => boolean): Generator<void, void> {
+    return this.owner.programsReady(due);
   }
 
   stats(): Readonly<GlFrameStats> {
@@ -1331,12 +1336,7 @@ export class GlSceneRenderer {
     fragment: string,
     names: readonly Name[]
   ): Program<Name> {
-    const program = this.owner.program(vertex, fragment);
-    const uniforms = {} as Record<Name, WebGLUniformLocation>;
-    for (const name of names) {
-      uniforms[name] = this.owner.uniform(program, name);
-    }
-    return { program, uniforms };
+    return this.owner.program(vertex, fragment, names);
   }
 
   private lineArray(

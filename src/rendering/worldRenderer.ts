@@ -13,6 +13,9 @@ import { type GlFrameStats, GlSceneRenderer } from './gl/glSceneRenderer';
 import { QualityGovernor } from './qualityGovernor';
 import { CanvasSceneRenderer } from './scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from './scene/canvasStyle';
+import { floorGrainSteps } from './scene/floorGrain';
+import { meshAtlas } from './scene/meshes';
+import { puffTileSteps } from './scene/puffs';
 import { type SceneCapacity, type SceneDroppedRows, SceneFrame } from './scene/sceneFrame';
 import { requestStockShips } from './scene/shipHulls';
 
@@ -70,6 +73,16 @@ export class WorldRenderer {
   private droppedReported = false;
   /** Whether the programs have been drawn once at a real size (see `warmOnce`). */
   private warmed = false;
+  /** The WebGL2 renderer on its way, and whether play is already waiting for it. */
+  private building: Generator<void, void> | null = null;
+  private due = false;
+  private buildRequest = 0;
+  private readonly onBuildFrame = (): void => {
+    this.buildStep();
+    if (this.building) {
+      this.buildRequest = window.requestAnimationFrame(this.onBuildFrame);
+    }
+  };
   private readonly onLost = (event: Event): void => {
     // Without preventDefault the browser never offers a restore.
     event.preventDefault();
@@ -79,6 +92,7 @@ export class WorldRenderer {
   };
   private readonly onRestored = (): void => {
     this.restores += 1;
+    this.stopBuilding();
     this.gl?.destroy();
     this.gl = null;
     this.contextLost = false;
@@ -104,15 +118,44 @@ export class WorldRenderer {
     this.createGl();
   }
 
+  /**
+   * Start on the WebGL2 renderer, a step each frame: it is built behind the title, where the pilot
+   * is typing a name. `present` finishes one that play needs sooner.
+   */
   private createGl(): void {
-    if (!this.canvas) {
-      return;
+    if (this.canvas) {
+      this.building = this.build(this.canvas);
+      this.buildRequest = window.requestAnimationFrame(this.onBuildFrame);
     }
-    try {
-      this.gl = GlSceneRenderer.create(this.canvas, this.frame.capacity);
-      this.configureTargets();
+  }
+
+  private *build(canvas: HTMLCanvasElement): Generator<void, void> {
+    // Worked out once and kept.
+    meshAtlas();
+    yield;
+    yield* floorGrainSteps();
+    yield* puffTileSteps();
+    const gl = GlSceneRenderer.create(canvas, this.frame.capacity);
+    yield;
+    yield* gl.programsReady(() => this.due);
+    this.gl = gl;
+    this.configureTargets();
+    yield;
+    if (this.due) {
+      // Play's own frame stands built already, and draws every program itself.
+      this.warmed = true;
+    } else {
       this.warmOnce();
+    }
+  }
+
+  private buildStep(): void {
+    try {
+      if (this.building?.next().done !== false) {
+        this.building = null;
+      }
     } catch (error) {
+      this.building = null;
       this.gl = null;
       logger.error(
         'RENDER',
@@ -120,6 +163,21 @@ export class WorldRenderer {
         boundedDiagnosticError(error, 'Unknown browser failure')
       );
     }
+  }
+
+  private stopBuilding(): void {
+    window.cancelAnimationFrame(this.buildRequest);
+    this.building = null;
+  }
+
+  /** Play is on screen: whatever is left of the renderer is built now. */
+  private finishBuilding(): void {
+    this.due = true;
+    while (this.building) {
+      this.buildStep();
+    }
+    this.due = false;
+    this.stopBuilding();
   }
 
   /** `fixedScale` holds the render scale at `devicePixelRatio` whatever the frame rate. */
@@ -196,6 +254,9 @@ export class WorldRenderer {
     const interval = this.lastPresentAt === null ? 0 : now - this.lastPresentAt;
     this.lastPresentAt = now;
     this.countDroppedRows();
+    if (this.building && !this.contextLost) {
+      this.finishBuilding();
+    }
     const gl = this.gl;
     if (gl && !this.contextLost && !gl.isContextLost()) {
       if (this.governor.observe(interval)) {
@@ -293,6 +354,7 @@ export class WorldRenderer {
       this.canvas.removeEventListener('webglcontextlost', this.onLost);
       this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     }
+    this.stopBuilding();
     this.gl?.destroy();
     this.gl = null;
     this.canvas = null;

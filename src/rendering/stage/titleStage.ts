@@ -88,6 +88,8 @@ const MAX_FRAME_SECONDS = 0.2;
 const SLOW_LAUNCH_FRAME_SECONDS = 0.045;
 const LAUNCH_SCALE_STEP = 0.7;
 const LAUNCH_SCALE_FLOOR = 0.5;
+/** A picture that takes longer than this to draw, as without a graphics card, holds the page as long. */
+const SLOW_STAGE_MS = 200;
 /** Phones, narrow windows and upright tablets stack the stage above the menu. */
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
@@ -123,8 +125,11 @@ interface StageBackend {
   readonly corner: 'bottom left' | 'top left';
   /** The scale a launch starts at: without WebGL2 it skips the slow frames that would find it. */
   readonly launchScale: number;
-  /** Has `draw` paint the first picture, a step at each `next`; done, the picture can be shown. */
-  firstPicture(draw: () => void): Iterator<unknown>;
+  /**
+   * Has `draw` paint the first picture, a step at each `next`; done, the picture can be shown and
+   * the answer is how many milliseconds the graphics card takes over one.
+   */
+  firstPicture(draw: () => void): Iterator<unknown, number>;
   draw(frame: StageFrame, dpr: number): void;
   setShips(ships: StageShips): void;
   dispose(): void;
@@ -155,7 +160,7 @@ function createBackend(
     corner: 'top left',
     launchScale: LAUNCH_SCALE_STEP,
     // It paints as it is asked to: nothing is under way beside the page.
-    firstPicture: () => [].values(),
+    firstPicture: () => ({ next: () => ({ done: true, value: 0 }) }),
     draw: (frame, dpr) => renderer.draw(frame, dpr),
     setShips: (ships) => renderer.setShips(ships),
     dispose() {},
@@ -216,7 +221,8 @@ export function mountTitleStage(
       const ships = takeShips(delivery);
       if (delivery.setting) {
         made = takeStage(delivery.setting, ships);
-        open();
+        // Taking it over and starting on it are each a step of their own.
+        window.requestAnimationFrame(open);
       } else {
         stage?.refit(ships);
       }
@@ -352,6 +358,12 @@ function startTitleStage(
   let disposed = false;
   /** The first picture is up. */
   let painted = false;
+  /**
+   * The stage moves on its own. Where one picture takes too long to draw (`SLOW_STAGE_MS`) it stands
+   * still but for what the pilot asks of it: each frame would hold the name they are typing.
+   */
+  let lively = true;
+  const animate = () => scene.setMotion(motion && lively);
   const picture = (time: number) =>
     scene.frame(time, {
       width,
@@ -403,11 +415,19 @@ function startTitleStage(
     if (!painted) {
       // Till then the start screen's stand-in shows and the canvas is out of the page (`index.css`):
       // in it, each frame would hold the page until the graphics card had drawn this one.
-      if (firstPicture?.next().done !== true) {
+      const step = firstPicture?.next();
+      if (step?.done !== true) {
         return;
       }
       painted = true;
       canvas.dataset['painted'] = 'true';
+      lively = step.value < SLOW_STAGE_MS;
+      if (!lively) {
+        // The picture just drawn is the one shown.
+        placePartnerTag(picture(clock).partner);
+        animate();
+        return;
+      }
     }
     const time = advance();
     const arrival = readArrival?.() ?? null;
@@ -451,7 +471,7 @@ function startTitleStage(
       !covered &&
       !disposed &&
       handoffAt === null &&
-      (motion || !painted || scene.launchElapsed(seconds()) !== null)
+      ((motion && lively) || !painted || scene.launchElapsed(seconds()) !== null)
     ) {
       frameRequest = window.requestAnimationFrame(loop);
     }
@@ -555,7 +575,7 @@ function startTitleStage(
     if (dragAt) {
       scene.turn(event.clientX - dragAt.x, (event.timeStamp - dragAt.time) / 1000);
       dragAt = { x: event.clientX, time: event.timeStamp };
-      if (!motion) {
+      if (!(motion && lively)) {
         paint();
       }
     }
@@ -592,6 +612,7 @@ function startTitleStage(
       if (!motion || !backend) {
         return;
       }
+      scene.setMotion(true);
       scene.launch(seconds());
       setScale(backend.launchScale);
       // The stage stays over the playfield until it has landed the ship in play.
@@ -601,6 +622,7 @@ function startTitleStage(
     resetLaunch() {
       endLaunch();
       scene.resetLaunch();
+      animate();
       setScale(1);
       paint();
       wake();
@@ -633,6 +655,7 @@ function startTitleStage(
       visible = true;
       canvas.hidden = false;
       scene.resetLaunch();
+      animate();
       setScale(1);
       scene.place(next);
       watchWindow();
@@ -650,7 +673,7 @@ function startTitleStage(
     },
     setMotion(allowed) {
       motion = allowed;
-      scene.setMotion(allowed);
+      animate();
       wake();
       paint();
     },

@@ -670,6 +670,9 @@ play uses it.
   the card is one ship. Both renderers shade every pixel of it.
   A worker makes the stage and paints both cards (`stageKit.worker.ts`), so the menu
   answers from the moment it shows, and both cards change over together.
+  A still of the same shot stands in until the stage is drawn. On a machine that takes
+  over 200 ms to draw it, as without a graphics card, the stage holds still but for what
+  the pilot asks of it, and moves again for the launch.
 - **Hangar models.** The hangar's hulls and modules are modelled in Blender
   (`scripts/models/hero/`) and stand up to a camera a hand's breadth away: round
   parts are round, edges are bevelled, ends are closed, and structure shows under

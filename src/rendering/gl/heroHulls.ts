@@ -515,11 +515,6 @@ export class HeroHulls {
     fragment: string,
     names: readonly Name[]
   ): Program<Name> {
-    const program = this.owner.program(vertex, fragment);
-    const uniforms = {} as Record<Name, WebGLUniformLocation>;
-    for (const name of names) {
-      uniforms[name] = this.owner.uniform(program, name);
-    }
-    return { program, uniforms };
+    return this.owner.program(vertex, fragment, names);
   }
 }

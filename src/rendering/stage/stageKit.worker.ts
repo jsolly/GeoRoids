@@ -23,6 +23,23 @@ export type StageDelivery = { readonly number: number } & (
 /** The latest order: an older one still under way is dropped. */
 let latest = 0;
 
+/** Every buffer `value` holds, however deep. */
+function buffersIn(value: unknown, found = new Set<ArrayBufferLike>()): Set<ArrayBufferLike> {
+  if (ArrayBuffer.isView(value)) {
+    found.add(value.buffer);
+  } else if (value instanceof Map) {
+    for (const [key, held] of value) {
+      buffersIn(key, found);
+      buffersIn(held, found);
+    }
+  } else if (typeof value === 'object' && value !== null) {
+    for (const held of Object.values(value)) {
+      buffersIn(held, found);
+    }
+  }
+  return found;
+}
+
 async function make({ number, loadout, whole }: StageOrder): Promise<void> {
   const deliver = (delivery: StageDelivery) => self.postMessage(delivery);
   await loadHeroParts(stagePartNames(loadout));
@@ -30,7 +47,11 @@ async function make({ number, loadout, whole }: StageOrder): Promise<void> {
     return;
   }
   const made = makeStage(loadout, whole);
-  deliver({ number, made });
+  // Moved, not copied: the page would be held while it took a copy. The ones made here stay.
+  const moved = structuredClone(made);
+  self.postMessage({ number, made: moved } satisfies StageDelivery, {
+    transfer: [...buffersIn(moved)],
+  });
   // Both in one delivery, so neither card is left a drawing beside the other.
   const scout = await shipPortrait(made.ships.scout.model);
   const hauler = await shipPortrait(made.ships.hauler.model);

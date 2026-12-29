@@ -126,6 +126,7 @@
     <div
       id="title-stage-window"
       class="stage-window"
+      data-ship={view.selectedKit}
       aria-hidden="true"
       onpointerdown={() => {
         turned = true;
@@ -401,6 +402,7 @@
 
   .brand {
     grid-area: brand;
+    position: relative;
     display: grid;
     justify-items: start;
     gap: 4px;

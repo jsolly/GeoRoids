@@ -647,11 +647,12 @@ export class GlStageRenderer {
   }
 
   /**
-   * Has `draw` paint the first picture, a step each frame so the page is never held. The browser
-   * builds the programs beside the page, but every question about one waits in the graphics card's
-   * queue, behind other tabs too: it is asked once they are done, about one program at a time.
+   * Has `draw` paint the first picture, a step each frame so the page is never held, and answers how
+   * many milliseconds the graphics card then takes over one. The browser builds the programs beside
+   * the page, but every question about one waits in the graphics card's queue, behind other tabs too:
+   * it is asked once they are done, about one program at a time.
    */
-  *firstPicture(draw: () => void): Generator<false, void> {
+  *firstPicture(draw: () => void): Generator<false, number> {
     const { gl } = this;
     while (!programsLinked(gl)) {
       yield false;
@@ -661,8 +662,24 @@ export class GlStageRenderer {
       gl.useProgram(program);
       yield false;
     }
+    const { ships, pads, foundry } = this.models;
+    yield* this.pass.sendAhead([
+      ...[ships.scout, ships.hauler].flatMap((ship) =>
+        (['near', 'far'] as const).map((from) => ({
+          parts: shipParts(ship, from),
+          whole: ship.whole,
+        }))
+      ),
+      { parts: [pads.scout, pads.hauler, foundry], whole: null },
+    ]);
+    yield* caughtUp(gl);
+    // The first one also builds what the driver left for it, so the second is the one timed.
     draw();
     yield* caughtUp(gl);
+    const asked = performance.now();
+    draw();
+    yield* caughtUp(gl);
+    return performance.now() - asked;
   }
 
   private buffer(data: Float32Array, usage: number = this.gl.STATIC_DRAW): WebGLBuffer {

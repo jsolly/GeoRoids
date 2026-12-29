@@ -495,7 +495,7 @@ export function drawHud(
       layout,
       hudViewport,
       strikeBodies,
-      { ...shipAt, r: ownRing },
+      { ...shipAt, r: ownReach },
       groundOnScreen,
       moves,
       now

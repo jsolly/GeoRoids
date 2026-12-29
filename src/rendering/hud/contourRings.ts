@@ -168,6 +168,12 @@ export class HullRings {
     }
   }
 
+  /** How far under the ship the outermost ring left runs: where its number is set into the line. */
+  foot(r: number): number {
+    const ring = Math.max(0, Math.ceil(this.left / PIECES) - 1);
+    return r * (HULL_RINGS[ring] ?? 1) * rise(Math.PI / 2);
+  }
+
   reset(): void {
     this.left = 0;
     this.snapped.length = 0;

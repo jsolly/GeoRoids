@@ -897,7 +897,7 @@ export class HudFx {
     ctx.font = valueFont(size, 800);
     const text = `+${formatPoints(flyer.amount)}`;
     const half = ctx.measureText(text).width / 2 + size * 0.4;
-    const free = Math.min(1, clearanceOf(along, this.panels) / half);
+    const free = Math.max(0, Math.min(1, (clearanceOf(along, this.panels) - coin) / half));
     const leaving = Math.min(1, eased / 0.3);
     const whole = 1 - (1 - free) * leaving;
     const drawn = Math.min(1, eased / 0.5);

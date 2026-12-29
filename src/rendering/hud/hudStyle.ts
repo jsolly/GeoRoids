@@ -140,7 +140,7 @@ const KEY_CUT = 9;
 const KEY_GROUND = '#0A1120';
 
 /** What an outline keeps of its strength behind a pane that has something to say of its own. */
-export const BEHIND = 0.5;
+const BEHIND = 0.5;
 
 /** Draw what is behind a pane over its glass, inside whatever the caller has clipped to. */
 export function drawBehind(

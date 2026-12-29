@@ -4,7 +4,7 @@ import type { Player } from '../../entities/player/Player';
 import { hexToRgba } from '../../utils/colorUtils';
 import { crewCallsigns } from '../crewCallsigns';
 import { HULL_CRITICAL, localHit } from '../localHit';
-import { HULL_RING_REACH, HullRings } from './contourRings';
+import { HullRings } from './contourRings';
 import { coverTouches, partnerHidden } from './edgeMarkers';
 import type { HudDamage } from './hudDamage';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
@@ -269,7 +269,7 @@ export class ShipTags {
     if (local) {
       this.rings.draw(ctx, screen.x, screen.y, ringR, ratio, compact, moves, now);
       if (critical) {
-        this.ownPlate(ctx, labels, Math.ceil(ship.health), ringR * HULL_RING_REACH, compact, now);
+        this.ownPlate(ctx, labels, Math.ceil(ship.health), this.rings.foot(ringR), compact, now);
         return;
       }
     }
@@ -300,7 +300,7 @@ export class ShipTags {
     ctx: CanvasRenderingContext2D,
     labels: HudLabels,
     health: number,
-    reach: number,
+    foot: number,
     compact: boolean,
     now: number
   ): void {
@@ -309,7 +309,7 @@ export class ShipTags {
       return;
     }
     const { px, height } = OWN_PLATE[compact ? 'phone' : 'desktop'];
-    const cy = screen.y + reach;
+    const cy = screen.y + foot;
     drawHullPlate(ctx, screen.x, cy, px * 1.9, height, String(health), px);
     labels.reserve(screen.x, cy, px * 1.9 + 4, height + 4);
     labels.count(screen.x, cy, px * 1.9, height);

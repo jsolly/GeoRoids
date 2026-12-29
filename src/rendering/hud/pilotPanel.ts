@@ -305,7 +305,7 @@ function drawHull(
     drawValue(ctx, String(pilot.health), right, y + 1, px, HUD_INK.text, 'right', 800);
   } else {
     const text = String(pilot.health);
-    drawHullPlate(ctx, right - figureRoom / 2, y, figureRoom, px * 0.86, text, px * 0.82);
+    drawHullPlate(ctx, right - figureRoom / 2, y - 1, figureRoom, px * 0.76, text, px * 0.8);
   }
   const lossY = y + m.rowYs.loss - m.rowYs.hull;
   drawLosses(ctx, m, crash, hullRight, { x, right, y: lossY }, now);

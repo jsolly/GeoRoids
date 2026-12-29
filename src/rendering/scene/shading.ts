@@ -133,6 +133,10 @@ export function glslFloat(value: number): string {
   return text.includes('.') || text.includes('e') ? text : `${text}.0`;
 }
 
+export function glslVec2(value: readonly [number, number]): string {
+  return `vec2(${glslFloat(value[0])}, ${glslFloat(value[1])})`;
+}
+
 export function glslVec3(value: Readonly<Rgb>): string {
   return `vec3(${value.map(glslFloat).join(', ')})`;
 }

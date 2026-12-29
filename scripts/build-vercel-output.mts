@@ -40,7 +40,7 @@ async function buildVercelOutput({
         assert(entry.isFile(), 'Immutable output is not a file');
         assert.match(
           path,
-          /^\/_vercel\/immutable\/[a-f0-9]{24}\/[a-zA-Z0-9_.-]+\.(?:js|css|bin)$/u
+          /^\/_vercel\/immutable\/[a-f0-9]{24}\/[a-zA-Z0-9_.-]+\.(?:js|css|bin|webp)$/u
         );
         hashes[path] = contentHash(await readFile(join(directory, entry.name)));
       }

@@ -31,8 +31,8 @@ older than its requirements file.
 | --- | --- | --- | --- | --- |
 | Headless Blender (`bpy`) | 5.3.1 on CPython 3.13 | GPL-3.0 (tool only; models made here are ours) | Authoring low-poly models offline | `scripts/models/` build scripts |
 | librosa | 1.1.0 | ISC | Onset detection in captured audio | the judging harness's `onsets.mjs` |
-| scipy, soundfile, numpy | 1.18.1, 0.14.0, 2.5.5 | BSD-3-Clause | Filters, envelopes, true peak and WAV I/O for sound analysis | the same, and ad-hoc analysis |
-| ffmpeg | the system package (6.1 on Ubuntu 24.04) | LGPL-2.1+ / GPL-2.0+ | Clip muxing, spectrograms, filmstrips | the judging harness |
+| scipy, soundfile, numpy | 1.18.1, 0.14.0, 2.5.5 | BSD-3-Clause | Filters, envelopes, true peak and WAV I/O for sound analysis; simulating the fireballs | the same, ad-hoc analysis and `scripts/effects/` |
+| ffmpeg | the system package (6.1 on Ubuntu 24.04) | LGPL-2.1+ / GPL-2.0+ | Clip muxing, spectrograms, filmstrips, packing the fireballs | the judging harness and `scripts/effects/` |
 | ImageMagick | the system package (6.9 on Ubuntu 24.04) | ImageMagick licence | Image crops, montages and comparisons | manual review |
 | WebGL2 shader check | Chromium from the repository's Playwright | BSD-3-Clause / Apache-2.0 | Compiling and linking every program the renderer builds | `npm run check:shaders` (gate and CI's `scenario-tests` lane) |
 
@@ -107,9 +107,24 @@ older than its requirements file.
 - Keep assets small and served same-origin; no CDN. Shipped assets are CC0 or
   made here.
 
+## Simulated fireballs
+
+- `scripts/effects/fireballs.py` simulates the two blasts that broken metal and
+  rubble go up in and films each from straight above. Rebuild them with
+  `bash scripts/asset-tools/run.sh sound scripts/effects/fireballs.py --cells 224`
+  (about 25 minutes on four cores; `--cells 112` drafts in two, and `--shots`
+  keeps the raw frames so they can be packed again without a new simulation).
+  It writes `src/rendering/scene/fireballs/fireballs.webp` and its layout,
+  `fireballs.json`; commit both.
+- The sheet holds data, not color: 32 frames a blast of how open the smoke is to
+  the light, how hot, how deep, and which sides are lit more. Both renderers color
+  it (`src/rendering/scene/fireballs.ts`), turned and mirrored for each break.
+- The sheet stays under 400 KB. A game does not start until it is on the
+  graphics card or has failed to load, so the first break never waits for it.
+
 ## Sound analysis
 
-The sound venv is for judging, not for making sounds: the game's sounds stay
+For sound the venv is for judging, not for making: the game's sounds stay
 synthesized by `scripts/sounds/` in TypeScript. The judging harness
 (`.gauntlet/aaa-2-5d/harness/`, removed when the overhaul lands) logs when each
 sound starts from the page itself (`<clip>.cues.json` beside each clip), and

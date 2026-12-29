@@ -10,6 +10,7 @@ import { burstLightOn } from './burstLights';
 import { CanvasHulls } from './canvasHulls';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
+import { FIREBALL_PICTURE, fireballPose, paintFireball } from './fireballs';
 import {
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
@@ -44,6 +45,9 @@ import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
 import { placeVertex, turnVertex } from './meshPlacement';
 import {
+  cinderHeat,
+  cinderStreak,
+  cinderSwerve,
   glintWink,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
@@ -173,6 +177,9 @@ export class CanvasSceneRenderer {
   /** The shaded relief of each patch as a picture, one pixel per sample. */
   private readonly floorPictures = new WeakMap<ShadedRelief, HTMLCanvasElement>();
   private readonly puffPictures = new Map<string, HTMLCanvasElement>();
+  private readonly blastPictures = new Map<string, HTMLCanvasElement>();
+  private blastScratch: HTMLCanvasElement | null = null;
+  private blastFilm: CanvasImageSource | null = null;
 
   /** The surge's light, gathered at low resolution so overlapping swells never stack. */
   private surgePicture: HTMLCanvasElement | null = null;
@@ -924,11 +931,19 @@ export class CanvasSceneRenderer {
           y += sway;
         }
       }
+      const kind = d[o + 12] as number;
+      const seed = d[o + 15] as number;
+      const swerve = kind === PARTICLE_KIND.cinder ? cinderSwerve(seed, progress) : 0;
+      if (swerve !== 0) {
+        const fx = x - (d[o] as number);
+        const fy = y - (d[o + 1] as number);
+        x = (d[o] as number) + Math.cos(swerve) * fx - Math.sin(swerve) * fy;
+        y = (d[o + 1] as number) + Math.cos(swerve) * fy + Math.sin(swerve) * fx;
+      }
       const size = Math.max(
         pixel,
         particleSizeAt(d[o + 6] as number, d[o + 7] as number, progress)
       );
-      const kind = d[o + 12] as number;
       const r = d[o + 8] as number;
       const g = d[o + 9] as number;
       const b = d[o + 10] as number;
@@ -939,9 +954,13 @@ export class CanvasSceneRenderer {
         paintPuff(ctx, x, y, size, pixel, [r, g, b, a * fade * Math.min(1, progress / 0.12) * 0.8]);
         continue;
       }
+      if (kind === PARTICLE_KIND.fireball) {
+        this.paintBlast(ctx, x, y, size, seed, progress, [r, g, b]);
+        continue;
+      }
       if (layer === 'dust') {
         const picture = this.puffPicture(
-          Math.floor((((d[o + 15] as number) * 13) % 1) * PUFF_ACROSS * PUFF_DOWN),
+          Math.floor(((seed * 13) % 1) * PUFF_ACROSS * PUFF_DOWN),
           Math.min(PUFF_STAGES - 1, Math.floor(progress * PUFF_STAGES)),
           kind === PARTICLE_KIND.blaze ? 1 : 0,
           [r, g, b]
@@ -975,8 +994,24 @@ export class CanvasSceneRenderer {
         ctx.lineTo(x - sx, y - sy);
         ctx.lineTo(x + sx - px, y + sy - py);
         ctx.fill();
+      } else if (kind === PARTICLE_KIND.cinder) {
+        const reach = Math.exp(-drag * age) * SPARK_STRETCH * cinderStreak(seed);
+        const cos = Math.cos(2 * swerve) * reach;
+        const sin = Math.sin(2 * swerve) * reach;
+        const heat = cinderHeat(progress);
+        ctx.lineWidth = size;
+        ctx.strokeStyle = colorStyle(
+          r + (1.5 - r) * heat,
+          g + (1.42 - g) * heat,
+          b + (1.25 - b) * heat,
+          a * fade
+        );
+        ctx.beginPath();
+        ctx.moveTo(x - vx * cos + vy * sin, y - vy * cos - vx * sin);
+        ctx.lineTo(x + vx * cos - vy * sin, y + vy * cos + vx * sin);
+        ctx.stroke();
       } else if (kind === PARTICLE_KIND.glint) {
-        const wink = glintWink(d[o + 15] as number, progress) * (1 - progress ** 2) * a;
+        const wink = glintWink(seed, progress) * (1 - progress ** 2) * a;
         ctx.lineWidth = Math.max(pixel, size * 0.12);
         ctx.strokeStyle = colorStyle(r, g, b, wink);
         ctx.beginPath();
@@ -997,6 +1032,56 @@ export class CanvasSceneRenderer {
       }
     }
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** The film every fireball is played from; until it comes a blast is only its sparks and pieces. */
+  takeFireballs(film: CanvasImageSource): void {
+    this.blastFilm = film;
+  }
+
+  /** A fireball `f` of the way through its life, reaching `size` at most; each frame it needs is painted once. */
+  private paintBlast(
+    ctx: SceneCanvasContext,
+    x: number,
+    y: number,
+    size: number,
+    seed: number,
+    f: number,
+    hue: readonly [number, number, number]
+  ): void {
+    if (!this.blastFilm) {
+      return;
+    }
+    const pose = fireballPose(seed, f);
+    const key = `${pose.key} ${hue.join(' ')}`;
+    let picture = this.blastPictures.get(key);
+    if (!picture) {
+      picture = this.createCanvas();
+      picture.width = FIREBALL_PICTURE;
+      picture.height = FIREBALL_PICTURE;
+      this.blastScratch ??= this.createCanvas();
+      this.blastScratch.width = FIREBALL_PICTURE;
+      this.blastScratch.height = FIREBALL_PICTURE;
+      const scratch = this.blastScratch.getContext('2d', { willReadFrequently: true });
+      const paint = picture.getContext('2d');
+      if (!scratch || !paint) {
+        return;
+      }
+      const image = paint.createImageData(FIREBALL_PICTURE, FIREBALL_PICTURE);
+      paintFireball(this.blastFilm, image.data, scratch, pose, [...hue]);
+      paint.putImageData(image, 0, 0);
+      if (this.blastPictures.size >= BLAST_PICTURES_KEPT) {
+        this.blastPictures.clear();
+      }
+      this.blastPictures.set(key, picture);
+    }
+    const reach = size * pose.reach;
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.translate(x, y);
+    ctx.rotate(pose.turn);
+    ctx.drawImage(picture, -reach, -reach, reach * 2, reach * 2);
+    ctx.restore();
   }
 
   /** One puff at one stage of its life, painted once for each color it comes in. */
@@ -1057,6 +1142,8 @@ export class CanvasSceneRenderer {
 /** Steps of each channel of a puff's color, and how many painted puffs are kept (16 KB each). */
 const PUFF_HUES = 12;
 const PUFF_PICTURES_KEPT = 512;
+/** How many painted frames of fireballs are kept (50 KB each): a few blasts' worth. */
+const BLAST_PICTURES_KEPT = 160;
 
 /** Puffs under this radius in device pixels are plain dots: too small to show a soft edge. */
 const SOFT_PUFF_PIXELS = 4;

@@ -241,8 +241,8 @@ export class GameController {
       setLaunchHold(true);
       updateMovementLock();
 
-      // Connect before joining the server-owned world.
-      await this.networkManager.connect();
+      // Connect before joining the server-owned world, with everything the first break draws at hand.
+      await Promise.all([this.networkManager.connect(), canvasManager.whenReady()]);
       if (generation !== this.joinGeneration) {
         return undefined;
       }

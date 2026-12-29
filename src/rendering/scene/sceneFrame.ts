@@ -86,7 +86,8 @@ export function overlaps(a: HullRow, b: HullRow): boolean {
 
 /**
  * x, y, size, lift | form row (`rockForms`), seed, flash, alpha |
- * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat |
+ * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat (under
+ * zero: harmless litter, that much dimmer and with no shadow) |
  * struck x, y, z (first blow, body axes), scorch | turn x, y, z, w (body to view).
  */
 export const ROCK_ROW = 24;
@@ -366,6 +367,7 @@ interface RockLook {
   flash?: number;
   hit?: Readonly<Vec3>;
   /** 0..1: the pit the last blow left, still glowing. */
+  /** 1..0 as the pit of a bolt cools; under zero, the dark dent of a knock. */
   scorch?: number;
   /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
   squash?: number;

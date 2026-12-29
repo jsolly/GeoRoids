@@ -2129,3 +2129,20 @@ Equipment tab, camera cuts between slots, and the wait at the doors on a crowded
 
 STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
 and return at once, saying that the piece is closed.
+
+## Notes for the final join (round 10)
+
+Kept here as each last round reports, so that the joiner has them in one place.
+
+- **HUD (eaeee84b) with the ride wave (045ef0a2 or later):** the blow forecast must skip rocks that
+  `hullShoulders` accepts, and rocks the wave will clear, while the ship rides a rail, and use `velocityAtRocks`.
+  `rockMotion.courses()` exists twice, word for word: keep one. The rides branch renames `contactEndsRide` to
+  `contactStrikes`. `src/rendering/collisionCourse.ts` is deleted by the HUD.
+- **HUD with the hangar:** both touch `src/rendering/localHit.ts`; a refit must not read as a blow.
+- **Ships (b9ece270):** the play models come from the hangar's meshes (`play-hulls.bin`): rebuild that file after
+  the last hangar round if its meshes changed. `shipPictures.ts` and the title's cards may need the same.
+- **Rides:** the tests of the contour lock were restaged for the wave; keep the rides branch's side.
+- **HUD tests:** three scenarios timed out once on a loaded GitHub machine and passed alone. If one repeats in
+  the join, find the cause; do not raise its limit.
+- **Roly-poly:** the Canvas twin's mesh row fix (0375b17c) matters to every floor-standing mesh.
+- **Wiki pictures:** regenerate once, last, after everything is joined. The ships' set is already stale by then.

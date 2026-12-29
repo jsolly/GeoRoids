@@ -406,7 +406,6 @@ export class SceneBuilder {
   private readonly lockedRail = new LockedRail();
   private readonly railPoint: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
   private grindCarry = 0;
-  /** Rocks close enough to stand on the rail ahead, rebuilt each frame. */
   /** Blows running out through the floor: chips, knocks, breaks and lost hulls. */
   private readonly strikes = new FloorStrikes();
   /** Contours ringing where a hull flew across them. */

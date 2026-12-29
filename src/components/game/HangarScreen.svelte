@@ -776,6 +776,11 @@
 </Dialog>
 
 <style>
+  /* The dialog covers the whole window. A blurred veil behind it would never be seen, and the
+     browser's first blur held the page for a quarter of a second as the dialog opened. */
+  :global([data-slot='dialog-overlay']:has(~ .hangar-dialog)) {
+    display: none;
+  }
   /* The title's gold is the choice and the act; teal is what the ship carries. */
   :global(.hangar-dialog) {
     --hangar-gold-hi: #fef3c7;

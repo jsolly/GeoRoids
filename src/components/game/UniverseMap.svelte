@@ -314,6 +314,11 @@
 </Dialog>
 
 <style>
+  /* The dialog covers the whole window. A blurred veil behind it would never be seen, and the
+     browser's first blur held the page for a quarter of a second as the dialog opened. */
+  :global([data-slot='dialog-overlay']:has(~ .universe-map-dialog)) {
+    display: none;
+  }
   :global(.universe-map-dialog) {
     display: flex;
     flex-direction: column;

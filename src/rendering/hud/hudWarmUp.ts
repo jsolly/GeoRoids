@@ -1,4 +1,5 @@
 import { logger } from '../../utils/Logger';
+import { drawFurnaceMapMark } from './furnaceMapMark';
 import { paintBand, paintWords, partBand } from './hudStrike';
 import {
   chevron,
@@ -66,15 +67,24 @@ function warmAlarms(ctx: CanvasRenderingContext2D): void {
   const viewport = { width: 420, height: 120 };
   for (const kind of ['hull', 'crew'] as const) {
     const words = [{ text: 'HULL CRITICAL', ink: '#FFFFFF' }];
-    const line = { words, x: 210, y: 60, wide: 400, fit: 0.9, size: 52 };
-    for (const [gaps, alpha, age] of [
-      [[], 1, 300],
-      [[{ x: 120, y: 60 }], 0.5, 90],
+    // On whole pixels and off them, where a phone's band lies.
+    for (const [gaps, alpha, age, y] of [
+      [[], 1, 300, 60],
+      [[{ x: 120, y: 60 }], 0.5, 90, 60],
+      [[], 1, 300, 60.3],
+      [[], 0.5, 90, 60.3],
     ] as const) {
       ctx.save();
-      partBand(ctx, gaps, viewport, 60, 34, 70);
-      paintBand(ctx, kind, viewport.width, 60, 70, 1, alpha, age);
-      paintWords(ctx, kind, line, null, age, 1 - alpha);
+      partBand(ctx, gaps, viewport, y, 34, 70);
+      paintBand(ctx, kind, viewport.width, y, 70, 1, alpha, age);
+      paintWords(
+        ctx,
+        kind,
+        { words, x: 210, y, wide: 400, fit: 0.9, size: 52 },
+        null,
+        age,
+        1 - alpha
+      );
       ctx.restore();
     }
   }
@@ -114,6 +124,8 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.stroke();
+  // A flame as large as the universe map draws it, which is filled another way than a small one.
+  drawFurnaceMapMark(ctx, 260, 160, 12);
   drawRadarGrid(ctx, 90, 210, 70);
   // The radar's marks are cut to its dial, and a payout's bloom adds its light.
   ctx.beginPath();

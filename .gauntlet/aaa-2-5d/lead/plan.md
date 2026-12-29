@@ -2157,3 +2157,7 @@ Kept here as each last round reports, so that the joiner has them in one place.
   size. Measure with `harness/gpu-replay.mjs.txt` (whole frame and each pass, real GPU timer; copy it into a
   private copy of the harness without the `.txt`, and read its takes with `gpu-replay-read.py.txt`). Start with the
   ground pass in `src/rendering/gl/glShaders.ts`.
+- **Sound (ed6889f3):** `thrust-burst` is gone, replaced by `thrust-on` and `thrust-off`: rename it in every branch
+  that still uses it. The launch swell and the title's flash share `LAUNCH_SWELL_SECONDS` in
+  `src/audio/soundBank.ts`; if the title's round 12 moved the landing, set `LAUNCH_CLOUD_SECONDS` to match and
+  render that sound again. Its scenarios ran before its last two level changes.

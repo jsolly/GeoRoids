@@ -2173,3 +2173,17 @@ line tells the truth while Brake is held. If it is not approved, 045ef0a2 ships 
 
 Known limits: in the thickest belt rides last about 2.5 s and a press can be refused many times running; a small rock
 sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for a line costs up to 12 ms at worst.
+
+## Final scores of the last rounds
+
+| Piece | Last round | Blind sets won | Wow | Head |
+| --- | --- | --- | --- | --- |
+| Ships | 16 | 6 of 12, 1 more tied | 7 | b9ece270 |
+
+**Ships: ship as they are, with one tone pass in the final join, no new models.** Every close-up still they lost,
+they lost on lit metal: level or at rest a hull is one even mid tone. In the coherence pass, on material and light
+settings only: near-black recesses between modules, a light side and a shadow side at zero roll, the even bright
+outline turned into a rim on the side away from the key light, a brighter nozzle core at idle, and a burst never
+drawn over the local hull. Take it only if side by side pictures at play size are plainly better; otherwise leave it.
+
+Known limits: teal pilot over teal contours; overlapping crew ships merge; the blue crewmate is the weakest color.

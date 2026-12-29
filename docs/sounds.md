@@ -585,8 +585,7 @@ looks every 250 ms otherwise. Four readings move the levels inside a section:
 **Decoded music stays under 80 MB.** A decoded phrase is about 17 MB, so `src/audio/scoreShelf.ts` holds three at most: the
 one playing, the one that follows it (decoded only once its own predecessor has rung out) and the
 one danger would open with. Flight's stingers take about 25 MB more; the title and the launch's swell are let go when flight begins.
-A phrase's three layers are decoded one after another, because the browser copies each back on the page's own thread and three at
-once held a frame. The first section is fetched under the title and play never waits for it. Once a section sounds, the other
+The first section is fetched under the title and play never waits for it. Once a section sounds, the other
 phrases' files (10 MB in all) come in behind it one at a time and are kept compressed. A phrase that cannot be loaded is logged as an error and asked for again after 16 s;
 until then the section playing plays on, repeating its last phrase if its own next one is missing.
 

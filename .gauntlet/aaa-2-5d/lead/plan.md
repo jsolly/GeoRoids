@@ -2179,6 +2179,7 @@ sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for 
 | Piece | Last round | Blind sets won | Wow | Head |
 | --- | --- | --- | --- | --- |
 | Ships | 16 | 6 of 12, 1 more tied | 7 | b9ece270 |
+| Rocks | 14 | 7 of 12, 1 more tied | 7.5 | 29fedab3 |
 
 **Ships: ship as they are, with one tone pass in the final join, no new models.** Every close-up still they lost,
 they lost on lit metal: level or at rest a hull is one even mid tone. In the coherence pass, on material and light
@@ -2187,3 +2188,11 @@ outline turned into a rim on the side away from the key light, a brighter nozzle
 drawn over the local hull. Take it only if side by side pictures at play size are plainly better; otherwise leave it.
 
 Known limits: teal pilot over teal contours; overlapping crew ships merge; the blue crewmate is the weakest color.
+
+**Rocks: ship as they are, with one smoke pass in the final join.** The minerals, the hits and the damage states won;
+the fire and the surfaces of gold and rubble in close-ups lost. In the coherence pass, on effect settings only: smoke
+that thins and tears apart instead of standing as a hard brown ball for a second, and no flash, fire or smoke drawn
+over the local ship (the ships' critic asked for the same: one rule for both).
+
+Known limits: some gold reads as crumpled foil with a black shadow side; some large crystals have one flat dark face;
+small ice is hard to see on cyan ground; the smash fireball has a cartoon edge.

@@ -601,3 +601,39 @@ test('A tester on the debug page can enter the universe and read the pilot id th
     await context.close();
   }
 });
+
+/** Over the Town Square hearth's intake, where a Hauler can take on its stock. */
+const ON_THE_INTAKE = { x: -80, y: 0 };
+/** Frames for the offer to show, and for the supply to come onto the cable. */
+const SUPPLY_FRAMES = 60;
+
+test('A Hauler who has not flown yet can tow a supply out of a stocked furnace with one press', async ({
+  crewGame: game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'half-desktop', 64);
+  const { page } = pilot;
+  const frames = new Frames([page], game);
+  try {
+    await startScreen(page).ship('hauler').click();
+    await joinParked(page, frames, 'Ada');
+    const id = await pilot.seen.pilotId();
+    game.leaveBouldersAt();
+    game.stockTownFurnace();
+    game.place(id, ON_THE_INTAKE);
+    const supply = page.getByRole('button', { name: /^Tow supply/u });
+    await frames.until(() => supply.isVisible(), 'the supply is offered', SUPPLY_FRAMES);
+    expect((await reportedHolds(page)).at(-1)).toBe(true);
+
+    await frames.act(() => supply.click());
+    await frames.until(
+      async () => (await toolButton(page)).tool === 'RELEASE ROCK',
+      'the supply is on the cable',
+      SUPPLY_FRAMES
+    );
+    expect((await reportedHolds(page)).at(-1)).toBe(false);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});

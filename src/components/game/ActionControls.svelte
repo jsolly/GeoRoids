@@ -1,7 +1,7 @@
 <script lang="ts">
   import BanIcon from '@lucide/svelte/icons/ban';
   import CableIcon from '@lucide/svelte/icons/cable';
-  import ChevronsRightIcon from '@lucide/svelte/icons/chevrons-right';
+  import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
   import FlameIcon from '@lucide/svelte/icons/flame';
   import LockIcon from '@lucide/svelte/icons/lock';
   import LockOpenIcon from '@lucide/svelte/icons/lock-open';
@@ -19,12 +19,12 @@
   let {
     view,
     mountActions,
-    onequip,
+    ontools,
     onhangar,
   }: {
     view: ActionControlsView;
     mountActions: (elements: TouchActionElements) => () => void;
-    onequip: (toolId: HaulerUtilityId | ScoutUtilityId) => void;
+    ontools: () => void;
     onhangar: () => void;
   } = $props();
   /** Each tool's key: a one-word label that fits it, and an icon. */
@@ -57,8 +57,7 @@
   let LockStateIcon = $derived(
     view.contourLock.active ? LockIcon : view.contourLock.blocked ? BanIcon : LockOpenIcon
   );
-  let equippedIndex = $derived(view.tools.findIndex((tool) => tool.selected));
-  let equipped = $derived(view.tools[equippedIndex] ?? view.tools[0]);
+  let equipped = $derived(view.tools.find((tool) => tool.selected) ?? view.tools[0]);
   let AbilityIcon = $derived(
     view.ability.name === 'Build furnace'
       ? FlameIcon
@@ -67,39 +66,6 @@
   let abilityWord = $derived(
     FOR_NOW[view.ability.name] ?? TOOL_PADS[equipped?.id ?? 'mineral_scan'].label
   );
-  /** The next owned tool after the equipped one, wrapping; null when there is nothing to switch to. */
-  let nextTool = $derived.by(() => {
-    const count = view.tools.length;
-    for (let step = 1; step < count; step++) {
-      const tool = view.tools[(Math.max(0, equippedIndex) + step) % count];
-      if (tool?.available && !tool.selected) {
-        return tool;
-      }
-    }
-    return null;
-  });
-  function cycleTool(): void {
-    // The chip keeps naming the equipped tool until the ship confirms the switch.
-    if (nextTool) {
-      onequip(nextTool.id);
-    }
-  }
-  /**
-   * A browser makes no click of a tap while another finger is down, and in flight one usually is:
-   * it steers. So the hangar pad opens as its own finger lifts, and swallows the click a lone tap
-   * would send after it, which would land on the hangar.
-   */
-  function tapHangar(event: TouchEvent & { currentTarget: HTMLElement }): void {
-    event.preventDefault();
-    const pad = event.currentTarget.getBoundingClientRect();
-    const over = Array.from(event.changedTouches).some(
-      ({ clientX: x, clientY: y }) =>
-        x >= pad.left && x <= pad.right && y >= pad.top && y <= pad.bottom
-    );
-    if (over && !view.ability.unavailable) {
-      onhangar();
-    }
-  }
 </script>
 
 {#snippet key(cap: string)}
@@ -181,7 +147,7 @@
     </Button>
     {#if view.touchMode && equipped}
       {@const pad = TOOL_PADS[equipped.id]}
-      <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this pad shows the tool and its charge, and a tap switches to the next owned one. -->
+      <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this pad shows the tool and its charge, and a tap opens the picker. -->
       <Button
         id="equipment-chip"
         variant="outline"
@@ -194,15 +160,14 @@
           },
         ]}
         style={`--action-energy: ${view.ability.energy}`}
-        onclick={cycleTool}
-        disabled={view.ability.unavailable || nextTool === null}
-        aria-label={nextTool
-          ? `Equipment: ${equipped.name}. Tap to switch to ${nextTool.name}.`
-          : `Equipment: ${equipped.name}.`}
+        onclick={ontools}
+        disabled={view.ability.unavailable}
+        aria-haspopup="dialog"
+        aria-label={`Ship tools. Equipped: ${equipped.name}.`}
       >
         <pad.icon aria-hidden="true" />
         <span class="pad-label">
-          {pad.label}{#if nextTool}<ChevronsRightIcon class="pad-cycle" aria-hidden="true" />{/if}
+          {pad.label}<ChevronUpIcon class="pad-more" aria-hidden="true" />
         </span>
         <span class="pad-charge" aria-hidden="true"></span>
       </Button>
@@ -212,7 +177,6 @@
       variant="outline"
       class={['hud-slab hangar-key', { 'is-idle': view.ability.unavailable }]}
       onclick={onhangar}
-      ontouchend={view.touchMode ? tapHangar : undefined}
       disabled={view.ability.unavailable}
       aria-label={view.touchMode ? `Hangar. Flying with ${view.fitted}.` : 'Hangar'}
       aria-keyshortcuts={view.touchMode ? undefined : 'H'}
@@ -333,7 +297,7 @@
   .is-desktop .pad-label {
     font-size: 14px;
   }
-  .pad-label :global(.pad-cycle) {
+  .pad-label :global(.pad-more) {
     width: 12px;
     height: 12px;
     margin-right: -4px;

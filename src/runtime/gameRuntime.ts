@@ -447,11 +447,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       readInPlay: () => isPlayViewOn(),
       readTouchMode: shouldUseTouchControls,
       onActionState: notifyPresentation,
-      onShipLongPress: () => {
-        if (!disposed) {
-          openShipTools(isPlayViewOn());
-        }
-      },
     });
     const openMap = () => {
       if (!disposed && isPlayViewOn()) {
@@ -639,6 +634,11 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       downloadPhoneCollection() {
         return disposed || !phone ? Promise.resolve(null) : phone.download();
       },
+      openShipTools() {
+        if (!disposed) {
+          openShipTools(isPlayViewOn());
+        }
+      },
       closeShipTools() {
         if (!disposed) {
           closeGameOverlay('ship-tools');
@@ -671,9 +671,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
       },
       equipShipTool(id) {
-        // From the tool picker, the hangar, or the phone Tool chip while flying.
         const overlay = getOpenGameOverlay();
-        if (disposed || (overlay !== null && overlay !== 'ship-tools' && overlay !== 'hangar')) {
+        if (disposed || (overlay !== 'ship-tools' && overlay !== 'hangar')) {
           return;
         }
         equipShipTool(id);

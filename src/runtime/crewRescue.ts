@@ -134,8 +134,8 @@ export function sendCrewAction(action: CrewAction): void {
   if (!pilot) {
     return;
   }
+  takeControls();
   if (action.kind === 'revive') {
-    takeControls();
     pilot.ship.rescue = {
       targetId: action.targetId,
       completesAt: Date.now() + pilot.ship.furnaceClockOffsetMs + COOPERATIVE.reviveMs,

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { createServerInstance } from '../../server/createServer';
+import { TOWN_HEARTH } from '../../shared/furnaces';
 import { type ShipModuleId, withModule } from '../../shared/loadout';
 import type { EquipmentId, Position } from '../../shared-types';
 import { saveCrewWorld } from './crew-world';
@@ -69,6 +70,8 @@ export interface GameServer {
   salvage(pilotId: string, ...tools: EquipmentId[]): void;
   /** Clears the sky the pilots see but for one still boulder at each of these places. */
   leaveBouldersAt(...places: Position[]): void;
+  /** Puts ore in the Town Square furnace's stock, as a rock delivered there does. */
+  stockTownFurnace(): void;
   /** Runs a pilot's recharge out, as waiting for it does. */
   recharge(pilotId: string): void;
   /** Mounts a module on a docked or just launched pilot's ship, as the hangar does. */
@@ -229,6 +232,13 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
           rock(`boulder-${index}`, 'metal', BOULDER_SIZE, place)
         );
       }
+    },
+    stockTownFurnace() {
+      server.gameEngine.supplyRestoration.recordDelivery(
+        rock('delivered', 'metal', BOULDER_SIZE, TOWN_HEARTH.position),
+        TOWN_HEARTH.id,
+        []
+      );
     },
     recharge(pilotId) {
       server.gameEngine.updatePlayer(pilotId, { abilityCooldownFrames: 0 });

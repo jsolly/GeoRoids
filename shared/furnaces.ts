@@ -323,14 +323,12 @@ function cityBlockTail(from: Position, to: Position, salt: number): Position[] {
           if (fallback.length === 0) {
             fallback = tail;
           }
-          if (!tailClearsOtherGrates(from, to, tail)) {
-            continue;
-          }
           const bend = tail.reduce(
             (best, point) => Math.max(best, distanceToSegment(point, from, to)),
             0
           );
-          if (bend < chosenBend) {
+          // The grates are asked last: they are most of the work, which holds a page as it opens.
+          if (bend < chosenBend && tailClearsOtherGrates(from, to, tail)) {
             chosen = tail;
             chosenBend = bend;
           }

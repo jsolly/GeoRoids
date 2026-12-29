@@ -90,6 +90,9 @@ export function* floorGrainSteps(): Generator<void, void> {
       texels[k + 2] = byte(0.5 + ((at(x, y + 1) - at(x, y - 1)) / 2) * GRAIN_SLOPE);
       texels[k + 3] = 255;
     }
+    if (y % GRAIN_BAND === GRAIN_BAND - 1) {
+      yield;
+    }
   }
   tile = texels;
 }

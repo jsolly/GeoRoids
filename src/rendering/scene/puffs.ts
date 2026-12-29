@@ -75,7 +75,7 @@ export function puffTile(): Uint8Array {
   return built as Uint8Array;
 }
 
-/** Builds the tile a puff at a time, for a page that has to answer meanwhile. */
+/** Builds the tile half a puff at a time, for a page that has to answer meanwhile. */
 export function* puffTileSteps(): Generator<void, void> {
   if (built) {
     return;
@@ -87,6 +87,7 @@ export function* puffTileSteps(): Generator<void, void> {
     const top = Math.floor(puff / PUFF_ACROSS) * PUFF_SIZE;
     const high = heap(puff);
     const wide = blurred(high, Math.round(PUFF_SIZE * CLEFT_WIDE));
+    yield;
     for (let y = 0; y < PUFF_SIZE; y++) {
       for (let x = 0; x < PUFF_SIZE; x++) {
         const at = (dx: number, dy: number) =>

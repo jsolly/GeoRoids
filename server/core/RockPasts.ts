@@ -1,4 +1,5 @@
 import { MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
+import { type DriftingRock, driftRock } from '../../shared/physics/rockStep';
 import { LINK_HOLD_TICKS } from '../../shared/playerMotion';
 import type { AsteroidData, Position, Velocity } from '../../shared-types';
 
@@ -133,6 +134,18 @@ export class RockPasts {
   clear(): void {
     this.pasts.clear();
   }
+}
+
+/** Puts `out` where free drift has a rock on `course` on `tick`. */
+export function driftTo(out: DriftingRock, course: RockCourse, tick: number): void {
+  const { position, velocity } = course;
+  out.position.x = position.x;
+  out.position.y = position.y;
+  out.velocity.x = velocity.x;
+  out.velocity.y = velocity.y;
+  out.angularVelocity = course.angularVelocity;
+  out.fragment = course.rock.fragment;
+  driftRock(out, tick - course.frame);
 }
 
 /** Whether `later` only carries `earlier` on, so it tells everything `earlier` did. */

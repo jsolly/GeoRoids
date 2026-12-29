@@ -24,6 +24,7 @@ import { PlayerManager } from '../entities/player/PlayerManager';
 import { advanceRemotePlayerShips } from '../entities/player/remoteShips';
 import { Roid, RoidBelt } from '../entities/roid/Roid';
 import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/harpoonField';
+import { isShipCollisionImmune } from '../entities/ship/shipUtils';
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
 import { playLocalHaptic } from '../fx/haptics';
 import { resetDesktopMouse } from '../input/mouse';
@@ -32,7 +33,7 @@ import { tickTouchControls } from '../input/touchControls';
 import { advanceMeteors } from '../network/meteorField';
 import { resolveLocalShipContacts } from '../network/prediction/localShipContacts';
 import type { MotionReport } from '../network/prediction/motionDiagnostics';
-import type { RockFrame } from '../network/prediction/rockMotion';
+import type { CrewHull, RockFrame } from '../network/prediction/rockMotion';
 import {
   applyAsteroidRow,
   bindAsteroidFieldApply,
@@ -332,32 +333,39 @@ export class GameController {
     if (!roid) {
       return;
     }
+    // A rock this pilot's own shoulder shattered broke here when it was struck.
+    const shown = this.networkManager.rockMotion.brokeHere(asteroidId);
     this.networkManager.rockMotion.forget(asteroidId);
-    if (showDestructionVfx) {
-      playRockDestroyed(
-        {
-          asteroidId,
-          at: roid.position,
-          ...(roid.material ? { material: roid.material } : {}),
-          size: roid.r,
-          own: event.breakerId === this.networkManager.getLocalPlayerId(),
-          tough: roid.maxHealth > DAMAGE.LASER_HIT,
-          fragment: roid.fragment !== undefined,
-          ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
-          ...(event.cause === 'smash' ? { smash: true } : {}),
-          ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),
-        },
-        performance.now()
-      );
-      // The break's own report of the rock's drift and spin, so its debris flies where the crew saw it go.
-      presentRockBreak(
-        roid,
-        event.debris ?? { velocity: roid.velocity, spin: roid.angularVelocity },
-        event.consumedBy === 'furnace'
-      );
+    if (showDestructionVfx && !shown) {
+      this.showRockBreak(roid, event.breakerId === this.networkManager.getLocalPlayerId(), event);
     }
     this.currRoidBelt.remove(roid);
   };
+
+  /** Play the break of `roid` where it is drawn, with what the server's `event` says of it, if it has. */
+  private showRockBreak(roid: Roid, own: boolean, event?: AsteroidDestroyEvent): void {
+    playRockDestroyed(
+      {
+        asteroidId: roid.id,
+        at: roid.position,
+        ...(roid.material ? { material: roid.material } : {}),
+        size: roid.r,
+        own,
+        tough: roid.maxHealth > DAMAGE.LASER_HIT,
+        fragment: roid.fragment !== undefined,
+        ...(event?.consumedBy ? { consumedBy: event.consumedBy } : {}),
+        ...(event?.cause === 'smash' ? { smash: true } : {}),
+        ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),
+      },
+      performance.now()
+    );
+    // The break's own report of the rock's drift and spin, so its debris flies where the crew saw it go.
+    presentRockBreak(
+      roid,
+      event?.debris ?? { velocity: roid.velocity, spin: roid.angularVelocity },
+      event?.consumedBy === 'furnace'
+    );
+  }
 
   /** Every rock some pilot currently holds on a tow line. */
   private towedRockIds(): string[] {
@@ -595,12 +603,15 @@ export class GameController {
     network.rockMotion.step(frame);
     // The local cable's share of the load holds the hull back on its next step.
     network.rockMotion.takeHullPull(ship.towPull);
-    resolveLocalShipContacts(
+    const shattered = resolveLocalShipContacts(
       ship,
       currPlayer.serverSpawnProtectionTimer,
       network.rockMotion,
       network.motionDiagnostics
     );
+    for (const roid of shattered) {
+      this.showRockBreak(roid, true);
+    }
     network.rockMotion.present();
     // Bolts fly on once the rocks they may strike stand where this step has them.
     network.boltMotion.step();
@@ -628,16 +639,34 @@ export class GameController {
   private rockFrame(local: Player, allPlayers: readonly Player[]): RockFrame {
     const ship = local.ship;
     this.remoteCargo.clear();
+    const crew: CrewHull[] = [];
     for (const player of allPlayers) {
       const remote = player.ship;
+      if (player !== local && remote.health > 0 && !remote.exploding) {
+        const { position, velocity, r, kitId, loadout, contourDraftFrames, contourLock } = remote;
+        const immune = player.serverSpawnProtectionTimer > 0 || isShipCollisionImmune(remote);
+        crew.push({
+          position,
+          velocity,
+          r,
+          kitId,
+          loadout,
+          contourDraftFrames,
+          contourLock,
+          immune,
+        });
+      }
       const target = remote.harpoonTargetId;
       if (player !== local && target != null && target !== '') {
         const hauls = isTowCableUtility(remote) && !remote.exploding && remote.health > 0;
         this.remoteCargo.set(target, (this.remoteCargo.get(target) ?? 0) + (hauls ? 1 : 0));
       }
     }
+    const clock = this.networkManager.netClock;
     return {
-      clock: this.networkManager.netClock,
+      clock,
+      crew,
+      crewTick: clock.interpolationTick() ?? clock.predictionTick(),
       hull: ship.health > 0 && !ship.exploding && !ship.furnaceTransit ? ship : undefined,
       remoteCargo: this.remoteCargo,
     };

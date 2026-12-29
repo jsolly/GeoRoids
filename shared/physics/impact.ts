@@ -24,6 +24,14 @@ export const IMPACT = {
     AsteroidMaterial,
     number
   >,
+  /** What a rail rider's hull feels of a blow it shoulders aside, as a share of `hullImpactDamage`. */
+  SHOULDER_HARM: 0.5,
+  /**
+   * A rock knocked aside from a rail is turned, not crushed, and the nearer its mass comes to the
+   * hull's the more of the blow it rides out: it shatters at `ROCK_BREAK` times this times its share
+   * of the hull's mass, and never sooner than at `ROCK_BREAK`.
+   */
+  SHOULDER_GIVE: 12,
   /**
    * Towed cargo smashes, with what it hits, when the blow carries this much
    * impulse (mass·px per tick, the masses of `body.ts`): a rock flung on its
@@ -53,6 +61,20 @@ export function rockBreaksOnImpact(
   speedChange: number
 ): boolean {
   return speedChange >= IMPACT.ROCK_BREAK[rock.material ?? 'rubble'];
+}
+
+/** Hull damage for a blow a rail rider shouldered aside (`hullShoulders`). */
+export function shoulderedDamage(speedChange: number): number {
+  return hullImpactDamage(speedChange) * IMPACT.SHOULDER_HARM;
+}
+
+/** Whether a rock a rail rider shouldered aside shatters, when it weighs `share` of the hull. */
+export function shoulderedRockBreaks(
+  rock: { material?: AsteroidMaterial },
+  speedChange: number,
+  share: number
+): boolean {
+  return rockBreaksOnImpact(rock, speedChange / Math.max(1, IMPACT.SHOULDER_GIVE * share));
 }
 
 /** The event a resolved contact reports, or undefined when it is too gentle to see. */

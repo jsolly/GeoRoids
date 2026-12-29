@@ -11,6 +11,7 @@ import {
   latestFlownTick,
   openGame,
   reportedHeadings,
+  reportedRide,
   stopPainting,
 } from './game.helpers';
 
@@ -210,6 +211,58 @@ test('A desktop pilot sees on the action bar that a contour is coming into reach
     await frames.act(() => pilot.page.keyboard.press('Shift'));
     await frames.play(1);
     expect((await shown()).held).toBe(false);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+/** Long enough for a held brake to bring a ride down to its crawl, and for one to pick up again. */
+const RIDE_BRAKED_FRAMES = 75;
+/** A key pressed between two frames shows in the pose the page sends on the second. */
+const FRAMES_TO_REPORT = 2;
+
+test('A desktop pilot on a contour holds S to slow to a crawl without leaving the line, speeds up when S comes back up, and turns the ride round with a tap of S', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'desktop', 7);
+  const { page } = pilot;
+  const frames = new Frames([page], game);
+  const lock = page.locator('#touch-contour-lock');
+  try {
+    await frames.act(() => joinAs(page, 'Pilot'));
+    await playfield(page).focus();
+    await frames.act(() => page.keyboard.press('KeyD'));
+    game.leaveBouldersAt();
+    game.place(await pilot.seen.pilotId(), SHORT_OF_A_LINE);
+    await frames.until(
+      async () => !(await lock.isEnabled()),
+      'the button says no line is near',
+      HALF_SECOND
+    );
+    await frames.until(() => lock.isEnabled(), 'the button offers the line ahead', TWO_SECONDS);
+    await frames.act(() => page.keyboard.press('Shift'));
+    await frames.play(CONTOUR_LOCK.pressHoldFrames + RIDE_BRAKED_FRAMES);
+    const riding = await reportedRide(page);
+    expect(riding.way).not.toBeNull();
+
+    await frames.act(() => page.keyboard.down('KeyS'));
+    await frames.play(RIDE_BRAKED_FRAMES);
+    const crawling = await reportedRide(page);
+    expect(crawling.way).toBe(riding.way);
+    expect(crawling.speed).toBeGreaterThan(0);
+    expect(crawling.speed).toBeLessThan(0.15 * riding.speed);
+
+    await frames.act(() => page.keyboard.up('KeyS'));
+    await frames.play(2 * RIDE_BRAKED_FRAMES);
+    const again = await reportedRide(page);
+    expect(again.way).toBe(riding.way);
+    expect(again.speed).toBeCloseTo(riding.speed, 3);
+
+    await frames.act(() => page.keyboard.press('KeyS'));
+    await frames.play(FRAMES_TO_REPORT);
+    expect((await reportedRide(page)).way).toBe(-(riding.way ?? 0));
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

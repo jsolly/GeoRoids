@@ -17,6 +17,12 @@ const playerPressedKeys = new WeakMap<Player, Set<string>>();
 /** A held Space key per player: a tap fires one pulse, a longer hold charges the beam. */
 const playerSpaceFire = new WeakMap<Player, FirePress>();
 
+/** A brake key back up within this long of going down on a contour was a tap: it reverses the ride. */
+const REVERSE_TAP_MS = 220;
+
+/** The brake key a player pressed on a contour, when, and on which ride. */
+const playerRailBrake = new WeakMap<Player, { code: string; at: number; ride: number }>();
+
 export function getPressedKeysForPlayer(player: Player): Set<string> {
   let set = playerPressedKeys.get(player);
   if (!set) {
@@ -263,11 +269,12 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
       }
       return;
     }
-    if (ev.code === 'ArrowDown' || ev.code === 'KeyS') {
-      if (!ev.repeat) {
-        hopContourRelative(player, 'reverse');
-      }
-      return;
+    if (BRAKE_KEYS.has(ev.code) && !ev.repeat) {
+      playerRailBrake.set(player, {
+        code: ev.code,
+        at: performance.now(),
+        ride: player.ship.contourLockInputVersion,
+      });
     }
   }
 
@@ -340,6 +347,17 @@ export function keyUp(ev: KeyboardEvent, player: Player): void {
       togglePlayerContourLock(player);
     }
     return;
+  }
+
+  const braked = playerRailBrake.get(player);
+  if (braked?.code === ev.code) {
+    playerRailBrake.delete(player);
+    if (
+      performance.now() - braked.at < REVERSE_TAP_MS &&
+      braked.ride === player.ship.contourLockInputVersion
+    ) {
+      hopContourRelative(player, 'reverse');
+    }
   }
 
   // Unified Space mining laser: quick tap fires one pulse; hold (>=220ms) releases charged beam.

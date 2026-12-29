@@ -12,18 +12,20 @@ import {
 } from '../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../shared/physics/contact';
 import { rockThereAt } from '../../shared/physics/fragments';
-import { hullImpactDamage, IMPACT, rockBreaksOnImpact } from '../../shared/physics/impact';
 import {
-  carryBlow,
-  type DriftingRock,
-  driftRock,
-  restingRock,
-} from '../../shared/physics/rockStep';
+  hullImpactDamage,
+  IMPACT,
+  rockBreaksOnImpact,
+  shoulderedDamage,
+  shoulderedRockBreaks,
+} from '../../shared/physics/impact';
+import { carryBlow, restingRock } from '../../shared/physics/rockStep';
 import {
   contactStrikes,
   hullRams,
   hullShoulders,
   IMPULSE_ONLY,
+  massShare,
   resolvePoseContact,
   rockIsAnchored,
   rockTakesRam,
@@ -35,7 +37,7 @@ import type { AsteroidData, Velocity } from '../../shared-types';
 import { towedCargoId } from './BeltPhysics';
 import type { GameEntity } from './EntityManager';
 import type { PoseKinematics } from './PlayerMotionService';
-import type { RockCourse } from './RockPasts';
+import { driftTo, type RockCourse } from './RockPasts';
 import type { AppliedAsteroidHit, CombatBroadcast, CombatSink, ContactCombatInputs } from './types';
 
 /** Whether `actor`'s hull meets rocks now (`hullRams`). */
@@ -96,18 +98,6 @@ function fastestBounce(hull: ContactBody, velocity: Velocity, rock: ContactBody)
     Math.hypot(velocity.x - (share * wx) / 2, velocity.y - (share * wy) / 2) +
     (share * Math.hypot(wx, wy)) / 2
   );
-}
-
-/** Puts `out` where free drift has a rock on `course` on `tick`. */
-function driftTo(out: DriftingRock, course: RockCourse, tick: number): void {
-  const { position, velocity } = course;
-  out.position.x = position.x;
-  out.position.y = position.y;
-  out.velocity.x = velocity.x;
-  out.velocity.y = velocity.y;
-  out.angularVelocity = course.angularVelocity;
-  out.fragment = course.rock.fragment;
-  driftRock(out, tick - course.frame);
 }
 
 /**
@@ -322,8 +312,10 @@ export class ContactCombat {
       this.pendingRams.push({
         shipId: actor.id,
         asteroidId: rock.id,
-        damage: hullImpactDamage(contact.deltaA),
-        breaks: rockBreaksOnImpact(rock, contact.deltaB),
+        damage: (shouldered ? shoulderedDamage : hullImpactDamage)(contact.deltaA),
+        breaks: shouldered
+          ? shoulderedRockBreaks(rock, contact.deltaB, massShare(hull, body))
+          : rockBreaksOnImpact(rock, contact.deltaB),
         shouldered,
       });
     }
@@ -500,14 +492,17 @@ export class ContactCombat {
       if (contactStrikes(contact) && !shouldered) {
         this.inputs.motion.releaseContourLock(ship.id, now);
       }
-      const damage = hullImpactDamage(contact.deltaA);
+      const damage = (shouldered ? shoulderedDamage : hullImpactDamage)(contact.deltaA);
       if (damage > 0) {
         const result = this.directedHit(ship.id, 'asteroid', damage, shouldered);
         if (result) {
           results.push(result);
         }
       }
-      if (!destroyed.has(rock.id) && rockBreaksOnImpact(rock, contact.deltaB)) {
+      const shatters = shouldered
+        ? shoulderedRockBreaks(rock, contact.deltaB, massShare(this.first, this.second))
+        : rockBreaksOnImpact(rock, contact.deltaB);
+      if (!destroyed.has(rock.id) && shatters) {
         this.breakRock(rock.id, ship.id, breaks, destroyed, shouldered ? 'shoulder' : 'collision');
       }
     }

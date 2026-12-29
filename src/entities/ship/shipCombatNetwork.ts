@@ -5,7 +5,6 @@ import type {
   WeaponChargeAction,
 } from '../../../shared-types';
 import type { Laser } from '../laser/Laser';
-import type { Roid } from '../roid/Roid';
 import type { Ship } from './Ship';
 
 /** Where an unsteered ride ends. */
@@ -14,8 +13,8 @@ export interface RideEnd {
   frames: number;
   /** How far along the rail the hull will have come, in world units. */
   distance: number;
-  /** The rock that ends it, or null where the rail itself runs out. */
-  rock: Roid | null;
+  /** The rock or the crewmate's ship that ends it, or null where the rail itself runs out. */
+  blocker: { readonly position: Position; readonly r: number } | null;
 }
 
 export interface ShipCombatNetwork {

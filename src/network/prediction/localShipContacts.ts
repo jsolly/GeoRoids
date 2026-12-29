@@ -1,16 +1,19 @@
 import { isCombatantImmune } from '../../../shared/combat';
 import { emptyContactBody, shipBodyInto } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
+import { shoulderedRockBreaks } from '../../../shared/physics/impact';
 import {
   contactStrikes,
   FLOWN_HULL_SEPARATION,
   hullRams,
   hullShoulders,
   IMPULSE_ONLY,
+  massShare,
   rockTakesRam,
   shoulderedSpeed,
 } from '../../../shared/physics/shipContact';
 import { hullRadiusForKit } from '../../../shared/shipKits';
+import type { Roid } from '../../entities/roid/Roid';
 import type { Ship } from '../../entities/ship/Ship';
 import type { MotionDiagnostics } from './motionDiagnostics';
 import type { RockMotion } from './rockMotion';
@@ -57,22 +60,23 @@ export function localHullRams(ship: Ship, spawnProtectionFrames: number): boolea
  * rail its pose claims, which the server refuses. The bounce is the ship's
  * own motion, flown until it fades as a server knockback is (`Ship.takeBlow`),
  * and a rail ride ends on it. A rider shoulders a light rock aside instead
- * (`hullShoulders`): the rock takes the same blow and the ride goes on, slower.
- * Returns how many rocks the hull hit.
+ * (`hullShoulders`): the rock takes the same blow and the ride goes on, slower, and a
+ * rock the blow shatters is out of the rider's way at once (`RockMotion.breakRock`).
+ * Returns the rocks it shattered.
  */
 export function resolveLocalShipContacts(
   ship: Ship,
   spawnProtectionFrames: number,
   rocks: RockMotion,
   diagnostics: MotionDiagnostics
-) {
+): Roid[] {
+  const shattered: Roid[] = [];
   if (!localHullRams(ship, spawnProtectionFrames)) {
-    return 0;
+    return shattered;
   }
   const radius = hullRadiusForKit(ship.kitId);
   const flown = { ...ship.velocity };
   let shouldered = false;
-  let hits = 0;
   for (const predicted of rocks.predicted()) {
     const roid = predicted.roid;
     if (roid.health <= 0 || !rocks.isThere(roid) || !rockTakesRam(ship, roid)) {
@@ -87,19 +91,23 @@ export function resolveLocalShipContacts(
     }
     shipBodyInto(hull, ship, ship.kitId, radius);
     predicted.contactBodyInto(rock);
+    const shoulders = ship.contourLock !== null && hullShoulders(hull, rock);
     const separation = ship.contourLock ? IMPULSE_ONLY : FLOWN_HULL_SEPARATION;
     if (!resolveContact(hull, rock, separation, contact) || !contactStrikes(contact)) {
       continue;
     }
     body.angularVelocity = rock.spin;
-    if (ship.contourLock && hullShoulders(hull, rock)) {
+    if (shoulders) {
       shouldered = true;
+      if (shoulderedRockBreaks(roid, contact.deltaB, massShare(hull, rock))) {
+        rocks.breakRock(roid);
+        shattered.push(roid);
+      }
     } else {
       ship.takeBlow();
     }
     rocks.noteBounce(roid.id);
     diagnostics.noteLocalContact();
-    hits += 1;
   }
   if (shouldered && ship.contourLock) {
     // The pose about to go says how the hull flew this step; the next step pays for the blow.
@@ -107,5 +115,5 @@ export function resolveLocalShipContacts(
     ship.velocity = flown;
     ship.slowRide(left);
   }
-  return hits;
+  return shattered;
 }

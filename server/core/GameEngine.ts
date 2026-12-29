@@ -57,6 +57,7 @@ import { LootManager } from './LootManager';
 import { PilotLedger } from './PilotLedger';
 import { PilotSessionLifecycle } from './PilotSessionLifecycle';
 import { PlayerMotionService } from './PlayerMotionService';
+import { RideWaves } from './RideWaves';
 import { RNGService } from './RNGService';
 import { RockFragments } from './RockFragments';
 import { RockPasts } from './RockPasts';
@@ -112,6 +113,7 @@ export class GameEngine {
   public readonly furnaceDeliveries: FurnaceDeliveryManager;
   private readonly asteroidMining: AsteroidMining;
   public readonly contactCombat: ContactCombat;
+  private readonly rideWaves: RideWaves;
   public readonly civicTransactions: CivicTransactions;
   private readonly townArrivals: TownArrivals;
   private readonly entityManager: EntityManager;
@@ -280,6 +282,7 @@ export class GameEngine {
       commit: (actor, pose, incoming, tick) => {
         this.contactCombat.poseContact(actor, pose, incoming, tick, true);
       },
+      flown: (actor, pose, tick) => this.rideWaves.follow(actor, pose, tick),
     }
   );
   public readonly furnaceTravel: FurnaceTravelManager;
@@ -578,6 +581,12 @@ export class GameEngine {
       frame: () => this.gameTime,
       asteroidHits: this.asteroidHitFeedback,
       impacts: this.impacts,
+    });
+    this.rideWaves = new RideWaves({
+      actors: this.entityManager,
+      rocks: this.asteroidManager,
+      furnaces: this.furnaces,
+      frame: () => this.gameTime,
     });
     this.beltPhysics = new BeltPhysics({
       actors: this.entityManager,

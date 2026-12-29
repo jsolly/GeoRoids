@@ -64,6 +64,12 @@ export const SHIP_CONTACT = {
    * (its pose renews the window), but deals no second damage or kick.
    */
   MEETING_FRAMES: 45,
+  /**
+   * How fast a rock a rail rider shoulders aside leaves its way sideways, at least, in px a tick. The
+   * rail holds the hull to its line, so a rock met nose to nose would otherwise be driven along the
+   * line in front of it.
+   */
+  SHOULDER_SLIP: 2.6,
 } as const;
 
 /**
@@ -101,7 +107,33 @@ export function contactStrikes(contact: ContactResult): boolean {
  * ship-on-rock paths ask this.
  */
 export function hullShoulders(hull: ContactBody, rock: ContactBody): boolean {
-  return rock.invMass > 0 && hull.invMass <= SHIP_CONTACT.SHOULDER_MASS_SHARE * rock.invMass;
+  return rock.invMass > 0 && massShare(hull, rock) <= SHIP_CONTACT.SHOULDER_MASS_SHARE;
+}
+
+/** What `rock` weighs, as a share of the hull; endless for one fixed in place. */
+export function massShare(hull: ContactBody, rock: ContactBody): number {
+  return hull.invMass / rock.invMass;
+}
+
+/**
+ * A rail rider that flew at `flown` has just struck `rock` with its shoulder: see that it slides off
+ * the line to the side it lies on, at `SHOULDER_SLIP` or faster.
+ */
+function slideOff(hull: ContactBody, flown: Velocity, rock: ContactBody): void {
+  const speed = Math.hypot(flown.x, flown.y);
+  if (speed === 0) {
+    return;
+  }
+  const dx = rock.position.x - hull.position.x;
+  const dy = rock.position.y - hull.position.y;
+  const side = flown.x * dy - flown.y * dx < 0 ? -1 : 1;
+  const outX = (-flown.y / speed) * side;
+  const outY = (flown.x / speed) * side;
+  const short = SHIP_CONTACT.SHOULDER_SLIP - (rock.velocity.x * outX + rock.velocity.y * outY);
+  if (short > 0) {
+    rock.velocity.x += outX * short;
+    rock.velocity.y += outY * short;
+  }
 }
 
 /**
@@ -145,7 +177,7 @@ type PoseContact = 'none' | 'bounced' | 'missed';
  */
 export function resolvePoseContact(
   hull: ContactBody,
-  pose: { position: Position },
+  pose: { position: Position; contourLock?: ContourLockState | null | undefined },
   velocity: Velocity,
   ship: { kitId: ShipKitId; loadout?: ShipLoadout | undefined },
   rock: ContactBody,
@@ -167,8 +199,12 @@ export function resolvePoseContact(
     // Inside the skin the hull counts as just touching.
     Math.max(radius, distance - rock.radius + 0.01)
   );
+  const flown = { x: velocity.x, y: velocity.y };
   if (!resolveContact(hull, rock, IMPULSE_ONLY, out) || !contactStrikes(out)) {
     return 'none';
+  }
+  if (pose.contourLock && hullShoulders(hull, rock)) {
+    slideOff(hull, flown, rock);
   }
   return bounced ? 'bounced' : 'missed';
 }

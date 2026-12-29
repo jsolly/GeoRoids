@@ -88,14 +88,14 @@ const KIT_LEAN: Record<ScoreSection, number> = {
   explore: 1,
   home: 1,
   work: 2.4,
-  haul: 1.4,
+  haul: 1.5,
   danger: 1.5,
 };
 const BAND_LEAN: Record<ScoreSection, number> = {
   explore: 1,
   home: 1,
   work: 0.72,
-  haul: 0.95,
+  haul: 0.8,
   danger: 0.85,
 };
 /** Quieter sections let a louder one in at once, and wait for its bar line on the way down. */

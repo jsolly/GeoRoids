@@ -120,7 +120,7 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 
 | Rung | Cues | Level | Bed duck | Reach |
 | --- | --- | --- | --- | --- |
-| `smash` | `tow-smash` | -7.5 dB, over hotter layers, with its own sub drop and no level jitter | 14 dB for 0.6 s | 3x, so it is barely quieter at the edge of the screen |
+| `smash` | `tow-smash` | -6.5 dB, over hotter layers, with its own sub drop and no level jitter | 14 dB for 0.6 s | 3x, so it is barely quieter at the edge of the screen |
 | `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -13 dB | 14 dB for 0.4 s | 3x |
 | `damage` | `hull-damage`, `ship-death` | -15.5 dB | 16 dB for 0.4 s (death 12 dB for 1.2 s) | local |
 | `break` | `rock-break` (a rock someone else broke is `wing-break`, -23 dB, off the ladder) | -19 dB, 2.5 dB less for a rock that went on the first shot | 12 dB for 0.2 s, a third of that within 1.1 s of the last break | 1.8x |
@@ -210,7 +210,7 @@ roll, which starts 220 ms in as the blow lets go of the ceiling, and it goes on 
 rock's fall from 420 ms and a second, lower blast at 700 ms, so it is the deepest and longest sound in the game as well as the loudest.
 
 **A break is as big as its rock.** A small rock's body lands at about -14 dB, a middling one's at -12 and a boulder's at -10 to
--11, whichever mineral it is; ice and crystal, which have no roar to be heard by, throw their glass 6 dB harder
+-11, whichever mineral it is; ice and crystal, which have no roar to be heard by, throw their glass 8 dB harder
 (`mineralGainDb`). A rock that took several blows (`tough`) lands 2.5 dB over one that went on the first shot, a colossal one
 (`COLOSSAL_DB`) 5 dB over that, and a smash over them all: only those two hold the output ceiling. The crack is over in 30 ms, the boom
 speaks at 50-120 Hz for a quarter of a second, and the shatter says which mineral it was.
@@ -550,7 +550,7 @@ Each phrase is stored as three files that start on the same sample and ring on f
 
 **The drums carry the pulse.** `score.ts` writes the kit as bars of sixteen characters, a dot for a rest and 1 to 9 for how hard
 the stroke lands, with a few milliseconds of late or loose timing per voice. Working, hauling and in danger the kit is brought up over the
-balance its section was rendered with and the band makes the room (`KIT_LEAN`, `BAND_LEAN` in `music.ts`), because the pilot's own shots and breaks fill
+balance its section was rendered with and the band makes the room (`KIT_LEAN`, `BAND_LEAN` in `music.ts`), and its hats are written a good deal harder, because the pilot's own shots and breaks fill
 the same highs the hats live in. Every pass of a section keeps one breather, a phrase of eight bars without its kit (`BREATHER` in `scoreSheet.ts`).
 
 **No section repeats itself exactly for at least three minutes.** `planPhrase` counts the phrases a section has

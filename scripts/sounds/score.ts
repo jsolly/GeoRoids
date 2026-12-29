@@ -1227,7 +1227,7 @@ function work(p: number, seed: number): Layers {
     seed + 2,
     { late: 3, loose: 1 }
   );
-  drums(kit, WORK_KIT.hats, (rng) => hat(rng), 0.44, seed + 3, { loose: 1 });
+  drums(kit, WORK_KIT.hats, (rng) => hat(rng), 0.75, seed + 3, { loose: 1 });
   drums(kit, WORK_KIT.open, (rng) => hat(rng, true), 0.3, seed + 4, { late: 1 });
   toms(kit, seed + 10, 0.5);
   const bass = bus();
@@ -1481,7 +1481,7 @@ function haul(p: number, seed: number): Layers {
     drums(kit, HAUL_KIT.slam, (rng) => backbeat(rng), 1.1, seed + 2, { late: 6 });
     drums(kit, HAUL_KIT.slam, (rng) => tom(rng, 100), 0.6, seed + 3, { late: 4 });
     drums(kit, HAUL_KIT.toms, (rng, step) => tom(rng, step % 16 < 8 ? 85 : 114), 0.45, seed + 4);
-    drums(kit, HAUL_KIT.hats, (rng) => hat(rng), 0.7, seed + 5, { loose: 1 });
+    drums(kit, HAUL_KIT.hats, (rng) => hat(rng), 1.05, seed + 5, { loose: 1 });
   }
   const bass = bus();
   playPart(
@@ -1802,7 +1802,7 @@ function danger(p: number, seed: number): Layers {
   );
   // Low toms push the bar's end over the line.
   drums(kit, DANGER_KIT.toms, (rng, step) => tom(rng, step % 16 === 11 ? 114 : 85), 0.6, seed + 5);
-  drums(kit, DANGER_KIT.hats, (rng) => hat(rng), 0.42, seed + 4);
+  drums(kit, DANGER_KIT.hats, (rng) => hat(rng), 0.6, seed + 4);
   const bass = bus();
   const figures = second ? DANGER_BASS_B : DANGER_BASS_A;
   const line = bassLine(chords, () => figures[0] ?? []);

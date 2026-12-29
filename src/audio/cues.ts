@@ -131,7 +131,7 @@ export type CueSpec = (
  * held under it.
  */
 const LOUDNESS_LADDER = {
-  smash: { gainDb: -7.5, duck: [14, 0.6], reach: 3, priority: 9 },
+  smash: { gainDb: -6.5, duck: [14, 0.6], reach: 3, priority: 9 },
   delivery: { gainDb: -13, duck: [14, 0.4], reach: 3, priority: 8 },
   damage: { gainDb: -15.5, duck: [16, 0.4], reach: 1, priority: 7 },
   break: { gainDb: -19, duck: [12, 0.18], reach: 1.8, priority: 7 },
@@ -174,7 +174,7 @@ const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
     wearPitch: [0, 4],
     wearGainDb: [0, 2],
     // Glass has no roar to be heard by, so what it does have stands as far over the band as a plate does.
-    mineralGainDb: { ice: 6, crystal: 6 },
+    mineralGainDb: { ice: 8, crystal: 8 },
     tuned: ({ material }) => material === 'crystal',
   },
   { asset: mineral('collapse'), gainDb: 0, delayMs: 60, sizePitch: [4, -4], sizeGainDb: [-3, 2] },

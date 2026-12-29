@@ -15,5 +15,5 @@ export function createLaser(ship: Ship): Laser {
   };
   const laserVelocity = addVectors(baseVelocity, shipVelocity);
 
-  return new Laser(laserStartPosition, laserVelocity, 0, 0, false);
+  return new Laser(laserStartPosition, laserVelocity);
 }

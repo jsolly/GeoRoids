@@ -1519,3 +1519,115 @@ the same size and enlarged the same way. Three differences explain the word "pla
 
 Not yours: engine sound (the sound piece has it), the floor's own light and the title's landing.
 Judge stills at 100% size on the phone, next to the gold rock. The ship should look the dearer thing.
+
+## Rocks after their round 11 (2026-12-29)
+
+7 of 12, wow 7.5 (7.9 before). The bodies, the hits, the ice break and both hit clips win: **leave them.**
+Three of the five losses are fire, sparks and crystal; one is the whole field at play size. Fire has
+now lost in three rounds, with more puffs each time. Open `harness-out/rocks-r12/lead-fire.jpg`: CYGNI
+shows one body of fire that boils and cools into smoke; ours is a carpet of equal blobs with loose
+puffs round it. More tuning of the puffs will not close that. **Change the method.**
+
+1. **Simulated fire, played back.** Make the metal and rubble blast the way big games do:
+   - Simulate two or three fireballs offline, seen from straight above (headless Blender smoke and fire,
+     or a small solver of your own in Python). Put the script beside the other asset scripts.
+   - Render each to a sheet of frames that holds *data, not color*: heat, thickness, and light from the
+     top left. The shader colors it: white for the first 3 to 5 frames, then yellow, deep red, charcoal.
+     It cools from the outside in, the top left is lit, the underside is dark.
+   - Blend between frames so about 32 to 48 frames give a smooth 1.6 to 2.2 s. Turn and mirror each
+     blast, so no two look alike. Smoke outlasts flame by about a second and drifts with the slabs.
+   - The slabs of the parent rock tumble **over** it, as now. That part already wins.
+   - *Limits:* at most 400 KB for all sheets together, one drawing call, the Canvas twin plays the same
+     sheets, and the sheet is on the graphics card before the title goes, so the first break never
+     freezes. Delete the old fire puffs from these breaks in the same change. Dust may keep its own.
+   - *Fallback:* if the first sheet does not beat today's fire side by side within the first third of the
+     round, stop and tell the lead in the report, with both pictures.
+2. **The blast lights the scene:** moving orange light on the slabs, neighbors, ships and floor, inside the
+   cap of 8 lights, that fades with the flame. Never white over the pilot's ship for over 0.1 s.
+3. **An ordinary gold rock gets a real break too:** the same sheet, smaller and shorter (about 0.8 s).
+4. **Sparks:** a fan of equal white lines today. Vary length, width and brightness, start white and cool
+   to the mineral's color, bend with drag. At most 24 for a hit.
+5. **Crystal:** the weakest mineral, "folded plastic". Light at the foot of the spires, a dark core, white
+   tip glints that travel as it turns, a stronger rim. A crack in crystal glows, or a spire breaks off.
+6. **Play size, 30 to 60 px on desktop:** gold and rubble turn to crumpled foil. Below 60 px use fewer and
+   larger planes: one lit, one middle, one dark; fine creases only on big rocks. Blur gold by 3 px in grey:
+   the three planes must still be there. Soften gold's glints that break into steps.
+7. **Damage on ordinary gold:** by half health a chunk is gone from the outline. A pilot can tell 70% from
+   20% with the bar hidden, at play size. The lead saw the same fault.
+8. **Ore pieces** wear a dark ring and pale outline like a sticker. Use the rocks' own rim and a soft glow.
+
+Not yours: text piling up on the ship and panels over rocks (the HUD), bright contour bands (the floor).
+
+## Hangar after its round 9 (2026-12-29)
+
+**12 of 12, wow 8** (8.7 before). No set is lost, so the score is about play and polish now. It needs 9.
+Leave the hull plating, the cards' layout, the parts, the doors, zoom and the phone layout alone.
+
+1. **The ship you built is the ship you fly.** A refitted ship enters play in the *stock* hull and
+   pops into its refit 4 to 10 s later, at launch and after a docked refit. The lead read the cause:
+   `src/rendering/scene/shipHulls.ts` bakes a fit only when play first asks for it, behind both stock
+   ships in the queue, and draws the stock hull until then.
+   - Ask for the bake when a part is fitted, not when the ship is seated or seen, and put the local
+     pilot's own fit at the head of the queue. A saved fit is asked for as the title opens.
+   - The launch hand-off and the hangar's doors wait for that hull. The **local pilot is never drawn
+     in a stand-in hull**; a wingman still far off may be. If a bake fails, say so as an error.
+   - You own this whole change, `shipHulls.ts` and the hand-off's one waiting line included. The ships'
+     round 13 made the bake about three times faster (ece7d2b5): merge it first.
+   - Add a scenario that fails today: fit, seat, launch, and the first play frame wears the refit.
+   - Sell it: as control returns, one short glint runs over the new part and the engine flares once.
+2. **Fit swap keeps its subject.** The old engine leaves behind the card panel, the stage is empty for a
+   moment, and the new one arrives from behind the same panel. Bring parts in from the open side or
+   from above, nozzle in view, and start the arrival before the exit ends.
+3. **Light, not paint.** Highlight and arrival are flat mint and cream washes that hide paint and wear.
+   Use a rim, a sweeping bar of light or a lit edge. *Limit:* the part's own color stays readable in
+   every frame of the flash.
+4. **Exploded view parts cleanly** in the pose it opens in: no part lies over the fuselage, a wing or
+   another part, for both ships on both screens. Labels keep their category line on the phone.
+5. **One compare format:** old value, arrow, new value and bar on every card, engines and hulls too, at
+   the laser card's text size or larger. On the phone the numbers sit above the fold.
+6. **The seating hit weighs tonnes:** a deeper dip before it and more low end. Tell the lead what you
+   changed in sound; the sound piece owns the mix.
+7. **Inventory:** the Scout's and Hauler's ore pods differ in size and shape, as one holds three times as
+   much, and show ore inside. Foil, metal and ore each get their own small sound in place of one tick.
+8. **The bay** sits below the ship's quality: break up the large flat floor and doors with a few big
+   marks, wear and light. *Limit:* it stays darker and calmer than the ship, always.
+9. The gold Deep Array dish turns moss green in the title's light: fix the material, not the title.
+
+The stray "Search" text in the page is John's own site feature. Ignore it.
+
+## The HUD after its round 10 (2026-12-29)
+
+**13 of 13, wow 8.** No comparison is lost: from here only play counts. It needs 9. Keep the layout, the
+panel language, the radar ranks, the threat timers, the tow line and the payout.
+**Judge yourself in the open world with the crew split up**, not in staged scenes.
+
+1. **Edge markers never touch.** This is the gap. Each marker is one block: ring, distance, hull tag, with
+   its whole size reserved. Blocks slide along the edge until none overlap, in this order: living hurt
+   crew, living crew, wreck. Every marker always shows its distance, corners included. In phone
+   landscape a marker stays at the edge and slides past the buttons, never inward over the play.
+   - A wreck gets its own smaller mark (a broken hull, no initials). It goes when its pilot flies
+     again, or when it is further away than the radar shows.
+   - Prove it with three markers on one edge at 390x844, 375x667, 844x390, 360x640 and 1440x900.
+2. **HULL CRITICAL covers nothing.** The lead asked for full width and that hid rocks. Keep the bold type
+   and thin edge lines, drop the slab, and leave the middle clear. *Limit:* a rock behind it keeps at
+   least 80% of its contrast in every frame.
+3. **Fading panels.** Also the lead's request, and it made a muddle. While something passes behind, the
+   panel's plate goes to about half strength, but text and icons keep a dark backing of their own at
+   full strength. The ship or rock beneath shows as a clean outline. The radar never goes clear.
+4. **A cap at the ship.** At most three labels round a hull at once: threat timer, then loss, then
+   pickup. The rest wait or stay in the corner panel. "DODGED" never shows within a second of losing
+   hull. Damage, ring and chain text must not pile up in a dense fight.
+5. **Previews read as previews.** Drop the question mark. The number stands beside its bar, never on it,
+   and hatching alone means "may lose".
+6. **The ore meter says how full:** amount over capacity, a wider bar, and a clear FULL state.
+7. **The phone's tool key reads "Release"** while cargo hangs on the cable, as on desktop.
+8. **Radar crew discs:** within about 150 m a thin outline, not a black disc, so nothing beneath is lost.
+9. **The downed panel** joins the family: chamfered, lit edge, large count, one clear key. Its distance
+   and the roster's come from one number.
+10. **Payout sound:** ticks that rise with the count between the burst and the credits. Say in your report
+    what you changed, as the sound piece owns the mix.
+
+**One join duty:** the freeze work (f49cde8f) paints every kind of HUD mark once before the title goes,
+in `hudWarmUp.ts`. Merge `gauntlet/aaa-2-5d` first, which has it, and add each mark you paint with a new
+gradient, blend or clip, the strike band and the hatched preview included. Reduced motion is
+unjudged for a third round: record it.

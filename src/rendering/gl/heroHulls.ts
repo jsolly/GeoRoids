@@ -5,14 +5,14 @@
  * ratio.
  *
  * A hull is four baked pictures (`shipBake.ts`), so it costs five quads a frame whatever its model
- * and fit: the shade it flies in, its shadow, its light in the scene, its tile and that tile on the
+ * and fit: the calm round it, its shadow, its light in the scene, its tile and that tile on the
  * canvas. The pictures are uploaded the first time it is flown, one a frame while another hull of
  * its kit can stand in, because all four at once can cost a frame. Only the most recently flown
  * hulls keep theirs.
  */
 
 import type { GpuResources } from '../gpuResources';
-import { HULL_SLOTS, type HullRow, overlaps, type SceneFrame } from '../scene/sceneFrame';
+import { crossingOf, HULL_SLOTS, type HullRow, type SceneFrame } from '../scene/sceneFrame';
 import { KEY_LIGHT, SHADOW_DIRECTION } from '../scene/shading';
 import type { ShipHull } from '../scene/shipHulls';
 import {
@@ -25,10 +25,9 @@ import {
   SHIP_LIGHT,
   towardKey,
   woundOn,
-  YIELD_DIM,
 } from '../scene/shipLight';
 import { HULL_DEPTH, HULL_MAP, HULL_REACH } from '../scene/shipPictures';
-import { poolStrength } from '../scene/shipPool';
+import { HULL_SHADOW, poolStrength } from '../scene/shipPool';
 import { setBurstLights } from './glCommon';
 import {
   HULL_FRAGMENT,
@@ -48,14 +47,12 @@ const TILE = 512;
 const MAX_SUPERSAMPLE = 3;
 /** Canvas pixels kept clear round a hull's reach, for its filtered edge. */
 const PAD = 3;
-/** How far a level hull's shadow falls from it, in model units, and how far a full bank slides it. */
-const SHADOW = { offset: 0.3, alpha: 1.3, bankSlide: 0.72 } as const;
 /**
- * The closer, darker shadow a hull lays on another it flies over. A soft glow along its outline in its
- * pilot's colour, reaching so many CSS pixels each way, keeps the two apart: hulls of any colours stay two.
+ * The closer, lighter shadow a hull lays on another it flies over. A line of light along both their
+ * outlines, each in its pilot's colour and so many CSS pixels wide, keeps the two apart.
  */
-const CONTACT = { offset: 0.13, alpha: 1.25 } as const;
-const CROSSING_RIM = 4;
+const CONTACT = { offset: 0.1, alpha: 0.5 } as const;
+const CROSSING_RIM = 3;
 /** Hulls whose textures are kept, the longest unflown dropped first: a full frame, and a few to spare. */
 const HULLS_KEPT = HULL_SLOTS + 4;
 
@@ -127,7 +124,7 @@ export class HeroHulls {
   >;
   private readonly shadow: Program<'u_view' | 'u_stand' | 'u_paint' | 'u_cast'>;
   private readonly quad: Program<
-    'u_rect' | 'u_span' | 'u_rim' | 'u_dim' | 'u_hull' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
+    'u_rect' | 'u_span' | 'u_rim' | 'u_hull' | 'u_bloom' | 'u_bloomGain' | 'u_aspect'
   >;
   private readonly pool: Program<'u_view' | 'u_pools' | 'u_burns' | 'u_fires' | 'u_poolCount'>;
   private readonly poolRows = new Float32Array(HULL_SLOTS * 4);
@@ -196,7 +193,6 @@ export class HeroHulls {
       'u_rect',
       'u_span',
       'u_rim',
-      'u_dim',
       'u_hull',
       'u_bloom',
       'u_bloomGain',
@@ -273,7 +269,7 @@ export class HeroHulls {
     }
   }
 
-  /** Take the floor in the bound scene target down round every ship and lay its fire there (premultiplied blending on). */
+  /** Calm the floor in the bound scene target round every ship and lay its fire there (premultiplied blending on). */
   drawPools({ hulls, view }: SceneFrame, viewX: number, viewY: number): number {
     if (hulls.length === 0) {
       return 0;
@@ -296,7 +292,7 @@ export class HeroHulls {
     return 1;
   }
 
-  /** Draw one hull's soft shadow, falling `offset` model units from it, into the bound target. */
+  /** Draw one hull's shadow, falling `offset` model units from it, into the bound target. */
   private castShadow(
     { row, textures }: HeroTile,
     frame: SceneFrame,
@@ -320,21 +316,21 @@ export class HeroHulls {
     gl.uniform4f(
       u.u_cast,
       cos * x + sin * y,
-      cos * y - sin * x + Math.sin(row.bank) * SHADOW.bankSlide,
+      cos * y - sin * x + Math.sin(row.bank) * HULL_SHADOW.bankSlide,
       1 / Math.cos(row.bank),
       Math.max(0, 1 - row.spread) * alpha
     );
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  /** Lay each hull's soft shadow on the floor of the bound scene target (premultiplied blending on). */
+  /** Lay each hull's shadow on the floor of the bound scene target (premultiplied blending on). */
   drawShadows(frame: SceneFrame, viewX: number, viewY: number): number {
     if (this.count === 0) {
       return 0;
     }
     this.gl.bindVertexArray(this.empty);
     for (const tile of this.tiles.slice(0, this.count)) {
-      this.castShadow(tile, frame, viewX, viewY, SHADOW);
+      this.castShadow(tile, frame, viewX, viewY, HULL_SHADOW);
     }
     return this.count;
   }
@@ -455,9 +451,10 @@ export class HeroHulls {
     let draws = 0;
     for (let i = this.count - 1; i >= 0; i--) {
       const tile = this.tiles[i] as HeroTile;
-      const below = this.tiles.slice(i + 1, this.count);
-      const crossing = below.some(({ row }) => overlaps(row, tile.row));
-      if (crossing) {
+      const crossed = this.tiles
+        .slice(0, this.count)
+        .map((other) => (other === tile ? 0 : crossingOf(other.row, tile.row)));
+      if (crossed.some((over, place) => over > 0 && place > i)) {
         this.castShadow(tile, frame, viewX, viewY, CONTACT);
         gl.useProgram(this.quad.program);
         draws += 1;
@@ -465,9 +462,10 @@ export class HeroHulls {
       gl.bindTexture(gl.TEXTURE_2D, tile.texture);
       gl.uniform4fv(u.u_rect, tile.rect);
       gl.uniform1f(u.u_span, tile.size / TILE);
-      const rim = crossing && tile.row.spread === 0 ? CROSSING_RIM * this.density : 0;
-      gl.uniform4f(u.u_rim, ...tile.row.identity, rim);
-      gl.uniform1f(u.u_dim, YIELD_DIM * tile.row.yields);
+      const share = tile.row.spread > 0 ? 0 : Math.max(...crossed);
+      const [r, g, b] = tile.row.identity;
+      const rim = CROSSING_RIM * this.density * share;
+      gl.uniform4f(u.u_rim, r * share, g * share, b * share, rim);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       draws += 1;
     }

@@ -1266,9 +1266,6 @@ export interface StageArrival {
   readonly hull: number | null;
 }
 
-/** How much broader play's own hull is than the hero it stands for, in its model's units. */
-const PLAY_BREADTH: Readonly<Record<ShipKitId, number>> = { scout: 1.11, hauler: 1 };
-
 /** Until the server places the pilot: Town Square, nose north, play's own scale. */
 const DEFAULT_ARRIVAL: StageArrival = {
   x: 0,
@@ -3378,8 +3375,7 @@ export class TitleStageScene {
   /** Stage units to one unit of the chosen model at `dive`: from the hero shot's to exactly play's. */
   private hullReach(dive: number): number {
     const play = this.arrival.hull ?? hullRadiusForKit(this.selected);
-    const across = lerp(1, PLAY_BREADTH[this.selected], smooth((dive - 0.6) / 0.38));
-    return lerp(HERO, play, easeInOutCubic(dive / LAUNCH.brake)) * across;
+    return lerp(HERO, play, easeInOutCubic(dive / LAUNCH.brake));
   }
 
   /** The chosen ship on its way: along the path, banking into the turn, down to play's size. */

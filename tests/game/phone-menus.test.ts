@@ -30,6 +30,9 @@ const QUARTER_TURN = Math.PI / 2;
 /** Pixels from the ship's middle to a thumb that lands just off its hull. */
 const BESIDE_THE_HULL = 36;
 
+/** Pixels a steering thumb slides from side to side ahead of the ship. */
+const SLIDE_PX = 60;
+
 const PHONES = [
   { device: 'phone', middle: { x: 195, y: 422 } },
   { device: 'phone on its side', middle: { x: 422, y: 195 } },
@@ -71,7 +74,7 @@ test.for(PHONES)(
 );
 
 test.for(PHONES)(
-  'A pilot on a $device can open, use and close every menu with a second finger, and still steers with the thumb they never lifted',
+  'A pilot on a $device can open, use and close every menu with a second finger while their steering thumb slides, and still steers with it',
   async ({ device, middle }, { game, browser }) => {
     const pilot = await openGame(browser, game, device, 62);
     const { page } = pilot;
@@ -86,9 +89,13 @@ test.for(PHONES)(
       game.place(id, FAR_FLOOR);
       await frames.play(ONE_SECOND);
       const fingers = await Fingers.on(page, frames);
-      const thumb = { x: middle.x + 20, y: middle.y - 130 };
+      let thumb = { x: middle.x + SLIDE_PX / 2, y: middle.y - 130 };
       await fingers.press('steering thumb', thumb);
-      const tap = (control: ReturnType<typeof button>) => fingers.tap('other thumb', control);
+      /** A steering thumb is never still: it slides from side to side under every tap. */
+      const tap = (control: ReturnType<typeof button>) => {
+        thumb = { x: 2 * middle.x - thumb.x, y: thumb.y };
+        return fingers.tapWhileSliding('other thumb', control, 'steering thumb', thumb);
+      };
       const opens = (name: string, within = SHOWN_FRAMES) =>
         frames.until(() => menu(name).isVisible(), `${name} opens`, within);
       const closes = (name: string) =>

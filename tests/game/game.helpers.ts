@@ -233,6 +233,21 @@ export class Fingers {
     await this.lift(finger);
   }
 
+  /** Taps a control while another finger, held down, slides to a point of the page. */
+  async tapWhileSliding(
+    finger: string,
+    control: Locator,
+    sliding: string,
+    to: { x: number; y: number }
+  ): Promise<void> {
+    const from = this.held(sliding);
+    const halfway = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    await this.drag(sliding, halfway);
+    await this.hold(finger, control);
+    await this.drag(sliding, to);
+    await this.lift(finger);
+  }
+
   private held(finger: string): { x: number; y: number; id: number } {
     const point = this.down.get(finger);
     assert(point, `The ${finger} is not on the screen`);

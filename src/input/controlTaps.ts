@@ -22,21 +22,33 @@ export function clickWithAnyFinger(signal: AbortSignal): void {
     },
     { capture: true, passive: true, signal }
   );
+  const forgetDragged = (ev: TouchEvent) => {
+    for (const { identifier, clientX, clientY } of ev.changedTouches) {
+      const start = landed.get(identifier);
+      if (start && Math.hypot(clientX - start.x, clientY - start.y) > TAP_DRIFT_PX) {
+        landed.delete(identifier);
+      }
+    }
+  };
+  // Judged on the way too: a finger that scrolled a list and came back is no tap.
+  document.addEventListener('touchmove', forgetDragged, { capture: true, passive: true, signal });
   document.addEventListener(
     'touchend',
     (ev) => {
-      // A touch that scrolled a list can no longer be cancelled, and is no tap.
-      if (!amongOthers || !ev.cancelable) {
+      forgetDragged(ev);
+      if (!amongOthers) {
         return;
       }
       for (const { identifier, target, clientX, clientY } of ev.changedTouches) {
-        const start = landed.get(identifier);
         const button = target instanceof Element ? target.closest('button:enabled') : null;
-        if (!start || !button || Math.hypot(clientX - start.x, clientY - start.y) > TAP_DRIFT_PX) {
+        if (!landed.has(identifier) || !button) {
           continue;
         }
-        // No browser may add a click of its own, which would land on whatever this one opens.
-        ev.preventDefault();
+        // No browser may add a click of its own, which would land on whatever this one opens. Once
+        // the steering thumb has slid, Chromium lets no finger's touch be cancelled, and adds none.
+        if (ev.cancelable) {
+          ev.preventDefault();
+        }
         // `detail` 1, as a finger's click has: 0 is a keyboard's, which some controls answer apart.
         button.dispatchEvent(
           new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX, clientY })

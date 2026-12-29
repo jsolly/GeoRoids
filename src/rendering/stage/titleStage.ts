@@ -19,6 +19,7 @@ import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
 import { followHeroMeshes } from '../hangar/hero/loadHeroMeshes';
+import { requestStockShips } from '../scene/shipHulls';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer, releasePrograms, stagePrograms } from './glStageRenderer';
@@ -96,7 +97,7 @@ const SLOW_LAUNCH_FRAME_SECONDS = 0.045;
 const LAUNCH_SCALE_STEP = 0.7;
 const LAUNCH_SCALE_FLOOR = 0.5;
 /** The longest play waits for the ship to stand on its pad and lift off: less than the launch itself takes. */
-const LAUNCH_WAIT_MS = 3000;
+const LAUNCH_WAIT_MS = 4000;
 /** Phones, narrow windows and upright tablets stack the stage above the menu. */
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
@@ -217,7 +218,9 @@ function skipsLaunch(event: Event): boolean {
  * The title's stage, made in a worker with the ship cards' pictures (`stageKit.worker.ts`), while the
  * browser builds its programs: the menu answers from the moment it shows. `cards` takes both
  * pictures' URLs at once, and again after a refit. Until the stage is there this only keeps what the
- * menu last asked of it; a pilot who launches first sees the ship off as soon as it stands.
+ * menu last asked of it; a pilot who launches first sees the ship off as soon as it stands. Play's
+ * own hulls (`shipBake.worker.ts`) are baked after it: side by side each would take twice as long, and
+ * the ship on its pad is wanted first.
  */
 export function mountTitleStage(
   canvas: HTMLCanvasElement,
@@ -343,6 +346,7 @@ export function mountTitleStage(
   }
   const enterPlay: TitleStage['arrive'] = (read, hooks) => {
     stopMaking();
+    requestStockShips();
     if (stage) {
       stage.arrive(read, hooks);
       return;
@@ -361,6 +365,7 @@ export function mountTitleStage(
         made = takeStage(delivery.setting, ships);
         // Taking it over and starting on it are each a step of their own.
         window.requestAnimationFrame(open);
+        requestStockShips();
         if (liftOff) {
           stopMaking();
         }
@@ -378,6 +383,7 @@ export function mountTitleStage(
       // The next visit to the title asks again.
       ordered = delivered;
       missing(reason);
+      requestStockShips();
       goOn();
     },
   });

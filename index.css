@@ -131,6 +131,10 @@
   #title-stage[data-painted] ~ #gameWrapper .stage-window::before {
     opacity: 0;
   }
+  /* Play has gone on without the stage, and shows round the menu's last panels as they leave. */
+  #title-stage[hidden] ~ #gameWrapper .stage-window::before {
+    display: none;
+  }
   /* Nothing to turn yet. */
   #title-stage:not([data-painted]) ~ #gameWrapper .stage-window .turn-cue {
     visibility: hidden;

@@ -17,7 +17,6 @@ import { floorGrainSteps } from './scene/floorGrain';
 import { meshAtlas } from './scene/meshes';
 import { puffTileSteps } from './scene/puffs';
 import { type SceneCapacity, type SceneDroppedRows, SceneFrame } from './scene/sceneFrame';
-import { requestStockShips } from './scene/shipHulls';
 
 export type WorldBackend = 'webgl2' | 'canvas2d';
 
@@ -108,7 +107,6 @@ export class WorldRenderer {
 
   /** Attach to the world canvas; `null` (or a forced twin) paints into the HUD canvas instead. */
   attach(canvas: HTMLCanvasElement | null, forced: WorldBackend | null): void {
-    requestStockShips();
     this.canvas = canvas;
     if (!canvas || forced === 'canvas2d') {
       return;

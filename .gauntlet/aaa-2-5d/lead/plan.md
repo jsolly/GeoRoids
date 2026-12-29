@@ -2189,6 +2189,7 @@ sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for 
 | --- | --- | --- | --- | --- |
 | Ships | 16 | 6 of 12, 1 more tied | 7 | b9ece270 |
 | Rocks | 14 | 7 of 12, 1 more tied | 7.5 | 29fedab3 |
+| HUD | 12 | 11 of 12, 1 tied | 8 | eaeee84b |
 
 **Ships: ship as they are, with one tone pass in the final join, no new models.** Every close-up still they lost,
 they lost on lit metal: level or at rest a hull is one even mid tone. In the coherence pass, on material and light
@@ -2205,3 +2206,12 @@ over the local ship (the ships' critic asked for the same: one rule for both).
 
 Known limits: some gold reads as crumpled foil with a black shadow side; some large crystals have one flat dark face;
 small ice is hard to see on cyan ground; the smash fireball has a cartoon edge.
+
+**HUD: ship as it is, with one addition in the final join: the pilot's own loss gets its moment.** Today the hull reads
+0, a blast shows, and the view cuts to Town Square at full hull, with nothing said; a partner's loss is told better.
+At 0 hull the HULL CRITICAL call goes at once and a SHIP LOST call takes its place in the same broken-ring lettering,
+with the ore that was dropped. Back at Town Square one short line says where the pilot is, and the crew arrows pulse
+once. No rule and no respawn time changes.
+
+Known limits: up to eight danger signals at once at 1 hull; a forecast loss and a taken loss look nearly alike; solid
+keys and panels hide rocks and partners under them; the radar shows no terrain.

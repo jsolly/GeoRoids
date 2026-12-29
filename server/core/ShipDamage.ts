@@ -20,9 +20,10 @@ export class ShipDamage {
 
   /**
    * Apply damage through one path. Protection, loot, and deathCause stay on
-   * the tip helpers; health/cargo stay server-owned.
+   * the tip helpers; health/cargo stay server-owned. A hit ends a contour ride,
+   * except where the pilot `ridesOn`: a rock shouldered off the rail.
    */
-  apply(targetId: string, attackerId: string, damage: number): ShipDamageOutcome {
+  apply(targetId: string, attackerId: string, damage: number, ridesOn = false): ShipDamageOutcome {
     logger.debug('handleShipDamage called', { targetId, attackerId, damage });
     // Crew remain safe from allied fire and rams. World hazards, including
     // bounced lasers, use the same authoritative damage path.
@@ -34,7 +35,9 @@ export class ShipDamage {
     if (!existing) {
       return { applied: false, isDestroyed: false };
     }
-    this.inputs.motion.releaseContourLock(existing.id, this.inputs.serverNow());
+    if (!ridesOn) {
+      this.inputs.motion.releaseContourLock(existing.id, this.inputs.serverNow());
+    }
     if (existing.furnaceTransit || isCombatantImmune(existing)) {
       return { applied: false, isDestroyed: false };
     }

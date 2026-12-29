@@ -134,9 +134,7 @@ function presentWorldScene(
     meteors: fallingMeteors(),
     threats: collisionCourse.threats(),
     contourFocus:
-      navigationTarget === null
-        ? null
-        : { height: navigationTarget.height, locked: ship.contourLock !== null },
+      navigationTarget === null ? null : { ...navigationTarget, locked: ship.contourLock !== null },
     dtMs,
     nowMs: now,
     launchingLocal: canvasManager.isLaunchViewOn(),

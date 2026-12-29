@@ -202,7 +202,10 @@ server repeats it against its own rock with the shared `resolvePoseContact`
 (`shared/physics/shipContact.ts`), at the hull's fitted mass, and only the speed
 the server itself computes for that bounce widens the pose envelope. Every
 contact is resolved from the velocity the server accepted before the pose, never
-from the velocity the pose reports, which is the pilot's own claim. A pose that
+from the velocity the pose reports, which is the pilot's own claim. A pose still
+on its rail is the exception: a rail takes a blow on the step after it, so that
+pose's velocity is the one it flew to the rock with, checked against the step it
+covered, and its contacts widen no envelope (`velocityAtRocks`). A pose that
 names a rock is the contact its browser resolved, and counts within
 `SHIP_CONTACT.POSE_SKIN` of that rock, since the browser predicted it a few px
 off. The server never infers a bounce from a changed velocity: brakes, a turn
@@ -794,10 +797,18 @@ The shared guidance and limits live in `shared/contourLock.ts`.
 Snapshot motion acknowledgments protect newer local capture/release input from
 older echoes. A new authoritative epoch rebases the lock along with the pose.
 Menus, death, pipe travel, any collision, knockback, and disconnect release the
-lock. A rock ends it only with a blow: one rule on both sides
-(`contactEndsRide` in `shared/physics/shipContact.ts`), so a hull the rail is
-already carrying clear of a rock it touches rides on. A blow under protection
-also releases it without removing protected health. Lasers pass through invulnerable hulls without breaking the lock; direct
+lock. A rock ends it only with a blow from one too heavy to shoulder: one rule on
+both sides (`contactStrikes` and `hullShoulders` in
+`shared/physics/shipContact.ts`), so a hull the rail is already carrying clear of
+a rock it touches rides on. A blow under protection
+also releases it without removing protected health. A movable rock of at most
+`SHIP_CONTACT.SHOULDER_MASS_SHARE` of the hull's fitted mass is shouldered off the
+line instead: it takes its share of the blow, breaks and hurts the hull as in any
+ram, and the rider keeps the along-rail part of the speed the blow left it
+(`shoulderedSpeed`) and builds the rest up again on the rail's own engine. The
+server sends no kick for it, and a rock broken this way pays no points, shard or
+drop. A pose that names a heavier rock but keeps claiming its rail is kicked off
+it. Lasers pass through invulnerable hulls without breaking the lock; direct
 crew shots also pass through without contact. A
 release itself changes no speed; the next flight step caps it back to ordinary contour
 cruise, except for server-owned knockback.

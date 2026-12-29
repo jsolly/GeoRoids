@@ -22,6 +22,7 @@ import {
   rockIsAnchored,
   rockTakesRam,
   SHIP_CONTACT,
+  velocityAtRocks,
 } from '../../../shared/physics/shipContact';
 import {
   emptyTowStep,
@@ -38,6 +39,7 @@ import type {
   AsteroidBoost,
   AsteroidData,
   AsteroidMaterial,
+  ContourLockState,
   HaulerUtilityId,
   Position,
   ShipKitId,
@@ -235,6 +237,14 @@ interface RockShape {
   material?: AsteroidMaterial;
 }
 
+/** What `SentPoses` keeps of a pose. */
+interface SentPose {
+  position: Position;
+  velocity: Velocity;
+  contourLock?: ContourLockState | null;
+  bounced?: readonly string[];
+}
+
 /** A course the snapshots showed a rock on until something turned it (`RockPasts` on the server). */
 interface PastCourse {
   /** Where it had the rock on tick `at`. */
@@ -326,8 +336,7 @@ class RockTrack implements PredictedRock {
 
 /**
  * The poses this browser sent, by sequence: where the hull was, its velocity
- * and the velocity of the pose before it (what the server holds when it reads
- * this one), the tick it was flown for, whether the hull rammed rocks then,
+ * and the velocity it met its rocks with (`velocityAtRocks`), the tick it was flown for, whether the hull rammed rocks then,
  * and which it bounced off. A snapshot that has not read a pose yet is carried forward through
  * that pose's contacts exactly as the server will repeat them.
  */
@@ -344,12 +353,7 @@ class SentPoses {
   private readonly bounces: (readonly string[])[] = new Array<readonly string[]>(POSE_LOG).fill([]);
   private newest = -1;
 
-  record(
-    sequence: number,
-    tick: number,
-    pose: { position: Position; velocity: Velocity; bounced?: readonly string[] },
-    rams: boolean
-  ): void {
+  record(sequence: number, tick: number, pose: SentPose, rams: boolean): void {
     if (sequence <= this.newest) {
       // A new motion epoch numbers its poses from the start again.
       this.clear();
@@ -362,8 +366,12 @@ class SentPoses {
     this.ys[slot] = pose.position.y;
     this.vxs[slot] = pose.velocity.x;
     this.vys[slot] = pose.velocity.y;
-    this.ixs[slot] = previous < 0 ? pose.velocity.x : (this.vxs[previous] ?? 0);
-    this.iys[slot] = previous < 0 ? pose.velocity.y : (this.vys[previous] ?? 0);
+    const met = velocityAtRocks(
+      pose,
+      previous < 0 ? pose.velocity : { x: this.vxs[previous] ?? 0, y: this.vys[previous] ?? 0 }
+    );
+    this.ixs[slot] = met.x;
+    this.iys[slot] = met.y;
     this.rams[slot] = rams ? 1 : 0;
     this.bounces[slot] = pose.bounced ?? [];
     this.newest = sequence;
@@ -399,7 +407,7 @@ class SentPoses {
     return this.bounces[this.slot(sequence)]?.includes(id) === true;
   }
 
-  /** Pose `sequence` into `pose`, and the velocity the server holds before it into `incoming`. */
+  /** Pose `sequence` into `pose`, and the velocity it met its rocks with into `incoming`. */
   read(
     sequence: number,
     pose: { position: Position; velocity: Velocity },
@@ -651,12 +659,7 @@ export class RockMotion {
    * The local hull sent pose `sequence`, flown for server `tick`; `rams` says
    * whether the hull met rocks then (`localHullRams`).
    */
-  notePoseSent(
-    sequence: number,
-    tick: number,
-    pose: { position: Position; velocity: Velocity; bounced?: readonly string[] },
-    rams: boolean
-  ): void {
+  notePoseSent(sequence: number, tick: number, pose: SentPose, rams: boolean): void {
     this.poses.record(sequence, tick, pose, rams);
   }
 
@@ -687,6 +690,21 @@ export class RockMotion {
   /** The rocks the local hull's contacts act on this frame. */
   predicted(): readonly PredictedRock[] {
     return this.predictedRocks;
+  }
+
+  /**
+   * Every rock this page knows that is there to be met, with where it stands on the tick the local
+   * hull flies now: the simulated rock for a predicted one, and for the rest their newest row, which
+   * is `ago` ticks old.
+   */
+  *courses(): Generator<{ roid: Roid; body: DriftingRock; ago: number }> {
+    for (const { roid, predicted, body, server, serverTick } of this.tracks.values()) {
+      if (roid.health > 0) {
+        yield predicted
+          ? { roid, body, ago: 0 }
+          : { roid, body: server, ago: Math.max(0, this.predictionTick - serverTick) };
+      }
+    }
   }
 
   /** Whether `roid` is there to be met on the tick the local hull flies `frames` from now. */

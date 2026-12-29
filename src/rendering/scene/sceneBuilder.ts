@@ -12,15 +12,14 @@ import { laserDamagesShips } from '../../../shared/combat';
 import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { canHopContour, contourLockSpeed, contourRailVelocity } from '../../../shared/contourLock';
 import { cargoCapacity } from '../../../shared/economy';
-import { loadoutCruise } from '../../../shared/loadoutStats';
 import { METEOR } from '../../../shared/meteors';
-import { rockTakesRam } from '../../../shared/physics/shipContact';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
 import { isResourceTapUtility } from '../../../shared/shipUtilities';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { SPIDER } from '../../../shared/terrainSpider';
 import type {
   AsteroidMaterial,
+  ContourLockState,
   ImpactEvent,
   LootData,
   Position,
@@ -102,9 +101,9 @@ interface SceneInputs {
   threats: readonly CollisionThreat[];
   /**
    * Contour lock or capture candidate: the target level's line brightens along
-   * the ship's track, at full strength on the frame the lock lands.
+   * the ship's track and the way it is ridden, at full strength on the frame the lock lands.
    */
-  contourFocus: { height: number; locked: boolean } | null;
+  contourFocus: (ContourLockState & { locked: boolean }) | null;
   /** Real-time milliseconds since the previous build (emission rates). */
   dtMs: number;
   /** Real-time clock in milliseconds (furnace pulses and conduit embers). */
@@ -307,18 +306,11 @@ function pilotColor(player: Player, isLocal: boolean): Readonly<Rgb> {
 }
 
 /**
- * Looking down the rail for rocks (world units): how far, how finely, the share of the hull's
- * radius that must clear, how much farther on the rock's own edge (a share of its radius) is looked
- * for, and the beat of the warning light on the ground there (radians per second).
+ * A rock in the way (world units): how finely and how much farther on from where the hull would touch
+ * it the rock's own edge (a share of its radius) is looked for, and the beat of the warning light on
+ * the ground there (radians per second).
  */
-const RAIL_BLOCK = {
-  ahead: 900,
-  step: 14,
-  hull: 0.8,
-  onward: 140,
-  edge: 0.85,
-  beat: 9,
-} as const;
+const RAIL_BLOCK = { step: 14, onward: 140, edge: 0.85, beat: 9 } as const;
 
 /**
  * With a rock closer than `from` (world units along the rail), the way off onto a neighbouring line
@@ -415,7 +407,6 @@ export class SceneBuilder {
   private readonly railPoint: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
   private grindCarry = 0;
   /** Rocks close enough to stand on the rail ahead, rebuilt each frame. */
-  private readonly nearRocks: Roid[] = [];
   /** Blows running out through the floor: chips, knocks, breaks and lost hulls. */
   private readonly strikes = new FloorStrikes();
   /** Contours ringing where a hull flew across them. */
@@ -582,7 +573,7 @@ export class SceneBuilder {
   private floor(
     frame: SceneFrame,
     ship: SceneInputs['localPlayer']['ship'],
-    { contourFocus, dtMs, roids }: SceneInputs
+    { contourFocus, dtMs }: SceneInputs
   ): void {
     const camera = this.lastCamera;
     if (camera.seen) {
@@ -606,7 +597,7 @@ export class SceneBuilder {
     sheenDrift(this.still ? 0 : frame.time, frame.sheenDrift);
     const terrain = currentTerrainFloor();
     frame.floor = terrain ? floorReliefFor(terrain.heights) : null;
-    this.lockFocus(frame, ship, contourFocus, roids, dtMs / 1000);
+    this.lockFocus(frame, ship, contourFocus, dtMs / 1000);
     this.boundary(frame);
   }
 
@@ -620,7 +611,6 @@ export class SceneBuilder {
     frame: SceneFrame,
     ship: SceneInputs['localPlayer']['ship'],
     focus: SceneInputs['contourFocus'],
-    roids: SceneInputs['roids'],
     seconds: number
   ): void {
     const look = CONTOUR_LOCK_LOOK;
@@ -669,7 +659,10 @@ export class SceneBuilder {
     out.length = rail.length;
     const course = ship.velocity.x * rail.tangent.tx + ship.velocity.y * rail.tangent.ty;
     const nose = Math.cos(ship.angle) * rail.tangent.tx - Math.sin(ship.angle) * rail.tangent.ty;
-    out.way = (Math.abs(course) > 0.1 ? course : nose) < 0 ? -1 : 1;
+    const heading = Math.abs(course) > 0.1 ? course : nose;
+    // The line shown for a press is lit the way the press would ride it, whichever way the ship drifts.
+    const onto = focus && level === out.level ? contourRailVelocity(rail.tangent, focus, 1) : null;
+    out.way = (onto ? onto.x * rail.tangent.tx + onto.y * rail.tangent.ty : heading) < 0 ? -1 : 1;
     out.hush = ride.hush(time);
     // The light starts where the hull struck the line and runs out along it from there.
     const { reach: struckReach, seconds: struckSeconds } = look.struck;
@@ -685,8 +678,8 @@ export class SceneBuilder {
     out.color[0] = crew[0];
     out.color[1] = crew[1];
     out.color[2] = crew[2];
-    if (fading <= 0) {
-      out.blocked = this.railBlock(frame, ship, roids, out.way, ride.locked);
+    if (focus && fading <= 0) {
+      out.blocked = this.railBlock(frame, ship, focus, out.way);
       if (ride.locked && out.blocked > 0 && out.blocked < HOP_AHEAD.from) {
         this.hopGuide(frame, ship, out.blocked);
       }
@@ -765,50 +758,29 @@ export class SceneBuilder {
   }
 
   /**
-   * How far along the rail a ride `way` round it would meet a rock, where each rock will have
-   * drifted to by then, up to the rock's edge (0: clear as far as the light runs); the ground
-   * there glows red.
+   * How far along the rail a rock will end a ride of `focus` (`Ship.rideEnd`), up to the rock's edge
+   * (0: none does as far as a pilot looks); the ground there glows red.
    */
   private railBlock(
     frame: SceneFrame,
     ship: Ship,
-    roids: SceneInputs['roids'],
-    way: number,
-    riding: boolean
+    focus: NonNullable<SceneInputs['contourFocus']>,
+    way: number
   ): number {
-    const { x, y } = ship.position;
-    const near = this.nearRocks;
-    near.length = 0;
-    for (const roid of roids) {
-      const reach = RAIL_BLOCK.ahead + roid.r + ship.r;
-      const dx = roid.position.x - x;
-      const dy = roid.position.y - y;
-      if (dx * dx + dy * dy < reach * reach && roid.health > 0 && rockTakesRam(ship, roid)) {
-        near.push(roid);
-      }
-    }
-    if (near.length === 0) {
+    const end = ship.rideEnd(focus);
+    if (!end?.rock) {
       return 0;
     }
-    const speed = contourLockSpeed(loadoutCruise(ship));
     const point = this.railPoint;
-    const { step, ahead } = RAIL_BLOCK;
-    // The places looked at stay put on the rail as the hull moves, so the light's end does too.
-    const along = this.lockedRail.along * way;
-    for (let s = step - (along - Math.floor(along / step) * step); s <= ahead; s += step) {
-      if (!this.lockedRail.pointAt(way * s, point)) {
-        return 0;
-      }
-      const rock = this.rockAt(point, s / speed, ship.r);
-      if (rock) {
-        const edge = this.rockEdge(rock, way, s);
-        const beat = this.still ? 0.8 : 0.7 + 0.3 * Math.sin(frame.time * RAIL_BLOCK.beat);
-        this.lockedRail.pointAt(way * edge, point);
-        emitRailPool(frame, point, rock.r, (riding ? 1 : 0.5) * beat);
-        return edge;
-      }
+    if (!this.lockedRail.pointAt(way * end.distance, point)) {
+      // Past the end of the line as it is drawn.
+      return end.distance;
     }
-    return 0;
+    const edge = this.rockEdge(end.rock, way, end.distance);
+    const beat = this.still ? 0.8 : 0.7 + 0.3 * Math.sin(frame.time * RAIL_BLOCK.beat);
+    this.lockedRail.pointAt(way * edge, point);
+    emitRailPool(frame, point, end.rock.r, (focus.locked ? 1 : 0.5) * beat);
+    return edge;
   }
 
   /** On along the rail from `s`, where the hull would touch it, to the rock itself as it is drawn. */
@@ -833,31 +805,28 @@ export class SceneBuilder {
     return s + RAIL_BLOCK.onward;
   }
 
-  /** Lights the clearer of the two hops off a blocked rail; call right after `railBlock` found it blocked. */
+  /** Lights the clearer of the two hops off a blocked rail. */
   private hopGuide(frame: SceneFrame, ship: Ship, blocked: number): void {
     const lock = ship.contourLock;
     if (!lock) {
       return;
     }
     const { stride, steps, least, from, full } = HOP_AHEAD;
-    const speed = contourLockSpeed(loadoutCruise(ship));
     let clearest: Position[] = [];
     for (const side of [1, -1]) {
       const next = { ...lock, height: lock.height + side * TERRAIN.CONTOUR_INTERVAL };
       if (!canHopContour(ship.position, lock, next)) {
         continue;
       }
+      const clear = ship.rideEnd(next)?.distance ?? Number.POSITIVE_INFINITY;
       let at = { x: ship.position.x, y: ship.position.y };
       const path = [at];
-      while (path.length <= steps) {
+      while (path.length <= steps && path.length * stride < clear) {
         const step = contourRailVelocity(at, next, stride);
         if (!step) {
           break;
         }
         at = { x: at.x + step.x, y: at.y + step.y };
-        if (this.rockAt(at, (path.length * stride) / speed, ship.r)) {
-          break;
-        }
         path.push(at);
       }
       if (path.length > clearest.length) {
@@ -868,16 +837,6 @@ export class SceneBuilder {
       const near = Math.min(1, (from - blocked) / (from - full));
       emitHopGuide(frame, clearest, stride, near, CREW_LOOK.local.identity, this.still);
     }
-  }
-
-  /** The one of `nearRocks`, if any, that drifted on for `ticks` is in the way of a hull at `point`. */
-  private rockAt(point: Readonly<Position>, ticks: number, hull: number): Roid | undefined {
-    return this.nearRocks.find(({ position, velocity, r }) => {
-      const dx = position.x + velocity.x * ticks - point.x;
-      const dy = position.y + velocity.y * ticks - point.y;
-      const reach = r + hull * RAIL_BLOCK.hull;
-      return dx * dx + dy * dy < reach * reach;
-    });
   }
 
   /**

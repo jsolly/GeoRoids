@@ -238,12 +238,14 @@
   /* Nobody left to wait for: the way back into the fight is the thing to press. */
   .rescue-panel :global(.is-only-hope) {
     border-color: #fde68a;
-    background: linear-gradient(180deg, #fbbf24, #b45309);
+    /* Under a solid round border the browser cuts a gradient to shape with a shader of its own, which
+       held the page for 0.4 s as a pilot went down alone. Kept inside the border, it needs none. */
+    background: linear-gradient(180deg, #fbbf24, #b45309) padding-box;
     color: #1c0f02;
     font-weight: 800;
   }
   .rescue-panel :global(.is-only-hope:hover:not(:disabled)) {
-    background: linear-gradient(180deg, #fcd34d, #c2640c);
+    background: linear-gradient(180deg, #fcd34d, #c2640c) padding-box;
     color: #1c0f02;
   }
   @media (max-width: 600px) {

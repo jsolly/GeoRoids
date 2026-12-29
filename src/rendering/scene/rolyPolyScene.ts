@@ -38,15 +38,15 @@ const LEGS = {
 const STRIDE = (2 * LEGS.step * ROLY_POLY.radius) / LEGS.down;
 
 const LOOK = {
-  identity: hexToRgb('#93C99B'),
+  identity: hexToRgb('#82C98F'),
   gloss: 0.3,
   albedo: 0.56,
-  lift: 0.24,
+  lift: 0.3,
   // It stands on the floor: rocks and ships pass over it.
   depthBias: -6,
 } as const;
 const LEG: LineLook = {
-  color: hexToRgb('#6F8E78'),
+  color: hexToRgb('#668F72'),
   halfWidth: 0.62,
   glow: 0,
   alpha: 1,
@@ -194,14 +194,14 @@ function emitLimbs(frame: SceneFrame, animal: DrawnAnimal, out: number): void {
       const footY = side * (LEGS.root + (reach - LEGS.root) * out);
       limb(frame, animal, at, side * LEGS.root, at + (splay + swing * LEGS.step) * out, footY);
     }
-    const elbow = 0.86 + 0.2 * out;
+    const elbow = 0.86 + 0.17 * out;
     limb(frame, animal, 0.8, side * 0.1, elbow, side * (0.1 + 0.16 * out));
     limb(
       frame,
       animal,
       elbow,
       side * (0.1 + 0.16 * out),
-      elbow + 0.2 * out,
+      elbow + 0.15 * out,
       side * (0.1 + 0.2 * out)
     );
   }

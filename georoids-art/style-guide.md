@@ -128,7 +128,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Town Square | `#55647A` on `#111C2B`, channels `#FF6B1A`, dock lamps `#1FEBDB` | Docking station: a bowl of dark plates round the hearth, molten channels and docking arms; the same teal lamps mark a dark lot's kerb |
 | EO satellites | `#C4B5FD` | The six lilac Earth-observation pickups |
 | Tow cable | `#E8D5A3`, tip `#FDE68A` | Hauler tow cable and latch |
-| Roly-poly | `#93C99B` | The sage shell of harmless wildlife, matte and never emissive |
+| Roly-poly | `#82C98F` | The sage shell of harmless wildlife, matte and never emissive |
 | Loot | `#E8D5A3` | Shard and salvage pickups |
 | Surge | `#7DD3FC` | Surge rock halo and its released ring |
 | HUD | `#E2E8F0`, muted `#64748B` | HUD text and secondary marks |

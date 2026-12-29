@@ -375,7 +375,7 @@ function crowding(ship: Ship, own: Ship): number {
 
 /** Live state the builder remembers between frames to notice new events. */
 export class SceneBuilder {
-  private readonly lastHealth = new Map<string, number>();
+  private readonly lastHealth = new Map<string, { left: number; full: number }>();
   private readonly exploding = new Set<string>();
   private readonly seenExploding = new Set<string>();
   /** The crew in drawing priority, rebuilt each frame. */
@@ -1311,9 +1311,10 @@ export class SceneBuilder {
           : 'teammate';
       const color = pilotColor(player, isLocal);
       const previous = this.lastHealth.get(player.id);
-      this.lastHealth.set(player.id, ship.health);
-      if (isLocal && previous !== undefined && ship.health < previous) {
-        this.events.localDamage += previous - ship.health;
+      this.lastHealth.set(player.id, { left: ship.health, full: ship.maxHealth });
+      // A hull that holds less when full was fitted, not struck.
+      if (isLocal && previous?.full === ship.maxHealth && ship.health < previous.left) {
+        this.events.localDamage += previous.left - ship.health;
       }
       if (ship.exploding) {
         this.seenExploding.add(player.id);

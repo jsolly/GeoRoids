@@ -486,8 +486,9 @@ interface ShipPose {
   kick: number;
   /** 0..1: how hot the bells are, slower to cool than the fire that heats them. */
   heat: number;
-  /** Health last frame, to catch a blow; how hard the last one was, burning off. */
+  /** Health last frame and what its hull holds when full, to catch a blow; how hard the last one was, burning off. */
   health: number;
+  fullHealth: number;
   hurt: number;
   /** 0..1: how hard the hull still rings from the last blow, and seconds since it landed. */
   jolt: number;
@@ -939,6 +940,7 @@ export class ShipScene {
         kick: 0,
         heat: 0,
         health: ship.health,
+        fullHealth: ship.maxHealth,
         hurt: 0,
         jolt: 0,
         joltAge: 0,
@@ -970,8 +972,11 @@ export class ShipScene {
     dtMs: number,
     blowFrom: (ship: Ship) => number
   ): void {
-    const blow = ship.maxHealth > 0 ? (pose.health - ship.health) / ship.maxHealth : 0;
+    // Another hull fitted holds another amount: that is no blow.
+    const refitted = pose.fullHealth !== ship.maxHealth;
+    const blow = ship.maxHealth > 0 && !refitted ? (pose.health - ship.health) / ship.maxHealth : 0;
     pose.health = ship.health;
+    pose.fullHealth = ship.maxHealth;
     pose.hurt *= Math.exp(-dtMs / HULL_HIT.flashMs);
     pose.jolt *= Math.exp(-dtMs / JOLT.decayMs);
     pose.joltAge += dtMs / 1000;

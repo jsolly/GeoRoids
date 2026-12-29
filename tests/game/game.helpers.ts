@@ -398,6 +398,21 @@ export async function closeHangar(page: Page, frames: Frames): Promise<void> {
 }
 
 /**
+ * Leaves the hangar for play and plays on until it has closed. It waits there until the refit's hull
+ * is built, which takes the machine as long as it takes, so no count of frames bounds the wait.
+ */
+export async function leaveOnceBuilt(page: Page, frames: Frames): Promise<void> {
+  await frames.act(() => page.locator('#hangar-close').click());
+  const hung = Date.now() + HANG_GUARD_MS;
+  while (await page.locator('#hangar-dialog').isVisible()) {
+    if (Date.now() > hung) {
+      throw new Error('Timed out: the hangar closes on a refit');
+    }
+    await frames.play(2);
+  }
+}
+
+/**
  * Plays on until the open hangar has its ship ready, then waits for the bay doors to slide clear of
  * it. The ship's parts load and the graphics card draws each of them first, so no count of frames
  * bounds the first wait; the doors slide without the game's frames.

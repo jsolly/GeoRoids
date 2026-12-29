@@ -12,11 +12,13 @@ import {
   finishHull,
   fitKey,
   HANGAR_FRAMES,
+  hudCalls,
   inPlay,
   inventoryItem,
   inventoryStrip,
   joinAs,
   joinRefitted,
+  leaveOnceBuilt,
   moduleCard,
   mountKey,
   openGame,
@@ -265,6 +267,54 @@ test('A docked pilot who leaves the hangar before their refit is built stays in 
 
 /** Open floor far from the Town Square, where nothing can be refitted. */
 const FAR_FLOOR = { x: -8_150, y: 8_950 };
+/** Pictures of play a refitted pilot is watched for: a loss called out on the first stays up for all of them. */
+const BACK_IN_PLAY = 6;
+/** Room for a ship to come up to speed before it meets a boulder, and more frames than that run takes. */
+const RUN_UP = 320;
+const RUN_FRAMES = 200;
+
+test('A docked pilot who trades Bastion Plating for a light Gossamer Frame flies on with no hull called lost, and is told what the next boulder takes', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors, seen } = await openGame(browser, game, 'half-desktop', 63);
+  // A device that draws 30 pictures a second: the run at the boulder is a long one to draw.
+  const frames = new Frames([page], game, 2);
+  try {
+    await frames.act(() => joinAs(page, 'Ada'));
+    const id = await seen.pilotId();
+    game.place(id, DOCKED);
+    game.refit(id, 'frame-bastion');
+    await frames.play(4);
+    await frames.act(() => page.keyboard.press('KeyH'));
+    const hangar = page.locator('#hangar-dialog');
+    await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
+    await frames.act(() => mountKey(page, 'hull').click());
+    await frames.act(() => fitKey(page, 'frame-gossamer').click());
+    expect(await fitKey(page, 'frame-gossamer').getAttribute('aria-pressed')).toBe('true');
+    await leaveOnceBuilt(page, frames);
+    for (let picture = 0; picture < BACK_IN_PLAY; picture++) {
+      expect((await hudCalls(page)).loss).toBe('');
+      await frames.play(2);
+    }
+
+    game.place(id, FAR_FLOOR);
+    game.leaveBouldersAt({ x: FAR_FLOOR.x + RUN_UP, y: FAR_FLOOR.y });
+    let lost = '';
+    await frames.until(
+      async () => {
+        lost = (await hudCalls(page)).loss;
+        return lost !== '';
+      },
+      'the HUD says what the boulder took',
+      RUN_FRAMES
+    );
+    expect(lost).toMatch(/^Lost \d+ hull$/u);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
 
 test('A pilot far from Town Square is told where refits happen, and can still open an engine up to look at it', async ({
   game,

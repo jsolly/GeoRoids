@@ -19,7 +19,6 @@
  * a short light in the mineral's color over the rocks, hulls and floor round it.
  */
 
-import { segmentCircleContact } from '../../../shared/asteroidPhenomena';
 import { isMirrorRock } from '../../../shared/asteroidReflection';
 import { GAME } from '../../../shared/constants/gameplay';
 import { isAsteroidLit } from '../../../shared/glowtoy';
@@ -27,6 +26,7 @@ import { isRockFragment } from '../../../shared/physics/fragments';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../../shared-types';
 import { rockBreakHoldMs } from '../../constants/rock-break';
 import { cameraMotionAllowed } from '../../constants/user-preferences';
+import type { BoltLanding, Laser } from '../../entities/laser/Laser';
 import type { Roid } from '../../entities/roid/Roid';
 import { asteroidLatchKick, canDrawAsteroid } from '../../entities/roid/roidRenderer';
 import { FLOOR_LIGHT } from './floorLook';
@@ -100,20 +100,22 @@ const PIT_VENT = { dustRate: 9, emberRate: 20 } as const;
 const MAX_PENDING = 32;
 /** A server hit report within this long of a landed bolt is that bolt's. */
 const LANDED_MS = 700;
-/** Lights thrown by blows and breaks: reach past the rock's radius, brightness and life. */
+/** Lights thrown by blows and breaks: reach past the rock's radius, brightness (`floor`: the share of it on the floor) and life. */
 const BLOW_LIGHT = {
-  hit: { reach: 90, reachPerRadius: 1.8, intensity: 1.3, lifeMs: 170 },
-  knock: { reach: 120, reachPerRadius: 1.6, intensity: 1.7, lifeMs: 320 },
-  break: { reach: 230, reachPerRadius: 4.2, intensity: 2.7, lifeMs: 1500 },
+  hit: { reach: 90, reachPerRadius: 1.8, intensity: 1.3, floor: 0.9, lifeMs: 170 },
+  knock: { reach: 120, reachPerRadius: 1.6, intensity: 1.7, floor: 0.9, lifeMs: 320 },
+  break: { reach: 230, reachPerRadius: 4.2, intensity: 2.7, floor: 1.6, lifeMs: 1500 },
 } as const;
 /**
- * A body of fire lights everything round it for as long as it burns, this share of its life. It licks: the
- * light wanders this far round it (radii) and flickers by this much, at these rates (radians per second).
+ * A body of fire lights everything round it for as long as it burns, this share of its life (`floor`: the
+ * share of it on the floor). It licks: the light wanders this far round it (radii) and flickers by this
+ * much, at these rates (radians per second).
  */
 const FIRE_LIGHT = {
   color: [1, 0.42, 0.1] as Rgb,
   burns: 0.62,
   strength: 1.15,
+  floor: 0.95,
   wander: 0.7,
   wanderRate: 7,
   flicker: 0.16,
@@ -334,15 +336,6 @@ interface BreakMotion {
 
 type StruckRoid = BreakingRoid & Pick<Roid, 'velocity'>;
 
-/** A bolt in flight, as the scene draws it. */
-interface Bolt {
-  position: Position;
-  prevPosition: Position;
-  velocity: Position;
-  explodeTime: number;
-  bounceCount: number;
-}
-
 /** Where a rock is mirror-faced, the polygon bolts bounce off. */
 function mirrorOf(roid: Pick<Roid, 'offsets' | 'phenomenon'>): readonly number[] | undefined {
   return isMirrorRock(roid) ? roid.offsets : undefined;
@@ -389,6 +382,26 @@ function dustOf(surface: Readonly<{ identity: Rgb; veinColor: Rgb }>, share: num
     own[c] = pure[c] * 1.1 + surface.veinColor[c] * 0.4;
   }
   return mixed(SMOKE, own, share);
+}
+
+/** How long one covered frame may spend cutting the rocks the launch lands among. */
+const CUT_AHEAD_MS = 4;
+
+/** Cut the rocks within `reach` of `center`, a few a frame; true once each of them is ready to draw. */
+export function cutRocksAhead(
+  roids: readonly Roid[],
+  center: Readonly<Position>,
+  reach: number
+): boolean {
+  const near = roids.filter(
+    (roid) =>
+      !isMirrorRock(roid) &&
+      Math.hypot(roid.position.x - center.x, roid.position.y - center.y) < reach + roid.r
+  );
+  return rockForms.cutUntil(
+    near.map((roid) => ({ seed: hashId(roid.id), mineral: rockMineralId(roid.material) })),
+    performance.now() + CUT_AHEAD_MS
+  );
 }
 
 /** The color a broken rock's fire burns in. */
@@ -485,10 +498,8 @@ export class RockEffects {
     ny: number;
     strength: number;
   }[] = [];
-  /** Bolts that landed in a rock. The server's word to drop one arrives later; none is drawn again. */
-  private readonly landed = new WeakSet<Bolt>();
-  /** Where each bolt was at the last repaint, which may be many ticks back on a slow device. */
-  private readonly drawnAt = new WeakMap<Bolt, { x: number; y: number; bounceCount: number }>();
+  /** Bolt landings already shown. */
+  private readonly landed = new WeakSet<BoltLanding>();
   /** Hits seen on screen the server has yet to report, and reports with no bolt seen, by rock. */
   private readonly awaited = new Map<string, number[]>();
   private readonly reported = new Map<string, number[]>();
@@ -499,6 +510,8 @@ export class RockEffects {
     y: number;
     reach: number;
     intensity: number;
+    /** How strong it falls on the floor, as a share of what the bodies take. */
+    floor: number;
     color: Readonly<Rgb>;
     /** Drift, how far a fire's light wanders and where in its lick it starts. */
     vx: number;
@@ -589,47 +602,30 @@ export class RockEffects {
     this.land(roid, at, null);
   }
 
-  /** Whether `bolt` has landed in a rock, so it must not be drawn. */
-  hides(bolt: Bolt): boolean {
-    return this.landed.has(bolt);
-  }
-
-  /** Land every bolt that reached a rock's hit circle since the last frame. */
-  private landBolts(roids: readonly Roid[], bolts: readonly Bolt[], nowMs: number): void {
-    for (const bolt of bolts) {
-      if (bolt.explodeTime > 0 || this.landed.has(bolt)) {
+  /** Show every bolt that struck a rock since the last frame (`Laser.landing`). */
+  private landBolts(
+    roids: readonly Roid[],
+    bolts: readonly Pick<Laser, 'landing' | 'velocity'>[],
+    nowMs: number
+  ): void {
+    for (const { landing, velocity } of bolts) {
+      if (landing === null || this.landed.has(landing)) {
         continue;
       }
-      const { position: to, bounceCount } = bolt;
-      const last = this.drawnAt.get(bolt);
-      // A bolt that bounced since came from the mirror it left, not straight from there.
-      const from = last?.bounceCount === bounceCount ? last : bolt.prevPosition;
-      this.drawnAt.set(bolt, { x: to.x, y: to.y, bounceCount });
-      let nearest: Roid | undefined;
-      let first = 2;
-      for (const roid of roids) {
-        // Mirror rocks throw bolts back, an unlit crystal lets them by.
-        if (isMirrorRock(roid) || !canDrawAsteroid(roid) || !isAsteroidLit(roid)) {
-          continue;
-        }
-        const at = segmentCircleContact(from, to, roid.position, roid.r);
-        if (at !== undefined && at < first) {
-          first = at;
-          nearest = roid;
-        }
-      }
-      if (nearest === undefined) {
+      this.landed.add(landing);
+      const roid = roids.find(({ id }) => id === landing.targetId);
+      // An unlit crystal swallows a bolt unseen.
+      if (!roid || !canDrawAsteroid(roid) || !isAsteroidLit(roid)) {
         continue;
       }
-      this.landed.add(bolt);
-      if (this.take(this.reported, nearest.id, nowMs)) {
+      if (this.take(this.reported, roid.id, nowMs)) {
         continue;
       }
-      this.note(this.awaited, nearest.id, nowMs);
+      this.note(this.awaited, roid.id, nowMs);
       this.land(
-        nearest,
-        { x: from.x + (to.x - from.x) * first, y: from.y + (to.y - from.y) * first },
-        bolt.velocity
+        roid,
+        { x: roid.position.x + landing.at.x, y: roid.position.y + landing.at.y },
+        velocity
       );
     }
   }
@@ -728,9 +724,9 @@ export class RockEffects {
     y: number,
     radius: number,
     mineral: RockMineralId,
-    look: { reach: number; reachPerRadius: number; intensity: number; lifeMs: number },
+    look: (typeof BLOW_LIGHT)[keyof typeof BLOW_LIGHT],
     strength: number,
-    fire?: { color: Rgb; vx: number; vy: number; lifeMs: number; wander: number }
+    fire?: { color: Rgb; floor: number; vx: number; vy: number; lifeMs: number; wander: number }
   ): void {
     if (this.lights.length >= MAX_PENDING) {
       this.lights.shift();
@@ -740,6 +736,7 @@ export class RockEffects {
       y,
       reach: look.reach + radius * look.reachPerRadius,
       intensity: look.intensity * strength,
+      floor: fire?.floor ?? look.floor,
       color: fire?.color ?? lifted(rockSurface(mineral).veinColor, 0.15),
       vx: fire?.vx ?? 0,
       vy: fire?.vy ?? 0,
@@ -775,7 +772,7 @@ export class RockEffects {
       pushBurstLight(frame, x, y, light.reach, intensity, color);
       const reach = light.reach * 1.25;
       // Only the bodies take the white of the flash; the floor stays dark enough to read the shards on.
-      const floor = { color: light.color, reach, intensity: intensity * 0.9 };
+      const floor = { color: light.color, reach, intensity: intensity * light.floor };
       pushFloorLight(frame, x, y, floor, true);
     }
     this.lights.length = kept;
@@ -820,7 +817,7 @@ export class RockEffects {
   draw(
     frame: SceneFrame,
     roids: readonly Roid[],
-    bolts: readonly Bolt[],
+    bolts: readonly Pick<Laser, 'landing' | 'velocity'>[],
     nowMs: number,
     dtMs: number
   ): void {
@@ -1340,6 +1337,7 @@ export class RockEffects {
     const life = Math.min(FIREBALL.longest, FIREBALL.life + r * FIREBALL.lifePerRadius);
     this.throwLight(x, y, r, mineral, BLOW_LIGHT.break, FIRE_LIGHT.strength, {
       color: FIRE_LIGHT.color,
+      floor: FIRE_LIGHT.floor,
       vx: vx * 0.6,
       vy: vy * 0.6,
       lifeMs: life * FIRE_LIGHT.burns * 1000,

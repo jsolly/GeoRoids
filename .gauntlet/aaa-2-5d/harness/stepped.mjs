@@ -465,7 +465,7 @@ function readFrame() {
       if (!of.has(bolt)) {
         of.set(bolt, window.__boltIds.next++);
       }
-      if (bolt.explodeTime === 0) {
+      if (!bolt.landing) {
         bolts.push([of.get(bolt), bolt.position.x, bolt.position.y]);
       }
     }
@@ -552,7 +552,9 @@ function readMotion(frames) {
           .map(([before, after]) => after.clientTick - before.clientTick)
       ),
     ],
-    samePicture: pairs.filter(([before, after]) => before.hash === after.hash).length,
+    samePicture: pairs
+      .filter(([before, after]) => before.hash === after.hash)
+      .map(([, after]) => after.frame),
     boltSteps,
     unevenBoltSteps: uneven,
   };

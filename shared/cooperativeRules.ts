@@ -5,6 +5,9 @@ export const QUEEN_COMBAT = {
   shieldWindowMs: 2000,
 } as const;
 
+/** A silk sac's hit circle, in px. */
+export const SAC_RADIUS = 34;
+
 export const COOPERATIVE = {
   schemaVersion: 1,
   swarmSlots: 12,

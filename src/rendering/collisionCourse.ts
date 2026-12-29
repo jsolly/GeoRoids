@@ -1,10 +1,10 @@
 /**
  * What is about to hit the local ship. Every frame the pilot's own path is run against the
  * falling meteors and the rocks around them, and each body whose path meets the hull becomes a
- * threat with a time, a place and a price. Every rock's price is told quietly, by an arc closing
- * on the ship and a glow on the rock. The few blows that matter are *called* as well: a meteor, a
- * blow that would down the pilot, or one that would spill a good part of the hold. A call has the
- * triangle, the count, the call-out, the radar's red mark and the tone. Rocks are called seconds
+ * threat with a time, a place and a price. Every rock's price is told quietly, by a glow on the
+ * rock. The few blows that matter are *called* as well: a meteor, a blow that would down the pilot,
+ * or one that would spill a good part of the hold. A call has the mark that rides in beside the
+ * body, the bite blinking on the pilot panel's bar, the radar's red mark and the tone. Rocks are called seconds
  * apart and only `CALLS_PER_WINDOW` times in `CALL_WINDOW_MS`, so in a thick field the loud warning
  * still means something.
  */
@@ -38,7 +38,7 @@ export interface CollisionThreat {
   closing: number;
   /** What it would take from this pilot as they are now. */
   readonly stakes: { ore: number; hull: number; downs: boolean };
-  /** The HUD calls it out loud; every other threat is told by its arc and its glow alone. */
+  /** The HUD calls it out loud; every other threat is told by its glow alone. */
   called: boolean;
   /** Where the hull will be when they touch. */
   readonly meet: { x: number; y: number };
@@ -54,7 +54,7 @@ export interface CollisionThreat {
   worthFor: number;
 }
 
-/** A blow this heavy is a crash and closes an arc on the ship; a lighter knock only lights the rock. */
+/** A blow this heavy is a crash and lights the rock at full strength; a lighter knock lights it dimly. */
 export const HEAVY_THREAT = 20;
 /** How long before contact each kind of blow is told, in seconds. */
 const WARNING_SECONDS = { meteor: 3.2, crash: 1.5, knock: 0.8 } as const;
@@ -86,7 +86,7 @@ const CONFIRM_MS = 90;
 const EASE_IN_MS = 110;
 const EASE_OUT_MS = 260;
 /** A threat last seen this close to the hull met it. */
-export const LANDED_SECONDS = 0.12;
+const LANDED_SECONDS = 0.12;
 /** Slack round the hull: a meteor that grazes past this close is still called. */
 const METEOR_SLACK = 8;
 /** Nothing rock-sized further off than this can arrive inside the longest rock warning. */
@@ -403,7 +403,7 @@ class CollisionCourse {
     return known !== undefined && known.level > 0 ? known : undefined;
   }
 
-  /** The soonest called blow still on course: what the call-out, the tone and the screen edge speak for. */
+  /** The soonest called blow still on course: what the tone and the blinking bite speak for. */
   imminent(): CollisionThreat | undefined {
     return this.ordered.find((threat) => threat.live && threat.called);
   }

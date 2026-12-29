@@ -39,10 +39,11 @@ void main() {
 
 const BAY_FRAGMENT = `${HEADER}
 uniform sampler2D u_bay;
+uniform float u_light;
 in vec2 v_uv;
 out vec4 outColor;
 void main() {
-  outColor = vec4(texture(u_bay, v_uv).rgb, 1.0);
+  outColor = vec4(texture(u_bay, v_uv).rgb * u_light, 1.0);
 }`;
 
 const GLOW_VERTEX = `${HEADER}
@@ -151,7 +152,7 @@ export class GlHangarRenderer {
     private look: HangarLook
   ) {
     this.pass = new HeroPass(gl);
-    this.bay = linkProgram(gl, BAY_VERTEX, BAY_FRAGMENT, ['u_bay', 'u_shake']);
+    this.bay = linkProgram(gl, BAY_VERTEX, BAY_FRAGMENT, ['u_bay', 'u_light', 'u_shake']);
     this.glow = linkProgram(gl, GLOW_VERTEX, GLOW_FRAGMENT, [
       'u_viewProjection',
       'u_viewport',
@@ -198,14 +199,24 @@ export class GlHangarRenderer {
 
   /** Show these parts; `whole` is their contact shadow with everything seated. */
   setParts(parts: readonly StagePart[], whole: OcclusionGrid): void {
+    this.rehearse(parts, whole);
+    this.release();
+  }
+
+  /** Stand these parts alone on the stage, to put them on the GPU beside all it holds already. */
+  rehearse(parts: readonly StagePart[], whole: OcclusionGrid): void {
     this.parts = parts;
     this.mirrored = parts.map((part) => ({
       ...coarser(part, 'far'),
       seam: part.seam,
-      alone: part.alone,
+      alone: null,
     }));
     this.whole = whole;
-    this.release();
+  }
+
+  /** Whether `part` is on the GPU. */
+  holds(part: StagePart): boolean {
+    return this.pass.holds(part);
   }
 
   /** Free what nothing on the stage uses any more. */
@@ -225,6 +236,17 @@ export class GlHangarRenderer {
   }
 
   draw(frame: HangarFrame, dpr: number, spacing: number): void {
+    const passes = this.passes(frame, dpr, spacing);
+    while (!passes.next().done) {
+      // One picture, all in this frame.
+    }
+  }
+
+  /**
+   * Draw one pass at a time, for a caller that spreads the first picture over frames: the browser
+   * builds a shader again for each way it blends and each target it draws to.
+   */
+  *passes(frame: HangarFrame, dpr: number, spacing: number): Generator<void, void> {
     const gl = this.gl;
     const { view } = frame;
     const width = Math.max(1, Math.round(view.width * dpr));
@@ -251,6 +273,7 @@ export class GlHangarRenderer {
     };
     if (this.set) {
       this.keepBay(still, this.set, width, height);
+      yield;
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -273,6 +296,7 @@ export class GlHangarRenderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.bayImage.texture);
       gl.uniform1i(this.bay.at.u_bay, 0);
+      gl.uniform1f(this.bay.at.u_light, frame.bay);
       gl.uniform2f(this.bay.at.u_shake, ...shake);
       gl.bindVertexArray(this.cornerVao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -284,6 +308,7 @@ export class GlHangarRenderer {
         whole: null,
       });
       this.pass.draw(camera, show, piece(this.set.pedestal));
+      yield;
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       for (const [axis, alpha] of frame.names.entries()) {
@@ -295,9 +320,10 @@ export class GlHangarRenderer {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       const image = { ...body, parts: this.mirrored };
       this.pass.layDepth(camera, image, true);
-      this.pass.draw(camera, { ...show, mirror: true }, image);
+      this.pass.draw(camera, { ...show, mirror: { share: 0.3, fade: 3.4 } }, image);
       gl.disable(gl.BLEND);
       gl.clear(gl.DEPTH_BUFFER_BIT);
+      yield;
     }
     this.pass.layDepth(camera, body);
     this.pass.draw(camera, show, body);

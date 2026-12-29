@@ -25,6 +25,7 @@ export type SceneCanvasContext = Pick<
   | 'save'
   | 'setTransform'
   | 'strokeStyle'
+  | 'transform'
   | 'translate'
 > & {
   fill(): void;

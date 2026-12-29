@@ -399,7 +399,8 @@ be `null`. (In `hud-busy` the wingmen stop mining when the storm comes and fly o
 there a rock one of them rams after its `lastHit` is no fault.)
 Its `clip.motion` says whether time ran evenly: `worldSteps` (the server) and
 `clientSteps` (the page's simulation) must be `[1]`,
-`samePicture` counts frames equal to the one before, and `unevenBoltSteps`
+`samePicture` lists the frames equal to the one before (the hangar's shut doors stand
+still while its stage is fitted out, about 16 frames, and that is no fault), and `unevenBoltSteps`
 lists each bolt move more than 10 % off that bolt's last one. With both steps
 even, such a move is the game's own: a bounce; a dead pilot's bolt, which the
 page moves only when a snapshot arrives; or a tool or purchase by any pilot, for

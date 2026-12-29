@@ -862,12 +862,16 @@ play uses it.
   The deck names its axes only under a whole ship; opening the refit puts the
   names out, so no lettering is left half hidden behind a module, and a name that
   a panel would cut fades out as the turntable carries it there.
-- **Cockpits.** Behind clear glass sits a living pilot: a lit face in a visor that
-  carries the panel's moving reflection, arms in sleeves and gloves, a harness and a
-  seat, at consoles with rows of switches and lit screens (`cabin()` in
-  `heroCabin.ts`), drawn from one table in both renderers. The pilot blinks, looks
-  about and works the panels, turns and salutes when its ship is chosen, and takes
-  the throttle at launch. Dark parts keep a lit edge. Nothing in the cab may touch the glass, which would cut it off. No loose lights stand in for a cabin.
+- **Cockpits.** Behind clear glass sits a suited pilot, modelled in Blender (`crew.py`) and
+  posed by `heroCrew.ts`: a folded orange suit, harness, chest box, hoses and fingered gloves, in a tub
+  of consoles, levers and cables that stays mostly in shadow, in the screens' own electric blue. No face is ever painted: the visor is
+  down, a dark curved mirror with the instruments' reflection moving across it. The lit screens glow on
+  the visor, chest and gloves. The pilot looks about, turns to the viewer when its ship is chosen, and
+  shoves the throttle at launch; the engines answer on that frame. The glass is bright only at grazing
+  angles, with one highlight that slides and light smudges. Nothing in the cab may touch the glass,
+  which would cut it off. Joints wear flat ribbed guards, not domes, which read as balls. Under the
+  Scout's nose glass the hood ends at the panel, and the dish's gyro, rams, cooler and cable looms
+  lie open on their deck. A visor mirrors the panel at about twice its size, so its pictures read.
 - **Pedestal and names.** The pedestal is a dark plinth with one thin steel edge. Its axes are named
   beside their lines in the HUD's lettering (`stencil.ts`), never across them.
   Each callout stands against its own part, on the side that covers least of the
@@ -891,8 +895,9 @@ play uses it.
   over the stage with no panel behind it, and **Enter Universe** is in view,
   unscrolled, at every size. Nothing lies over the hero or the furnace; on an
   upright phone only the partner's tag and a small turn sign sit in the shot.
-- **Title pads.** The decks are bare metal plates, brushed one way or the other,
-  scuffed, and burnt under the bells (`DECK_WEAR`), and the ship stands on its own
+- **Title pads.** The decks are bare steel plates bolted down edge to edge, some rolled
+  with a tread, scuffed in long arcs and burnt under the bells (`heroDeck.ts`). They hold up in the
+  cockpit shot, and never show stretched streaks, and the ship stands on its own
   crisp image in them (`PAD_MIRROR`) over a hard shadow. The hangar's deck keeps its
   fresh coat.
 - **Quiet floor.** The contour lines fade with distance from the hero, and a darker
@@ -912,22 +917,22 @@ play uses it.
   (`stageSky.ts`): nebula in the identity colors with dark dust lanes, thickest
   over the horizon, and one great moon, lit from the upper left, whose night
   side burns with contour lines. It stays darker than the hero's lit planes.
-- **Launch.** One shot, never cut. On the press the lens pushes in on the canopy for
-  about half a second while the panel's light sweeps the pilot's visor, then climbs over
-  the hull, no part of which may fill the lens, and swings to the tail: the ship
-  lifts, folds its legs and swings its
-  engines to the lens, low behind one shoulder, while the stage dims and the
-  bells redden. The dark before the hit is a third of a second, with the hull's
-  edges still readable. The bells are the picture when they light. The ignition
-  is one connected body of torn, rolling fire hung on the bells (`blaze` in
-  `stageFire.ts`), with a blue throat and shock beads at each bell, white only in the
-  first burst, gold and orange along its length and red at its ragged end, with the
-  air shimmering over the pad (`stageShimmer.ts`), over smoke that rolls out along the pad; teal comes only once the
-  thrust clears. It lights the whole hull, the pad and
-  the partner's ship, and throws the hull's hard shadow across the pad. The hit
-  kicks the lens and drives a ring of light and a ring of dust out over the deck.
-  The fire narrows over about a second to thick, hot jets, never to thin strings:
-  tapered, flickering plumes with shock diamonds, in true perspective past the lens; fine sparks of several sizes and speeds bounce off the
+- **Launch.** Two shots with one cut, on the frame the engines light. On the press the lens
+  pushes in on the canopy from high above and ahead, over the panel's hood to the crew's hands. The crew read the panel, then look up and ahead so the visors carry it through the hold.
+  The lens is never square to a visor and never nearer than the crew's detail holds, with the Hauler's bumper out of the shot, and rides there while the stage dims and the hand shoves the throttle home.
+  The hull stays lit, and its edges read to the last frame. The hit cuts to the bells, the ship up
+  off its pad with its engines to the lens, low behind one shoulder and close, and the blast throws
+  the lens back. **Ignition is light, not a
+  picture of fire:** a small white-hot core at each bell falls through orange to deep red within
+  about a hull length (`stageFire.ts`), in thin, clear plumes with the pad and hull readable behind
+  them. Each bell is full of its own light, never cut off by its wall. The air behind goes deep red,
+  not yellow, and a few soft ember and rose discs drift in the lens. After the first instant fire covers at most a quarter of the frame, and it never hides or
+  bleaches the hull, on the hit's own frames too (`LIT_MOST`): teal keeps its hue in the body and warms toward cream and gold only at its rim.
+  The burst sweeps orange light over the hull, the pad, the smoke and the partner's ship, throws the
+  hull's hard shadow across the pad, then eases. The hit kicks the lens and drives a ring of light
+  and a ring of dust out over the deck; smoke rolls off its edge and the air shimmers over it
+  (`stageShimmer.ts`), under the hull and never across it.
+  The jets stay tapered and flickering, with shock diamonds, in true perspective past the lens; fine sparks of several sizes and speeds bounce off the
   deck and cool from white to red, and hot gas stands in front of its own smoke. The hit glows round the
   bells for a few frames, but no full-screen flash or tint ever stands in for
   that light, and every gradient is dithered. The ship strains against the pad,

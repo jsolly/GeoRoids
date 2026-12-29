@@ -230,6 +230,8 @@ test('A pilot who opens the title on a phone while a partner is flying reads the
   }
 });
 
+/** World frames to each picture: the page draws 20 a second, for the Canvas twin’s lit ship is dear to draw. */
+const TURNING_PICTURE = 3;
 /** A second on a title whose ships are still loading. */
 const LOADING_FRAMES = 60;
 /** Two seconds at rest: the title's lens has swung well off its best side. */
@@ -252,7 +254,7 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
     const errors = collectErrors(page);
     await page.goto(`${game.origin}/${GAME_QUERY}`);
     await waitForIslands(page);
-    const frames = new Frames([page], game);
+    const frames = new Frames([page], game, TURNING_PICTURE);
     const cue = page.getByText('Drag to turn');
     const tag = page.locator('#title-partner-tag');
     const logo = page.locator('#title-brand');
@@ -370,8 +372,7 @@ const SEVERAL_POSES = 16;
 /**
  * The most frames a launch watched to the end can take: its 4.2 s from the press to the landing
  * (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`) and the brief hand-over to play's own
- * hull is about 279, with room to spare. The scenario is a long one because the Canvas twin lights
- * the ship pixel by pixel all through the flight, and cutting any of it would skip the landing.
+ * hull is about 279, with room to spare.
  */
 const LAUNCH_FRAMES = 320;
 /** World frames to each picture: the phone draws 30 a second, so the flight takes half the painting. */

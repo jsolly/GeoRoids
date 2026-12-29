@@ -457,7 +457,7 @@ export class HangarStageController {
     yield false;
     const model = modelOf(subject);
     yield true;
-    const shading = workOutGrid(model.parts);
+    const shading = workOutGrid(model.shading);
     while (!shading.next().done) {
       yield true;
     }

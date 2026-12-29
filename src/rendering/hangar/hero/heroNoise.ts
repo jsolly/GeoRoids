@@ -1,4 +1,13 @@
-/** The hero models' noise: the same numbers in the Canvas 2D twin and in GLSL. */
+/** The hero models' small sums and noise: the same numbers in the Canvas 2D twin and in GLSL. */
+
+export const C = [0, 1, 2] as const;
+
+export function normalize(v: [number, number, number]): void {
+  const length = Math.hypot(v[0], v[1], v[2]) || 1;
+  for (const i of C) {
+    v[i] /= length;
+  }
+}
 
 export function smooth(a: number, b: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));

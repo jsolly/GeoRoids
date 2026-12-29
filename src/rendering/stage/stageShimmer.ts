@@ -43,12 +43,23 @@ float shimmerAt(vec2 uv, float time) {
       + 0.6 * sin(uv.y * ${glslFloat(WAVES.up[1])} + time * ${glslFloat(WAVES.rise[1])} - uv.x * ${glslFloat(WAVES.across[1])}));
 }`;
 
-/** The twin's shimmer: the box's rows, each slid aside as its middle is. */
+/**
+ * The twin's shimmer: the box's rows, each slid aside as its middle is. They are taken from one
+ * copy of the box, kept in `air`: a canvas drawn over itself is copied whole for every row.
+ */
 export function paintShimmer(
   ctx: CanvasRenderingContext2D,
   { x, y, width, height, strength, time }: StageShimmer,
-  dpr: number
+  dpr: number,
+  air: CanvasRenderingContext2D
 ): void {
+  // Whole device pixels, with room at the sides for the farthest slide.
+  const beside = Math.ceil(height * dpr * MOST * 2) + 2;
+  const fromX = Math.floor(x * dpr) - beside;
+  const fromY = Math.floor(y * dpr);
+  air.canvas.width = Math.ceil(width * dpr) + beside * 2;
+  air.canvas.height = Math.ceil(height * dpr) + 1;
+  air.drawImage(ctx.canvas, -fromX, -fromY);
   const row = 3;
   for (let at = 0; at + row <= height; at += row) {
     const v = (at + row / 2) / height;
@@ -59,9 +70,9 @@ export function paintShimmer(
     }
     const left = x + width / 2 - half;
     ctx.drawImage(
-      ctx.canvas,
-      (left + slide) * dpr,
-      (y + at) * dpr,
+      air.canvas,
+      (left + slide) * dpr - fromX,
+      (y + at) * dpr - fromY,
       half * 2 * dpr,
       row * dpr,
       left,

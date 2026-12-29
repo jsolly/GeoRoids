@@ -2,16 +2,20 @@ import type { Position } from '../../shared-types';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { collisionCourse } from '../rendering/collisionCourse';
 import { compassPoint, readCrewReadout } from '../rendering/hud/hudModel';
+import { formatRange } from '../rendering/hud/hudStyle';
+import { radarShown } from '../rendering/hud/minimap';
 import { localHit } from '../rendering/localHit';
 
-/** The canvas HUD's crash warning, crew roster and event line, in words, for the screen-reader readout. */
+/** The canvas HUD's crash warning, crew roster and world event, in words, for the screen-reader readout. */
 export interface HudReadoutView {
   /** The blow the HUD is calling, where from and what it would take: `Collision course from the south-west, 250 ore at risk`. */
   readonly incoming: string | null;
   /** What the last blow took, for as long as its figure stays up: `Lost 250 ore`. */
   readonly loss: string | null;
-  /** The world event the event line counts down, such as `Meteor shower ends in 29s`. */
+  /** The world event being counted down, such as `Meteor shower ends in 29s`. */
   readonly hazard: string | null;
+  /** What the radar has marked, such as `Radar 500 m: 4 rocks, 3 on screen`. */
+  readonly radar: string | null;
   /** Each crewmate nearest first, such as `Ash, pink, hull 93%, 600 m north-east`. */
   readonly crewmates: readonly string[];
 }
@@ -20,6 +24,7 @@ const NO_READOUT: HudReadoutView = Object.freeze({
   incoming: null,
   loss: null,
   hazard: null,
+  radar: null,
   crewmates: Object.freeze([]),
 });
 
@@ -52,6 +57,14 @@ function readLoss(now: number): string | null {
   return lost.length > 0 ? `Lost ${lost.join(' and ')}` : null;
 }
 
+function readRadar(): string | null {
+  const { range, rocks, onScreen } = radarShown();
+  if (range === 0) {
+    return null;
+  }
+  return `Radar ${formatRange(range)}: ${rocks} ${rocks === 1 ? 'rock' : 'rocks'}, ${onScreen} on screen`;
+}
+
 /**
  * Reads the readout from the same model the HUD paints. The presentation samples it at most ten
  * times a second and republishes only when a word changes, so the DOM never churns per frame.
@@ -71,6 +84,7 @@ export function readHudReadout(): HudReadoutView {
     incoming: readIncoming(pilot.ship.position),
     loss: readLoss(performance.now()),
     hazard,
+    radar: readRadar(),
     crewmates: Object.freeze(crewmates),
   });
 }

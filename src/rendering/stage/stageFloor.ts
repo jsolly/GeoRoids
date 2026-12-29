@@ -107,7 +107,7 @@ export const FLOOR_INK = {
 
 export const CHANNELS = [0, 1, 2] as const;
 
-const lightSample: FloorLightSample = { gain: 0, tint: [0, 0, 0], ground: [0, 0, 0], shade: 0 };
+const lightSample: FloorLightSample = { gain: 0, tint: [0, 0, 0], shade: 0 };
 
 /**
  * The ink of one floor contour at plane point (x, y): its level's play ink

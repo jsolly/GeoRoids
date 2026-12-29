@@ -105,6 +105,19 @@ export async function crewmateOverWire(
 }
 
 /**
+ * Waits as a pilot does until the title has drawn the ship it launches. That picture loads in its
+ * own time and the title draws on its page's frames, so the page plays until it is up; the world
+ * waits, and only the test's own limit bounds a ship that never comes.
+ */
+export async function titleShipDrawn(page: Page): Promise<void> {
+  const title = new Frames([page]);
+  const drawn = page.locator('#title-stage[data-painted]');
+  while ((await drawn.count()) === 0) {
+    await title.play(1);
+  }
+}
+
+/**
  * Types a pilot name on the start screen and flies in, skipping the title's launch. Any key skips
  * the launch once play has started under it; S, the brake, also hands the pilot their parked ship,
  * and neither fires (Space fires on its release) nor steers it. The playfield shows only once the server
@@ -321,6 +334,39 @@ export async function closeHangar(page: Page, frames: Frames): Promise<void> {
   await frames.act(() => page.locator('#hangar-close').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(async () => !(await hangar.isVisible()), 'the hangar closes', HANGAR_FRAMES);
+}
+
+/**
+ * Plays on until the open hangar has its ship ready, then waits for the bay doors to slide clear of
+ * it. The ship's parts load and the graphics card draws each of them first, so no count of frames
+ * bounds the first wait; the doors slide without the game's frames.
+ */
+export async function bayOpens(page: Page, frames: Frames): Promise<void> {
+  const stage = page.locator('#hangar-dialog .hangar-stage');
+  const rollingOut = stage.getByText('Rolling out');
+  const hung = Date.now() + HANG_GUARD_MS;
+  while ((await rollingOut.count()) > 0) {
+    if (Date.now() > hung) {
+      throw new Error('Timed out: the ship rolls out in the hangar');
+    }
+    await frames.play(2);
+  }
+  await page.waitForFunction(
+    () => {
+      const bay = document.querySelector('#hangar-dialog .hangar-stage')?.getBoundingClientRect();
+      const doors = [...document.querySelectorAll('#hangar-dialog .door')];
+      return (
+        bay !== undefined &&
+        doors.length === 2 &&
+        doors.every((door) => {
+          const { left, right } = door.getBoundingClientRect();
+          return right <= bay.left || left >= bay.right;
+        })
+      );
+    },
+    undefined,
+    { polling: 50, timeout: HANG_GUARD_MS }
+  );
 }
 
 /** A ship's latest pose in the frames a page received. */
@@ -635,6 +681,11 @@ export function headingSteps(headings: readonly number[]): number[] {
  */
 export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
+}
+
+/** What the radar has marked, such as `Radar 1.0 km: 5 rocks, 3 on screen`. */
+export async function radarReadout(page: Page): Promise<string> {
+  return (await page.locator('#radar-readout').textContent()) ?? '';
 }
 
 /** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */

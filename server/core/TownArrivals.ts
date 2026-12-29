@@ -1,4 +1,4 @@
-import { TOWN_SPAWN_RADIUS } from '../../shared/furnaces';
+import { DOCK_ARM, TOWN_SPAWN_RADIUS, townDockArms } from '../../shared/furnaces';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import type { Position } from '../../shared-types';
 import type { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
@@ -24,14 +24,18 @@ const RING_PLACES = 96;
 interface TownArrivalInputs {
   readonly actors: () => readonly GameEntity[];
   readonly rocks: () => Pick<AsteroidSpatialIndex, 'visitNear'>;
+  /** The settlement's level, which sets how many docking arms cross the ring. */
+  readonly level: () => number;
 }
 
 /**
  * Finds a ship arriving on the town ring a place clear of every other ship and of the rocks there,
- * at that moment and wherever they fly or drift while the pilot flies in and looks round. The search is fixed for a given world: the wanted place, then outward along the
- * ring to both sides in turn, so an arrival that is already clear stays put, and no arrival draws
- * from the world's random stream. With no clear place on the ring it takes the roomiest one. It
- * reads only the rocks around the ring, never the whole belt.
+ * at that moment and wherever they fly or drift while the pilot flies in and looks round, and beside
+ * Town Square's docking arms, not on top of one. The search is fixed for a given world: the wanted
+ * place, then outward along the ring to both sides in turn, so an arrival that is already clear
+ * stays put, and no arrival draws from the world's random stream. Where the arms stand too close
+ * for a hull between them, it takes the clear place farthest from any; with no clear place on the
+ * ring, the roomiest one. It reads only the rocks around the ring, never the whole belt.
  */
 export class TownArrivals {
   constructor(private readonly inputs: TownArrivalInputs) {}
@@ -41,19 +45,24 @@ export class TownArrivals {
     const hull = hullRadiusForKit(ship.kitId);
     const obstacles = this.obstacles(ship, hull);
     const wanted = Math.atan2(ship.position.y, ship.position.x);
+    const arms = townDockArms(this.inputs.level()).count;
+    const merit = (at: Position) => {
+      const room = Math.min(1, roomAt(at, hull, obstacles));
+      return room < 1 ? room : 1 + besideArms(at, hull, arms);
+    };
     let best = ship.position;
-    let bestRoom = roomAt(best, hull, obstacles);
-    for (let place = 1; place < RING_PLACES && bestRoom < 1; place++) {
+    let bestMerit = merit(best);
+    for (let place = 1; place < RING_PLACES && bestMerit < 2; place++) {
       const steps = place % 2 === 1 ? (place + 1) / 2 : -place / 2;
       const angle = wanted + (steps * Math.PI * 2) / RING_PLACES;
       const candidate = {
         x: Math.cos(angle) * TOWN_SPAWN_RADIUS,
         y: Math.sin(angle) * TOWN_SPAWN_RADIUS,
       };
-      const room = roomAt(candidate, hull, obstacles);
-      if (room > bestRoom) {
+      const candidateMerit = merit(candidate);
+      if (candidateMerit > bestMerit) {
         best = candidate;
-        bestRoom = room;
+        bestMerit = candidateMerit;
       }
     }
     ship.position = best;
@@ -108,8 +117,16 @@ function roomAt(at: Position, hull: number, obstacles: readonly Obstacle[]): num
     const run = drift.x * drift.x + drift.y * drift.y;
     const nearest = run > 0 ? Math.max(0, Math.min(1, (x * drift.x + y * drift.y) / run)) : 0;
     const distance = Math.hypot(x - drift.x * nearest, y - drift.y * nearest);
-
     room = Math.min(room, (distance - obstacle.radius - hull) / obstacle.gap);
   }
   return room;
+}
+
+/** How far a hull on the ring stands off the nearest of `arms` docking arms: 1 clears it, 0 is square on it. */
+function besideArms(at: Position, hull: number, arms: number): number {
+  const spacing = (Math.PI * 2) / arms;
+  const angle = Math.atan2(at.y, at.x);
+  const off = Math.abs(angle - Math.round(angle / spacing) * spacing);
+  const aside = off < Math.PI / 2 ? TOWN_SPAWN_RADIUS * Math.sin(off) : TOWN_SPAWN_RADIUS;
+  return Math.min(1, aside / (hull + DOCK_ARM.width / 2));
 }

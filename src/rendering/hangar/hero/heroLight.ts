@@ -362,6 +362,8 @@ export const HERO_LIGHT = {
   /** Under a fierce coloured light crew paint keeps this much of its own hue, and takes the light's at its edges instead. */
   trueHue: 0.86,
   warmedEdge: 0.5,
+  /** Creases go flat once they are this many to a pixel, from the first to the last, or far foil sparkles. */
+  creaseFine: [0.25, 0.8] as const,
   /** Width of one tow of carbon twill. */
   weave: 0.0065,
   /** Dirt settles where air and hands do not reach: how dark, in a corner shut in on all sides. */
@@ -938,9 +940,13 @@ export function shadeHero(
     const z = p[2] * 1.05 + p[0] * 0.33 - p[1] * 0.48;
     const crushed: Rgb = [0, 0, 0];
     for (const [per, depth] of L.creases) {
+      const seen = 1 - smooth(...L.creaseFine, s.pixel * per);
+      if (seen <= 0) {
+        break;
+      }
       const climb = creased(x * per + depth * 50, y * per, z * per);
       for (const c of C) {
-        crushed[c] += climb[c] * depth;
+        crushed[c] += climb[c] * depth * seen;
       }
     }
     for (const c of C) {
@@ -1499,11 +1505,19 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
       dot(p, vec3(0.62, 0.41, -0.3)),
       dot(p, vec3(-0.55, 1.12, 0.37)),
       dot(p, vec3(0.33, -0.48, 1.05)));
-    vec3 crease = ${L.creases
-      .map(
-        ([per, depth]) => `creased(q * ${g(per)} + vec3(${g(depth * 50)}, 0.0, 0.0)) * ${g(depth)}`
-      )
-      .join('\n      + ')};
+    vec3 crease = vec3(0.0);
+    float seen;
+${L.creases
+  .map(
+    ([
+      per,
+      depth,
+    ]) => `    seen = 1.0 - smoothstep(${g(L.creaseFine[0])}, ${g(L.creaseFine[1])}, pixel * ${g(per)});
+    if (seen > 0.0) {
+      crease += creased(q * ${g(per)} + vec3(${g(depth * 50)}, 0.0, 0.0)) * ${g(depth)} * seen;
+    }`
+  )
+  .join('\n')}
     relief += crease - n * dot(crease, n);
   }
   if (material == ${HERO.cloth}) {

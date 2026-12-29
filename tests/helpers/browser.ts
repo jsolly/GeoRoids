@@ -288,7 +288,7 @@ interface SteppedWorld {
  * page's key or pose, in what order, and which page frame shows a world frame, is the same on
  * every run.
  *
- * With `ticksPerPaint` over 1 the pages paint only every that many frames, as a slower device does,
+ * With `perPicture` over 1 the pages paint only every that many frames, as a slower device does,
  * while the clock and the world still pass every one of them. It is for a scenario of a long drawn
  * sequence, whose length is fixed in seconds and whose every painted frame is dear.
  */
@@ -298,7 +298,8 @@ export class Frames {
   constructor(
     private readonly pages: readonly Page[],
     private readonly world?: SteppedWorld,
-    private readonly ticksPerPaint = 1
+    /** World frames to each picture the pages draw: 2 is a device that draws 30 a second. */
+    private readonly perPicture = 1
   ) {}
 
   /**
@@ -315,28 +316,28 @@ export class Frames {
 
   /** Plays exactly `count` 60 Hz frames on every page and in the world, in whole paints. */
   async play(count: number): Promise<void> {
-    const { world, ticksPerPaint } = this;
-    if (count % ticksPerPaint !== 0) {
-      throw new Error(`${count} frames are not whole paints of ${ticksPerPaint}`);
+    if (count % this.perPicture !== 0) {
+      throw new Error(`${count} frames are no whole number of pictures of ${this.perPicture}`);
     }
+    const world = this.world;
     if (world !== undefined) {
       // What the server sent between calls (a later pilot's join broadcast) lands first.
       await this.settle(world);
     }
-    for (let frame = 0; frame < count; frame += ticksPerPaint) {
+    for (let frame = 0; frame < count; frame += this.perPicture) {
       // Whole milliseconds that never drift from the world's 60 Hz ticks.
       const before = Math.round((this.played * 1000) / GAME.FPS);
-      this.played += ticksPerPaint;
+      this.played += this.perPicture;
       const ms = Math.round((this.played * 1000) / GAME.FPS) - before;
       for (const page of this.pages) {
-        // `fastForward` paints once however much time it passes; `runFor` paints every 16 ms of it.
-        await (ticksPerPaint === 1 ? page.clock.runFor(ms) : page.clock.fastForward(ms));
+        // A jump wakes the page once however long it is, so it draws one picture.
+        await (this.perPicture === 1 ? page.clock.runFor(ms) : page.clock.fastForward(ms));
         if (world !== undefined) {
           await this.settle(world);
         }
       }
       if (world !== undefined) {
-        world.step(ticksPerPaint);
+        world.step(this.perPicture);
         await this.settle(world);
       }
     }

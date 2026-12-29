@@ -101,6 +101,27 @@ test('Four pilots whose pages ask for the same spot, where a boulder lies, all a
   expect(touching).toEqual([]);
 });
 
+test('A Scout and a Hauler whose pages ask for a spot on one of Town Square’s docking arms land beside it, on open floor', async () => {
+  const world = await testWorld({ seed: 71, scene: { pilots: [], rocks: [] } });
+  // A young settlement's four arms run out from the deck due east, south, west and north.
+  const armWidth = 34;
+  for (const [name, kit, spot] of [
+    ['Ada', 'scout', { x: TOWN_SPAWN_RADIUS, y: 0 }],
+    ['Bo', 'hauler', { x: 0, y: -TOWN_SPAWN_RADIUS }],
+  ] as const) {
+    const pilot = await world.join(name, kit, createGuestKey(), createPageSessionId(), spot);
+    const { state } = await pilot.frame();
+    const ship = state.entities.find((entity) => entity.id === pilot.id);
+    if (!ship) {
+      throw new Error(`${name} does not see their own ship`);
+    }
+    const { x, y } = ship.position;
+    expect(Math.min(Math.abs(x), Math.abs(y))).toBeGreaterThan(
+      hullRadiusForKit(kit) + armWidth / 2 - 1e-6
+    );
+  }
+});
+
 test('A pilot arrives off the path of a boulder drifting toward the spot their page asks for, which passes them by', async () => {
   const spot = { x: TOWN_SPAWN_RADIUS, y: 0 };
   const world = await testWorld({

@@ -77,6 +77,8 @@ export interface StagePart extends HeroShape {
 
 export interface HangarModel {
   readonly parts: readonly StagePart[];
+  /** The parts that shade the rest: all but what sits behind the glass. */
+  readonly shading: readonly StagePart[];
   /** Contact shadow of the whole model with every part seated. */
   readonly whole: OcclusionGrid;
 }
@@ -447,7 +449,15 @@ export function buildHangarModel(
   const parts = kitId === 'scout' ? scoutParts(loadout) : haulerParts(loadout, utility);
   parts.sort((a, b) => slots.indexOf(a.slot) - slots.indexOf(b.slot));
   // The crew sit inside the hull: the shadow baked into them already has it over them.
-  return { parts, whole: occlusionGrid(parts.filter(({ slot }) => !INSIDE.has(slot))) };
+  const shading = parts.filter(({ slot }) => !INSIDE.has(slot));
+  return {
+    parts,
+    shading,
+    /** Worked out when first asked for: the stage does it in steps, ahead of its first picture. */
+    get whole() {
+      return occlusionGrid(shading);
+    },
+  };
 }
 const INSIDE: ReadonlySet<StageSlot> = new Set(['crew', 'canopy']);
 
@@ -476,7 +486,7 @@ function display(
       () => s.within({ turn: [turn, 0, 0] }, () => build(s))
     )
   );
-  return { parts: [made], whole: occlusionGrid([made]) };
+  return { parts: [made], shading: [made], whole: occlusionGrid([made]) };
 }
 
 /** The bay's drone, built round its own origin: the stage flies it. */

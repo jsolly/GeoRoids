@@ -72,7 +72,9 @@ async function load(context: BaseAudioContext, id: AssetId): Promise<DecodedAsse
             loop: { start: LOOP_PAD_SECONDS, end: LOOP_PAD_SECONDS + spec.seconds },
           }
         : { buffers, starts: buffers.map(onsetSeconds) };
-    ready.set(id, decoded);
+    if (pending.has(id)) {
+      ready.set(id, decoded);
+    }
     return decoded;
   } catch (error: unknown) {
     if (owner === context) {
@@ -106,6 +108,12 @@ export function requestAsset(context: BaseAudioContext, id: AssetId): Promise<De
 /** A decoded asset, only if it already belongs to this context. Never starts a load. */
 export function readyAsset(context: BaseAudioContext, id: AssetId): DecodedAsset | undefined {
   return owner === context ? ready.get(id) : undefined;
+}
+
+/** Let a large asset go once it is no longer near use; asking for it again loads it afresh. */
+export function releaseAsset(id: AssetId): void {
+  pending.delete(id);
+  ready.delete(id);
 }
 
 /** Forget every buffer of a retired context; late decodes are discarded. */

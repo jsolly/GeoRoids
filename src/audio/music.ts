@@ -76,7 +76,7 @@ import { planBoundPlayback } from './spatialAudio';
 const SECTION_LEVEL: Record<ScoreSection, number> = {
   explore: 0.34,
   home: 0.36,
-  work: 0.39,
+  work: 0.38,
   haul: 0.33,
   danger: 0.6,
 };
@@ -87,7 +87,7 @@ const SECTION_LEVEL: Record<ScoreSection, number> = {
 const KIT_LEAN: Record<ScoreSection, number> = {
   explore: 1.3,
   home: 1.2,
-  work: 2.4,
+  work: 2.6,
   haul: 1.5,
   danger: 1.5,
 };

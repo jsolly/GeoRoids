@@ -367,86 +367,86 @@
     },
     {
       "path": "/audio/music/score-work-bed-1.mp3",
-      "sha256": "9bc5481e6b3dd6a78670ce96930abe66a43c999ddfd21da19afb578441076cf1",
-      "bytes": 205308,
-      "key": "sha256/9bc5481e6b3dd6a78670ce96930abe66a43c999ddfd21da19afb578441076cf1/audio/music/score-work-bed-1.mp3",
+      "sha256": "1367f808abf1c4e2acf3b1ad638ec0179bf48e742ad069a28c0a51418deb2797",
+      "bytes": 204372,
+      "key": "sha256/1367f808abf1c4e2acf3b1ad638ec0179bf48e742ad069a28c0a51418deb2797/audio/music/score-work-bed-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-bed-2.mp3",
-      "sha256": "3f25dd76c4ba12a4cb8e828126a340c9124bb085df797b6b3bb08fe88d4d50bb",
-      "bytes": 205236,
-      "key": "sha256/3f25dd76c4ba12a4cb8e828126a340c9124bb085df797b6b3bb08fe88d4d50bb/audio/music/score-work-bed-2.mp3",
+      "sha256": "3b2a05304093948a8a902bc9e461a0b6139cc661d35d5e0ddf246832b57d41c5",
+      "bytes": 204480,
+      "key": "sha256/3b2a05304093948a8a902bc9e461a0b6139cc661d35d5e0ddf246832b57d41c5/audio/music/score-work-bed-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-bed-3.mp3",
-      "sha256": "efd60cace9e7c9d8e20775dcbfeb7fcf7b59e5cffc4b2a9aef84b9ddfb12b7a8",
-      "bytes": 211932,
-      "key": "sha256/efd60cace9e7c9d8e20775dcbfeb7fcf7b59e5cffc4b2a9aef84b9ddfb12b7a8/audio/music/score-work-bed-3.mp3",
+      "sha256": "f838a4db32d4dbce3c2c6a453723946c8563f958e887dd69522da4d5bd8d630e",
+      "bytes": 211176,
+      "key": "sha256/f838a4db32d4dbce3c2c6a453723946c8563f958e887dd69522da4d5bd8d630e/audio/music/score-work-bed-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-bed-4.mp3",
-      "sha256": "b45f7dfe043e4f603364296591666e93e97cde853db88c3904c732b560b17655",
-      "bytes": 209448,
-      "key": "sha256/b45f7dfe043e4f603364296591666e93e97cde853db88c3904c732b560b17655/audio/music/score-work-bed-4.mp3",
+      "sha256": "54b80884cb9db586bad12d055fcc152c28b912069787c9b10a858bc42462d234",
+      "bytes": 208620,
+      "key": "sha256/54b80884cb9db586bad12d055fcc152c28b912069787c9b10a858bc42462d234/audio/music/score-work-bed-4.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-kit-1.mp3",
-      "sha256": "255fa23ab61967b274dba02e55ddd09fa95627d568edc15d8ad8af37ff3ab2c0",
-      "bytes": 140976,
-      "key": "sha256/255fa23ab61967b274dba02e55ddd09fa95627d568edc15d8ad8af37ff3ab2c0/audio/music/score-work-kit-1.mp3",
+      "sha256": "25f91bc168ff70d0358baa706a7f5d24f62dde2395411a626429aa180b9aaca2",
+      "bytes": 145296,
+      "key": "sha256/25f91bc168ff70d0358baa706a7f5d24f62dde2395411a626429aa180b9aaca2/audio/music/score-work-kit-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-kit-2.mp3",
-      "sha256": "2691e215f16927961572ceb892d84890681091ba7dc966948a16da2f931e4e5e",
-      "bytes": 140148,
-      "key": "sha256/2691e215f16927961572ceb892d84890681091ba7dc966948a16da2f931e4e5e/audio/music/score-work-kit-2.mp3",
+      "sha256": "8561fd32b53c2e81f3c9a777862beb3617d3539c4332eae0cdd0de88de612a4f",
+      "bytes": 144936,
+      "key": "sha256/8561fd32b53c2e81f3c9a777862beb3617d3539c4332eae0cdd0de88de612a4f/audio/music/score-work-kit-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-kit-3.mp3",
-      "sha256": "1776e88512b20a405d327a3897b3c87cf9b0a925eb3994e5b6cc3e758f86df8c",
-      "bytes": 144252,
-      "key": "sha256/1776e88512b20a405d327a3897b3c87cf9b0a925eb3994e5b6cc3e758f86df8c/audio/music/score-work-kit-3.mp3",
+      "sha256": "fcfe440abda7f23bd43317c11026effbad3b769b03fb940a79a17aabbc07a88e",
+      "bytes": 147852,
+      "key": "sha256/fcfe440abda7f23bd43317c11026effbad3b769b03fb940a79a17aabbc07a88e/audio/music/score-work-kit-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-kit-4.mp3",
-      "sha256": "ed0c170340e5774cfa51dba3b49e67390dab8bb43924dfdc890d16a2e42dc6b7",
-      "bytes": 142920,
-      "key": "sha256/ed0c170340e5774cfa51dba3b49e67390dab8bb43924dfdc890d16a2e42dc6b7/audio/music/score-work-kit-4.mp3",
+      "sha256": "0e170a25716684a29bcfe8a5f42bbcb4b0d86d257151037e4888a52da2b06535",
+      "bytes": 147096,
+      "key": "sha256/0e170a25716684a29bcfe8a5f42bbcb4b0d86d257151037e4888a52da2b06535/audio/music/score-work-kit-4.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-lift-1.mp3",
-      "sha256": "0684af4f54dd46b5a46bf996b85ebeb7f2129abc809bcb0a995b3acb68675a93",
-      "bytes": 239184,
-      "key": "sha256/0684af4f54dd46b5a46bf996b85ebeb7f2129abc809bcb0a995b3acb68675a93/audio/music/score-work-lift-1.mp3",
+      "sha256": "2a7b8ca8f50edffac1a6786e5325f9d67a50372cdd038636820bcb8b7724b237",
+      "bytes": 238572,
+      "key": "sha256/2a7b8ca8f50edffac1a6786e5325f9d67a50372cdd038636820bcb8b7724b237/audio/music/score-work-lift-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-lift-2.mp3",
-      "sha256": "f9979dbd3f8ee14b47e2959f19d778137b27c6875ee6377f7b8c62388ea9f0ef",
-      "bytes": 242352,
-      "key": "sha256/f9979dbd3f8ee14b47e2959f19d778137b27c6875ee6377f7b8c62388ea9f0ef/audio/music/score-work-lift-2.mp3",
+      "sha256": "ab86d0f6c21ef25b6b1d148c9af0e63e36addd55206dd463a2b5dcdd31ca9a58",
+      "bytes": 241884,
+      "key": "sha256/ab86d0f6c21ef25b6b1d148c9af0e63e36addd55206dd463a2b5dcdd31ca9a58/audio/music/score-work-lift-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-lift-3.mp3",
-      "sha256": "078c6c76d0eb3c28a144d794e9c02dc74e6cd9a64c9095f63bca70a94a8358b1",
-      "bytes": 240480,
-      "key": "sha256/078c6c76d0eb3c28a144d794e9c02dc74e6cd9a64c9095f63bca70a94a8358b1/audio/music/score-work-lift-3.mp3",
+      "sha256": "2246433e1228c73fa9ee1508177566152cc9e3b0f5d8bb9ab7c32a5b07fa4a27",
+      "bytes": 240336,
+      "key": "sha256/2246433e1228c73fa9ee1508177566152cc9e3b0f5d8bb9ab7c32a5b07fa4a27/audio/music/score-work-lift-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-work-lift-4.mp3",
-      "sha256": "f716ba02d8640800f91f7c750a27beb8c701afcd3b781c074337897af6cb42c1",
-      "bytes": 243000,
-      "key": "sha256/f716ba02d8640800f91f7c750a27beb8c701afcd3b781c074337897af6cb42c1/audio/music/score-work-lift-4.mp3",
+      "sha256": "7790b9da6d4069ed4e674112ac80035705e6c2a3e23a6f3573eb0c6488fdeecb",
+      "bytes": 242748,
+      "key": "sha256/7790b9da6d4069ed4e674112ac80035705e6c2a3e23a6f3573eb0c6488fdeecb/audio/music/score-work-lift-4.mp3",
       "contentType": "audio/mpeg"
     },
     {

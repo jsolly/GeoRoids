@@ -1227,7 +1227,7 @@ function work(p: number, seed: number): Layers {
     seed + 2,
     { late: 3, loose: 1 }
   );
-  drums(kit, WORK_KIT.hats, (rng) => hat(rng), 0.75, seed + 3, { loose: 1 });
+  drums(kit, WORK_KIT.hats, (rng) => hat(rng), 1.1, seed + 3, { loose: 1 });
   drums(kit, WORK_KIT.open, (rng) => hat(rng, true), 0.3, seed + 4, { late: 1 });
   toms(kit, seed + 10, 0.5);
   const bass = bus();

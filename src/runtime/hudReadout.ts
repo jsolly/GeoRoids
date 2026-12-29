@@ -1,6 +1,6 @@
 import type { Position } from '../../shared-types';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { collisionCourse } from '../rendering/collisionCourse';
+import { blowForecast } from '../rendering/blowForecast';
 import { compassPoint, readCrewReadout } from '../rendering/hud/hudModel';
 import { formatRange } from '../rendering/hud/hudStyle';
 import { radarShown } from '../rendering/hud/minimap';
@@ -29,7 +29,7 @@ const NO_READOUT: HudReadoutView = Object.freeze({
 });
 
 function readIncoming(ship: Position): string | null {
-  const threat = collisionCourse.imminent();
+  const threat = blowForecast.next();
   if (threat === undefined) {
     return null;
   }

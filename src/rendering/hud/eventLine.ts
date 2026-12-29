@@ -98,8 +98,8 @@ export function drawEventChip(
   ctx.save();
   ctx.globalAlpha = 1 - (1 - slideIn) ** 3;
   const beat = event.active ? 0.5 + 0.5 * Math.sin(now / 260) : 0;
-  paintPanel(ctx, rect, { rim: EVENT_INK, cut: height * 0.3, glass });
-  writeOn(glass, () => {
+  const face = paintPanel(ctx, rect, { rim: EVENT_INK, cut: height * 0.3, glass });
+  writeOn(ctx, glass, face, () => {
     const iconX = x + look.pad + look.icon;
     backIcon(ctx, iconX, cy, look.icon * 1.35);
     eventIcon(ctx, event.icon, iconX, cy, look.icon * (1 + 0.1 * beat), EVENT_INK);

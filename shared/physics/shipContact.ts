@@ -56,6 +56,14 @@ export const SHIP_CONTACT = {
    * (`hullShoulders`). A hull that rams one at rest square on still keeps two fifths of its speed.
    */
   SHOULDER_MASS_SHARE: 0.75,
+  /**
+   * Frames before the same two hulls bump again, or the same hull rams the same
+   * rock again. A pilot feels a kick only once the snapshot carrying it
+   * arrives, so the poses in flight still close on what they met; this keeps
+   * one meeting to one blow. A contact inside the window still pushes the rock
+   * (its pose renews the window), but deals no second damage or kick.
+   */
+  MEETING_FRAMES: 45,
 } as const;
 
 /**

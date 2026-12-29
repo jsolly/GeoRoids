@@ -701,12 +701,12 @@ export class GameController {
     this.networkManager.localCorrection.drawnInto(simulated, drawn);
     this.networkManager.motionDiagnostics.noteDrawn(drawn.x, drawn.y, simulated.x, simulated.y);
     if (drawn.x === simulated.x && drawn.y === simulated.y) {
-      drawGame(currPlayer, this.currRoidBelt, playersToRender);
+      drawGame(currPlayer, this.currRoidBelt, playersToRender, this.networkManager.rockMotion);
       return;
     }
     ship.position = { x: drawn.x, y: drawn.y };
     try {
-      drawGame(currPlayer, this.currRoidBelt, playersToRender);
+      drawGame(currPlayer, this.currRoidBelt, playersToRender, this.networkManager.rockMotion);
     } finally {
       ship.position = simulated;
     }

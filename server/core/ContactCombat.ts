@@ -38,15 +38,6 @@ import type { PoseKinematics } from './PlayerMotionService';
 import type { RockCourse } from './RockPasts';
 import type { AppliedAsteroidHit, CombatBroadcast, CombatSink, ContactCombatInputs } from './types';
 
-/**
- * Frames before the same two hulls bump again, or the same hull rams the same
- * rock again. A pilot feels a kick only once the snapshot carrying it
- * arrives, so the poses in flight still close on what they met; this keeps
- * one meeting to one blow. A contact inside the window still pushes the rock
- * (its pose renews the window), but deals no second damage or kick.
- */
-const BUMP_COOLDOWN_FRAMES = 45;
-
 /** Whether `actor`'s hull meets rocks now (`hullRams`). */
 function ramsRocks(actor: GameEntity): boolean {
   return hullRams({
@@ -58,7 +49,7 @@ function ramsRocks(actor: GameEntity): boolean {
 
 /**
  * One hull at one rock, from the first pose that shows them touching until none has for
- * `BUMP_COOLDOWN_FRAMES`. However often they touch meanwhile, one rock can only throw a hull so fast,
+ * `SHIP_CONTACT.MEETING_FRAMES`. However often they touch meanwhile, one rock can only throw a hull so fast,
  * and it is one ram.
  */
 interface Meeting {
@@ -627,18 +618,18 @@ export class ContactCombat {
    * Ship against ship: a gentle bump while two hulls close on each other, no
    * damage and no forced separation, so pilots parked together stay put. Each
    * hull's share reaches its pilot as a kick on the motion row; a pair bumps
-   * once per meeting (`BUMP_COOLDOWN_FRAMES`).
+   * once per meeting (`SHIP_CONTACT.MEETING_FRAMES`).
    */
   private resolveHullBumps(entities: GameEntity[]): void {
     const now = this.inputs.serverNow();
     const frame = this.inputs.frame();
     for (const [pair, at] of this.bumpedAt) {
-      if (frame - at >= BUMP_COOLDOWN_FRAMES) {
+      if (frame - at >= SHIP_CONTACT.MEETING_FRAMES) {
         this.bumpedAt.delete(pair);
       }
     }
     for (const [pair, { at }] of this.meetings) {
-      if (frame - at >= BUMP_COOLDOWN_FRAMES) {
+      if (frame - at >= SHIP_CONTACT.MEETING_FRAMES) {
         this.meetings.delete(pair);
       }
     }

@@ -557,6 +557,8 @@ export class RockMotion {
   private readonly poses = new SentPoses();
   /** Rocks the hull bounced off since the last pose. */
   private readonly bounces = new Set<string>();
+  /** The tick the hull last bounced off each rock it is still meeting. */
+  private readonly touchedAt = new Map<string, number>();
   private readonly replayPose = {
     position: { x: 0, y: 0 },
     velocity: { x: 0, y: 0 },
@@ -678,6 +680,23 @@ export class RockMotion {
     if (this.bounces.size < SHIP_CONTACT.MAX_BOUNCES) {
       this.bounces.add(id);
     }
+    for (const [touched, tick] of this.touchedAt) {
+      if (this.predictionTick - tick >= SHIP_CONTACT.MEETING_FRAMES) {
+        this.touchedAt.delete(touched);
+      }
+    }
+    this.touchedAt.set(id, this.predictionTick);
+  }
+
+  /**
+   * Whether a contact with rock `id` on the tick flown `frames` from now would belong to the ram under
+   * way, which the server has charged for already (`SHIP_CONTACT.MEETING_FRAMES`).
+   */
+  sameRam(id: string, frames: number): boolean {
+    const touched = this.touchedAt.get(id);
+    return (
+      touched !== undefined && this.predictionTick + frames - touched < SHIP_CONTACT.MEETING_FRAMES
+    );
   }
 
   /** The rocks bounced off since the last call, for the pose about to be sent. */
@@ -693,6 +712,7 @@ export class RockMotion {
     this.hullHistory.clear();
     this.poses.clear();
     this.bounces.clear();
+    this.touchedAt.clear();
     this.predictedRocks.length = 0;
     this.frame = undefined;
   }

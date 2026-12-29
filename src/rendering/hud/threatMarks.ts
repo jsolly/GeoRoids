@@ -1,6 +1,6 @@
 import type { Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
-import type { CollisionThreat } from '../collisionCourse';
+import type { Threat } from '../blowForecast';
 import { localHit } from '../localHit';
 import { holdEdge, panelCovering } from './edgeMarkers';
 import { type HudLabels, LABEL_RANK } from './hudLabels';
@@ -69,34 +69,29 @@ function rampInk(urgency: number): string {
 }
 
 /**
- * The one mark of a blow that is coming (`CollisionThreat.called`): the seconds left in a ring that
+ * The one mark of a blow that is coming (`BlowForecast`): the seconds left in a ring that
  * fills through cyan, yellow, orange and red, with an arrow at the body. It waits at the edge of the
  * screen or of the panel the body is behind, then rides in beside it, always off to one side of the
  * track, so it never covers the rock, its trail or its path. The tone climbs on the same clock.
  * What the blow would take blinks on the pilot panel's own bar, and how it ended is one word or one
- * figure at the ship.
+ * figure at the ship. A course that clears turns its mark teal as it goes.
  */
 export class ThreatMarks {
   private readonly marks = new Map<string, Mark>();
-  private readonly shown: CollisionThreat[] = [];
+  private readonly shown: Threat[] = [];
   private tonedAt = Number.NEGATIVE_INFINITY;
   private clearedAt = Number.NEGATIVE_INFINITY;
   private lastNow = Number.NaN;
 
   /** Sound the pips for `threat`, the soonest crash on course, if any. */
-  listen(
-    threat: CollisionThreat | undefined,
-    dodgedAt: number,
-    origin: Position,
-    now: number
-  ): void {
+  listen(threat: Threat | undefined, dodgedAt: number, origin: Position, now: number): void {
     if (dodgedAt > this.clearedAt) {
       this.clearedAt = dodgedAt;
       if (dodgedAt - localHit.at() >= HURT_MS) {
         playCue('threat-clear');
       }
     }
-    if (threat === undefined || threat.level < 0.5) {
+    if (threat === undefined || !threat.loud || threat.level < 0.5) {
       return;
     }
     const pace = threat.urgency ** 1.4;
@@ -123,7 +118,7 @@ export class ThreatMarks {
    */
   place(
     labels: HudLabels,
-    threats: readonly CollisionThreat[],
+    threats: readonly Threat[],
     project: WorldToScreen,
     origin: Position,
     /** HUD units per world unit. */
@@ -147,7 +142,7 @@ export class ThreatMarks {
     const most = compact ? MOST.phone : MOST.desktop;
     const taken: { x: number; y: number }[] = [];
     for (const threat of threats) {
-      if (!threat.called || this.shown.length >= most) {
+      if (this.shown.length >= most) {
         continue;
       }
       project(screen, threat.position);
@@ -262,7 +257,7 @@ export class ThreatMarks {
       if (mark === undefined) {
         continue;
       }
-      const ink = rampInk(threat.urgency);
+      const ink = threat.cleared ? HUD_INK.local : rampInk(threat.urgency);
       // The soonest one beats with the tone.
       const beat = index === 0 ? Math.max(0, 1 - (now - this.tonedAt) / 200) : 0;
       ctx.save();

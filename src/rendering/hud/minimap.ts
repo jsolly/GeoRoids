@@ -9,7 +9,7 @@ import type { Ship } from '../../entities/ship/Ship';
 import { fallingMeteors } from '../../network/meteorField';
 import { getWorldExploration, worldFurnaces } from '../../network/worldExploration';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
-import { collisionCourse } from '../collisionCourse';
+import { blowForecast } from '../blowForecast';
 import { vividCallsign } from '../crewCallsigns';
 import type { HudLayout } from './hudLayout';
 import { HULL_FAILING, type HudMarker } from './hudModel';
@@ -121,11 +121,11 @@ function readThreats(center: Position, worldRadius: number, merge: number, cap: 
     add(
       meteor.position,
       worldRadius * METEOR_WARNING_REACH,
-      collisionCourse.threat(meteor.id) !== undefined
+      blowForecast.threat(meteor.id) !== undefined
     );
   }
-  for (const threat of collisionCourse.threats()) {
-    if (threat.kind === 'rock' && threat.called) {
+  for (const threat of blowForecast.threats()) {
+    if (threat.kind === 'rock' && !threat.cleared) {
       add(threat.position, worldRadius, true, threat.id);
     }
   }

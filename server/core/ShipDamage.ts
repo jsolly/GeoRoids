@@ -2,6 +2,7 @@ import { logger } from '../../setup/serverLogger';
 import { isCombatantImmune, isWorldHazard } from '../../shared/combat';
 import { calculateHealthRegenDelayFrames } from '../../shared/constants/health';
 import { ECONOMY } from '../../shared/economy';
+import { shareBlow } from '../../shared/shipDamage';
 import { GROWTH } from '../../shared/shipGrowth';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { captureDiagnosticActorState } from '../../shared/stateDiagnostics';
@@ -47,14 +48,13 @@ export class ShipDamage {
     }
     this.inputs.rescue.cancel(existing.id);
     const healthBefore = existing.health;
-    const spilled = Math.min(existing.cargo, Math.ceil(damage * ECONOMY.cargoPointsPerHp));
+    const { ore: spilled, hull: hullDamage } = shareBlow(damage, existing.cargo);
     if (spilled > 0) {
       existing.cargo -= spilled;
       this.spillCargo(existing, spilled);
       existing.healthRegenTimer = calculateHealthRegenDelayFrames();
       this.inputs.ledger.capture(existing.id);
     }
-    const hullDamage = Math.max(0, damage - spilled / ECONOMY.cargoPointsPerHp);
     const damaged = this.inputs.actors.damageEntity(targetId, hullDamage);
     if (!damaged) {
       return { applied: false, isDestroyed: false };

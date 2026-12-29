@@ -17,16 +17,17 @@ import type { Ship } from '../entities/ship/Ship';
 import { drawHaulerHarpoonRelative, drawShipAtPosition } from '../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../entities/ship/shipUtils';
 import { fallingMeteors, lastMeteorLanding } from '../network/meteorField';
+import type { RockMotion } from '../network/prediction/rockMotion';
 import { getWorldCampaign } from '../network/worldCampaign';
 import { getWorldExploration, getWorldRemains, worldFurnaces } from '../network/worldExploration';
 import { getContourBridges } from '../physics/terrain/contourBridgeSession';
 import { getRolyPolys } from '../physics/terrain/rolyPolySession';
 import { getSpiderField } from '../physics/terrain/spiderSession';
 import { drawBeltEncounters, getBeltRecovery } from './beltRenderer';
+import { blowForecast } from './blowForecast';
 import { drawCampaign } from './campaignRenderer';
 import { canvasManager } from './canvasSurface';
 import { drawCargoOffloads } from './cargoOffloadRenderer';
-import { collisionCourse } from './collisionCourse';
 import { drawContourBridges } from './contourBridgeRenderer';
 import { drawContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
@@ -88,7 +89,7 @@ export function presentRockImpacts(impacts: readonly ImpactEvent[]): void {
 /** Forget remembered health and explosions when the game session ends. */
 export function resetWorldScene(): void {
   sceneBuilder.reset();
-  collisionCourse.reset();
+  blowForecast.reset();
   localHit.reset();
   resetHud();
   clearAsteroidLatches();
@@ -144,7 +145,7 @@ function presentWorldScene(
     loot,
     pickups: satellitePickups,
     meteors: fallingMeteors(),
-    threats: collisionCourse.threats(),
+    threats: blowForecast.threats(),
     contourFocus,
     dtMs,
     nowMs: now,
@@ -246,7 +247,13 @@ function drawWorldLayers(
   drawHeadingCue(ctx, currShip);
 }
 
-export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers: Player[]): void {
+export function drawGame(
+  currPlayer: Player,
+  currRoidBelt: RoidBelt,
+  allPlayers: Player[],
+  /** How the rocks round the hull move, for the blows ahead of it. */
+  rocks: RockMotion
+): void {
   const currShip = currPlayer.ship;
   const ctx = canvasManager.getContext();
   const canvas = canvasManager.getCanvas();
@@ -262,7 +269,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
   const roids = currRoidBelt.getRoids();
   const loot = LootField.getInstance().getAll();
   const satellitePickups = SatellitePickupManager.getInstance().getAll();
-  collisionCourse.observe(currPlayer, roids, now);
+  blowForecast.observe(currPlayer, rocks, fallingMeteors(), now);
   localHit.observe(currPlayer, now);
   const localId = currPlayer.id;
   const navigable = !currShip.exploding && currShip.health > 0 && !currShip.furnaceTransit;

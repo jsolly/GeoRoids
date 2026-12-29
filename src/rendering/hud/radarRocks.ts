@@ -26,6 +26,12 @@ const DOT = {
   desktop: { least: 1.6, perUnit: 0.026, most: 4.2 },
   phone: { least: 1.3, perUnit: 0.02, most: 3.2 },
 } as const;
+/** A phone's dial shows every plain rock up to this range, in world units, and at twice it far fewer. */
+const THIN_FROM = 500;
+/** The share of plain rocks left out at the rim of a crowded dial that wide, falling to none at its middle. */
+const THINNED = 0.9;
+/** A phone's dial reads easily up to the first of these many rocks, and is crowded from the second. */
+const CROWD = { from: 14, full: 40 } as const;
 /** Dots with less than this between them run together into one patch. */
 const TOUCHING_PX = 0.8;
 /** The minerals' inks a shade deeper: a few pixels of the pale ones all read as white. */
@@ -107,7 +113,8 @@ interface RadarCount {
  * in range or not, is a small flat dot in its mineral's color at two fifths of its strength, sized by
  * the rock; dots that touch run together into one patch in the color most of it has. Full color is
  * kept for the ore the crew's goal asks for, and for the few scanned deposits most worth flying to,
- * which wear a gem. A rock near a first-tier mark steps aside to the rim of its clearing, so nothing
+ * which wear a gem. A phone's dial has room for fewer: zoomed out over a crowded field, plain rocks off
+ * the screen thin out toward its rim. A rock near a first-tier mark steps aside to the rim of its clearing, so nothing
  * on screen is ever missing from the dial.
  */
 export class RadarRocks {
@@ -145,6 +152,7 @@ export class RadarRocks {
     const size = DOT[view.compact ? 'phone' : 'desktop'];
     const count: RadarCount = { rocks: 0, onScreen: 0 };
     const cut: Array<Dot & { material: AsteroidMaterial }> = [];
+    const thin = view.compact ? THINNED * crowding(roids, view) : 0;
     for (const roid of roids) {
       if (!(roid.health > 0) || !isAsteroidLit(roid)) {
         continue;
@@ -153,6 +161,17 @@ export class RadarRocks {
       const dx = roid.position.x - view.center.x;
       const dy = roid.position.y - view.center.y;
       if (!seen && Math.hypot(dx, dy) > view.worldRadius) {
+        continue;
+      }
+      const plain = !(
+        seen ||
+        this.gems.has(roid.id) ||
+        view.called.has(roid.id) ||
+        roid.surge === true ||
+        roid.probe ||
+        (view.wanted !== null && roid.material === view.wanted)
+      );
+      if (plain && lot(roid.id) > 1 - (thin * Math.hypot(dx, dy)) / view.worldRadius) {
         continue;
       }
       count.rocks += 1;
@@ -262,6 +281,29 @@ export class RadarRocks {
     }
     return { roid, material, score, worth };
   }
+}
+
+/** 0..1 how much too full a phone's dial would be with a dot for every rock in its range. */
+function crowding(roids: readonly Roid[], { center, worldRadius }: RockView): number {
+  const zoomedOut = Math.max(0, Math.min(1, worldRadius / THIN_FROM - 1));
+  if (zoomedOut === 0) {
+    return 0;
+  }
+  let inRange = 0;
+  for (const { position } of roids) {
+    inRange += Math.hypot(position.x - center.x, position.y - center.y) <= worldRadius ? 1 : 0;
+  }
+  const over = (inRange - CROWD.from) / (CROWD.full - CROWD.from);
+  return zoomedOut * Math.max(0, Math.min(1, over));
+}
+
+/** A rock's own lot, 0..1, the same every frame: which of the plain ones a crowded dial leaves out. */
+function lot(id: string): number {
+  let sum = 7;
+  for (let index = 0; index < id.length; index++) {
+    sum = (sum * 31 + id.charCodeAt(index)) % 9973;
+  }
+  return sum / 9973;
 }
 
 function onScreen({ position: { x, y }, r }: Roid, screen: RadarBounds): boolean {

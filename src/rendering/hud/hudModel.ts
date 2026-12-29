@@ -17,6 +17,7 @@ import { getSettlement, worldFurnaces } from '../../network/worldExploration';
 import { crewCallsigns } from '../crewCallsigns';
 import { type CrewReturn, crewLosses, destroyed } from '../crewLosses';
 import { HULL_CRITICAL } from '../localHit';
+import { CREW_WORK_WORDS, type CrewWork, crewWork } from './crewWork';
 import { formatClock, formatRange, HUD_INK } from './hudStyle';
 
 /**
@@ -71,7 +72,13 @@ export interface HudCrewMember {
   name: string;
   color: string;
   you: boolean;
+  /** 0..1 of the hull left, in the whole points every figure of it is written in. */
   health: number;
+  /** The same as a whole percentage: the one number the roster, the tag and the edge marker print. */
+  percent: number;
+  kitId: ShipKitId;
+  /** What they are busy with, or null while they only fly. */
+  work: CrewWork | null;
   /** Out of hull but waiting for a crew rescue; never also `dead`. */
   downed: boolean;
   /** Out of the world until they respawn: no hull, no rescue and nowhere to fly to. */
@@ -105,8 +112,11 @@ export interface HudMarker {
   position: Position;
   /** Whose it is, so a mark at the screen's edge can carry its first letters. */
   name: string;
-  /** 0..1 of a partner's hull left. */
+  /** 0..1 of a partner's hull left, and the same as the percentage every mark prints. */
   health: number;
+  percent: number;
+  /** What a partner is busy with, or null. */
+  work: CrewWork | null;
   /** World radius of what stands there, such as a partner's hull. */
   radius: number;
   distance: number;
@@ -303,12 +313,18 @@ function readCrew(
     const dx = player.ship.position.x - origin.x;
     const dy = player.ship.position.y - origin.y;
     const rescue = readRescue(player, players, now);
+    const maxHealth = Math.max(1, player.ship.maxHealth);
+    const points = Math.min(maxHealth, Math.ceil(Math.max(0, player.ship.health)));
+    const health = points / maxHealth;
     rows.push({
       id: player.id,
       name: player.name,
       color: crewCallsigns.colorOf(player.id, player.color),
       you,
-      health: Math.max(0, Math.min(1, player.ship.health / Math.max(1, player.ship.maxHealth))),
+      health,
+      percent: points > 0 ? Math.max(1, Math.round((points * 100) / maxHealth)) : 0,
+      kitId: player.ship.kitId,
+      work: crewWork(player, rescue !== null || health < HULL_FAILING, frameNow),
       downed: rescue !== null,
       dead: destroyed(player),
       loss: you ? null : crewLosses.wait(player.id, frameNow),
@@ -344,6 +360,8 @@ function readMarkers(
       position: player.ship.position,
       name: member.name,
       health: member.health,
+      percent: member.percent,
+      work: member.work,
       radius: player.ship.r,
       distance: member.distance,
     });
@@ -364,6 +382,8 @@ function readMarkers(
       position,
       name,
       health: 0,
+      percent: 0,
+      work: null,
       radius: 0,
       distance,
     });
@@ -456,9 +476,10 @@ export function readCrewReadout(
       ? 'respawning'
       : member.downed
         ? 'needs rescue'
-        : `hull ${Math.ceil(member.health * 100)}%`;
+        : `hull ${member.percent}%`;
+    const busy = member.work === null || member.downed ? '' : `, ${CREW_WORK_WORDS[member.work]}`;
     crewmates.push(
-      `${member.name}, ${worn}${state}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
+      `${member.name}, ${worn}${state}${busy}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
     );
   }
   return {

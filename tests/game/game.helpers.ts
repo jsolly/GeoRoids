@@ -6,6 +6,7 @@ import {
   startScreen,
   universeMapControls,
 } from '../../scripts/ci-browser-sanity-controls';
+import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import type { LoadoutSlot, ShipLoadout, ShipModuleId } from '../../shared/loadout';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import {
@@ -803,6 +804,23 @@ export function headingSteps(headings: readonly number[]): number[] {
     steps.push(headingChange(headings[index - 1] ?? 0, headings[index] ?? 0));
   }
   return steps;
+}
+
+/** A crewmate at `from` fires one bolt due east, and the server has taken the shot when this returns. */
+export async function fireEast(
+  { id, wire }: { id: string; wire: WireClient },
+  from: { x: number; y: number }
+): Promise<void> {
+  wire.send({
+    type: 'shoot',
+    id,
+    data: {
+      laserStart: { x: from.x + SHIP.SIZE / 2, y: from.y },
+      laserDirection: { x: LASER.SPEED / GAME.FPS, y: 0 },
+      requestId: 'one-bolt',
+    },
+  });
+  await wire.barrier();
 }
 
 /**

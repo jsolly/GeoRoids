@@ -4,6 +4,7 @@ import type { Player } from '../../entities/player/Player';
 import { hexToRgba } from '../../utils/colorUtils';
 import { crewCallsigns } from '../crewCallsigns';
 import { HULL_CRITICAL, localHit } from '../localHit';
+import { HullRings } from './contourRings';
 import { coverTouches, partnerHidden } from './edgeMarkers';
 import type { HudDamage } from './hudDamage';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
@@ -43,10 +44,10 @@ const MUZZLE_LINE = { length: 1.6, width: 0.7 } as const;
 const CLOSE = { near: 2, far: 4, faint: 0.5 } as const;
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 
-/** The plate under your own ship while its hull is critical: `drop` is from the ring to its middle. */
+/** The plate under your own ship while its hull is critical. */
 const OWN_PLATE = {
-  desktop: { px: 22, height: 23, drop: 8 },
-  phone: { px: 18, height: 19, drop: 7 },
+  desktop: { px: 22, height: 23 },
+  phone: { px: 18, height: 19 },
 } as const;
 
 interface TagMemory {
@@ -65,9 +66,9 @@ const home = { x: 0, y: 0 };
  * Crew status at the point of action: every partner's ship wears a nameplate in their callsign
  * color, and a hull arc once they are hurt (how much is left, as a number, is in the roster). A name
  * sits clear of its ship's exhaust and line of fire and fades while they fly at your side. Your own
- * ship wears a slim arc only while it is hurt; once your hull is critical the arc doubles in weight
- * and carries what is left on a red plate, as the pilot panel does, so you can read it without
- * looking away from the ship. A partner about to go down has their arc and their name beat red, with
+ * ship wears a slim arc only while it is hurt; once your hull is critical broken rings of contour line
+ * close round it (`contourRings.ts`), as many pieces as there is hull, with what is left on a red plate
+ * set into them, as the pilot panel has it, so you can read it without looking away from the ship. A partner about to go down has their arc and their name beat red, with
  * the hull they have left. A spawn shield shows as a bubble. Your own hit, on the hull or
  * the hold, rings the ship red and points a crescent at what hit you (what it took is `drawLosses`);
  * a partner's only blinks their ring in their own color, and for the beat your own blow lasts the
@@ -76,6 +77,7 @@ const home = { x: 0, y: 0 };
  */
 export class ShipTags {
   private readonly memory = new Map<string, TagMemory>();
+  private readonly rings = new HullRings();
 
   draw(
     ctx: CanvasRenderingContext2D,
@@ -91,6 +93,8 @@ export class ShipTags {
     damage: HudDamage,
     /** 0..1 how much the pilot has just been hit: partners' rings go out meanwhile. */
     hush: number,
+    /** Off with the Motion switch or the system's reduced motion: your hull's rings stand still. */
+    moves: boolean,
     compact: boolean,
     now: number
   ): void {
@@ -152,6 +156,7 @@ export class ShipTags {
         labels,
         damage,
         hush,
+        moves,
         compact,
         now
       );
@@ -178,13 +183,18 @@ export class ShipTags {
     labels: HudLabels,
     damage: HudDamage,
     hush: number,
+    moves: boolean,
     compact: boolean,
     now: number
   ): void {
     const ship = player.ship;
     const callsign = crewCallsigns.colorOf(player.id, player.color);
-    const rescue = crew.find((member) => member.id === player.id)?.rescue ?? null;
+    const member = crew.find((each) => each.id === player.id);
+    const rescue = member?.rescue ?? null;
     if (rescue) {
+      if (local) {
+        this.rings.reset();
+      }
       const across = (compact ? RESCUE_R.phone : RESCUE_R.desktop) * 2 + 6;
       labels.reserve(screen.x, screen.y, across, across);
       // With two hulls down at once, yours is the teal one that says so.
@@ -247,7 +257,7 @@ export class ShipTags {
         ctx,
         labels,
         player.id,
-        critical ? `${player.name} ${Math.ceil(ratio * 100)}%` : player.name,
+        critical ? `${player.name} ${member?.percent ?? Math.round(ratio * 100)}%` : player.name,
         (showArc ? ringR : shipR * 1.2) + 4,
         critical ? HUD_INK.danger : callsign,
         compact,
@@ -255,6 +265,13 @@ export class ShipTags {
         showArc ? 1 : CLOSE.faint + (1 - CLOSE.faint) * clear,
         critical
       );
+    }
+    if (local) {
+      this.rings.draw(ctx, screen.x, screen.y, ringR, ratio, compact, moves, now);
+      if (critical) {
+        this.ownPlate(ctx, labels, Math.ceil(ship.health), this.rings.foot(ringR), compact, now);
+        return;
+      }
     }
     if (!showArc || (!local && hush >= 1)) {
       return;
@@ -276,15 +293,26 @@ export class ShipTags {
       critical || recent,
       now
     );
-    if (local && critical && now - localHit.at() >= LOSS_FIGURE_MS) {
-      // In the gap the arc leaves under the ship, once what the blow took has been said.
-      const { px, height, drop } = OWN_PLATE[compact ? 'phone' : 'desktop'];
-      const text = String(Math.ceil(ship.health));
-      const cy = screen.y + ringR + drop;
-      drawHullPlate(ctx, screen.x, cy, px * 1.9, height, text, px);
-      labels.reserve(screen.x, cy, px * 1.9 + 4, height + 4);
-      labels.count(screen.x, cy, px * 1.9, height);
+  }
+
+  /** What is left of your own critical hull, set into the outermost ring as a map sets a height. */
+  private ownPlate(
+    ctx: CanvasRenderingContext2D,
+    labels: HudLabels,
+    health: number,
+    foot: number,
+    compact: boolean,
+    now: number
+  ): void {
+    if (now - localHit.at() < LOSS_FIGURE_MS) {
+      // Once what the blow took has been said.
+      return;
     }
+    const { px, height } = OWN_PLATE[compact ? 'phone' : 'desktop'];
+    const cy = screen.y + foot;
+    drawHullPlate(ctx, screen.x, cy, px * 1.9, height, String(health), px);
+    labels.reserve(screen.x, cy, px * 1.9 + 4, height + 4);
+    labels.count(screen.x, cy, px * 1.9, height);
   }
 
   /**
@@ -384,7 +412,7 @@ export class ShipTags {
     // Critical is the state least allowed to vanish: it dims to 60% and comes back.
     const pulse = critical ? 0.8 + 0.2 * Math.sin(now / 150) : 1;
     const slim = compact ? 2 : 2.5;
-    const width = local ? (critical ? slim * 2.2 : slim) : compact ? 3 : 3.5;
+    const width = local ? slim : compact ? 3 : 3.5;
     ctx.lineCap = 'round';
     // A dark under-stroke keeps the arc legible over bright rocks, flames and bloom.
     ctx.beginPath();
@@ -400,12 +428,6 @@ export class ShipTags {
       ctx.arc(x, y, r, ARC_START, ARC_START + ARC_SPAN * ratio);
       ctx.strokeStyle = hexToRgba(ink, pulse);
       ctx.stroke();
-      if (local && critical) {
-        // A hot core, so what is left outshines the hits and flames around it.
-        ctx.strokeStyle = `rgba(255, 226, 230, ${(0.9 * pulse).toFixed(3)})`;
-        ctx.lineWidth = width * 0.34;
-        ctx.stroke();
-      }
     }
     ctx.restore();
   }
@@ -486,6 +508,7 @@ export class ShipTags {
   }
 
   reset(): void {
+    this.rings.reset();
     this.memory.clear();
   }
 }

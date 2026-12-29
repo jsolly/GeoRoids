@@ -665,27 +665,27 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 - **Nothing covers a threat.** Panels, pads and keys keep to the corners, outside the
   eight lanes to the ship, and no plate stands at the top centre while a blow is
   coming. Words and crew markers settle clear of the body, its trail and its path.
-- **Glass clears for a threat, a goal or a ship.** A panel is solid until a meteor, a called
-  rock, a crew ship or the furnace a tow is bound for passes behind it. Then its plate alone
-  goes to half strength and closes again. Every word, gauge and icon keeps a dark ground of
-  its own at full strength, and the body behind shows as one clean outline in its own color.
-  The radar stays solid and draws only a danger's outline. A panel's area counts as
-  off the screen all the same, so a partner behind one is also marked at the edge.
+- **Words stand on solid ground.** A plate never thins, on the canvas or under a key. A
+  meteor, a called rock, a crew ship or the furnace a tow is bound for shows behind one as a
+  clean outline in its own color at half strength, cut off short of anything written. The radar
+  draws only a danger's outline, in full. A partner with next to nothing of their ship in sight
+  behind a panel or a key is also marked at the edge.
 - **Marks at the edge never touch.** Each is one block (ring, distance, hull tag) that reserves
   its whole size and slides along the edge past panels, keys and other blocks, never inward.
   A partner who needs help keeps the place nearest their bearing, then the living, then a
-  wreck. Every one always says its distance, corners included.
+  wreck. A partner with a roster row, which says their distance, shows what they are doing
+  there or nothing; everyone else always says their distance, corners included.
 - **Three things at the ship.** At most three labels stand round the pilot's own hull: the
   marks of a coming blow, then what the last one took, then what was picked up. The rest
   wait or stay in the corner panel, and no near miss is praised within a second of a hit.
 - **The edge of the screen flashes once.** It lights on the side a blow came from, in
   proportion to it, and is dark again within half a second. It never stays lit.
-- **One strike a scare.** A hull that turns critical is called once, straight across the
-  upper third, for under a second with the hull alarm, and then lives in its corner. It
-  cannot come again until the hull has recovered. A partner destroyed is called once too,
-  smaller and with their name. Each is bold type between two thin lines with nothing filled in,
-  so what it crosses keeps its contrast; the words open where they cross the least rock and
-  slide clear of a ship that comes in on them.
+- **One strike a scare.** A hull that turns critical is called once, in the
+  upper third, for under a second with the hull alarm: a contour ring closes on the words, breaks
+  with them and gathers round the ship. It cannot come again until the hull has recovered. A
+  partner destroyed is called once too, smaller, with their name between two thin lines. Nothing
+  is filled in behind either, so what it crosses keeps its contrast; the words open where they
+  cross the least rock and stay off Town Square, and slide clear of a ship that comes in on them.
   With motion off both only light and fade.
 - **One line a hit.** What a blow took is one line at the ship, hull then ore, small enough
   to cover no ship; the critical plate and the names of places wait for it and for a payout.
@@ -695,7 +695,8 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
 - **The radar never lies.** Every rock on screen is on it, always, and every rock in
-  range. None is left out for room; a dot in the way of a larger mark steps to the edge of
+  range, but for one case: on a phone zoomed out over a crowded field, plain rocks off the screen
+  thin out toward the rim, never the wanted ore, a gem or a danger. A dot in the way of a larger mark steps to the edge of
   its clearing.
 - **The radar ranks.** Crew, where one was just lost, the nearest furnace and threats come
   first: largest, outlined, each in a dark clearing of its own, never overlapped, held inside
@@ -723,9 +724,11 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   stays, in the place it first took, while they are down, respawning or cut off. A crew
   ship in sight wears its name, and a hull arc while it is hurt
   ([Crew hulls](#crew-hulls)); one past the edge or under a panel wears a disc there in
-  their color instead, never both, with two letters of their name, an arrow and their distance. A
+  their color instead, never both, with two letters of their name and an arrow. A
   downed one's carries the medic's cross. A partner under a quarter of their hull has the
-  whole row, the ring and the name beat red, with the hull they have left at each.
+  whole row, the ring and the name beat red, with the hull they have left at each, one rounded
+  number everywhere. The row leads with a small mark for what they are doing: help, towing,
+  mining, riding, or their ship at half strength.
 - **A partner lost is the loudest crew news.** Their row is solid red and counts down to
   their return, a broken hull in their color marks where they fell on the field and the radar
   until they fly again, and one call says it. At the edge it is a small mark with its distance
@@ -734,8 +737,14 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   color and your name for it; the partners' are amber.
 - **A blow on you hushes the crew.** For that beat partners' rings go out, and what it took
   is written where no ship or wreck is.
+- **The contour ring is the HUD's own mark.** An uneven ring of contour line, cut into pieces and
+  never filled. Broken and red it is your hull giving way: it breaks with **HULL CRITICAL** and
+  stays round the ship, a piece for each share of hull left. Whole and gold it is a payout closing
+  on its figure. It says those two things and frames nothing else.
+- **Quiet when nothing is wrong.** Hull and the current goal lead. An empty gauge and credits at
+  rest stand at half strength and come back the moment they change.
 - **Page controls are slabs.** Everything the page draws over the playfield wears
-  `hud-slab` (navy glass, two cut corners, pale upper-left bevel, colored rim)
+  `hud-slab` (solid navy, two cut corners, pale upper-left bevel, colored rim)
   and its buttons are `hud-key`, both in `src/styles/theme.css`. The ship's own four
   are equal tiles on every device: a picture, one word and, on a desktop, the key. A tile
   that goes dark waits half a second first, so none ever flickers. Prompts stack

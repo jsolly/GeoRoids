@@ -44,7 +44,7 @@ import { getWorldRemains, worldFurnaces } from '../../network/worldExploration';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import { blowBearing } from '../blowBearing';
-import type { CollisionThreat } from '../collisionCourse';
+import type { Threat } from '../blowForecast';
 import { visibleContourLayers } from '../contourRenderer';
 import { crewCallsigns } from '../crewCallsigns';
 import { BOLT_LENGTH, pushBolt } from './bolts';
@@ -105,7 +105,7 @@ export interface SceneInputs {
   pickups: readonly SatellitePickup[];
   meteors: readonly FallingMeteor[];
   /** What is on course to hit the local ship, soonest first. */
-  threats: readonly CollisionThreat[];
+  threats: readonly Threat[];
   /**
    * The line the ship rides (at full strength on the frame the lock lands), the one a press would
    * catch now, or the nearest one it is still too far from (`near`): the closer, the brighter.

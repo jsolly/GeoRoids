@@ -7,6 +7,7 @@ import {
   crewmateOverWire,
   crewReadout,
   crewVolley,
+  fireEast,
   joinAs,
   openGame,
   reportedHeadings,
@@ -31,6 +32,12 @@ const BACK_WITHIN_FRAMES = 300;
 
 /** A second and a half of braking: a pilot holding the brake from cruise is at rest by then. */
 const BRAKE_TO_REST_FRAMES = 90;
+
+/** Open sky, clear of every furnace: a crewmate at a rock, and the pilot who watches them. */
+const ROCK_FACE = { x: 1500, y: 300 };
+const WATCHING = { x: 1500, y: 500 };
+/** A partner counts as mining for two and a half seconds after a chip; four are ample. */
+const PUT_DOWN_WITHIN_FRAMES = 240;
 
 /**
  * How the HUD words a crewmate: name, their callsign color, hull, then range in whole tens of
@@ -197,6 +204,41 @@ test('A pilot can tell crewmates apart by color and read from the HUD how damage
     expect(observer.errors).toEqual([]);
   } finally {
     await Promise.all(crew.map(({ wire }) => wire.close()));
+    await observer.context.close();
+  }
+});
+
+test('A pilot can read from the HUD that a crewmate is mining while their shots chip a rock, and that they have stopped once they rest', async ({
+  game,
+  browser,
+}) => {
+  const observer = await openGame(browser, game, 'desktop', 23);
+  const frames = new Frames([observer.page], game);
+  const partner = await crewmateOverWire(game, 'Lyra');
+  const reads = (said: RegExp, label: string, within: number) =>
+    frames.until(
+      async () => said.test((await crewReadout(observer.page))[0] ?? ''),
+      `the observer's HUD ${label}`,
+      within
+    );
+  try {
+    await frames.act(() => joinAs(observer.page, 'Observer'));
+    // The observer holds the brake beside the rock face a crewmate works.
+    await frames.act(() => observer.page.keyboard.down('s'));
+    game.place(await observer.seen.pilotId(), WATCHING);
+    game.place(partner.id, ROCK_FACE);
+    game.leaveBouldersAt({ x: ROCK_FACE.x + 120, y: ROCK_FACE.y });
+    await reads(/^Lyra, [a-z ]+, hull 100%, \d+ m/u, 'lists a partner at rest', SEEN_WITHIN_FRAMES);
+
+    await frames.act(() => fireEast(partner, ROCK_FACE));
+    await reads(/^Lyra, .*, mining, \d+ m/u, 'says they are mining', SEEN_WITHIN_FRAMES);
+    await reads(/^Lyra, [a-z ]+, hull 100%, \d+ m/u, 'says they stopped', PUT_DOWN_WITHIN_FRAMES);
+
+    partner.wire.assertHealthy();
+    expect(await observer.seen.decodeFailures()).toEqual([]);
+    expect(observer.errors).toEqual([]);
+  } finally {
+    await partner.wire.close();
     await observer.context.close();
   }
 });

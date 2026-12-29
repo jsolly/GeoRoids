@@ -1146,7 +1146,7 @@ const QUIET = { back: 2.3, radius: 2.4 } as const;
 
 const SPIN_SECONDS = 0.8;
 /** The front pad comes to rest with a thud: the dust it shakes off, and how hard the lens takes it, in hull radii. */
-const THUD = { seconds: 0.75, puffs: 26, lit: [0.62, 0.8, 0.86] as Rgb, shake: 0.035 };
+const THUD = { seconds: 0.85, puffs: 30, lit: [1.5, 1.9, 2.05] as Rgb, shake: 0.035 };
 /** A drag turns the ship by this much a pixel; let go, it keeps turning for about this long. */
 const TURN = { perPixel: 0.0085, coastSeconds: 0.12, most: 9 } as const;
 /** Left alone this long, a turned ship eases back to its best side: a second after the hand lets go it is home. */
@@ -3286,10 +3286,10 @@ export class TitleStageScene {
       fires.push({
         kind: 'puff',
         a: at,
-        radius: (0.1 + (0.2 + (i % 3) * 0.05) * age ** 0.6) * HERO,
+        radius: (0.13 + (0.27 + (i % 3) * 0.08) * age ** 0.6) * HERO,
         seed: i * 1.13,
         time: arrived * 0.6,
-        cover: 0.34 * smooth(age / 0.08) * (1 - age) ** 1.5,
+        cover: 0.62 * smooth(age / 0.06) * (1 - age) ** 1.5,
         lit: THUD.lit,
         from: [x, y, DECK + 0.5 * HERO],
         ground: 0,

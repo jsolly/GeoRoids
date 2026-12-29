@@ -1646,3 +1646,81 @@ worst frame fell from 1.4–1.9 s to 0.3–0.6 s, and no shader is built in flig
   `warmHud`. The coast must stay smooth.
 - **Before any piece with a new panel mark joins,** one cold-cache Mac run: no automated test sees a
   new shader freeze.
+
+## The floor after its round 11 (2026-12-29)
+
+10 wins, 1 tie, 1 loss of 12; wow 8. The lock-on, the crew's light, the depth and the phone picture are
+praised. It lost where nothing happens: steady riding and letting go. Look at
+`lead-look/floor-r11.jpg` in the lead's scratchpad: the first ground every pilot sees is the worst.
+
+**First merge `gauntlet/aaa-2-5d`,** so you judge with today's HUD, ships' light and rocks.
+
+1. **Town Square is the first impression.** Its ground is navy, plum and black with salmon lines. Give it the
+   relief, value and color separation of the teal and blue country: no plateau there darker than the
+   staged clips' darkest basin, amber or violet for furnace warmth instead of brown.
+   *Limit:* round 11's belt rule stays (99th percentile of the ground under 140 of 255).
+   *Check:* a blurred spawn frame beside a blurred staged frame, at real size, desktop and phone.
+2. **The ride is alive.** The rail is a still neon tube. Pulses race along it at more than ship speed, the
+   core swells to white under the hull and on tight bends, sparks leave the outside of corners.
+   Terraces on both sides answer with a bow wave that grows over the first 4 seconds of a ride.
+   *Limit:* the ship stays the brightest thing within 100 px of itself, and at full strength the wave
+   never lifts the ground above the belt rule more than two lines away.
+3. **Letting go is the payoff.** The stored light snaps off as a slingshot: a crack runs along the rail, a wave
+   crosses the terraces and streaks burst toward the exit. Last round's limit of two thirds of the
+   lock was too timid: go as far as equal to the lock, growing with how long the ride lasted. A ride
+   under half a second lets go quietly.
+   - Tell the sound piece what you need through your report: a bright transient with a tail, on
+     the same frame, in place of the present sag from -9 to -25 dB.
+4. **Three speeds you can tell apart in a still:** slow, cruise and full thrust differ in wake width,
+   streamline length and ripple. Streamlines are long tapered curves along the contours, not scratches
+   beside the hull. Ships own the exhaust, you own everything on the ground.
+5. **Red means danger and nothing else.** Salmon and pink terrain lines sit too near the blocked-line red.
+   Move them to amber or violet. The rail never turns bone or gold.
+6. **Seat the objects:** firmer directional shadows, and ice, crystal and rubble tint the ground under them.
+7. **One more tier on wide plateaus:** strata on terrace walls, or glints that move when a ship passes.
+   *Limit:* seen only where light passes, as before. No leather wrinkles.
+
+**Not yours:** rides cut short by rocks (the rides job is building that now), and Brake doing nothing on a
+locked line (the lead takes it to the rides job). Reduced motion keeps brightness and drops the motion.
+
+## Ships after their round 14 (2026-12-29)
+
+6 wins of 12 (5 and a tie before), wow 7.6 (7 before). All four clips won again; two of eight stills won.
+Motion is done: **keep the roll, trails, nozzle swing, muzzle, floor glow and silhouettes as they are.**
+Every lost still has one cause, in the judge's words: "flat color fills with uniform black ink seams".
+Look at `lead-look/ships-r14.jpg` in the lead's scratchpad: live hulls, the mockup's, yours.
+
+**First merge `gauntlet/aaa-2-5d`.** Then change how the surface is made, not its numbers again. Fourteen
+rounds of light settings on bare low-poly planes will not become metal: there is nothing on them for
+the light to find.
+
+1. **Give the planes a real surface, made in Blender.** Model each block once in high detail (rounded
+   bevels, thin panel gaps, bolts, a hatch, soft dents, worn edges) and bake it offline onto the play
+   model as pictures: facing, open-sky shade, wear and material. The runtime bake reads them in
+   place of its flat coats, so refits, pilot colors, roll and moving light all still work.
+   - *Limits:* under 400 KB for both ships and all modules; no slower to start than today; the same
+     pictures feed WebGL2 and Canvas 2D; made by a script in `scripts/models/play/`.
+   - If a half-day trial on one Hauler boom does not plainly beat today's at 100% size, say so in the
+     report and do points 2 to 5 on the present models.
+2. **No ink.** A seam is a darker tone of its own paint, about 60% of it, one or two pixels wide, with a
+   light lip on the side facing the lamp. Near-black is for the machinery between blocks only.
+3. **Broad falloff.** Each large plane runs smoothly from its lit edge to its far edge, and one soft streak
+   slides across as the ship turns and rolls. This replaces last round's limit of 20% inside a plane:
+   go to about 45%, as long as the blur figure still holds.
+4. **Blocks sit on each other.** Contact shade under the cab, pods, wings' roots and canopy frame, and a
+   short cast shadow that turns with the key light.
+5. **Canopy: dark glass in a dark frame** with one hard, pale reflection over a third of it at most. This
+   replaces "the canopy is the brightest block": the lit paint and the engines lead now.
+6. **More of the pilot's color.** Orange shrinks to small accents (the Hauler's boom tips and the Scout's
+   fins become crew paint with one orange band). Lit teal comes up about 20%; the dark side stays.
+   Strong exhaust or burst light never bleaches crew paint: hue holds at any brightness.
+7. **One-sided rim** in crew color, stronger, on the side away from the lamp only.
+8. **Faults:** the outline of your own ship over a partner is a hard, stepped line on a phone: soften it to a
+   smooth glow. A partner's plume folds into an elbow in a snap turn: limit the bend per segment.
+   Blue pilots sink into blue ground: a lighter sky blue and the rim, no change to the floor.
+9. **A little life at rest:** nav lights blink, the claw flexes, nozzles twitch when the ship steers. Hauler:
+   show the raised pod's side wall in a roll, since its bank reads weaker than the Scout's.
+
+*Check:* engines idle, 100% size, desktop and phone, beside the mockup crop at the same size. It must
+look like a lit object with the trail hidden. The two contrast figures stay in their bands.
+Not yours: engine sound under the music (the sound piece has it).

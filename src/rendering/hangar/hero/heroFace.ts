@@ -4,7 +4,7 @@
  * cap with a mic) and lights that from below by the panel, so most of it stays in shade.
  *
  * Measured from the helmet's middle in its own frame, x ahead, y to the left, z up, `UNIT` to one.
- * `FACE_GLSL` is the twin of `faceBehind` and `mirroredAt`.
+ * `FACE_GLSL` is the twin of `faceBehind`.
  */
 
 import { glslFloat as g, glslVec3, type Rgb } from '../../scene/shading';
@@ -141,15 +141,16 @@ function eyesAt(seconds: number, who: number): readonly [number, number, number]
 
 const near: [number, number] = [0, 0];
 
-/** The visor's mirror is graded: this much of it is left at a height, full under the chin and clear by the nose. */
-const GRADED = { from: -0.5, to: -0.1, left: 0.14 };
-export function mirroredAt(at: Vec3): number {
-  return 1 - (1 - GRADED.left) * smooth(GRADED.from, GRADED.to, (at[2] - HELMET[2]) / UNIT);
-}
+/**
+ * The visor's mirror is graded: this much of it is left at a height, full under the chin and clear by
+ * the nose. Over bare skin it is clear all the way down, so the panel never lies across a mouth.
+ */
+const GRADED = { from: -0.5, to: -0.1, left: 0.14, skin: 0.015 };
 
 /**
  * The face seen through the visor at `at` along `way`, both in the seat's own space before the head
- * turns. `light` is how bright the panel burns, and `identity` its color.
+ * turns. `light` is how bright the panel burns, and `identity` its color. Returns how much of the
+ * visor's mirror lies over it.
  */
 export function faceBehind(
   at: Vec3,
@@ -158,7 +159,7 @@ export function faceBehind(
   who: number,
   identity: Readonly<Rgb>,
   out: Rgb
-): Rgb {
+): number {
   out.fill(0);
   const long = Math.hypot(way[0], way[1], way[2]);
   const [dx, dy, dz] = [way[0] / long, way[1] / long, way[2] / long];
@@ -168,6 +169,7 @@ export function faceBehind(
     (at[1] - HELMET[1]) / UNIT,
     (at[2] - HELMET[2]) / UNIT,
   ];
+  const mirrored = 1 - (1 - GRADED.left) * smooth(GRADED.from, GRADED.to, z);
   let gone = 0;
   let step = 1;
   for (let k = 0; k < STEPS && step > 0.004 && gone < FAR; k++) {
@@ -179,7 +181,7 @@ export function faceBehind(
     gone += step;
   }
   if (step > 0.03) {
-    return out;
+    return mirrored;
   }
   headAt(x, y, z, shut, near);
   const eye = near[1] < near[0];
@@ -229,7 +231,7 @@ export function faceBehind(
     out[c] =
       base * (panel * (below + 0.05) + LOOK.sky[c] * (above + edge)) + gloss * LOOK.glint * panel;
   }
-  return out;
+  return mirrored * (GRADED.skin + (1 - GRADED.skin) * covered);
 }
 
 const pair = ([a, b]: readonly [Vec3, Vec3]): string => `${v(a)}, ${v(b)}`;
@@ -271,12 +273,11 @@ float headFar(vec3 q, float shut) {
   vec2 d = headAt(q, shut);
   return min(d.x, d.y);
 }
-float mirroredAt(vec3 at) {
-  return 1.0 - ${g(1 - GRADED.left)} * smoothstep(${g(GRADED.from)}, ${g(GRADED.to)}, (at.z - ${g(HELMET[2])}) / ${g(UNIT)});
-}
-vec3 faceBehind(vec3 at, vec3 way, vec3 cabin, float who, vec3 identity) {
+/** Its light, and how much of the visor's mirror lies over it. */
+vec4 faceBehind(vec3 at, vec3 way, vec3 cabin, float who, vec3 identity) {
   vec3 dir = normalize(way);
   vec3 q = (at - ${v(HELMET)}) / ${g(UNIT)};
+  float mirrored = 1.0 - ${g(1 - GRADED.left)} * smoothstep(${g(GRADED.from)}, ${g(GRADED.to)}, q.z);
   float into = fract(cabin.y * 0.31 + who) / 0.31;
   float dart = floor(cabin.y * 0.9 + who * 3.0);
   float shut = 1.0 - smoothstep(0.03, 0.1, abs(into - 0.12));
@@ -288,7 +289,7 @@ vec3 faceBehind(vec3 at, vec3 way, vec3 cabin, float who, vec3 identity) {
     q += dir * step_;
     gone += step_;
   }
-  if (step_ > 0.03) return vec3(0.0);
+  if (step_ > 0.03) return vec4(vec3(0.0), mirrored);
   vec2 d = headAt(q, shut);
   bool eye = d.y < d.x;
   float here = min(d.x, d.y);
@@ -308,10 +309,12 @@ vec3 faceBehind(vec3 at, vec3 way, vec3 cabin, float who, vec3 identity) {
     * smoothstep(0.0, 0.14, run) * (1.0 - smoothstep(0.8, 1.0, run));
   float shaded = 1.0 - 0.75 * smoothstep(-0.035, ${g(EYE.open)}, q.z - ${g(EYE.at[2])});
   float gloss = eye ? pow(max(0.0, dot(n.xy, panelward.xy) - (n.z + 0.3) * 0.35), 40.0) : 0.0;
+  float covered = capped(vec2(abs(q.y), q.z));
   vec3 base = eye
     ? mix(${glslVec3(LOOK.white)}, ${glslVec3(LOOK.iris)}, iris) * shaded
-    : mix(mix(mix(${glslVec3(LOOK.skin)}, ${glslVec3(LOOK.lips)}, lip), ${glslVec3(LOOK.brow)}, hair), ${glslVec3(LOOK.cap)}, capped(vec2(abs(q.y), q.z)));
+    : mix(mix(mix(${glslVec3(LOOK.skin)}, ${glslVec3(LOOK.lips)}, lip), ${glslVec3(LOOK.brow)}, hair), ${glslVec3(LOOK.cap)}, covered);
   vec3 panel = mix(identity, vec3(1.0), ${g(PALE)}) * ${g(LOOK.panel)} * cabin.x;
-  return base * (panel * (below + 0.05) + ${glslVec3(LOOK.sky)} * (above + edge)) + gloss * ${g(LOOK.glint)} * panel;
+  vec3 light = base * (panel * (below + 0.05) + ${glslVec3(LOOK.sky)} * (above + edge)) + gloss * ${g(LOOK.glint)} * panel;
+  return vec4(light, mirrored * mix(${g(GRADED.skin)}, 1.0, covered));
 }
 `;

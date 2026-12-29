@@ -37,7 +37,7 @@ import {
   visorGlow,
 } from './heroCrew';
 import { DECK_GLSL, deckPlate } from './heroDeck';
-import { FACE_GLSL, faceBehind, mirroredAt } from './heroFace';
+import { FACE_GLSL, faceBehind } from './heroFace';
 import { C, HERO_NOISE_GLSL, hash3, normalize, smooth, valueNoise } from './heroNoise';
 import { footprint, HERO_PLATES_GLSL, plated } from './heroPlates';
 import { HERO, type HeroMaterial, UNBAKED, type Vec3 } from './solid';
@@ -1213,8 +1213,7 @@ function cabinShows(s: HeroSurface, turned: Vec3, facing: number, cabin: CabinLi
     visorGlow(...through(s.seat, back), cabin, s.identity, inner);
     const who = (s.still[5] as number) < 0 ? 0.37 : 0;
     const [at, way] = through(s.still, inward);
-    faceBehind(at, way, cabin, who, s.identity, face);
-    const mirrored = mirroredAt(at);
+    const mirrored = faceBehind(at, way, cabin, who, s.identity, face);
     for (const c of C) {
       inner[c] = inner[c] * mirrored + face[c];
     }
@@ -1412,7 +1411,8 @@ vec3 cabinShows(int material, float tone, vec3 p, vec3 view, vec3 back, mat3 tur
   if (material == ${HERO.visor} && u_seated > 0.5) {
     vec3 glow = visorGlow((u_seat * vec4(p, 1.0)).xyz, mat3(u_seat) * (transpose(turn) * back), u_cabin.xyz, identity);
     vec3 still = (u_still * vec4(p, 1.0)).xyz;
-    return glow * mirroredAt(still) + faceBehind(still, mat3(u_still) * -(transpose(turn) * view), u_cabin, u_still[1].y < 0.0 ? 0.37 : 0.0, identity);
+    vec4 behind = faceBehind(still, mat3(u_still) * -(transpose(turn) * view), u_cabin, u_still[1].y < 0.0 ? 0.37 : 0.0, identity);
+    return glow * behind.a + behind.rgb;
   }
   if (material == ${HERO.glass} && u_cabin.z > 0.0 && u_cabin.z < 1.0) {
     float slid = (p.x - ${g(SLIDE.from)} - u_cabin.z * ${g(SLIDE.to - SLIDE.from)}) / ${g(SLIDE.wide)};

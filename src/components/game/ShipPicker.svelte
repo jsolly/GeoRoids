@@ -58,10 +58,7 @@
           {/if}
         </span>
         <span class="card-foot">
-          <span class="ship-text">
-            <span class="ship-name">{ship.name}</span>
-            <span id={`ship-${ship.id}-job`} class="ship-job">{ship.job}</span>
-          </span>
+          <span class="ship-name">{ship.name}</span>
           <RadioGroupItem
             id={`ship-${ship.id}`}
             value={ship.id}
@@ -69,6 +66,7 @@
             aria-describedby={`ship-${ship.id}-job`}
             class="ship-radio after:hidden"
           />
+          <span id={`ship-${ship.id}-job`} class="ship-job">{ship.job}</span>
         </span>
       </label>
     {/each}
@@ -104,7 +102,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: 4px 10px 8px 12px;
+    padding: 4px 10px 9px 14px;
     clip-path: polygon(
       var(--cut) 0,
       100% 0,
@@ -171,8 +169,8 @@
     background:
       linear-gradient(#fcd34d, #fcd34d) 100% 0 / 22px 2px no-repeat,
       linear-gradient(#fcd34d, #fcd34d) 100% 0 / 2px 22px no-repeat,
-      linear-gradient(#fcd34d, #fcd34d) 0 100% / 22px 2px no-repeat,
-      linear-gradient(#fcd34d, #fcd34d) 0 100% / 2px 22px no-repeat,
+      linear-gradient(#fcd34d, #fcd34d) 0 100% / 14px 2px no-repeat,
+      linear-gradient(#fcd34d, #fcd34d) 0 100% / 2px 14px no-repeat,
       radial-gradient(farthest-side at 100% 0, rgb(252 211 77 / 40%), transparent) 100% 0 / 26px
         26px no-repeat,
       radial-gradient(farthest-side at 0 100%, rgb(252 211 77 / 40%), transparent) 0 100% / 26px
@@ -237,15 +235,12 @@
     transform: rotate(-90deg);
     opacity: 0.75;
   }
+  /* The name and its mark share a line; what the ship does has the card's whole width under them. */
   .card-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .ship-text {
     display: grid;
-    min-width: 0;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 8px;
   }
   .ship-name {
     color: #f8fafc;
@@ -261,9 +256,11 @@
     text-shadow: 0 0 14px rgb(252 211 77 / 45%);
   }
   .ship-job {
+    grid-column: 1 / -1;
     color: #c3cede;
     font-size: 1rem;
     font-weight: 600;
+    white-space: nowrap;
   }
   .ship-card :global(.ship-radio) {
     flex: none;
@@ -315,7 +312,6 @@
   @media (max-width: 1100px) {
     .ship-job {
       font-size: 0.88rem;
-      white-space: nowrap;
     }
   }
   @media (max-width: 760px) {
@@ -349,7 +345,6 @@
     .ship-job {
       font-size: 0.8rem;
       line-height: 1.2;
-      white-space: nowrap;
     }
     .ship-card :global(.ship-radio) {
       position: absolute;

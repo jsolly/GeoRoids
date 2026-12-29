@@ -1,0 +1,24 @@
+import json,sys,statistics as st
+from collections import defaultdict
+KEY=[('ground','u_floorControls u_floorMap'),('ground','u_bloomGain'),('contour','u_widthScale'),('particle','u_puffs'),('bright','u_threshold'),('blur','u_direction'),('rock','u_burstCount'),('rock','u_forms u_pixel'),('rockshadow','u_shadowDir')]
+def name(us):
+    u=set(us.replace('[0]','').split())
+    for n,k in KEY:
+        if all(x in u for x in k.split()): return n
+    return us[:46]
+T=json.load(open(sys.argv[1])); D=defaultdict(lambda:defaultdict(list)); N=defaultdict(list)
+for t in T:
+    if t.get('error'): print('ERR',t['build'],t['profile'],t['name'],t['error'][:90]); continue
+    key=(t['profile'],t['name'],t['build']); rows=defaultdict(list)
+    for f in t['frames']:
+        g=f['got']; full=st.median(g['-1']); rows['ALL'].append(full); part=defaultdict(float)
+        for k,v in g.items():
+            if k!='-1': part[name(t['progs'][int(k)])]+=full-st.median(v)
+        for k,v in part.items(): rows[k].append(v)
+    N[key].append((len(t['frames']),t['dropped']))
+    for k,v in rows.items(): D[key][k].append(st.mean(v))
+for (p,n) in sorted({k[:2] for k in D}):
+    print('==',p,n,'frames/dropped old',N[(p,n,'old')],'new',N[(p,n,'new')]); o=D[(p,n,'old')]; w=D[(p,n,'new')]
+    for k in sorted(set(o)|set(w)):
+        f=lambda v:f"{st.median(v):6.2f} ({' '.join('%.2f'%x for x in v)})" if v else '-'
+        print(f"  {k:46} old {f(o[k]):36} new {f(w[k])}")

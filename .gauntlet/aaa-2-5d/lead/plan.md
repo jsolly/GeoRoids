@@ -1884,3 +1884,335 @@ the delivery work: **keep them**. The loss is the tow; the tie is the cruise.
    least 8 dB under your own.
 
 If time is short, 1, 2 and 3 decide the round. Merge the lead branch first.
+
+## Ships after their round 15 (2026-12-29)
+
+8 wins of 12 (6 before), wow 7 (7.6 before). All six clips won. All four losses are close stills of the hull.
+Trails, roll, nozzle swing, silhouettes and scorch marks: **keep them exactly as they are.**
+The sculpted surface stays too: it is the ground for what follows.
+
+The judge's one cause: "a visible downgrade from the game's own title-screen models". Look at
+`lead-look/r15-vs-hero.jpg` in the lead's scratchpad: your two hulls beside the hangar's Scout. The
+hangar's has cream wings, open machinery, copper and a person in a glass bubble. Yours is all teal. **Part of
+that is the lead's doing:** round 14 asked for more crew paint and a dark canopy. Those two are withdrawn.
+
+**First merge `gauntlet/aaa-2-5d`.**
+
+1. **The hangar's ship is the ship.** Play takes its paint plan from the hero models, block by block: cream
+   wings with a teal root and stripe, cream engine sleeves, teal spine and nose, orange fin tips, dark open
+   bays with copper and pipework, dished copper bells. Cream or bare metal covers 30 to 40% of the hull seen
+   from above; crew color holds the largest single plate. The Hauler the same, from its own hero.
+   This settles the open question of whose paint is right: the hero's. The hangar changes nothing.
+   - Try baking the hero mesh itself from straight above, at play size, with play's light. If it reads as well
+     as the painted blocks at 100% size, use it for everything and delete the play models. Earlier rounds found
+     it speckled; the answer to that is to drop its small detail, not its paint.
+2. **Brightness. The ship must be the brightest solid thing near the middle.** Measured on your own still:
+   half of the Scout is under 0.05 luminance and nine tenths under 0.2, while the bare floor sits at 0.19 and a
+   gold rock reaches 0.47 in its top tenth. Aim, engines idle, level, on both hulls:
+   - median 0.20 or more, top tenth 0.50 or more, and never more than a quarter of the hull under 0.05;
+   - cream lights to about 0.7, never pure white; crew paint keeps its hue at any brightness.
+   Report these figures from recorded frames, not from the bench.
+3. **The dark blob goes.** The ship sits in a wide, soft black patch that eats its outline. Put a tight,
+   ship-shaped shadow there, thrown to one side by the key light, no wider than the hull plus a fifth.
+   Calm the contour lines within about two ship lengths by 30%, in color more than in brightness.
+   Ask nothing of the floor piece for this; tell the lead if its files are in the way.
+4. **Glass with someone in it.** A clear bubble in a dark frame, sky blue from the front, the pilot's pale
+   helmet inside at two to four pixels, and one hard reflection that slides as the ship turns or rolls.
+5. **Light with a direction.** The rim is a thin even outline now, jagged on desktop. Make it thick toward the
+   light and gone on the far side, smooth at 1x. Breaks, furnaces, bolts and partners' engines tint the plates
+   on the side that faces them, clearly, for as long as they burn.
+6. **Idle is not off.** With thrust cut, the bells keep a warm glow that lights the plates behind them, and the
+   running lights blink.
+7. **The Hauler's roll:** the raised pod's side wall comes into view and is lit, the low pod darkens to no less
+   than half, and the claw lags the turn.
+8. **Overlap:** a partner under your ship keeps its full color and a bright crew outline. No murky ghost.
+   Sky blue holds its hue in strong light; it washes to white today.
+
+**Size:** the desktop camera may come up to 10% closer in quiet flight, if a trial shows the hull's detail reading
+better. Hit sizes and drawn bounds do not change. Show both in the report.
+
+*Check:* one sheet, level and braked, desktop and phone, at 100%, beside the hangar's ship shrunk to the same
+length. A stranger must say "the same ship". Fly the live belt too, not the cleared scene alone: that is where
+the judge lost sight of the ship. Not yours: engine, shot and turn sounds (the sound piece has them).
+
+## The HUD after its round 11 (2026-12-29)
+
+**12 of 12 again, wow 8 again.** Two things hold it there: a forecast that lies, and no signature of its own.
+Keep the layout, the radar ranks, the crew alarm, the tow line, the edge blocks and the downed panel.
+**First merge `gauntlet/aaa-2-5d`.**
+
+1. **The forecast tells the truth.** This is the gap. Seen in the clips: it promised -18 hull and -320 ore, and
+   the hit took 0 and 250; a second ram had the pink arc and nothing else; a -35 blinked on and off and never came.
+   - One prediction, worked out in one place, drives the arc, the countdown pin, the hatched cells and the number.
+     If one shows, all show, slow rams too. The damage comes from the same rule in `shared/` that the server
+     uses, with ore taking its share first.
+   - The soonest hit wins. A forecast must hold for 150 ms before it clears, and clears once, with a short fade.
+   - Contour rides now shoulder small rocks aside. A rock that will be shouldered shows no pink arc.
+   - *Proof:* a scenario rams at three speeds, laden and empty. The last forecast before each touch equals the
+     loss text exactly. It must fail if the forecast reads another rule.
+2. **A signature: the hull as contour lines.** The game's own mark is the contour. When hull falls under a
+   quarter, two or three broken contour rings in alarm red close in round the ship, as many as the hull
+   that is left, and each hit snaps a piece off. "HULL CRITICAL" is cut from the same shape and
+   opens like a ring breaking. The delivery payout uses the same ring in gold, closing instead of breaking.
+   *Limits:* rings stay within 1.6 ship lengths, never fill, and leave a rock behind them 80% of its
+   contrast; reduced motion gets them still. It is one idea in two places, not a new style for every panel.
+3. **Quiet when nothing is wrong.** Hull and the current goal lead. While cruising, credits, an empty ore bar
+   and the empty goal bar drop to about half strength, and come back at once when they change. The
+   labels ORE and CREDITS stand beside their numbers, with a fixed place for a loss, so nothing is replaced.
+4. **Text on solid ground.** Outlines of passing ships tangle with the words. Behind text the plate stays dark
+   and solid; the ship's outline shows only where there is no text, at half strength. This replaces
+   round 10's point 3. Tool buttons the same.
+5. **The payout does not land on its own target.** +1,080 prints over 5,000 and the crystal row. Shrink it into
+   the credits icon, then roll the number.
+6. **What is a partner doing?** A small icon in the crew row: mining, towing, riding a line, needs help. It
+   replaces the distance on the edge marker when both would say the same.
+7. **The phone's radar at 1.0 km** is mud. Plain rocks thin out with distance to a third or fewer; crew, danger,
+   hearth and the wanted mineral keep full strength.
+8. **Faults:** the tag said 15% while the roster said 14%, so one rounded value feeds both. An edge marker
+   showed for a ship still in sight under the buttons. The radar tip covers a worker's name tag. "ORION
+   DESTROYED" prints over Town Square's arm on arrival.
+
+*Check:* record reduced motion again and say what you saw. Nobody has judged it for four rounds.
+
+## The floor after its round 12 (2026-12-29)
+
+11 wins of 12, wow 8. "The floor is the star." The one loss is the release clip. It needs 9: one fault breaks
+the spell, and three quiet things keep it from more. Look at `lead-look/floor-r12-judge.jpg` in the lead's
+scratchpad, third picture: the island above the ship has a torn blue edge that is not where its outline is.
+**First merge `gauntlet/aaa-2-5d`.**
+
+1. **The line and its ledge are one thing.** This is the gap. Beside a moving ship the glowing line slides off
+   the step it belongs to: a black wedge sticks out past it (lock clip, 5.8 to 6.8 s), islands wear two
+   outlines, and at release the fill wobbles into another shape. The small round pit in `fly-cruise`, 1.0 to
+   2.3 s, does it too.
+   - One moved height field feeds everything drawn from the ground: line, fill, step edge, shadow under the lip,
+     light on it, hairlines, rail. The bow wave, wake, pluck, whip and release wave all go into that field and
+     nowhere else. Nothing bends a line by itself.
+   - Where a wave would pinch a small island shut or tear it, the wave is weaker there.
+   - *Proof:* on recorded frames, the largest gap between a line's center and its step edge, before and after.
+     At most 1.5 px at 1600x900, in both renderers. Step through frames 340 to 430 of the lock clip.
+2. **Letting go, once more. It is the only loss.** The needles are straight scratches that cut across the curves.
+   Drop them. The rail itself is the whip: it bows once, its light runs off along it to the exit and jumps to the
+   next two or three contours, which carry it on along **their** curves. The flash at the nose is a ring that
+   opens, not a blob. *Limit:* over in 0.7 s; nothing straight on the ground.
+3. **Light goes both ways.** A glowing rubble rock or crystal throws a pool of its color on the ledges by it, brightest
+   on the steps that face it. Round 12 tinted lines; now the flats and walls too. Rock breaks do the same.
+4. **Calm far lines in a crowd.** With several rocks and pilots near, phone fields glow equally everywhere. Lines
+   beyond about 400 px of any ship fall by up to a half as the count of lights rises. The phone's belt figure
+   comes back under 140 (it was 144).
+5. **Warm ground without mud.** By gold and rubble, warmth lives on the lit lips and the shadows stay blue or
+   violet. No olive, no brown.
+6. **Town Square, the furnace rings and the conduits look a generation behind your ground.** They are yours now.
+   Thinner bevels, worn metal and stone that take the key light, smooth ring edges, fire that lights the ledges
+   round it. Conduits lie **on** the land: they follow its steps, cast a small shadow and light what they cross.
+   *Limit:* same places, sizes and hit shapes; their orange stays.
+7. **Hear the ground:** report to the sound piece which event fires when a ship crosses a ledge at speed, with its
+   strength. It adds a soft tick from that.
+
+*Add a scene* with slow, cruise and full speed one after the other, so that a judge can see point 4 of your
+last round. **Not yours:** short rides among rocks (the rides job) and the green striped creature (creatures
+wave).
+
+## Rocks after their round 13 (2026-12-29)
+
+9 wins of 12, wow 7.6 (10 and 8.3 before). Ice, crystal, the hit, the smash and the crew's mining all win: **keep
+them.** What lost: gold and rubble close up, and the fire. Look at `lead-look/r13-all.jpg` in the lead's scratchpad,
+first and second row: your gold beside theirs. Yours is a few big smooth planes; one of them is a blank yellow
+sheet across a third of the rock. **First merge `gauntlet/aaa-2-5d`.**
+
+1. **Give stone and metal a real surface.** This is the gap. Facets alone cannot carry a big rock: there is nothing
+   on them for the light to find. The ships' round 15 solved the same thing with a baked relief
+   (`scripts/models/play/sculpt.py` on `gauntlet/aaa-2-5d-p2-ships`); do likewise, offline, for gold and rubble.
+   - *Relief:* broken ledges, chips along every edge, pits, fine fractures. Three sizes of detail, so that a rock
+     has something to show at 60, 150 and 400 px. No flat patch wider than an eighth of the rock.
+   - *Gold:* hammered and torn nugget, not cut gem. Its brightest tenth stays under 0.85 luminance, so detail
+     survives, with small sharp glints on ledges only.
+   - *Rubble:* dark charcoal stone, warm only at the lit edges, with molten seams set **into** it: a hot core, a glow
+     on the seam's own walls, wider where cracks meet. Its lit face is no longer flat orange.
+   - *Dark side:* a cool blue bounce from the floor. At least three values of facet stay readable there.
+   - *Limits:* 300 KB for the relief, one more texture at most, both renderers, frame time within 0.3 ms on the
+     Mac bench. Orange rubble and yellow gold stay told apart at 20 px.
+2. **Metal that fails looks like it.** Gold on gold cannot be read. Its splits are near-black with a white-hot to
+   orange core, wider at each state, and cut the outline. At a third of health it looks ready to burst with the bar
+   hidden. The big ice crack tapers, branches, goes deep and notches both edges; today it is a pipe with beads.
+3. **Fire always arrives.** On the judge's phone the sheet hit its 12 s limit, and gold and rubble broke with no fire for
+   the whole session. Never give up: the game starts without it, the download goes on and is tried again after a
+   real failure, which is logged as an error. Until it is there, a break shows its embers, light, slabs and a plain hot
+   burst made without the sheet. A scenario holds the sheet back, breaks a rock, then lets it through.
+4. **Fire that is not lava.** The dark-orange cell pattern comes in too early and too hard. Keep the flame bright and
+   soft for the first 0.5 s; then smoke covers it from outside in, lit from within, with cells no sharper than the smoke.
+   Trails of smoke and embers on the four to eight largest slabs. Its light tints rocks and hulls near it.
+5. **Rock on rock is a real blow.** Two brown puffs today. A flash on both touching faces, sparks and dust in each rock's
+   own color, a few chips, and recoil and spin scaled to closing speed. Recoil is in the shared physics already;
+   show it. If the spin there is too small to see, tell the lead, and do not change it.
+6. **A big rock takes the hit.** Last round took out the squash, and now it looks bolted down. **No squash returns.** A shove of
+   3 to 5% of its radius along the shot and a slow lean back within 0.25 s, more as its health falls.
+7. **Smooth inside edges.** Facet and shadow edges inside a rock are stepped, on phones as well. Soften them over one
+   screen pixel.
+8. **No sliced side:** one turn of the colossal ice shows a long straight cut on its left. Rework that form.
+9. **Hold the last crack** for 80 to 120 ms before the burst, in the picture only: the server's moment does not move.
+
+Not yours: controls covering a rock on phones (the lead gives it to the HUD). This is the last round of the present script; a
+follow-on starts by itself from the lead, so leave honest notes on what is not finished.
+
+## Converging: how the loop ends (John, 2026-12-29)
+
+John's ruling: keep the pass mark, stop looping, then join and merge with a known limit. The round in
+progress on 2026-12-29 is each piece's last: floor 13, ships 16, rocks 14, HUD 12, title 12, sound 14.
+The hangar gets round 11 only for faults named after its round 10. Ride waves and the quick title keep
+their own limits. Each piece's last score and open faults go in the known-limits list.
+
+John's two card answers (2026-12-29):
+
+1. **Scope:** the seven pieces plus the green roly-poly redrawn as a lit creature. The parts that never had
+   rounds of their own (mining hits, big explosions, weapons, tow cable, furnace and delivery, Town Square and
+   conduits, satellites and loot, spiders, ship damage, camera feel, phone layout) go on the known-limits list
+   and into Todoist (`jsolly/georoids`).
+2. **Final merge: "Merge once green".** The lead merges to `main` without another yes, once every check, the
+   final join's review and its preview play are green. The merge puts the game live and wipes the saved
+   world (approved). Then tell John at once, with the link and the known limits.
+
+## The floor after its round 13
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.
+
+## Ships after their round 16
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.
+
+## The HUD after its round 12
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.
+
+## The title after its round 12
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.
+
+## Hangar after its round 10 (2026-12-29)
+
+**11 of 12 and a tie, wow 8.4** (8 before). **Round 11 is this piece's LAST.** Finish the named faults, in this
+order, and stop. Whatever is left when 1 to 7 are done goes in your report as a known limit. No new
+features, no new parts, no repaint. Leave the hero models, cards' numbers, slot views and phone layout alone.
+
+1. **A refit is not damage.** Fitting a lighter hull shows a red `-70 HULL` or `-98 HULL` on return to play and
+   sets off the hurt sounds. Cause, read by the lead: `src/rendering/localHit.ts` `observe` counts any fall in
+   `ship.health` as a blow. When the ship's *full* hull changed in the same frame, take the new values as
+   the baseline, as it already does for a new ship. You own this one change in that file; the HUD's
+   builder has a two-line edit there, so keep yours small. Prove it with a scenario: refit from heavy to light
+   while docked, return to play, no loss figure and no hurt cue, then a real blow still shows.
+2. **Closing the hangar freezes the page.** The first close on the title after a refit stops the page about
+   three times for 0.3 to 1.2 s each. Find what is rebuilt then (likely the title's ship) and make it in the
+   worker or before the close. *Limit:* no block over 50 ms on a Mac.
+3. **The seat-and-ignite second** is the critic's biggest gap. On the contact frame the hull drops visibly on
+   its struts and rebounds once. The straight pale streaks become full plumes: hot core, shock diamonds, a
+   shape and color of its own for each of the three engines. Soft, round smoke rolls out over the turntable,
+   lit by the engines, never in square-edged blotches. Sparks differ in size, fall in curves and bounce.
+   *Limits:* the ship stays readable through all of it, and the whole beat gets no longer.
+4. **The floor is smeared.** Look at the hero still: the cable shadows, the big `07` and the side backdrop are
+   blurry streaks beside a crisp ship, and that cost the tied set. Draw cable shadows with a clean edge that
+   softens only with height, and crisp deck marks. *Limit:* still darker and calmer than the ship.
+5. **Text that runs out of room at 1440x900:** the third hull card's button is cut in half, and long names
+   wrap under the zoom buttons. All three cards fit without scrolling, and every name fits one line.
+6. **Exploded view:** the yellow cart and the drone leave the space behind parts and labels while it is open.
+7. **Phone, away from the dock:** "Dock at Town Square to refit" gets one full-width line instead of a tiny
+   five-line button.
+
+If time is left: larger, higher-contrast percentages on the cards; a preview that hovers unpowered until FIT
+clamps it; current hull shown when the ship arrives damaged. **Known limits already accepted:** the thin
+Equipment tab, camera cuts between slots, and the wait at the doors on a crowded machine.
+
+## The hangar after its round 11
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.
+
+## Notes for the final join (round 10)
+
+Kept here as each last round reports, so that the joiner has them in one place.
+
+- **HUD (eaeee84b) with the ride wave (045ef0a2 or later):** the blow forecast must skip rocks that
+  `hullShoulders` accepts, and rocks the wave will clear, while the ship rides a rail, and use `velocityAtRocks`.
+  `rockMotion.courses()` exists twice, word for word: keep one. The rides branch renames `contactEndsRide` to
+  `contactStrikes`. `src/rendering/collisionCourse.ts` is deleted by the HUD.
+- **HUD with the hangar:** both touch `src/rendering/localHit.ts`; a refit must not read as a blow.
+- **Ships (b9ece270):** the play models come from the hangar's meshes (`play-hulls.bin`): rebuild that file after
+  the last hangar round if its meshes changed. `shipPictures.ts` and the title's cards may need the same.
+- **Rides:** the tests of the contour lock were restaged for the wave; keep the rides branch's side.
+- **HUD tests:** three scenarios timed out once on a loaded GitHub machine and passed alone. If one repeats in
+  the join, find the cause; do not raise its limit.
+- **Roly-poly:** the Canvas twin's mesh row fix (0375b17c) matters to every floor-standing mesh.
+- **Wiki pictures:** regenerate once, last, after everything is joined. The ships' set is already stale by then.
+- **Hangar (131de595):** `mountTitleStage` takes a `cards` callback and `portraits()` is gone, so expect conflicts with
+  the title and the title start in `titleStage.ts` and `gameRuntime.ts`. No mesh changed, so `play-hulls.bin` stands.
+  Pressing FIT still holds the page 0.2 to 0.75 s on a GitHub Mac, right on the swap beat: warm the previewed part
+  while it is only being previewed. If that takes more than a small change, write it down as a known limit.
+- **Roly-poly (bc7a5696):** time 32 of them on a Mac with WebGL; nobody has.
+- **Left by the round 9 rules check:** `tests/game/tools.test.ts` near line 378 passes with the Release tap deleted;
+  cut the wait of that one `until` to 40 frames. `content/wiki/terrain.md` line 19 says violet streamlines; they wear
+  the pilot's callsign color. The slowest browser scenario takes up to 51 of its 60 s on GitHub ("A cruising pilot
+  whose page stops painting"), the small-phone bay doors 49 s: make them do less work, never raise the limit.
+- **Rocks (29fedab3):** time the joined game's `rock-field` against the round 9 join with more takes than usual. The
+  rocks alone leaned worse there (42 against 45 frames a second, long tasks 126 against 79 ms a second) inside a
+  wide spread, so first-use hitches from the relief may be real. The break sound now leads the burst by the 84 ms
+  the last crack holds: start it with the burst. `fireballFilm.ts` is deleted; joining no longer waits for it.
+- **Graphics time on phones is the join's main debt.** Round 9 joined (d2d4a933) against the round 8 preview
+  (36df0441), median of seven takes in Hauler flight on a Mac: 7.1 to 9.6 ms a frame at phone size, 10.4 to
+  10.95 ms on desktop. By pass on the phone: ground 2.4 to 3.55, contour 0.7 to 0.9, rock unchanged. A field of
+  rocks (one take only) went from 12.0 to 15.7. Goal for the final join: no dearer than round 8 plus 0.5 ms at phone
+  size. Measure with `harness/gpu-replay.mjs.txt` (whole frame and each pass, real GPU timer; copy it into a
+  private copy of the harness without the `.txt`, and read its takes with `gpu-replay-read.py.txt`). Start with the
+  ground pass in `src/rendering/gl/glShaders.ts`.
+- **Sound (ed6889f3):** `thrust-burst` is gone, replaced by `thrust-on` and `thrust-off`: rename it in every branch
+  that still uses it. The launch swell and the title's flash share `LAUNCH_SWELL_SECONDS` in
+  `src/audio/soundBank.ts`; if the title's round 12 moved the landing, set `LAUNCH_CLOUD_SECONDS` to match and
+  render that sound again. Its scenarios ran before its last two level changes.
+
+## The ride wave is approved (045ef0a2)
+
+A fresh reviewer: "Riding is fun now, and it was not before." Two hundred rides: median 3.9 s before, 12.8 s now; under
+1 s 22 before, none now; first presses refused 11 of 200, always for a rock. The lead accepts those refusals: they are
+the price of no ride that dies at birth.
+
+One bounded round runs on top (`gauntlet-ride-crew`): a gentle brush with a crewmate no longer ends a ride, and the red
+line tells the truth while Brake is held. If it is not approved, 045ef0a2 ships as it is.
+
+Known limits: in the thickest belt rides last about 2.5 s and a press can be refused many times running; a small rock
+sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for a line costs up to 12 ms at worst.
+
+## Final scores of the last rounds
+
+| Piece | Last round | Blind sets won | Wow | Head |
+| --- | --- | --- | --- | --- |
+| Ships | 16 | 6 of 12, 1 more tied | 7 | b9ece270 |
+| Rocks | 14 | 7 of 12, 1 more tied | 7.5 | 29fedab3 |
+| HUD | 12 | 11 of 12, 1 tied | 8 | eaeee84b |
+| Roly-poly | 2 | reviewed, not blind | approved | bc7a5696 |
+
+**Ships: ship as they are, with one tone pass in the final join, no new models.** Every close-up still they lost,
+they lost on lit metal: level or at rest a hull is one even mid tone. In the coherence pass, on material and light
+settings only: near-black recesses between modules, a light side and a shadow side at zero roll, the even bright
+outline turned into a rim on the side away from the key light, a brighter nozzle core at idle, and a burst never
+drawn over the local hull. Take it only if side by side pictures at play size are plainly better; otherwise leave it.
+
+Known limits: teal pilot over teal contours; overlapping crew ships merge; the blue crewmate is the weakest color.
+
+**Rocks: ship as they are, with one smoke pass in the final join.** The minerals, the hits and the damage states won;
+the fire and the surfaces of gold and rubble in close-ups lost. In the coherence pass, on effect settings only: smoke
+that thins and tears apart instead of standing as a hard brown ball for a second, and no flash, fire or smoke drawn
+over the local ship (the ships' critic asked for the same: one rule for both).
+
+Known limits: some gold reads as crumpled foil with a black shadow side; some large crystals have one flat dark face;
+small ice is hard to see on cyan ground; the smash fireball has a cartoon edge.
+
+**HUD: ship as it is, with one addition in the final join: the pilot's own loss gets its moment.** Today the hull reads
+0, a blast shows, and the view cuts to Town Square at full hull, with nothing said; a partner's loss is told better.
+At 0 hull the HULL CRITICAL call goes at once and a SHIP LOST call takes its place in the same broken-ring lettering,
+with the ore that was dropped. Back at Town Square one short line says where the pilot is, and the crew arrows pulse
+once. No rule and no respawn time changes.
+
+Known limits: up to eight danger signals at once at 1 hull; a forecast loss and a taken loss look nearly alike; solid
+keys and panels hide rocks and partners under them; the radar shows no terrain.

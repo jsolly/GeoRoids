@@ -1552,6 +1552,7 @@ function makeSurgeDemo(): Demo {
   const origin = { x: 0, y: 0 };
   const rock: AsteroidData = {
     ...makeAsteroid('surge-rock', copyPosition(origin), 34, 'ice', 0.4),
+    health: DAMAGE.LASER_HIT,
     surge: true,
   };
   const placements: Array<{ id: string; kitId: ShipKitId; start: Position; angle: number }> = [
@@ -1714,7 +1715,7 @@ function makeSurgeDemo(): Demo {
       } else if (broken) {
         tag = 'push fades back to cruise · outside pilot untouched';
       } else if (frame >= 4) {
-        tag = 'one laser hit breaks it';
+        tag = 'the last laser hit breaks it';
       }
       drawTag(ctx, tag, 330, 286, PALETTE.HUD_MUTED);
     },

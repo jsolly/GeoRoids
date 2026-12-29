@@ -36,25 +36,48 @@ export const GAME_QUERY = '?worldRenderer=canvas2d';
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
  * diagnostics, or with what an earlier visitor's browser `keeps`, as that player back again. `seed` is the page's own: its random draws (where it asks to spawn among them)
- * repeat on every run, so give each page in a scenario its own.
+ * repeat on every run, so give each page in a scenario its own. The file whose address matches `late` is
+ * held back on its way to the page, as on a slow line, until `arrive` lets it through and has seen it land.
  */
 export async function openGame(
   browser: Browser,
   game: GameServer,
   device: Device,
   seed: number,
-  { route = '/', keeps }: { route?: '/' | '/debug'; keeps?: Kept } = {}
+  { route = '/', keeps, late }: { route?: '/' | '/debug'; keeps?: Kept; late?: string } = {}
 ) {
   const context = await newVisitor(browser, device, keeps);
   const page = await heldPage(context, seed);
   const errors = collectErrors(page);
   const seen = new Seen(page);
+  const arrive = await heldBack(page, late);
   const response = await page.goto(`${game.origin}${route}${GAME_QUERY}`);
   if (!response?.ok()) {
     throw new Error(`The game page answered ${response?.status()}`);
   }
   await waitForIslands(page);
-  return { context, page, errors, seen };
+  return { context, page, errors, seen, arrive };
+}
+
+/** Holds back the file at `address` until the returned function is called, which waits for it to land. */
+async function heldBack(page: Page, address: string | undefined): Promise<() => Promise<void>> {
+  if (address === undefined) {
+    return () => Promise.resolve();
+  }
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  await page.route(address, async (route) => {
+    await released;
+    await route.continue();
+  });
+  const landed = page.waitForEvent('requestfinished', {
+    predicate: (request) => new URL(request.url()).pathname.includes(address.replaceAll('*', '')),
+    timeout: HANG_GUARD_MS,
+  });
+  return async () => {
+    release();
+    const response = await (await landed).response();
+    assert.equal(response?.ok(), true, `The page received ${address}`);
+  };
 }
 
 /**

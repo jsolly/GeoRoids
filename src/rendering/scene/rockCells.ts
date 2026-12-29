@@ -72,7 +72,7 @@ const DEPTH_ZERO = 160;
 const LISTS_AT = MAP_AT + MAP_TEXELS;
 /** Texels of a row of the form texture: the body's planes, then its cells. */
 export const ROCK_FORM_TEXELS = LISTS_AT + LIST_TEXELS;
-/** A body of one block this small is listed whole in every cell: it may turn any way. */
+/** A body of one block this small keeps one list of all it has, which every cell shares: it may turn any way. */
 const WHOLE_ROWS = 24;
 
 type Listed = Face & { row: number };
@@ -534,15 +534,12 @@ export function writeCells(
   out: Float32Array
 ): { holds: number; texels: number } {
   let holds = holdsFor;
-  let any = false;
-  if (body.count <= WHOLE_ROWS) {
-    any = true;
+  const whole = body.count <= WHOLE_ROWS;
+  if (whole) {
     depths.fill(0);
-    for (let cell = 0; cell < CELLS; cell++) {
-      lengths[cell] = body.count;
-      for (let row = 0; row < body.count; row++) {
-        lists[cell * LIST_ENTRIES + row] = row;
-      }
+    lengths[0] = body.count;
+    for (let row = 0; row < body.count; row++) {
+      lists[row] = row;
     }
   } else {
     while (!fill(body, turn, holds)) {
@@ -557,7 +554,10 @@ export function writeCells(
       depthByte(k, holds) + depthByte(k + 1, holds) * 256 + depthByte(k + 2, holds) * 65_536;
   }
   let texel = LISTS_AT;
-  for (let cell = 0; cell < CELLS; cell++) {
+  if (whole) {
+    out.fill(texel, MAX_PLANES * 4, MAX_PLANES * 4 + CELLS);
+  }
+  for (let cell = 0; cell < (whole ? 1 : CELLS); cell++) {
     out[MAX_PLANES * 4 + cell] = texel;
     const length = lengths[cell] as number;
     const from = cell * LIST_ENTRIES;
@@ -568,7 +568,7 @@ export function writeCells(
     }
     texel += words / 4;
   }
-  return { holds: any ? Number.POSITIVE_INFINITY : holds, texels: texel };
+  return { holds: whole ? Number.POSITIVE_INFINITY : holds, texels: texel };
 }
 
 /** The body rows a form texture row lists near view point (x, y), in order: the TypeScript twin of `ROCK_CELLS_GLSL`. */

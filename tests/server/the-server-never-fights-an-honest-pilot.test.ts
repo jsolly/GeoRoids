@@ -1919,7 +1919,7 @@ test('A pilot parked beside a rock a crewmate shatters is never hit by a piece f
           { name: 'Parked', kit: 'scout', at: FIELD },
           { name: 'Shooter', kit: 'scout', at: { x: rock.x - 40, y: rock.y + 148 } },
         ],
-        rocks: [{ id: 'rock', material: 'ice', size, at: rock }],
+        rocks: [{ id: 'rock', material: 'ice', size, at: rock, cracked: true }],
         joinProtection: false,
       },
     });

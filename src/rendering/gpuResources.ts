@@ -68,6 +68,16 @@ export class GpuResources {
     return texture;
   }
 
+  /** An immutable array of `layers` 2D textures of `size` × `size` texels, with `levels` mip levels. */
+  textureArray(size: number, layers: number, format: number, levels: number): WebGLTexture {
+    const gl = this.gl;
+    const texture = this.require(gl.createTexture(), 'texture array');
+    this.textures.add(texture);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, format, size, size, layers);
+    return texture;
+  }
+
   framebuffer(): WebGLFramebuffer {
     const framebuffer = this.require(this.gl.createFramebuffer(), 'framebuffer');
     this.framebuffers.add(framebuffer);

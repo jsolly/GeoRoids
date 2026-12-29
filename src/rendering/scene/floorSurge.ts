@@ -1065,11 +1065,14 @@ const BREAKUP = {
   echo: 0.5,
 } as const;
 /**
- * The ground a body went to pieces on stays hot: a glow in its color, `radius` wide (world units,
- * by the blow's scale), that settles into the terraces while it cools over `seconds`, as long as
- * the light of the rock's own fire (`BLOW_LIGHT.break`) lasts to the eye.
+ * The ground a body went to pieces on stays hot: a glow in its color, `radius` wide (world units)
+ * and `perSize` of the body's radius more, so it dies within two widths of the body, that settles
+ * into the terraces while it cools over `seconds`, as long as the light of the rock's own fire
+ * (`BLOW_LIGHT.break`) lasts to the eye.
  */
-const AFTERGLOW = { seconds: 1.25, radius: 165, light: 3.4, rise: 0.05 } as const;
+const AFTERGLOW = { seconds: 1.25, radius: 14, perSize: 1.2, light: 2.8, rise: 0.05 } as const;
+/** The light of a broken rock's ring fades to its `least` share between these many radii from the rock's middle. */
+const BREAK_TINT = { from: 2, to: 5, least: 0.12 } as const;
 /** The most blows ringing at once; past it the oldest gives way. */
 const STRIKE_LIMIT = 24;
 /** A ring is drawn in straight pieces this share of its width long: longer, and corners show. */
@@ -1174,13 +1177,13 @@ export class FloorStrikes {
 
   /** The hot ground a breakup leaves, `since` seconds after it. */
   private afterglow(frame: SceneFrame, strike: Strike, since: number): void {
-    const { seconds, radius, light, rise } = AFTERGLOW;
+    const { seconds, radius, perSize, light, rise } = AFTERGLOW;
     const left = 1 - since / seconds;
     if (left <= 0) {
       return;
     }
     const { x, y, color } = strike;
-    const wide = radius * Math.sqrt(strike.scale);
+    const wide = radius + perSize * strike.size;
     const lit = light * strike.strength * Math.min(1, since / rise) * left * (2 - left);
     // A dome as long as it is wide: a shorter ridge would not reach its full light.
     pushSurge(frame, x - wide / 2, y, x + wide / 2, y, wide, 0, color, lit);
@@ -1194,6 +1197,10 @@ export class FloorStrikes {
       return;
     }
     const left = (1 - age) ** 1.4 * strike.strength;
+    // A rock's break tints only the ground near it, however far the swell runs on.
+    const past = strike.kind === 'break' ? out / strike.size - BREAK_TINT.from : 0;
+    const near = 1 - Math.min(1, Math.max(0, past / (BREAK_TINT.to - BREAK_TINT.from)));
+    const light = look.light * (BREAK_TINT.least + (1 - BREAK_TINT.least) * near);
     const push = Math.min(FLOOR_HEAVE.most, look.push * Math.sqrt(strike.scale)) * left;
     emitHeaveRing(frame, strike.x, strike.y, out, wide, push, strike.toward);
     const count = Math.max(12, Math.ceil((Math.PI * 2 * out) / (wide * RING_STEP)));
@@ -1208,7 +1215,7 @@ export class FloorStrikes {
         wide,
         look.height * strike.scale * share,
         strike.color,
-        look.light * share
+        light * share
       );
     }
   }

@@ -139,7 +139,8 @@ while the surviving deterministic cases define the automated proof.
   ground is explored. An orange conduit appears only after that furnace is lit.
   Uncharted asteroid and loot positions remain hidden.
 - Hauler mining damage is doubled for metal asteroids and colossal deposits.
-  Ordinary ice and crystal break on the first laser hit, regardless of size;
+  Ice, rubble and crystal break on the second Scout hit from size 24 up, the
+  first leaving an open crack, and on the first below that;
   larger rubble fragments. Mining leaves collectible point drops (two minutes)
   plus salvage, not a direct bank payment. Delivery credit goes to launchers
   and recorded scanners; partial-rock scan history survives saved-region reloads

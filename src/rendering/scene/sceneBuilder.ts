@@ -1426,6 +1426,11 @@ export class SceneBuilder {
       if (!frame.isVisible(ship.position.x, ship.position.y, ship.r * 3)) {
         continue;
       }
+      if (isLocal) {
+        frame.ownHull.x = ship.position.x;
+        frame.ownHull.y = ship.position.y;
+        frame.ownHull.radius = ship.r;
+      }
       // Every hull lights the floor around it in its pilot's color and presses it dark under itself.
       const pool = isLocal ? FLOOR_LIGHT.localShip : FLOOR_LIGHT.crewShip;
       const reach = pool.reach * shipPoolShare(frame);

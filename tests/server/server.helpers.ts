@@ -21,7 +21,7 @@ import { SERVER_RELEASE_ID } from '../../server/release';
 import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcaster';
 import { AI_SHIPS } from '../../shared/aiShips';
 import { isCombatantImmune } from '../../shared/combat';
-import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
+import { DAMAGE, GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import {
   acceleratedContourVelocity,
   canHopContour,
@@ -82,10 +82,16 @@ import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMot
 import { PresentationCamera } from '../../src/rendering/camera';
 import { scanViewZoom } from '../../src/rendering/playfieldCamera';
 import { MeteorScene } from '../../src/rendering/scene/meteorScene';
-import { PLANE_FLOATS, type Turn } from '../../src/rendering/scene/rockBodies';
+import { PLANE_FLOATS, rollTurn, type Turn } from '../../src/rendering/scene/rockBodies';
 import { listedRows, listsHold, SEAM_REACH } from '../../src/rendering/scene/rockCells';
 import { RockEffects } from '../../src/rendering/scene/rockEffects';
-import { posed, rockForms, sampleRock } from '../../src/rendering/scene/rockForms';
+import {
+  posed,
+  ROCK_SHARD_VARIANTS,
+  rockForms,
+  sampleRock,
+} from '../../src/rendering/scene/rockForms';
+import { ROCK_MINERAL } from '../../src/rendering/scene/rockMinerals';
 import { ROCK_ROW, SceneFrame } from '../../src/rendering/scene/sceneFrame';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { clearTheSky, rock } from '../helpers/rocks';
@@ -160,6 +166,8 @@ interface Scene {
     readonly spin?: number;
     /** The spiky outline a grown rock carries, as shares of its size; absent for a round rock. */
     readonly outline?: readonly number[];
+    /** Worn down to its last bolt: the next one breaks it. */
+    readonly cracked?: boolean;
   }>;
   /** Point loot lying where a scenario wants it. */
   readonly loot?: ReadonlyArray<{
@@ -555,16 +563,17 @@ export class TestWorld {
     if (scene.rocks !== undefined) {
       clearTheSky(this.engine);
       for (const entry of scene.rocks) {
+        const placed = rock(
+          entry.id,
+          entry.material,
+          entry.size,
+          entry.at,
+          entry.velocity,
+          entry.spin,
+          entry.outline
+        );
         this.engine.asteroidLifecycle.insert(
-          rock(
-            entry.id,
-            entry.material,
-            entry.size,
-            entry.at,
-            entry.velocity,
-            entry.spin,
-            entry.outline
-          )
+          entry.cracked === true ? { ...placed, health: DAMAGE.LASER_HIT } : placed
         );
       }
     }
@@ -1188,8 +1197,8 @@ const HOLE_SIDES = [0, 1, 2, 3, 4, 5];
 const HOLE_ROLL = 0.9;
 
 /**
- * Which of `rocks` and `meteors`, all in view together, a pilot's screen would draw with holes in,
- * by id. The WebGL2 rock shader tests at each pixel only the planes the rock's texture row lists
+ * Which of `rocks` and `meteors`, all in view together, and of the pieces rocks break into, a
+ * pilot's screen would draw with holes in, by id. The WebGL2 rock shader tests at each pixel only the planes the rock's texture row lists
  * there. That renderer writes a row again once its rock has turned far enough, a few of them a
  * little sooner, so most rocks on a full screen are drawn through lists written for another roll.
  * This draws the field from six sides, and each time once more a little on, and keeps the rows as
@@ -1264,6 +1273,20 @@ export function rocksWithHoles(
     picture(side, side, 0);
     const written = picture(side + 1 / GAME.FPS, side, HOLE_ROLL);
     expect(written, 'rows written again a picture later').toBeLessThan(all.length / 2);
+  }
+  // The pieces a break throws: many share one row of the texture, each
+  // turned its own way, so it is written once and must do for them all.
+  for (const [mineral, id] of Object.entries(ROCK_MINERAL)) {
+    for (let cut = 0; cut < ROCK_SHARD_VARIANTS; cut++) {
+      const slot = rockForms.shard(id, cut);
+      texture.set(slot, rockForms.row(slot).slice());
+      for (const side of HOLE_SIDES) {
+        if (hasHole(slot, rollTurn(cut, side), texture, looked)) {
+          holed.add(`${mineral} piece ${cut}`);
+        }
+        looked += HOLE_LOOKS;
+      }
+    }
   }
   return [...holed];
 }

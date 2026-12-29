@@ -8,9 +8,10 @@ import {
 import {
   applyColossalDeposit,
   isColossalAsteroid,
+  rockMiningHealth,
   sectorHostsColossal,
 } from '../../shared/asteroidScale';
-import { DAMAGE, DEPOSIT_FIELD, ROID } from '../../shared/constants/gameplay';
+import { DEPOSIT_FIELD, ROID } from '../../shared/constants/gameplay';
 import {
   createHeightfield,
   type Heightfield,
@@ -253,10 +254,10 @@ export function sectorDeposits(seed: number, x: number, y: number): AsteroidData
     const richness = fieldRichness(seed, position);
     const material = asteroidMaterialAt(index);
     const offsets = outline(material, random);
-    const health = DAMAGE.LASER_HIT * (material === 'metal' ? ROID.METAL_HITS : 1);
     const size =
       ROID.DEPOSIT_SIZE_MIN +
       (ROID.DEPOSIT_SIZE_MAX - ROID.DEPOSIT_SIZE_MIN) * random.random() ** ROID.DEPOSIT_SIZE_SKEW;
+    const health = rockMiningHealth({ size, material });
     const smallness =
       1 - (size - ROID.DEPOSIT_SIZE_MIN) / (ROID.DEPOSIT_SIZE_MAX - ROID.DEPOSIT_SIZE_MIN);
     const stationary =

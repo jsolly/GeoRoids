@@ -546,7 +546,7 @@ test('A pilot can shoot past a crumbling piece of rock their page last heard was
           { name: 'Alice', kit: 'scout', at: FIELD },
           { name: 'Breaker', kit: 'scout', at: { x: rock.x + 40, y: rock.y + 148 } },
         ],
-        rocks: [{ id: 'rock', material: 'ice', size: 40, at: rock }],
+        rocks: [{ id: 'rock', material: 'ice', size: 40, at: rock, cracked: true }],
         joinProtection: false,
       },
     });

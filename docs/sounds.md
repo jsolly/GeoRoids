@@ -200,7 +200,7 @@ shape:
 Every layer is rendered to the same momentary loudness. **Noise leads and every
 layer starts on the same sample.** The crack, the burst, the blast and the sub
 land together on the frame that first draws the break, whatever the frame rate:
-the scene's own 50 ms white-hot hold (`rockBreakHoldMs`) is short enough to read as
+the scene's own 84 ms white-hot hold (`rockBreakHoldMs`) is short enough to read as
 one blow, and splitting the sound to follow it made two events on a slow frame.
 Only the mineral's `shatter` follows them, by 14 ms, so the crack is heard clean first. A blow is a spike, not a block: distortion squares off
 whatever envelope went into it, so each driven layer is shaped again after it

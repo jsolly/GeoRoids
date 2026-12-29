@@ -31,6 +31,9 @@ const DRIFTING_ROCK = { away: 130, size: 40, speed: 6 } as const;
 /** The radius of a boulder a scenario leaves standing. */
 const BOULDER_SIZE = 40;
 
+/** How far ahead of a pilot a rock to shoot stands. */
+const RUBBLE_AHEAD = 160;
+
 /** More damage than any kit's hull holds. */
 const HULL_BREAKING_BLOW = 1000;
 
@@ -72,6 +75,10 @@ export interface GameServer {
   leaveBouldersAt(...places: Position[]): void;
   /** Puts ore in the Town Square furnace's stock, as a rock delivered there does. */
   stockTownFurnace(): void;
+  /** Clears the sky but for one still rubble rock dead ahead of a pilot, close enough to shoot. */
+  leaveRubbleAhead(pilotId: string): void;
+  /** The rocks the scenario left that still stand. */
+  rocksLeft(): string[];
   /** Runs a pilot's recharge out, as waiting for it does. */
   recharge(pilotId: string): void;
   /** Mounts a module on a docked or just launched pilot's ship, as the hangar does. */
@@ -240,6 +247,25 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
         []
       );
     },
+    leaveRubbleAhead(pilotId) {
+      const pilot = server.gameEngine.getPlayer(pilotId);
+      if (!pilot) {
+        throw new Error(`No pilot ${pilotId} to leave a rock ahead of`);
+      }
+      clearTheSky(server.gameEngine);
+      const { angle, position } = pilot;
+      server.gameEngine.asteroidLifecycle.insert(
+        rock('rubble-ahead', 'rubble', BOULDER_SIZE, {
+          x: position.x + Math.cos(angle) * RUBBLE_AHEAD,
+          y: position.y - Math.sin(angle) * RUBBLE_AHEAD,
+        })
+      );
+    },
+    rocksLeft: () =>
+      server.gameEngine.asteroidManager
+        .getAllAsteroids()
+        .map(({ id }) => id)
+        .filter((id) => id === 'rubble-ahead'),
     recharge(pilotId) {
       server.gameEngine.updatePlayer(pilotId, { abilityCooldownFrames: 0 });
     },

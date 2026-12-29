@@ -43,7 +43,7 @@ import {
 } from './rockMinerals';
 import { type RockPose, RockPulses } from './rockPulses';
 import { rockFault, rockSlabs } from './rockRifts';
-import { emitMineralRock, mineralRockForm } from './rockScene';
+import { emitMineralRock, mineralRockForm, posedTurn } from './rockScene';
 import {
   type BrokenRock,
   burstRadius,
@@ -105,6 +105,8 @@ const BLOW_LIGHT = {
   hit: { reach: 90, reachPerRadius: 1.8, intensity: 1.3, floor: 0.9, lifeMs: 170 },
   knock: { reach: 120, reachPerRadius: 1.6, intensity: 1.7, floor: 0.9, lifeMs: 320 },
   break: { reach: 230, reachPerRadius: 4.2, intensity: 2.7, floor: 1.6, lifeMs: 1500 },
+  /** A fire's falls off within two rock widths: the ground beyond keeps its own color. */
+  fire: { reach: 40, reachPerRadius: 3, intensity: 2.7, floor: 1, lifeMs: 1500 },
 } as const;
 /**
  * A body of fire lights everything round it for as long as it burns, this share of its life (`floor`: the
@@ -114,9 +116,9 @@ const BLOW_LIGHT = {
 const FIRE_LIGHT = {
   color: [1, 0.42, 0.1] as Rgb,
   burns: 0.62,
-  strength: 1.15,
-  floor: 0.95,
-  wander: 0.7,
+  strength: 1.6,
+  floor: 0.45,
+  wander: 0.5,
   wanderRate: 7,
   flicker: 0.16,
   flickerRate: 31,
@@ -142,12 +144,14 @@ interface BurstLook {
   /** Share of the full sparks and embers it throws. */
   sparks: number;
   embers: number;
-  /** How far past the rock its fire rolls, in radii. */
+  /** How far its cloud is flung, or how big its one body of fire is filmed, in radii. */
   blaze: number;
   /** Pace of its sparks, and the share of them white-hot. */
   pace: number;
   hot: number;
-  /** Strength of the ring racing out ahead. */
+  /** A hit throws bright filings off it rather than dust. */
+  filings?: true;
+  /** Strength of the ring racing out ahead; a fire has none. */
   ring: number;
   /** The sheet of light and slivers either side of the plane it splits along. */
   cleaves: boolean;
@@ -191,10 +195,11 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     pure: 0.2,
     sparks: 1.1,
     embers: 2,
-    blaze: 3.1,
+    blaze: 1.72,
     pace: 1.3,
     hot: 0.3,
-    ring: 0.13,
+    filings: true,
+    ring: 0,
     cleaves: false,
     pops: 0,
     glints: 0,
@@ -205,7 +210,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     pure: 0.24,
     sparks: 0.5,
     embers: 2.4,
-    blaze: 3.1,
+    blaze: 1.72,
     pace: 0.6,
     hot: 0.3,
     ring: 0,
@@ -233,7 +238,7 @@ const BURST_LOOK: Readonly<Record<RockMineralId, BurstLook>> = {
     pure: 0.4,
     sparks: 0.6,
     embers: 2,
-    blaze: 3,
+    blaze: 1.72,
     pace: 0.7,
     hot: 0.4,
     ring: 0,
@@ -268,19 +273,23 @@ const CLOUD = {
   heart: 1.35,
 } as const;
 /**
- * The body of fire: how much less far a giant's reaches (radii), how long it
- * burns and smokes in seconds, and the lesser ones that break out round a colossal rock's.
+ * The one body of fire: it opens as wide as the rock was (`opens` times its film), swells to about 1.3
+ * times that and rolls where it is. How long it burns and smokes, in seconds.
  */
 const FIREBALL = {
-  greatHeld: 0.4,
-  life: 0.5,
+  opens: 1.6,
+  life: 0.7,
   lifePerRadius: 0.024,
-  longest: 2.3,
+  longest: 2.7,
   drag: 2.2,
-  lesser: { most: 3, reach: 0.52, out: 0.42, after: 0.07 },
 } as const;
+/**
+ * Fine embers round a fire: how many by its radius, half as many on a screen narrower than `phone`, and
+ * how far over white they glow.
+ */
+const EMBERS = { least: 70, perRadius: 1.7, most: 210, phone: 600, drag: 2.6, glow: 2.2 } as const;
 /** The soft light in the air round a fire: seconds, reach in radii at its start and end, and strength. */
-const BLAZE_GLOW = { life: 0.75, greatLife: 0.4, from: 1.7, to: 2.5, alpha: 0.34 } as const;
+const BLAZE_GLOW = { life: 0.75, greatLife: 0.4, from: 1.6, to: 2.1, alpha: 0.3 } as const;
 /** Whether a mineral goes up in one body of fire. */
 function explodes(mineral: RockMineralId): boolean {
   return BURST_LOOK[mineral].fire === 1;
@@ -291,10 +300,12 @@ function greatness(r: number): number {
   return Math.min(1, Math.max(0, (r - 36) / 54));
 }
 
+/** How hard a knock of two rocks looks: its closing speed (px per tick) over `speed`, held between these. */
+const CONTACT = { least: 0.55, most: 1.9, speed: 0.6 } as const;
 /** Beads of light either side of the middle of the flare where two rocks knock. */
 const FLARE_BEADS = 7;
 /** Sparks one hit throws at most. */
-const HIT_SPARKS = 24;
+const HIT_SPARKS = 34;
 /** Seconds between a crystal's pops. */
 const POP_GAP = 0.045;
 
@@ -458,8 +469,6 @@ export class RockEffects {
     scorch: 0,
     tip: 0,
     wrench: 0,
-    squash: 0,
-    punch: 0,
     hit: [1, 0, 0],
     pushX: 0,
     pushY: 0,
@@ -477,19 +486,12 @@ export class RockEffects {
   /** Where each rock was first struck (body direction): its fissures open there. */
   private readonly struck = new Map<string, Vec3>();
   private readonly chips: {
-    x: number;
-    y: number;
+    rock: StruckRoid;
     /** Outward normal of the face, and the way the bolt glances off it. */
     nx: number;
     ny: number;
     outX: number;
     outY: number;
-    vx: number;
-    vy: number;
-    size: number;
-    seed: number;
-    mineral: RockMineralId;
-    damage: number;
   }[] = [];
   private readonly contacts: {
     x: number;
@@ -664,21 +666,8 @@ export class RockEffects {
     if (this.chips.length >= MAX_PENDING) {
       return;
     }
-    const struck = this.struck.get(roid.id) ?? local;
-    const seed = hashId(roid.id);
-    const mirror = mirrorOf(roid);
-    const form = mineralRockForm({
-      seed,
-      material: roid.material,
-      damage: damageOf(roid),
-      struck,
-      ...(mirror ? { mirror } : {}),
-    });
-    // The spray leaves the drawn surface, not the hit circle just outside it.
     const dx = at.x - roid.position.x;
     const dy = at.y - roid.position.y;
-    rockForms.face(form, rockTurn(roid), roid.r);
-    const reach = roid.r * rockForms.reach(form, Math.atan2(dy, dx));
     const length = Math.hypot(dx, dy) || 1;
     const nx = dx / length;
     const ny = dy / length;
@@ -693,25 +682,16 @@ export class RockEffects {
       outX /= out;
       outY /= out;
     }
-    const x = roid.position.x + nx * reach;
-    const y = roid.position.y + ny * reach;
     this.chips.push({
-      x,
-      y,
+      rock: roid,
       nx,
       ny,
       outX,
       outY,
-      vx: roid.velocity.x * GAME.FPS,
-      vy: roid.velocity.y * GAME.FPS,
-      size: roid.r,
-      seed,
-      mineral: rockMineralId(roid.material),
-      damage: damageOf(roid),
     });
     this.throwLight(
-      x + nx * 8,
-      y + ny * 8,
+      roid.position.x + nx * (roid.r + 6),
+      roid.position.y + ny * (roid.r + 6),
       roid.r,
       rockMineralId(roid.material),
       BLOW_LIGHT.hit,
@@ -793,7 +773,7 @@ export class RockEffects {
         y: impact.position.y,
         nx: impact.normal.x,
         ny: impact.normal.y,
-        strength: Math.min(1.3, Math.max(0.55, impact.speed / 0.6)),
+        strength: Math.min(CONTACT.most, Math.max(CONTACT.least, impact.speed / CONTACT.speed)),
       });
     }
   }
@@ -863,8 +843,8 @@ export class RockEffects {
       });
       const struck = this.struck.get(roid.id);
       emitMineralRock(frame, {
-        x: roid.position.x + kick + pose.knockX * roid.r,
-        y: roid.position.y + kick * 0.35 + pose.knockY * roid.r,
+        x: roid.position.x + kick + pose.knockX,
+        y: roid.position.y + kick * 0.35 + pose.knockY,
         size: roid.r,
         angle: roid.angle,
         seed,
@@ -891,7 +871,7 @@ export class RockEffects {
     }
     this.holdBreaks(frame, roids, nowMs, dtMs);
     this.shards.emit(frame);
-    this.burstChips(frame);
+    this.burstChips(frame, nowMs, still);
     this.burstContacts(frame, roids);
   }
 
@@ -1124,7 +1104,7 @@ export class RockEffects {
           damage: Math.max(entry.damage, 0.95),
           surge: false,
           nowMs,
-          heat: 0.3 + 0.55 * given,
+          heat: 0.6 + 0.4 * given,
           ...(entry.struck ? { struck: entry.struck } : {}),
           ...(entry.mirror ? { mirror: entry.mirror } : {}),
         });
@@ -1193,8 +1173,8 @@ export class RockEffects {
       this.particle(
         ...core,
         BLAZE_GLOW.life + BLAZE_GLOW.greatLife * great,
-        r * BLAZE_GLOW.from * wash,
-        r * BLAZE_GLOW.to * wash,
+        r * BLAZE_GLOW.from,
+        r * BLAZE_GLOW.to,
         fireOf(burning),
         BLAZE_GLOW.alpha,
         0,
@@ -1300,6 +1280,10 @@ export class RockEffects {
         i % 2 === 0 ? this.spread() : -0.07 * this.random()
       );
     }
+    if (explodes(mineral)) {
+      this.throwEmbers(frame, blast, mineral, share);
+      return;
+    }
     // Embers in the mineral's glow drift out and linger after the sparks are gone.
     const glow = glowOf(mineral);
     const embers = Math.round(share * look.embers * Math.min(60, 22 + r / 2.5));
@@ -1325,6 +1309,43 @@ export class RockEffects {
     }
   }
 
+  /** A fire's own: a cloud of fine embers flung well clear of it, which the air stops, lit until they die. */
+  private throwEmbers(
+    frame: SceneFrame,
+    { x, y, vx, vy, r }: Blast,
+    mineral: RockMineralId,
+    share: number
+  ): void {
+    const { view } = frame;
+    const small = Math.min(view.width, view.height) < EMBERS.phone;
+    const full = Math.min(EMBERS.most, EMBERS.least + r * EMBERS.perRadius);
+    const count = Math.round(full * share * (small ? 0.5 : 1));
+    const [red, green, blue] = lifted(fireOf(mineral), 0.12);
+    const ember: Rgb = [red * EMBERS.glow, green * EMBERS.glow, blue * EMBERS.glow];
+    for (let i = 0; i < count; i++) {
+      const angle = this.random() * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      // Most stop a little way outside the fire; a few fly far.
+      const speed = r * EMBERS.drag * (0.7 + 1.1 * this.random() + 1.6 * this.random() ** 4);
+      this.particle(
+        frame,
+        PARTICLE_KIND.cinder,
+        x + cos * r * 0.5,
+        y + sin * r * 0.5,
+        vx * 0.6 + cos * speed,
+        vy * 0.6 + sin * speed,
+        0.8 + 1.5 * this.random(),
+        2.8 + 2 * this.random() ** 2,
+        2,
+        this.random() < 0.2 ? SPARK : ember,
+        1,
+        EMBERS.drag,
+        this.spread()
+      );
+    }
+  }
+
   /** Metal and rubble go up in one body of fire that boils, cools to smoke and drifts off with the pieces. */
   private fireball(frame: SceneFrame, blast: Blast): void {
     const mineral = blast.minerals.find((each) => explodes(each));
@@ -1332,10 +1353,9 @@ export class RockEffects {
       return;
     }
     const { x, y, vx, vy, r } = blast;
-    const great = greatness(r);
-    const reach = r * (BURST_LOOK[mineral].blaze - FIREBALL.greatHeld * great);
+    const size = r * BURST_LOOK[mineral].blaze;
     const life = Math.min(FIREBALL.longest, FIREBALL.life + r * FIREBALL.lifePerRadius);
-    this.throwLight(x, y, r, mineral, BLOW_LIGHT.break, FIRE_LIGHT.strength, {
+    this.throwLight(x, y, r, mineral, BLOW_LIGHT.fire, FIRE_LIGHT.strength, {
       color: FIRE_LIGHT.color,
       floor: FIRE_LIGHT.floor,
       vx: vx * 0.6,
@@ -1343,31 +1363,24 @@ export class RockEffects {
       lifeMs: life * FIRE_LIGHT.burns * 1000,
       wander: r * FIRE_LIGHT.wander,
     });
-    const { lesser } = FIREBALL;
-    const count = Math.round(lesser.most * great);
-    const turn = this.random() * Math.PI * 2;
-    // The lesser ones first, so they swell out from under the great one.
-    for (let i = count; i >= 0; i--) {
-      const first = i === 0;
-      const angle = turn + (i + 0.4 * this.random()) * 2.1;
-      const out = first ? 0 : reach * lesser.out;
-      const size = reach * (first ? 1 : lesser.reach * (0.8 + 0.4 * this.random()));
-      this.particle(
-        frame,
-        PARTICLE_KIND.fireball,
-        x + Math.cos(angle) * out * 0.4,
-        y + Math.sin(angle) * out * 0.4,
-        vx * 0.6 + Math.cos(angle) * out * 0.6 * FIREBALL.drag,
-        vy * 0.6 + Math.sin(angle) * out * 0.6 * FIREBALL.drag,
-        life * (first ? 1 : 0.75),
-        size,
-        size,
-        fireOf(mineral),
-        1,
-        FIREBALL.drag,
-        first ? this.lead * 0.5 : -lesser.after * i
-      );
+    if (!frame.filmed) {
+      return;
     }
+    this.particle(
+      frame,
+      PARTICLE_KIND.fireball,
+      x,
+      y,
+      vx * 0.6,
+      vy * 0.6,
+      life,
+      size * FIREBALL.opens,
+      size,
+      fireOf(mineral),
+      1,
+      FIREBALL.drag,
+      this.lead * 0.5
+    );
   }
 
   /**
@@ -1377,7 +1390,8 @@ export class RockEffects {
    */
   private cloud(frame: SceneFrame, blast: Blast): void {
     const { r } = blast;
-    const minerals = blast.minerals.filter((mineral) => !explodes(mineral));
+    // Until the film of the fireball has landed, metal and rubble burn as puffs too: a plain hot burst.
+    const minerals = blast.minerals.filter((mineral) => !explodes(mineral) || !frame.filmed);
     if (minerals.length === 0) {
       return;
     }
@@ -1649,16 +1663,52 @@ export class RockEffects {
     }
   }
 
+  /** Where the ray (nx, ny) out of `roid`'s middle leaves the body as this frame draws it, knocked and tipped by the blow. */
+  private drawnSurface(
+    roid: StruckRoid,
+    nx: number,
+    ny: number,
+    nowMs: number,
+    still: boolean
+  ): Position {
+    const mirror = mirrorOf(roid);
+    const struck = this.struck.get(roid.id);
+    const form = mineralRockForm({
+      seed: hashId(roid.id),
+      material: roid.material,
+      damage: damageOf(roid),
+      ...(struck ? { struck } : {}),
+      ...(mirror ? { mirror } : {}),
+    });
+    const pose = this.pulses.pose(roid, nowMs, still, this.pose);
+    rockForms.face(form, posedTurn(rockTurn(roid), mirror ? undefined : pose), roid.r);
+    const reach = roid.r * (rockForms.reach(form, Math.atan2(ny, nx)) - 0.03);
+    return {
+      x: roid.position.x + pose.knockX + nx * reach,
+      y: roid.position.y + pose.knockY + ny * reach,
+    };
+  }
+
   /**
    * Each laser chip: a hot point with a snap of a ring, sparks and chips off the
    * struck face, and dust and embers that hang there until the next shot. A
    * bigger or more broken rock throws more of it, farther.
    */
-  private burstChips(frame: SceneFrame): void {
-    for (const chip of this.chips) {
-      if (!frame.isVisible(chip.x, chip.y, 30)) {
+  private burstChips(frame: SceneFrame, nowMs: number, still: boolean): void {
+    for (const { rock, ...spray } of this.chips) {
+      if (!frame.isVisible(rock.position.x, rock.position.y, rock.r + 30)) {
         continue;
       }
+      const chip = {
+        ...spray,
+        ...this.drawnSurface(rock, spray.nx, spray.ny, nowMs, still),
+        vx: rock.velocity.x * GAME.FPS,
+        vy: rock.velocity.y * GAME.FPS,
+        size: rock.r,
+        seed: hashId(rock.id),
+        mineral: rockMineralId(rock.material),
+        damage: damageOf(rock),
+      };
       const surface = rockSurface(chip.mineral);
       const bright = lifted(surface.identity, 0.3);
       const glow = lifted(saturated(surface.identity), 0.2);
@@ -1671,7 +1721,7 @@ export class RockEffects {
         return [chip.outX * cos - chip.outY * sin, chip.outX * sin + chip.outY * cos];
       };
       const look = BURST_LOOK[chip.mineral as RockMineralId];
-      const sparks = Math.min(HIT_SPARKS, Math.round(13 * power));
+      const sparks = Math.min(HIT_SPARKS, Math.round((look.filings ? 20 : 13) * power));
       for (let i = 0; i < sparks; i++) {
         // Sparks spray the way the bolt glances off, a few fanning wide of it.
         const [ux, uy] = fan(i % 3 === 0 ? 2.6 : 1);
@@ -1686,13 +1736,13 @@ export class RockEffects {
           0.18 + 0.45 * this.random() ** 2,
           1.4 + 2.6 * this.random() ** 3 * power,
           0.5,
-          this.random() < look.hot ? SPARK : saturated(bright),
+          this.random() < (look.filings ? 0.6 : look.hot) ? SPARK : saturated(bright),
           0.45 + 0.75 * this.random(),
           3.6 + 2.4 * this.random(),
           this.spread()
         );
       }
-      const at = [frame, PARTICLE_KIND.flash, chip.x, chip.y, 0, 0] as const;
+      const at = [frame, PARTICLE_KIND.flash, chip.x, chip.y, chip.vx, chip.vy] as const;
       this.particle(...at, 0.07, 8 * power, 3, SPARK, 1.1, 0, 0);
       this.particle(...at, 0.16, 15 * power, 24 * power, glow, 0.55, 0, 0);
       this.particle(
@@ -1700,8 +1750,8 @@ export class RockEffects {
         PARTICLE_KIND.ring,
         chip.x,
         chip.y,
-        0,
-        0,
+        chip.vx,
+        chip.vy,
         0.18,
         4 * power,
         24 * power,
@@ -1730,47 +1780,28 @@ export class RockEffects {
           this.spread()
         );
       }
-      if (explodes(chip.mineral as RockMineralId)) {
-        // What would go up in fire spits a lick of it that goes to a thread of smoke.
-        const [ux, uy] = fan(0.8);
-        const size = (15 + 5 * this.random()) * power;
+      const tint = dustOf(surface, 0.7);
+      // Metal only smokes a little, in thin grey threads.
+      const metal = chip.mineral === ROCK_MINERAL.metal;
+      const puffs = metal ? 3 : Math.round(7 * look.dust);
+      for (let i = 0; i < puffs; i++) {
+        const [ux, uy] = fan(1.8);
+        const speed = (26 + this.random() * 60) * power;
         this.particle(
           frame,
-          PARTICLE_KIND.fireball,
-          chip.x + ux * size * 0.35,
-          chip.y + uy * size * 0.35,
-          chip.vx + ux * 60 * power,
-          chip.vy + uy * 60 * power,
-          0.45 + 0.15 * this.random(),
-          size,
-          size,
-          fireOf(chip.mineral as RockMineralId),
-          0.85,
-          3,
-          this.lead * 0.5
+          PARTICLE_KIND.dust,
+          chip.x,
+          chip.y,
+          chip.vx + ux * speed,
+          chip.vy + uy * speed,
+          0.7 + this.random() * 0.6,
+          5 * power,
+          (metal ? 11 : 15 + 10 * this.random()) * power,
+          scaled(tint, 0.8 + 0.4 * this.random()),
+          metal ? 0.32 : 0.6,
+          2,
+          this.spread()
         );
-      } else {
-        const tint = dustOf(surface, 0.7);
-        const puffs = Math.round(7 * look.dust);
-        for (let i = 0; i < puffs; i++) {
-          const [ux, uy] = fan(1.8);
-          const speed = (26 + this.random() * 60) * power;
-          this.particle(
-            frame,
-            PARTICLE_KIND.dust,
-            chip.x,
-            chip.y,
-            chip.vx + ux * speed,
-            chip.vy + uy * speed,
-            0.7 + this.random() * 0.6,
-            5 * power,
-            (15 + 10 * this.random()) * power,
-            scaled(tint, 0.8 + 0.4 * this.random()),
-            0.6,
-            2,
-            this.spread()
-          );
-        }
       }
       this.shards.chip(
         {
@@ -1808,14 +1839,16 @@ export class RockEffects {
       ] as const;
       // Two boulders meet with their whole mass: the lighter of them says how much of it there is.
       const mass = Math.min(touching[0]?.r ?? 20, touching[1]?.r ?? 20);
-      const strength = contact.strength * Math.min(2, Math.max(0.75, Math.sqrt(mass / 24)));
+      const strength = contact.strength * Math.min(2.6, Math.max(0.75, (mass / 24) ** 0.7));
       for (const mineral of pair) {
-        this.throwLight(contact.x, contact.y, mass, mineral, BLOW_LIGHT.knock, 0.6 * strength);
+        this.throwLight(contact.x, contact.y, mass, mineral, BLOW_LIGHT.knock, strength);
       }
       const count = Math.round(20 + strength * 26);
       for (let i = 0; i < count; i++) {
         const side = i % 2 === 0 ? 1 : -1;
-        const spread = (this.random() - 0.5) * 0.9;
+        // Each rock sparks in its own color, on its own side of the joint.
+        const own = (i >> 1) % 2;
+        const spread = (own === 0 ? 0.7 : -0.7) * this.random() ** 1.5;
         const tx = -contact.ny * side;
         const ty = contact.nx * side;
         const speed = (110 + this.random() * 290) * strength;
@@ -1829,7 +1862,7 @@ export class RockEffects {
           0.22 + this.random() * 0.3,
           2,
           0.4,
-          i % 3 === 0 ? SPARK : lifted(rockSurface(pair[(i >> 1) % 2] as number).veinColor, 0.3),
+          i % 4 === 0 ? SPARK : lifted(rockSurface(pair[own] as number).veinColor, 0.2),
           1,
           4.4,
           this.spread()
@@ -1887,7 +1920,7 @@ export class RockEffects {
             vy: 0,
             spin: 0,
             angle: 0,
-            size: 34 * strength,
+            size: Math.min(mass, 34 * strength),
             mineral,
             seed: 7,
           },
@@ -1895,13 +1928,30 @@ export class RockEffects {
           contact.nx * side,
           frame.time,
           this.lead,
-          1 + Math.round(1.6 * strength)
+          3 + Math.round(3 * strength)
         );
       }
+      // The shove of it: a low front of air, as wide as the masses behind it.
+      this.particle(
+        frame,
+        PARTICLE_KIND.ring,
+        contact.x,
+        contact.y,
+        0,
+        0,
+        0.32,
+        mass * 0.4,
+        mass * 0.7 * (1 + strength),
+        lifted(rockSurface(pair[0]).identity, 0.4),
+        Math.min(0.4, 0.16 * strength),
+        0,
+        this.lead * 0.5
+      );
       const puffs = Math.round(6 + 5 * strength);
       for (let i = 0; i < puffs; i++) {
-        const mineral = pair[(i >> 1) % 2] as RockMineralId;
-        const dust = dustOf(rockSurface(mineral), 0.5);
+        const own = (i >> 1) % 2;
+        const into = own === 0 ? 1 : -1;
+        const dust = dustOf(rockSurface(pair[own] as RockMineralId), 0.75);
         const side = i % 2 === 0 ? 1 : -1;
         const speed = (16 + this.random() * 60) * strength;
         this.particle(
@@ -1909,8 +1959,8 @@ export class RockEffects {
           PARTICLE_KIND.dust,
           contact.x,
           contact.y,
-          -contact.ny * side * speed,
-          contact.nx * side * speed,
+          (-contact.ny * side + contact.nx * into * 0.45) * speed,
+          (contact.nx * side + contact.ny * into * 0.45) * speed,
           0.7 + this.random() * 0.6,
           5 + 4 * strength,
           14 + 14 * strength,

@@ -379,11 +379,6 @@ class CanvasManager {
     return this.zoom * this.cameraZoom;
   }
 
-  /** Settles once the world has every picture it draws with, or has given up on it. */
-  whenReady(): Promise<void> {
-    return this.world?.filmed ?? Promise.resolve();
-  }
-
   getRendererBackend(): 'canvas' | 'webgl2' {
     return this.world?.backend() === 'webgl2' ? 'webgl2' : 'canvas';
   }

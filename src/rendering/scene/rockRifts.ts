@@ -49,6 +49,11 @@ const RIFT = {
     { every: 0.21, aside: 0.085 },
     { every: 0.067, aside: 0.022 },
   ],
+  /** Twigs: one leaves the line in every stretch this long, this far aside for each radius on, and is this long and thick. */
+  twig: { every: 0.5, aside: 0.8, runs: 0.46, thick: 0.62 },
+  /** Its width swells and pinches along the way between these shares, `swells` times a radius. */
+  pinch: [0.3, 1.5],
+  swells: 4.2,
   /** How far a slab leans once its fissures are open, and from what damage to what. */
   tilt: 0.3,
   tiltFrom: 0.55,
@@ -67,6 +72,7 @@ const SALT = {
   off: 51_013,
   jog: 52_000,
   slab: 51_020,
+  twig: 53_000,
 } as const;
 const COUNT = RIFT.ways.length;
 
@@ -279,10 +285,20 @@ RockRift rockRift(vec3 at, uint seed, float damage, float failing, vec3 struck) 
     float reach = ${f(RIFT.reach)} * pow((damage - FROM[k]) / (1.0 - FROM[k]), ${f(RIFT.haste)});
     float open = smoothstep(0.0, ${f(RIFT.tip)}, reach - along);
     if (open <= 0.0) { continue; }
-    float ragged = 0.55 + 0.9 * rockNoise(vec2(along * 5.0, float(k) * 7.0 + 3.0), seed + 301u);
+    float ragged = mix(${f(RIFT.pinch[0])}, ${f(RIFT.pinch[1])}, rockNoise(vec2(along * ${f(RIFT.swells)}, float(k) * 7.0 + 3.0), seed + 301u));
     float thick = WIDTH[k] * wide * open * ragged * (1.0 - 0.2 * along);
     bool ahead = dot(flat2, d) > 0.0;
     float off = ahead ? abs(aside) : length(flat2);
+    // Twigs split off it, one side or the other, and thin out to nothing.
+    float stretch = floor(along * ${f(1 / RIFT.twig.every)});
+    uint twig = uint(${SALT.twig} + k * 64 + int(stretch) * 2);
+    float run = along - (stretch + 0.3 * rockHash(seed, twig)) * ${f(RIFT.twig.every)};
+    if (ahead && run > 0.0 && run < ${f(RIFT.twig.runs)}) {
+      float side = rockHash(seed, twig + 1u) < 0.5 ? -1.0 : 1.0;
+      float bent = aside - side * ${f(RIFT.twig.aside)} * run * (1.0 - 0.5 * run);
+      float slim = WIDTH[k] * wide * open * ${f(RIFT.twig.thick)} * (1.0 - run * ${f(1 / RIFT.twig.runs)});
+      if (slim - abs(bent) > thick - off) { thick = slim; off = abs(bent); aside = bent; }
+    }
     float gap = thick - off;
     if (gap <= rift.gap) { continue; }
     rift.gap = gap;

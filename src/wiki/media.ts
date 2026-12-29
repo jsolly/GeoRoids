@@ -128,7 +128,7 @@ export const media: Record<string, WikiMediaEntry> = {
     title: 'Surge rock ring',
     alt: 'A Scout shoots a rock wrapped in blue contour rings. It breaks into an expanding band of dense blue contours that pushes three nearby ships outward, while a fourth ship beyond the ring stays still.',
     caption:
-      'Controlled demonstration: one laser hit breaks a surge rock. Its ring pushes each crew ship it crosses outward once, below the speed cap, and the push fades back to cruise.',
+      'Controlled demonstration: the last laser hit breaks a surge rock. Its ring pushes each crew ship it crosses outward once, below the speed cap, and the push fades back to cruise.',
     sources: [
       'shared/surgeRock.ts',
       'server/core/SurgeRings.ts',

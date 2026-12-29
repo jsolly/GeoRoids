@@ -658,19 +658,29 @@ play uses it.
   ribs, pipes, bottles and boxes. They sit inside a plane and never cut the silhouette.
 - **Inventory hardware.** Satellites, pods and tools take the same care as a hull: real instruments
   of different shapes and finishes rather than rows of equal boxes, foil creased like sheet, and the
-  tell-tale part (a panel, a dish, a radar) turned so nothing hides it.
+  tell-tale part (a panel, a dish, a radar) turned so nothing hides it. The two ore pods are shown at
+  one scale: the Scout's is a small drum, the Hauler's a caged crate of three bays.
+- **The bay.** A few big worn marks (the bay's number on the floor and the doors, the lane out, tyre
+  tracks) break up its large planes. It stays darker and calmer than the ship.
 - **Closer.** The wheel or a pinch brings the camera in, eased, toward what is under it, from the
   whole ship down to its rivets, and never shows more bay than the whole view did. Choosing a part
   or opening the ship steps back out. Looked down on from high up, the ship stands in a pool of light.
 - **Exploded view.** Modules leave along their mount axes in 3D. Each lets go on its own beat: the
-  clamp flashes and lights the metal round it, spits a few sparks and breathes out vapour. A swap flies the
-  old module off its mount first; the new one then flies in, hangs a moment and
-  is pulled home with a clunk, a flash at the joint, sparks and a small kick, all
-  while the rest stay out; only seating the modules closes the ship. The turntable opens on a view where no module covers
-  another, and a chosen module is framed by its own outline.
+  clamp flashes and lights the metal round it, spits a few sparks and breathes out vapour. Each ship
+  has its own opening turn, from which no module covers the hull or another module; the axes in
+  `hangarModel.ts` were found for it, so check a new module's outline from there. A chosen module is
+  framed by its own outline.
+- **A swap stays on stage.** The old module lets go and is hoisted out at the top; before it is gone
+  the new one swings in from the open side at the right, hangs a moment off its mount and is pulled
+  home with a clunk, a flash at the joint, sparks and a small kick. One already held up to compare
+  only stands aside while the old one leaves. Nothing arrives or leaves behind a panel, and the
+  stage is never empty. The rest stay out; only seating the modules closes the ship.
+- **Light, never a wash.** What is pointed at, held up or just seated is shown by light that falls on
+  its own paint: a lit edge, a bar of light crossing it, a hot glow at the joint. Its colors stay
+  readable in every frame.
 - **Held up to compare.** A module card under the pointer, or tapped, shows its
   real part on the mount in place of the fitted one, in its own finishes, with a
-  thin teal rim and one bright line that scans over it as it arrives. Only the
+  thin teal rim and one bar of light that crosses it as it arrives. Only the
   card's **Fit** key commits.
 - **The part in hand.** The camera reaches a chosen part in about half a second
   and keeps it inside the free stage the whole way, lit from the pilot's side. Each
@@ -834,13 +844,18 @@ play uses it.
 - **Hero hulls.** The crew's ships never take the governed scale. A hull and its fitted
   modules are baked in a worker (`shipBake.worker.ts`) into four 512-texel pictures: paint
   and coverage; crew share, gloss, metal and glass; normal and height; fire light and open
-  sky. The stock hulls are asked for when the world attaches and a refit while its pilot
-  is still well off screen; until it is ready that pilot flies the stock hull. Each frame every
+  sky, which also names the module each texel belongs to. The pilot's own hull is baked before
+  any other, as the title opens and again with each part they fit, and the launch and the hangar's
+  doors wait for it: the pilot never sees their ship in another hull, and a bake that fails is
+  told as an error. A crewmate's refit is asked for while they are still well off screen; until it
+  is ready they fly the stock hull. Each frame every
   ship near the view, your own first, is lit from its pictures into its own tile at up to twice
   the canvas's pixels (`shipLight.ts`), then laid over the finished world as one filtered quad,
   your own hull last. A rolled hull is found by marching the height picture, so its parts
   hide one another. The Canvas 2D twin lights the same pictures by the same rules on the
   processor, a few poses a second.
+- **Showing a refit.** As control returns after a launch or a docked refit, one bar of light runs
+  over the parts just fitted and the engines flare once (`REFIT_SHOWN`); not with Motion off.
 - **Refits in flight.** Sixteen refits are kept, the longest unflown given up first. One scale
   draws every fit that stays inside its stock hull's reach. The exhaust, the muzzle fire and
   their light on the plating follow the bells and barrels found on the fitted modules.

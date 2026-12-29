@@ -66,7 +66,15 @@ export interface HangarModel {
   readonly parts: readonly StagePart[];
   /** Contact shadow of the whole model with every part seated. */
   readonly whole: OcclusionGrid;
+  /** The turn it opens at, for what opens: from there no part lies over the hull or another part. */
+  readonly openYaw?: number;
 }
+
+/**
+ * Where each ship is turned to as it opens. These and the mounts' axes and travels below were found
+ * together, by drawing every module's outline from here and leaving none across another.
+ */
+const OPEN_YAW: Readonly<Record<ShipKitId, number>> = { scout: -0.8, hauler: -1.29 };
 
 interface Mount {
   readonly at: Vec3;
@@ -217,7 +225,7 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
         'hull',
         side,
         loadout.hull,
-        { at: wing, axis: [-0.12, 1, 0.1], travel: 0.4 },
+        { at: wing, axis: [0.05, 0.98, 0.18], travel: 0.37 },
         11,
         (s) => scoutWing(s, loadout.hull)
       )
@@ -229,7 +237,7 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
       'engine',
       0,
       loadout.engine,
-      { at: mainEngine, axis: [-1, 0, -0.06], travel: 0.42 },
+      { at: mainEngine, axis: [-0.98, 0, -0.18], travel: 0.28 },
       17,
       (s) => s.within({ at: mainEngine }, () => s.cast(loadout.engine))
     )
@@ -241,7 +249,7 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
         'engine',
         side,
         loadout.engine,
-        { at: [pod[0], pod[1] - 0.077, pod[2]], axis: [0.02, 0.62, 0.9], travel: 0.5 },
+        { at: [pod[0], pod[1] - 0.077, pod[2]], axis: [-0.57, -0.06, 0.82], travel: 0.61 },
         19,
         (s) => s.within({ at: pod }, () => s.cast(loadout.engine.replace('engine-', 'nacelle-')))
       )
@@ -254,7 +262,7 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
         'laser',
         side,
         loadout.laser,
-        { at: gun, axis: [0.62, 0.62, 0.62], travel: 0.4 },
+        { at: gun, axis: [0.35, 0.38, 0.86], travel: 0.62 },
         23,
         (s) => s.within({ at: gun }, () => s.cast(loadout.laser))
       )
@@ -266,7 +274,7 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
       'scanner',
       0,
       loadout.scanner,
-      { at: nose, axis: [1, 0, 0.22], travel: 0.34 },
+      { at: nose, axis: [0.93, 0, 0.36], travel: 0.28 },
       29,
       (s) => s.within({ at: nose, scale: 0.9 }, () => s.cast(loadout.scanner))
     )
@@ -298,7 +306,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         'hull',
         side,
         loadout.hull,
-        { at: seat(sponson), axis: [0, 1, 0.22], travel: 0.34 },
+        { at: seat(sponson), axis: [-0.02, 1, 0.02], travel: 0.28 },
         11,
         (s) => s.within({ at: seat(sponson), scale }, () => s.cast(`hauler-${loadout.hull}`))
       )
@@ -311,7 +319,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         'engine',
         side,
         loadout.engine,
-        { at: seat(stern), axis: [-1, 0.12, 0.1], travel: 0.34 },
+        { at: seat(stern), axis: [-0.99, 0.13, 0.06], travel: 0.32 },
         17,
         (s) => s.within({ at: seat(stern), scale: scale * 1.16 }, () => s.cast(loadout.engine))
       )
@@ -324,7 +332,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         'laser',
         side,
         loadout.laser,
-        { at: seat(gun), axis: [0.3, 0.1, 1], travel: 0.5 },
+        { at: seat(gun), axis: [-0.08, 0.16, 0.98], travel: 0.58 },
         23,
         (s) => s.within({ at: seat(gun), scale: scale * 1.45 }, () => s.cast(loadout.laser))
       )
@@ -336,7 +344,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
       'towRig',
       0,
       loadout.towRig,
-      { at: seat(rig), axis: [-1, 0, 0.45], travel: 0.36 },
+      { at: seat(rig), axis: [-0.94, 0, 0.33], travel: 0.28 },
       37,
       (s) => s.within({ at: seat(rig), scale: scale * 1.15 }, () => s.cast(loadout.towRig))
     )
@@ -371,19 +379,21 @@ export function buildHangarModel(
   const slots: readonly StageSlot[] = kitSlots(kitId);
   const parts = kitId === 'scout' ? scoutParts(loadout) : haulerParts(loadout, utility);
   parts.sort((a, b) => slots.indexOf(a.slot) - slots.indexOf(b.slot));
-  return { parts, whole: occlusionGrid(parts) };
+  return { parts, whole: occlusionGrid(parts), openYaw: OPEN_YAW[kitId] };
 }
 
 /**
  * One finished object on its own: centred over the deck, its farthest point
  * `size` from the centre, standing on the deck or hovering `hover` above it.
+ * The camera leaves room for an object `room` times as large.
  */
 function display(
   key: string,
   size: number,
   hover: number,
   turn: number,
-  build: (s: Solid) => void
+  build: (s: Solid) => void,
+  room = 1
 ): HangarModel {
   const draft = new Solid(7);
   draft.within({ turn: [turn, 0, 0] }, () => build(draft));
@@ -399,7 +409,19 @@ function display(
       () => s.within({ turn: [turn, 0, 0] }, () => build(s))
     )
   );
-  return { parts: [made], whole: occlusionGrid([made]) };
+  const framed: StagePart = {
+    ...made,
+    corners: made.corners.map((corner) => scaledFrom(made.anchor, corner, room)),
+  };
+  return { parts: [framed], whole: occlusionGrid([made]) };
+}
+
+function scaledFrom(from: Vec3, to: Vec3, scale: number): Vec3 {
+  return [
+    from[0] + (to[0] - from[0]) * scale,
+    from[1] + (to[1] - from[1]) * scale,
+    from[2] + (to[2] - from[2]) * scale,
+  ];
 }
 
 /** The bay's drone, built round its own origin: the stage flies it. */
@@ -446,9 +468,16 @@ function isHeroItem(model: HangarItemModel): model is ItemHeroId {
   return model in ITEM_BUILDERS;
 }
 
+/** The Scout's pod beside the Hauler's: the stage shows both at one scale. */
+const SCOUT_POD_SIZE = 0.68;
+
 /** One inventory item as a stage model. Satellites hover; everything else stands on the deck. */
 export function buildItemModel(model: HangarItemModel): HangarModel {
   if (isHeroItem(model)) {
+    if (model.startsWith('ore-pod-scout')) {
+      const [size, room] = [0.8 * SCOUT_POD_SIZE, 1 / SCOUT_POD_SIZE];
+      return display(model, size, 0, 0, ITEM_BUILDERS[model], room);
+    }
     const satellite = model.startsWith('eo-');
     return display(model, 0.8, satellite ? 0.3 : 0, satellite ? 4 : 0, ITEM_BUILDERS[model]);
   }

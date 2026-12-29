@@ -230,10 +230,19 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     glow: 0,
   },
   [HERO.gold]: {
-    base: [0.92, 0.6, 0.2],
+    // Redder than the metal is: under a blue lamp true gold shows its green.
+    base: [0.95, 0.535, 0.15],
     metal: 0.86,
     rough: 0.24,
     coat: 0.2,
+    chip: 0,
+    glow: 0,
+  },
+  [HERO.faded]: {
+    base: [0.092, 0.1, 0.108],
+    metal: 0,
+    rough: 0.7,
+    coat: 0,
     chip: 0,
     glow: 0,
   },
@@ -380,13 +389,20 @@ export const HERO_LIGHT = {
   highlightEdge: 0.07,
   /** Under the pointer its edges burn this much brighter. */
   pointedEdge: 0.75,
-  /** A module held up for comparison: its thin lit outline, and the bright line that scans over it once. */
+  /**
+   * A module held up for comparison: its thin lit outline, and the bar of light that crosses it once.
+   * The bar is light and not paint: it shows what it crosses in its own color, and only the edges
+   * under it burn.
+   */
   heldRim: 0.5,
-  scanGain: 1.5,
-  scanWidth: 0.014,
-  scanTrail: 0.11,
-  /** Seat flash: a hot collar at the mount, not the whole part. */
-  flashColor: [2.4, 1.9, 1.2] as Rgb,
+  scanColor: [1, 0.97, 0.9] as Rgb,
+  scanGain: 3.4,
+  scanWidth: 0.045,
+  scanEdge: 0.9,
+  /** Seat flash: a hot light at the mount that falls on the part's own paint, hottest on its edges. */
+  flashColor: [2.4, 1.75, 1] as Rgb,
+  flashGain: 0.55,
+  flashEdge: 0.35,
   flashReach: 0.13,
   /** How dark the key's shadow falls. */
   shadow: 0.86,
@@ -1192,14 +1208,7 @@ export function shadeHero(
   const seen = s.material === HERO.glass ? cabin(p, s.sight, inner) : NONE;
   const matte = 1 - metal;
   const inspected = (held ? 1 : lit) * facing;
-  let scanned = 0;
-  if (held) {
-    const behind = s.highlight - HELD - p[0];
-    scanned =
-      L.heldRim * away ** 6 +
-      L.scanGain * Math.exp(-((behind / L.scanWidth) ** 2)) +
-      (behind > 0 ? 0.35 * Math.exp(-behind / L.scanTrail) : 0);
-  }
+  const bar = held ? Math.exp(-(((s.highlight - HELD - p[0]) / L.scanWidth) ** 2)) : 0;
   const walls = L.bounce * (1 - open) * Math.sqrt(open);
   for (const c of C) {
     const bounced = open + walls * base[c];
@@ -1234,7 +1243,7 @@ export function shadeHero(
       (base[c] + 0.03) * mood.under[c] * ring * (0.35 + 0.65 * open) +
       (base[c] * 0.6 + 0.08) * line * L.edgeGain * open * (0.4 + 0.6 * keyLight) * mood.key +
       s.identity[c] * edgeLight * (away ** 3 + line * 0.8) +
-      L.flashColor[c] * s.flash +
+      L.flashColor[c] * s.flash * (base[c] * L.flashGain + line * L.flashEdge) +
       seen[c] * (1 - fresnel);
     if (s.material === HERO.bore) {
       out[c] += (L.boreNear[c] * s.tone ** 5 + L.boreFar[c] * s.tone ** 2) * s.glow;
@@ -1243,7 +1252,11 @@ export function shadeHero(
       // A hull standing over the lines hides their light, as it does the key's.
       out[c] += deckLines(p[0], p[1], s.pixel, deck, c) * open * (0.45 + 0.55 * s.key);
     }
-    out[c] += s.identity[c] * scanned;
+    if (held) {
+      out[c] +=
+        s.identity[c] * L.heldRim * away ** 6 +
+        L.scanColor[c] * bar * ((base[c] + 0.015) * L.scanGain + line * L.scanEdge);
+    }
     out[c] = haze(tonemapShoulder(out[c]), mood, c);
   }
   return out;
@@ -1684,14 +1697,13 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     + (base + 0.03) * under.rgb * padRing(at, world) * (0.35 + 0.65 * open)
     + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight) * mood.x
     + identity * (held ? 0.0 : min(highlight, 1.0) * ${g(L.highlightEdge)} + max(highlight - 1.0, 0.0) * ${g(L.pointedEdge)}) * (away * away * away + line * 0.8)
-    + ${glslVec3(L.flashColor)} * flash
+    + ${glslVec3(L.flashColor)} * flash * (base * ${g(L.flashGain)} + line * ${g(L.flashEdge)})
     + (material == ${HERO.glass} ? cabin(p, sight) * (1.0 - fresnel) : vec3(0.0));
   if (held) {
-    float behind = highlight - ${g(HELD)} - p.x;
     float rim = away * away;
-    float scan = behind / ${g(L.scanWidth)};
-    lit += identity * (${g(L.heldRim)} * rim * rim * rim + ${g(L.scanGain)} * exp(-scan * scan)
-      + (behind > 0.0 ? 0.35 * exp(-behind / ${g(L.scanTrail)}) : 0.0));
+    float scan = (highlight - ${g(HELD)} - p.x) / ${g(L.scanWidth)};
+    lit += identity * ${g(L.heldRim)} * rim * rim * rim
+      + ${glslVec3(L.scanColor)} * exp(-scan * scan) * ((base + 0.015) * ${g(L.scanGain)} + line * ${g(L.scanEdge)});
   }
   return lit;
 }`;

@@ -11,7 +11,8 @@ import type { HeroShape } from './heroShape';
 import { HERO, Solid, type Vec3 } from './solid';
 import { stencilLength, stencilText } from './stencil';
 
-const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, stencil } = HERO;
+const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, stencil, faded } =
+  HERO;
 const FORE: Vec3 = [1, 0, 0];
 const UP: Vec3 = [0, 0, 1];
 
@@ -184,8 +185,76 @@ function floor(s: Solid, z: number): void {
       amber
     );
   }
-  for (const x of [-0.95, 0.95]) {
-    s.mark([x, 2.9, joint], [0, 1, 0], UP, [2.4, 0.026], ceramic);
+  floorMarks(s, joint + 0.001);
+}
+
+/** The bay's few big marks, and the traffic that has worn them: its number, the lane out and the way to the doors. */
+function floorMarks(s: Solid, z: number): void {
+  const number = 1.25;
+  stencilText(s, '07', [-stencilLength('07', number) / 2, 3.35, z], FORE, UP, number, faded);
+  for (const side of [-1, 1]) {
+    // The lane's edge, broken where the tug turns off it.
+    for (const [from, to] of [
+      [1.75, 2.5],
+      [2.62, 4.1],
+    ] as const) {
+      s.mark([side * 1.32, (from + to) / 2, z], [0, 1, 0], UP, [to - from, 0.1], faded);
+    }
+    // Three broad chevrons toward the doors.
+    for (let k = 0; k < 3; k++) {
+      for (const arm of [-1, 1]) {
+        const x = side * 3.05 + arm * 0.24;
+        s.mark([x, 2.5 + k * 0.55, z], FORE, UP, [0.17, 0.4], faded, arm * -1.15);
+      }
+    }
+  }
+  // Tyre tracks swing off the lane to the stores, taking the paint with them.
+  for (const [cx, cy, r, from, to] of [
+    [2.5, 3.5, 2.05, 186, 264],
+    [2.5, 3.5, 2.3, 184, 262],
+    [-2.7, 3.9, 2.2, 276, 350],
+    [-2.7, 3.9, 2.45, 278, 352],
+  ] as const) {
+    const steps = 24;
+    const path = Array.from({ length: steps + 1 }, (_, k): Vec3 => {
+      const turn = ((from + (k / steps) * (to - from)) * Math.PI) / 180;
+      return [cx + Math.cos(turn) * r, cy + Math.sin(turn) * r, z + 0.0015];
+    });
+    s.streak(path, 0.13, HERO.floor, 0.42);
+  }
+  // What has been dragged over it.
+  for (const [x, y, turn, length, width] of [
+    [-0.42, 2.55, 0.5, 0.9, 0.16],
+    [-0.2, 2.98, 0.42, 1.2, 0.1],
+    [0.5, 2.7, 2.6, 1.0, 0.14],
+    [0.7, 3.12, 2.74, 0.8, 0.08],
+    [-1.3, 3.2, 1.2, 0.8, 0.12],
+    [1.33, 2.2, 1.9, 0.7, 0.14],
+    [3.1, 2.8, 0.3, 1.1, 0.13],
+    [-3.0, 3.1, 2.9, 1.2, 0.16],
+  ] as const) {
+    const [dx, dy] = [(Math.cos(turn) * length) / 2, (Math.sin(turn) * length) / 2];
+    const at = z + 0.001;
+    s.streak(
+      [
+        [x - dx, y - dy, at],
+        [x - dx * 0.3, y - dy * 0.3 + 0.02, at],
+        [x + dx * 0.4, y + dy * 0.4 + 0.02, at],
+        [x + dx, y + dy, at],
+      ],
+      width,
+      HERO.floor,
+      0.72
+    );
+  }
+  // Oil and coolant, soaked in for years.
+  for (const [x, y, rx, ry, turn, open] of [
+    [-1.75, 1.45, 0.62, 0.34, 24, 0.45],
+    [1.55, 1.75, 0.5, 0.26, -30, 0.55],
+    [-3.6, 1.2, 0.8, 0.45, 60, 0.5],
+    [3.4, 1.35, 0.7, 0.5, 10, 0.55],
+  ] as const) {
+    s.shade([x, y, z + 0.002], [rx, ry], HERO.floor, turn, open);
   }
 }
 
@@ -195,9 +264,30 @@ function backWall(s: Solid, z: number): void {
   // The blast door: two leaves in a hazard-striped frame, a lit seam between them.
   for (const side of [-1, 1]) {
     s.box([side * 0.62, y, z + 0.62], [1.2, 0.14, 1.24], mech, { bevel: 0.03 });
-    for (const level of [0.22, 0.62, 1.02]) {
-      s.box([side * 0.62, y - 0.08, z + level], [1.0, 0.05, 0.26], slate, { bevel: 0.02 });
+    // One big plate between two ribs, half of the bay's number across it.
+    s.box([side * 0.62, y - 0.08, z + 0.63], [1.04, 0.05, 0.78], slate, { bevel: 0.03 });
+    for (const level of [0.13, 1.13]) {
+      s.box([side * 0.62, y - 0.09, z + level], [1.12, 0.09, 0.13], steel, { bevel: 0.025 });
     }
+    s.bolts(
+      [side * 0.18, y - 0.105, z + 0.95],
+      [side * 1.06, y - 0.105, z + 0.95],
+      [0, -1, 0],
+      6,
+      0.014,
+      mech
+    );
+    const digit = side < 0 ? '0' : '7';
+    const tall = 0.6;
+    stencilText(
+      s,
+      digit,
+      [side * 0.62 - stencilLength(digit, tall) / 2, y - 0.1055, z + 0.6 + tall / 2],
+      FORE,
+      [0, -1, 0],
+      tall,
+      faded
+    );
     s.box([side * 1.36, y - 0.06, z + 0.72], [0.22, 0.3, 1.5], steel, { bevel: 0.03 });
     s.within({ at: [side * 1.36, y - 0.212, z + 0.7], turn: [0, 90, 0] }, () => {
       s.hazard([0, 0, 0], FORE, [0, -1, 0], [1.2, 0.12], 14);

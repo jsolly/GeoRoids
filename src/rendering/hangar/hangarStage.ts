@@ -108,16 +108,21 @@ const HANGAR_MOTION = {
   hoverLiftPx: 30,
   hoverEaseMs: 100,
   /**
-   * A swap: the old part is thrown off this far past its station, and only once it is gone does
-   * the new one fly in from there. It hangs off its mount by `swapHang` of that way for a beat,
-   * then the mount pulls it in with a clunk, a flash at the joint and a kick of the camera.
+   * A swap, all of it inside the clear stage: the old part lets go of its mount and is hoisted out
+   * at the top, and before it is gone the new one swings in from the open side at the right. One that was held
+   * up for comparison is already there: it stands aside that way, `swapAside` of the clear width,
+   * while the old one leaves, and comes back. It hangs `swapHang` model units off its mount for a
+   * beat, then the mount pulls it in with a clunk, a flash at the joint and a kick of the camera.
    */
-  swapReach: 0.62,
-  swapOutMs: 230,
-  swapInDelayMs: 200,
-  swapInMs: 360,
-  swapHang: 0.17,
-  swapRecoil: 0.035,
+  swapOutMs: 380,
+  swapInDelayMs: 70,
+  swapInMs: 560,
+  swapAside: 0.5,
+  swapHang: 0.13,
+  swapSwing: 0.5,
+  /** The share of its way at which it hangs there, and the clamp takes hold. */
+  swapHeld: 0.66,
+  swapRecoil: 0.022,
   dockKickPx: 3.6,
   dockKickMs: 190,
   /** The bay's tug crosses this often, from this far off to this far off, on this line behind the ship. */
@@ -176,8 +181,6 @@ const HANGAR_MOTION = {
   selectFill: 0.86,
   /** The three-quarter view every subject arrives at. */
   homeYaw: -0.6,
-  /** The view the refit opens to: every mount clear of its neighbours. */
-  openHullYaw: -1.06,
   /** The view a refit closes on: tail quarter toward the player, so the test burn shows. */
   burnYaw: 0.42,
   burnTurnMs: 210,
@@ -203,7 +206,7 @@ const HANGAR_MOTION = {
   burnReach: 0.75,
   /** The camera stands back this far aft of the engines for it, then pushes in, model units. */
   burnRoom: 0.42,
-  seatLight: 3.4,
+  seatLight: 1.5,
   seatReach: 0.3,
   /** Smoke rolling off the burn, and how long it takes to thin out. */
   smokeMs: 2400,
@@ -316,18 +319,59 @@ function easeInCubic(t: number): number {
   return t * t * t;
 }
 
+function easeInOut(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
 function easeOutCubic(t: number): number {
   const u = 1 - t;
   return 1 - u * u * u;
 }
 
-/** A swapped-in part's way to its mount, 1 to 0: it slows, hangs off it, then is pulled home. */
-function dockingPath(t: number): number {
-  const hang = HANGAR_MOTION.swapHang;
-  return t < 0.62
-    ? 1 - (1 - hang) * easeOutCubic(t / 0.62)
-    : hang * (1 - easeInCubic((t - 0.62) / 0.38));
+/** Where a part in a swap is: off its station along its mount's axis, across the screen and up it, and turned. */
+interface SwapPlace {
+  /** Model units. */
+  axis: number;
+  /** Shares of the way out of the clear stage to the right, and out at the top. */
+  across: number;
+  rise: number;
+  turn: number;
 }
+
+/** The old part's way out: the clamp throws it off, and the hoist has it. */
+function leavingPath(t: number): SwapPlace {
+  const { swapHang, swapSwing } = HANGAR_MOTION;
+  const hoist = t * t * (0.35 + 0.65 * t);
+  return {
+    axis: swapHang * easeOutCubic(Math.min(1, t / 0.4)),
+    across: 0,
+    rise: hoist,
+    turn: -0.6 * swapSwing * hoist,
+  };
+}
+
+/** The new part's way to its mount: it slows, hangs off it, then is pulled home. */
+function dockingPath(t: number, inHand: boolean): SwapPlace {
+  const { swapHang, swapHeld, swapAside, swapSwing } = HANGAR_MOTION;
+  if (t >= swapHeld) {
+    const axis = swapHang * (1 - easeInCubic((t - swapHeld) / (1 - swapHeld)));
+    return { axis, across: 0, rise: 0, turn: 0 };
+  }
+  const u = t / swapHeld;
+  if (inHand) {
+    const aside = Math.sin(Math.PI * easeInOut(u));
+    return {
+      axis: swapHang * easeInOut(u),
+      across: swapAside * aside,
+      rise: 0.08 * aside,
+      turn: 0.5 * swapSwing * aside,
+    };
+  }
+  const far = 1 - easeOutCubic(u);
+  return { axis: swapHang, across: far, rise: 0.14 * far, turn: swapSwing * far };
+}
+
+const SEATED: SwapPlace = { axis: 0, across: 0, rise: 0, turn: 0 };
 
 function clamp01(t: number): number {
   return Math.min(1, Math.max(0, t));
@@ -350,6 +394,8 @@ interface PartState {
   /** A swap in progress: 1 flying in to its station, -1 leaving for good. */
   swap: 0 | 1 | -1;
   swapAt: number;
+  /** It was already held up on its mount when it was fitted. */
+  inHand: boolean;
   /** Held up for comparison: the fitted part whose mount this one borrows, and since when. */
   over: PartState | null;
   heldAt: number;
@@ -379,7 +425,7 @@ const SPARK_COLOR: Rgb = [1, 0.74, 0.42];
 const EMBER_COLOR: Rgb = [1, 0.3, 0.08];
 const IGNITION_COLOR: Rgb = [0.94, 0.98, 1];
 const SMOKE_COLOR: Rgb = [0.4, 0.44, 0.5];
-const SEAT_COLOR: Rgb = [1, 0.86, 0.6];
+const SEAT_COLOR: Rgb = [1, 0.66, 0.3];
 const WARM_LAMP: Rgb = [1, 0.62, 0.28];
 const COOL_LAMP: Rgb = [0.45, 0.85, 1];
 const POOL_COLOR: Rgb = [0.62, 0.78, 0.9];
@@ -424,6 +470,7 @@ function resting(out: 0 | 1): PartState {
     releaseAt: -Infinity,
     swap: 0,
     swapAt: -Infinity,
+    inHand: false,
     over: null,
     heldAt: -Infinity,
     yielded: 0,
@@ -475,6 +522,8 @@ export class HangarStage {
   /** Moments to voice, by stage time; `lead` is how much sooner, in real ms, a sound must start. */
   private pending: { at: number; lead?: number; event: StageEvent }[] = [];
   private yaw: number = HANGAR_MOTION.homeYaw;
+  /** The view the refit opens to: every mount clear of its neighbours. */
+  private openYaw: number = HANGAR_MOTION.homeYaw;
   elevation = HOME_ELEVATION;
   private lastTurnAt = -Infinity;
   private lastFrameAt: number | null = null;
@@ -534,6 +583,7 @@ export class HangarStage {
    */
   setModel(model: HangarModel, now: number): boolean {
     const reduced = this.reducedMotion();
+    this.openYaw = model.openYaw ?? HANGAR_MOTION.homeYaw;
     const before = new Map<string, { part: StagePart; state: PartState }>();
     for (const [index, part] of this.parts.entries()) {
       const state = this.states[index] as PartState;
@@ -557,7 +607,8 @@ export class HangarStage {
         if (!reduced) {
           state.releaseAt = now;
           state.swap = 1;
-          state.swapAt = now + HANGAR_MOTION.swapInDelayMs;
+          state.inHand = this.heldUpOver(old.part) === part;
+          state.swapAt = now + (state.inHand ? 0 : HANGAR_MOTION.swapInDelayMs);
           leaving.push({
             part: old.part,
             state: { ...old.state, swap: -1, swapAt: now, yielded: 0 },
@@ -860,7 +911,7 @@ export class HangarStage {
     if (exploded) {
       this.pending.push({ at: now, event: { kind: 'open' } });
       if (this.selected === null) {
-        this.glideTo(HANGAR_MOTION.openHullYaw, this.elevation);
+        this.glideTo(this.openYaw, this.elevation);
       }
     }
     for (const [index, part] of this.parts.entries()) {
@@ -1297,6 +1348,10 @@ export class HangarStage {
     const focalPx = height / (2 * tanHalf);
     const unitsPerPx = camera.distance / focalPx;
 
+    // How far a part in a swap goes to be out of sight: past the canvas's right edge, or its top.
+    const exitRight = (width - focus.x - focus.width * 0.05) * unitsPerPx;
+    const exitTop = (focus.y + focus.height * 0.95) * unitsPerPx;
+
     // Shake: a nudge per seat, a real jolt when the last part lands.
     let shakeAmount = 0;
     if (!reduced && !this.explodedState) {
@@ -1381,14 +1436,12 @@ export class HangarStage {
           this.lifting *
           easeOutCubic((state.over ?? state).hover) +
         bob;
-      let away = 0;
+      let place: SwapPlace = SEATED;
       if (state.swap === -1) {
-        away =
-          HANGAR_MOTION.swapReach *
-          easeInCubic(clamp01((now - state.swapAt) / HANGAR_MOTION.swapOutMs));
+        place = leavingPath(clamp01((now - state.swapAt) / HANGAR_MOTION.swapOutMs));
       } else if (state.swap === 1) {
         const t = (now - state.swapAt) / HANGAR_MOTION.swapInMs;
-        away = HANGAR_MOTION.swapReach * dockingPath(clamp01(t));
+        place = dockingPath(clamp01(t), state.inHand);
         if (t >= 1) {
           state.swap = 0;
         }
@@ -1396,34 +1449,31 @@ export class HangarStage {
       if (state.swap === 0 && this.explodedState && sinceSeat >= 0 && !reduced) {
         // The mount gives a little under the blow.
         const u = clamp01(sinceSeat / HANGAR_MOTION.settleMs);
-        away = -HANGAR_MOTION.swapReach * HANGAR_MOTION.swapRecoil * Math.sin(Math.PI * u);
+        place = { ...SEATED, axis: -HANGAR_MOTION.swapRecoil * Math.sin(Math.PI * u) };
       }
-      // The new part grows out of the far end of its flight; the old one shrinks into it.
       const shown = state.over === null ? 1 - state.yielded : state.over.yielded;
-      const scale =
-        (1 - 0.75 * clamp01((away / HANGAR_MOTION.swapReach) * 1.6 - 0.6)) * easeOutCubic(shown);
-      const offset = part.travel * out + away;
-      const ox = part.axis[0] * offset;
-      const oy = part.axis[1] * offset;
-      const oz = part.axis[2] * offset + lift;
+      const scale = easeOutCubic(shown);
+      const offset = part.travel * out + place.axis;
+      const across = place.across * exitRight;
+      const rise = place.rise * exitTop;
       const pose = this.poses[index] as PosedPart;
       const model = pose.model;
-      // M = R_yaw * T(offset + anchor) * S(scale) * T(-anchor)
-      const ax = part.anchor[0];
-      const ay = part.anchor[1];
-      const az = part.anchor[2];
-      const tx = ox + ax - scale * ax;
-      const ty = oy + ay - scale * ay;
-      const tz = oz + az - scale * az;
+      // M = T(across, up) * R_yaw * T(offset + anchor) * R_turn * S(scale) * T(-anchor)
+      const [ax, ay, az] = part.anchor;
+      const px = part.axis[0] * offset + ax;
+      const py = part.axis[1] * offset + ay;
+      const pz = part.axis[2] * offset + lift + az;
+      const ct = Math.cos(this.yaw + place.turn) * scale;
+      const st = Math.sin(this.yaw + place.turn) * scale;
       model.fill(0);
-      model[0] = cy * scale;
-      model[1] = sy * scale;
-      model[4] = -sy * scale;
-      model[5] = cy * scale;
+      model[0] = ct;
+      model[1] = st;
+      model[4] = -st;
+      model[5] = ct;
       model[10] = scale;
-      model[12] = cy * tx - sy * ty;
-      model[13] = sy * tx + cy * ty;
-      model[14] = tz;
+      model[12] = cy * px - sy * py - (ct * ax - st * ay) + across;
+      model[13] = sy * px + cy * py - (st * ax + ct * ay) + rise * Math.sin(this.elevation);
+      model[14] = pz - scale * az + rise * Math.cos(this.elevation);
       model[15] = 1;
       const seatFlash =
         !reduced && sinceSeat >= 0 && sinceSeat < HANGAR_MOTION.seatFlashMs
@@ -1518,9 +1568,9 @@ export class HangarStage {
       if (!reduced && sinceSeat >= 0 && sinceSeat < HANGAR_MOTION.sparkMs) {
         toWorld(model, part.seam, scratch);
         if (seatFlash > 0) {
-          this.addGlow(scratch, scratch, 0.085, SEAT_COLOR, 0.9 * seatFlash);
+          this.addGlow(scratch, scratch, 0.06, SEAT_COLOR, 0.4 * seatFlash);
           lamp = brighter(lamp, {
-            at: [scratch[0], scratch[1], scratch[2] + 0.12],
+            at: [scratch[0], scratch[1], scratch[2] + 0.3],
             reach: HANGAR_MOTION.seatReach,
             color: scaled(SEAT_COLOR, HANGAR_MOTION.seatLight * seatFlash),
           });

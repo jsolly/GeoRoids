@@ -45,20 +45,23 @@
           {/if}
           <strong>{compare ? row.nextText : row.currentText}</strong>
           <span class="unit">{row.unit}</span>
+        </span>
+        <span class="gauge">
+          <span
+            class="track"
+            aria-hidden="true"
+            style:--current={row.currentFill}
+            style:--next={compare ? row.nextFill : row.currentFill}
+            data-value={shown}
+          >
+            <span class="fill base"></span>
+            {#if compare && row.verdict !== 'same'}<span class="fill change"></span>{/if}
+            {#if row.stockFill !== null}<span class="stock" style:--stock={row.stockFill}
+              ></span>{/if}
+          </span>
           {#if compare && row.verdict !== 'same'}
             <span class="delta">{delta(row)}</span>
           {/if}
-        </span>
-        <span
-          class="track"
-          aria-hidden="true"
-          style:--current={row.currentFill}
-          style:--next={compare ? row.nextFill : row.currentFill}
-          data-value={shown}
-        >
-          <span class="fill base"></span>
-          {#if compare && row.verdict !== 'same'}<span class="fill change"></span>{/if}
-          {#if row.stockFill !== null}<span class="stock" style:--stock={row.stockFill}></span>{/if}
         </span>
       </dd>
     </div>
@@ -120,10 +123,17 @@
     color: #b9c6d8;
     font-size: 0.98rem;
   }
+  /* The bar, and at its end the change. */
+  .gauge {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
   .delta {
-    margin-left: auto;
-    font-size: 1.12rem;
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
     font-weight: 700;
+    line-height: 1;
   }
   .is-better .delta,
   .is-better strong {
@@ -137,42 +147,11 @@
   .is-trade strong {
     color: #fdba74;
   }
-  /* In a narrow card each stat is its name, the value it would have and the change. */
-  @container (max-width: 11rem) {
-    .stat-bars {
-      gap: 0.35rem;
-    }
-    .stat {
-      gap: 0.1rem;
-    }
-    dt {
-      overflow: hidden;
-      font-size: 0.75rem;
-      letter-spacing: 0;
-      text-transform: none;
-      white-space: nowrap;
-    }
-    dd {
-      gap: 0.15rem;
-    }
-    .value {
-      gap: 0.2rem;
-    }
-    .value strong {
-      font-size: 0.95rem;
-    }
-    .was,
-    .was + span,
-    .unit {
-      display: none;
-    }
-    .delta {
-      font-size: 0.76rem;
-    }
-  }
   .track {
     position: relative;
     display: block;
+    flex: 1;
+    min-width: 0;
     height: 9px;
     background: rgb(148 163 184 / 20%);
   }
@@ -188,15 +167,85 @@
       #0b1424 calc(10% - 2px) 10%
     );
   }
-  /* A card's bars are too short for blocks to count. */
-  :global(.module-stats) .track {
-    height: 6px;
-  }
-  :global(.module-stats) dt small {
-    display: none;
-  }
-  :global(.module-stats) .track::before {
-    content: none;
+  /*
+   * On a card every stat of every module reads the same way: its name and, at the end of that
+   * line, the old value, an arrow and the new one; under them the bar and the change.
+   */
+  :global(.module-stats) {
+    .stat-bars {
+      gap: 0.45rem;
+    }
+    .stat {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: baseline;
+      gap: 0.15rem 0.4rem;
+    }
+    dt {
+      font-size: 0.86rem;
+      letter-spacing: 0;
+      text-transform: none;
+      white-space: nowrap;
+    }
+    dt small,
+    .unit {
+      display: none;
+    }
+    dd {
+      display: contents;
+    }
+    .value {
+      justify-content: end;
+      white-space: nowrap;
+    }
+    .gauge {
+      grid-column: 1 / -1;
+    }
+    /* A card's bars are too short for blocks to count. */
+    .track {
+      height: 7px;
+    }
+    .track::before {
+      content: none;
+    }
+    .delta {
+      font-size: 0.92rem;
+    }
+    /* In a narrow card the figures stand under the name. */
+    @container (max-width: 11rem) {
+      .stat-bars {
+        gap: 0.3rem;
+      }
+      .stat {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.05rem;
+      }
+      dt {
+        overflow: hidden;
+        font-size: 0.75rem;
+        line-height: 1.1;
+      }
+      .value {
+        justify-content: start;
+        gap: 0.2rem;
+        font-size: 0.8rem;
+        line-height: 1.05;
+      }
+      .was {
+        font-size: 0.8rem;
+      }
+      .value strong {
+        font-size: 1rem;
+      }
+      .gauge {
+        gap: 0.25rem;
+      }
+      .track {
+        height: 5px;
+      }
+      .delta {
+        font-size: 0.72rem;
+      }
+    }
   }
   .fill {
     position: absolute;

@@ -92,16 +92,14 @@ const WHEEL = { notch: 100, line: 34, step: 0.24, pinch: 5 } as const;
 const CLICK_SLOP = 6;
 /** Each drive lights on its own note, semitones from the stock one. */
 const BURN_NOTE: Readonly<Record<string, number>> = { 'engine-torch': -5, 'engine-vane': 5 };
-/** One module's clunk is a smaller blow than the whole hull closing, so it sounds higher. */
-const DOCK_NOTE = 4;
 /** The bay's room tone under the hangar, as a loop level. */
 const HUM_LEVEL = 0.1;
 const HUM_RETRY_MS = 500;
 /** Callout plates: text sizes, spacing, and how firmly one keeps its side of its part. */
 const TAG = {
   large: { label: 11, name: 16, height: 46, pad: 13 },
-  /** On a phone's open ship: the module alone, as the strip right below names its mount. */
-  short: { label: 0, name: 12, height: 23, pad: 8 },
+  /** On a phone's open ship. */
+  short: { label: 10, name: 12, height: 35, pad: 8 },
   gap: 10,
   inset: 6,
   keep: 0.45,
@@ -275,6 +273,7 @@ export class HangarStageController {
    * a module still flies in rather than jumping to its seat.
    */
   private stageTime = 0;
+  private shut = false;
   private readonly paces: number[] = [];
   private paceFrom = 0;
   private crawling = false;
@@ -329,6 +328,11 @@ export class HangarStageController {
     );
     host.style.cursor = 'grab';
     this.frameHandle = requestAnimationFrame((now) => this.frame(now));
+  }
+
+  /** The bay doors are closing on the stage for good: it stands as last drawn, and rests behind them. */
+  shutDoors(): void {
+    this.shut = true;
   }
 
   /** Show the ship (popping swapped modules in) or an inventory item. */
@@ -550,7 +554,7 @@ export class HangarStageController {
     const cues: Readonly<Record<StageEvent['kind'], CueId | null>> = {
       open: 'hangar-explode',
       unlatch: 'hangar-unlatch',
-      dock: 'hangar-lock',
+      dock: 'hangar-dock',
       servo: 'hangar-seat',
       ignite: 'hangar-ignite',
       seat: event.kind === 'seat' && event.last ? 'hangar-lock' : 'ui-tick',
@@ -561,12 +565,17 @@ export class HangarStageController {
         cue,
         event.kind === 'unlatch'
           ? { semitones: -event.order * 0.7 }
-          : event.kind === 'dock'
-            ? { semitones: DOCK_NOTE }
-            : event.kind === 'ignite'
-              ? { semitones: BURN_NOTE[event.engine ?? ''] ?? 0 }
-              : undefined
+          : event.kind === 'ignite'
+            ? { semitones: BURN_NOTE[event.engine ?? ''] ?? 0 }
+            : undefined
       );
+    }
+    if (event.kind === 'servo') {
+      // The room holds its breath for the weight about to land.
+      this.hum?.set(HUM_LEVEL * 0.08, 1, 400, 0.05);
+    }
+    if (event.kind === 'open' || (event.kind === 'seat' && event.last)) {
+      this.hum?.set(HUM_LEVEL, 1, 9000, 0.9);
     }
     if (event.kind === 'seat' && event.last) {
       this.events.seated();
@@ -596,6 +605,9 @@ export class HangarStageController {
     const step = Math.min(PACE.stepMs, took);
     const now = this.stageTime + step;
     this.stageTime = now;
+    if (this.shut) {
+      return;
+    }
     this.keepPace(page);
     if (this.pointer && !this.dragging && this.subject?.kind === 'ship') {
       const index = this.pick(this.pointer.x, this.pointer.y);
@@ -778,7 +790,7 @@ export class HangarStageController {
     for (const tag of tags) {
       const { look, box } = tag;
       ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
-      const labelWidth = look.label > 0 ? ctx.measureText(tag.label).width : 0;
+      const labelWidth = ctx.measureText(tag.label).width;
       ctx.font = `650 ${look.name}px ${DISPLAY_FONT}`;
       const width = Math.ceil(Math.max(labelWidth, ctx.measureText(tag.name).width)) + look.pad * 2;
       const { height } = look;
@@ -856,14 +868,12 @@ export class HangarStageController {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     const textX = plate.x + look.pad;
-    if (look.label > 0) {
-      ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
-      ctx.fillStyle = cssColor(color);
-      ctx.fillText(label, textX, plate.y + look.height * 0.3);
-    }
+    ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
+    ctx.fillStyle = cssColor(color);
+    ctx.fillText(label, textX, plate.y + look.height * 0.3);
     ctx.font = `650 ${look.name}px ${DISPLAY_FONT}`;
     ctx.fillStyle = '#F8FAFC';
-    ctx.fillText(name, textX, plate.y + look.height * (look.label > 0 ? 0.68 : 0.53));
+    ctx.fillText(name, textX, plate.y + look.height * 0.68);
   }
 
   /** The line from a plate to the dot on its part, dark-edged so it reads over any paint. */

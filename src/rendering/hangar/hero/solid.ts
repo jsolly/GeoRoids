@@ -81,6 +81,8 @@ export const HERO = {
   floor: 22,
   /** Gilded mirror: a still, deep gold. */
   gold: 23,
+  /** What is left of the bay's big painted marks: thin, scuffed and never brighter than the ship. */
+  faded: 24,
 } as const;
 export type HeroMaterial = (typeof HERO)[keyof typeof HERO];
 
@@ -852,29 +854,17 @@ export class Solid {
     );
   }
 
+  /** One corner of a level floor lit `lit` of the way, with no edge near it; its place in `corners`. */
+  private flat(at: Vec3, material: HeroMaterial, lit: number): number {
+    const corner = [...at, 0, 0, 1, material + 0.5, NO_EDGE, lit, 0, 0, 0, 0, 0, 0];
+    return this.corners.push(...corner) / HERO_FLOATS - 1;
+  }
+
   /** The dark something standing at `at` lays on a level floor: black under it, nothing at its rim. */
   shade(at: Vec3, reach: Vec2, material: HeroMaterial, turn = 0, open = 0): void {
     const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const lay = (x: number, y: number, lit: number): number =>
-      this.corners.push(
-        at[0] + cos * x - sin * y,
-        at[1] + sin * x + cos * y,
-        at[2],
-        0,
-        0,
-        1,
-        material + 0.5,
-        NO_EDGE,
-        lit,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ) /
-        HERO_FLOATS -
-      1;
+      this.flat([at[0] + cos * x - sin * y, at[1] + sin * x + cos * y, at[2]], material, lit);
     const middle = lay(0, 0, open);
     const sides = 20;
     const ring = (share: number, lit: number) =>
@@ -892,6 +882,38 @@ export class Solid {
         number,
       ];
       this.index.push(middle, a, b, d, c, b, d, b, a);
+    }
+  }
+
+  /**
+   * A soft dark streak on a level floor along `path`: `lit` down its middle, the bare floor at its
+   * sides, so where it crosses paint it has worn it off.
+   */
+  streak(path: readonly Vec3[], width: number, material: HeroMaterial, lit: number): void {
+    const rails = path.map((at, k) => {
+      const [before, after] = [path[Math.max(0, k - 1)] ?? at, path[k + 1] ?? at];
+      const [dx, dy] = [after[0] - before[0], after[1] - before[1]];
+      const length = Math.hypot(dx, dy) || 1;
+      const end = k === 0 || k === path.length - 1;
+      return ([-1, 0, 1] as const).map((side) => {
+        const out = (side * width) / 2 / length;
+        const tone = side === 0 && !end ? lit : 1;
+        return this.flat([at[0] - dy * out, at[1] + dx * out, at[2]], material, tone);
+      });
+    });
+    for (let k = 1; k < rails.length; k++) {
+      const [from, to] = [rails[k - 1] as number[], rails[k] as number[]];
+      for (const rail of [0, 1]) {
+        const [a, b, c, d] = [from[rail], from[rail + 1], to[rail + 1], to[rail]] as number[];
+        this.index.push(
+          a as number,
+          d as number,
+          c as number,
+          a as number,
+          c as number,
+          b as number
+        );
+      }
     }
   }
 

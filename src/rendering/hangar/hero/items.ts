@@ -7,7 +7,7 @@
  * carrying the hulls' printed plating.
  */
 
-import type { ScoutUtilityId } from '../../../../shared-types';
+import type { ScoutUtilityId, ShipKitId } from '../../../../shared-types';
 import {
   add,
   HERO,
@@ -184,18 +184,141 @@ const LOAD: readonly (readonly [number, number, number, number])[] = [
 const POD_FILLS = [0, 1, 2, 3, 4, 5, 6] as const;
 type PodFill = (typeof POD_FILLS)[number];
 
-/** The pod for a hold with `cargo` of `capacity` aboard. Only a hold with nothing in it is bare. */
-export function podModel(cargo: number, capacity: number): `ore-pod-${PodFill}` {
+/** A ship's pod for a hold with `cargo` of `capacity` aboard. Only a hold with nothing in it is bare. */
+export function podModel(kitId: ShipKitId, cargo: number, capacity: number): OrePodId {
   const share = Math.min(1, cargo / capacity);
   const filled = POD_FILLS[Math.ceil(share * (POD_FILLS.length - 1))];
   if (filled === undefined) {
     throw new Error(`No ore pod holds ${cargo} of ${capacity}`);
   }
-  return `ore-pod-${filled}`;
+  return `ore-pod-${kitId}-${filled}`;
 }
 
-/** The ore hold: an open caged pod, `filled` of the way to heaped. */
-function orePod(s: Solid, filled: PodFill): void {
+type OrePodId = `ore-pod-${ShipKitId}-${PodFill}`;
+
+/** Where the Scout's load lies, from the bottom of its drum up. */
+const DRUM_LOAD: readonly (readonly [number, number, number, number])[] = [
+  [-0.11, -0.1, 0.28, 0.17],
+  [0.14, 0.02, 0.28, 0.16],
+  [-0.06, 0.15, 0.3, 0.14],
+  [0.08, -0.17, 0.36, 0.13],
+  [-0.16, 0.05, 0.46, 0.15],
+  [0.12, 0.12, 0.47, 0.15],
+  [0.03, -0.1, 0.52, 0.16],
+  [-0.05, 0.08, 0.62, 0.14],
+];
+
+/** The Scout's ore hold: one small drum on three feet, a third of what the Hauler's crate takes. */
+function oreDrum(s: Solid, filled: PodFill): void {
+  const [floor, lip, wide] = [0.06, 0.56, 0.36];
+  s.turned(
+    [0, 0, 0],
+    UP,
+    [
+      [floor - 0.03, 0.2],
+      [floor, wide - 0.05],
+      [floor + 0.035, wide],
+      [floor + 0.09, wide],
+      [floor + 0.095, wide - 0.016],
+      [floor + 0.165, wide - 0.016],
+      [floor + 0.17, wide - 0.006],
+      [floor + 0.4, wide - 0.006],
+      [floor + 0.405, wide - 0.016],
+      [floor + 0.445, wide - 0.016],
+      [floor + 0.45, wide + 0.012],
+      [lip - 0.012, wide + 0.012],
+      [lip, wide],
+      [lip, wide - 0.03],
+      [lip - 0.03, wide - 0.045],
+      [floor + 0.03, wide - 0.045],
+      [floor + 0.02, 0],
+    ],
+    (band) =>
+      band < 4
+        ? steel
+        : band === 5
+          ? carbon
+          : band < 8
+            ? enamel
+            : band < 10
+              ? carbon
+              : band < 13
+                ? amber
+                : mech
+  );
+  s.boltRing([0, 0, floor + 0.15], UP, wide - 0.008, 24, 0.009, mech);
+  // Six staves over the paint, every other one with its vent.
+  for (let k = 0; k < 6; k++) {
+    s.within({ turn: [k * 60 + 30, 0, 0] }, () => {
+      s.box([wide - 0.002, 0, floor + 0.285], [0.034, 0.05, 0.37], steel, { bevel: 0.01 });
+      s.bolts(
+        [wide + 0.015, 0, floor + 0.14],
+        [wide + 0.015, 0, floor + 0.43],
+        FORE,
+        3,
+        0.011,
+        mech
+      );
+    });
+  }
+  // Feet, and the three clamps that hold it in the Scout's belly.
+  for (const turn of [90, 210, 330]) {
+    s.within({ turn: [turn, 0, 0] }, () => {
+      s.box([wide - 0.04, 0, 0.02], [0.15, 0.12, 0.1], mech, { bevel: 0.018 });
+      s.box([wide - 0.02, 0, -0.035], [0.18, 0.15, 0.028], rubber, { bevel: 0.008 });
+      s.box([wide + 0.03, 0, lip - 0.045], [0.06, 0.1, 0.12], amber, { bevel: 0.015 });
+      s.ring([wide + 0.062, 0, lip + 0.03], PORT, 0.034, 0.01, steel);
+    });
+  }
+  // The hose that fills it, with its gauge.
+  s.pipe(
+    [
+      [-0.2, 0.31, 0.12],
+      [-0.27, 0.36, 0.16],
+      [-0.3, 0.33, 0.42],
+      [-0.24, 0.27, 0.6],
+      [-0.15, 0.2, 0.64],
+    ],
+    0.022,
+    copper
+  );
+  // One bail over the mouth, with its grip and a work lamp.
+  s.pipe(
+    [
+      [0, -wide - 0.02, 0.5],
+      [0, -wide + 0.01, 0.74],
+      [0, -0.2, 0.94],
+      [0, 0, 0.99],
+      [0, 0.2, 0.94],
+      [0, wide - 0.01, 0.74],
+      [0, wide + 0.02, 0.5],
+    ],
+    0.02,
+    steel
+  );
+  s.rod([0, -0.12, 0.988], [0, 0.12, 0.988], 0.034, rubber);
+  s.box([0.03, 0, 0.94], [0.04, 0.12, 0.03], lamp, { bevel: 0.008 });
+  s.pair(() => {
+    s.turned(
+      [0, wide - 0.012, 0.51],
+      PORT,
+      [
+        [0, 0.05],
+        [0.045, 0.05],
+        [0.055, 0.036],
+        [0.055, 0],
+      ],
+      mech
+    );
+  });
+  const lumps = Math.ceil((DRUM_LOAD.length * filled) / (POD_FILLS.length - 1));
+  for (const [k, [x, y, z, r]] of DRUM_LOAD.slice(0, lumps).entries()) {
+    nugget(s, [x, y, z], r, k + 1);
+  }
+}
+
+/** The Hauler's ore hold: a long caged crate of three bays, `filled` of the way to heaped. */
+function oreCrate(s: Solid, filled: PodFill): void {
   const [hx, hy] = [0.66, 0.39];
   // Floor pan and grating: what an empty pod shows.
   s.box([0, 0, 0.055], [hx * 2, hy * 2, 0.05], mech, { bevel: 0.014 });
@@ -1652,19 +1775,19 @@ function mineralScan(s: Solid): void {
 
 /** The Hauler's tools come off the hull itself (`haulerHero.ts`). */
 export type ItemHeroId =
-  | `ore-pod-${PodFill}`
+  | OrePodId
   | 'silk-spool'
   | `tool-${ScoutUtilityId}`
   | keyof typeof SATELLITES;
 
+const podBuilders = <Kit extends ShipKitId>(kitId: Kit, build: (s: Solid, fill: PodFill) => void) =>
+  Object.fromEntries(
+    POD_FILLS.map((fill) => [`ore-pod-${kitId}-${fill}`, (s: Solid) => build(s, fill)])
+  ) as Record<`ore-pod-${Kit}-${PodFill}`, (s: Solid) => void>;
+
 export const ITEM_BUILDERS: Readonly<Record<ItemHeroId, (s: Solid) => void>> = {
-  'ore-pod-0': (s) => orePod(s, 0),
-  'ore-pod-1': (s) => orePod(s, 1),
-  'ore-pod-2': (s) => orePod(s, 2),
-  'ore-pod-3': (s) => orePod(s, 3),
-  'ore-pod-4': (s) => orePod(s, 4),
-  'ore-pod-5': (s) => orePod(s, 5),
-  'ore-pod-6': (s) => orePod(s, 6),
+  ...podBuilders('scout', oreDrum),
+  ...podBuilders('hauler', oreCrate),
   'silk-spool': silkSpool,
   'tool-mineral_scan': mineralScan,
   'tool-survey_probe': surveyProbe,

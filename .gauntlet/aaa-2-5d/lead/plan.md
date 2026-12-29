@@ -1557,3 +1557,40 @@ puffs round it. More tuning of the puffs will not close that. **Change the metho
 8. **Ore pieces** wear a dark ring and pale outline like a sticker. Use the rocks' own rim and a soft glow.
 
 Not yours: text piling up on the ship and panels over rocks (the HUD), bright contour bands (the floor).
+
+## Hangar after its round 9 (2026-12-29)
+
+**12 of 12, wow 8** (8.7 before). No set is lost, so the score is about play and polish now. It needs 9.
+Leave the hull plating, the cards' layout, the parts, the doors, zoom and the phone layout alone.
+
+1. **The ship you built is the ship you fly.** A refitted ship enters play in the *stock* hull and
+   pops into its refit 4 to 10 s later, at launch and after a docked refit. The lead read the cause:
+   `src/rendering/scene/shipHulls.ts` bakes a fit only when play first asks for it, behind both stock
+   ships in the queue, and draws the stock hull until then.
+   - Ask for the bake when a part is fitted, not when the ship is seated or seen, and put the local
+     pilot's own fit at the head of the queue. A saved fit is asked for as the title opens.
+   - The launch hand-off and the hangar's doors wait for that hull. The **local pilot is never drawn
+     in a stand-in hull**; a wingman still far off may be. If a bake fails, say so as an error.
+   - You own this whole change, `shipHulls.ts` and the hand-off's one waiting line included. The ships'
+     round 13 made the bake about three times faster (ece7d2b5): merge it first.
+   - Add a scenario that fails today: fit, seat, launch, and the first play frame wears the refit.
+   - Sell it: as control returns, one short glint runs over the new part and the engine flares once.
+2. **Fit swap keeps its subject.** The old engine leaves behind the card panel, the stage is empty for a
+   moment, and the new one arrives from behind the same panel. Bring parts in from the open side or
+   from above, nozzle in view, and start the arrival before the exit ends.
+3. **Light, not paint.** Highlight and arrival are flat mint and cream washes that hide paint and wear.
+   Use a rim, a sweeping bar of light or a lit edge. *Limit:* the part's own color stays readable in
+   every frame of the flash.
+4. **Exploded view parts cleanly** in the pose it opens in: no part lies over the fuselage, a wing or
+   another part, for both ships on both screens. Labels keep their category line on the phone.
+5. **One compare format:** old value, arrow, new value and bar on every card, engines and hulls too, at
+   the laser card's text size or larger. On the phone the numbers sit above the fold.
+6. **The seating hit weighs tonnes:** a deeper dip before it and more low end. Tell the lead what you
+   changed in sound; the sound piece owns the mix.
+7. **Inventory:** the Scout's and Hauler's ore pods differ in size and shape, as one holds three times as
+   much, and show ore inside. Foil, metal and ore each get their own small sound in place of one tick.
+8. **The bay** sits below the ship's quality: break up the large flat floor and doors with a few big
+   marks, wear and light. *Limit:* it stays darker and calmer than the ship, always.
+9. The gold Deep Array dish turns moss green in the title's light: fix the material, not the title.
+
+The stray "Search" text in the page is John's own site feature. Ignore it.

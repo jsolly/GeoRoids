@@ -802,7 +802,8 @@
     background: transparent;
   }
   /* With motion off the menu stands as it is until play takes its place, in one cut. */
-  .start-screen[data-motion='off'].launching :global(:is(button, input):disabled) {
+  .start-screen[data-motion='off'].launching
+    :global(:is(button:disabled, input:disabled, .ship-card.disabled)) {
     opacity: 1;
   }
   .start-screen.launching :is(.partner-tag, .cues) {

@@ -1973,3 +1973,42 @@ Keep the layout, the radar ranks, the crew alarm, the tow line, the edge blocks 
    DESTROYED" prints over Town Square's arm on arrival.
 
 *Check:* record reduced motion again and say what you saw. Nobody has judged it for four rounds.
+
+## The floor after its round 12 (2026-12-29)
+
+11 wins of 12, wow 8. "The floor is the star." The one loss is the release clip. It needs 9: one fault breaks
+the spell, and three quiet things keep it from more. Look at `lead-look/floor-r12-judge.jpg` in the lead's
+scratchpad, third picture: the island above the ship has a torn blue edge that is not where its outline is.
+**First merge `gauntlet/aaa-2-5d`.**
+
+1. **The line and its ledge are one thing.** This is the gap. Beside a moving ship the glowing line slides off
+   the step it belongs to: a black wedge sticks out past it (lock clip, 5.8 to 6.8 s), islands wear two
+   outlines, and at release the fill wobbles into another shape. The small round pit in `fly-cruise`, 1.0 to
+   2.3 s, does it too.
+   - One moved height field feeds everything drawn from the ground: line, fill, step edge, shadow under the lip,
+     light on it, hairlines, rail. The bow wave, wake, pluck, whip and release wave all go into that field and
+     nowhere else. Nothing bends a line by itself.
+   - Where a wave would pinch a small island shut or tear it, the wave is weaker there.
+   - *Proof:* on recorded frames, the largest gap between a line's center and its step edge, before and after.
+     At most 1.5 px at 1600x900, in both renderers. Step through frames 340 to 430 of the lock clip.
+2. **Letting go, once more. It is the only loss.** The needles are straight scratches that cut across the curves.
+   Drop them. The rail itself is the whip: it bows once, its light runs off along it to the exit and jumps to the
+   next two or three contours, which carry it on along **their** curves. The flash at the nose is a ring that
+   opens, not a blob. *Limit:* over in 0.7 s; nothing straight on the ground.
+3. **Light goes both ways.** A glowing rubble rock or crystal throws a pool of its color on the ledges by it, brightest
+   on the steps that face it. Round 12 tinted lines; now the flats and walls too. Rock breaks do the same.
+4. **Calm far lines in a crowd.** With several rocks and pilots near, phone fields glow equally everywhere. Lines
+   beyond about 400 px of any ship fall by up to a half as the count of lights rises. The phone's belt figure
+   comes back under 140 (it was 144).
+5. **Warm ground without mud.** By gold and rubble, warmth lives on the lit lips and the shadows stay blue or
+   violet. No olive, no brown.
+6. **Town Square, the furnace rings and the conduits look a generation behind your ground.** They are yours now.
+   Thinner bevels, worn metal and stone that take the key light, smooth ring edges, fire that lights the ledges
+   round it. Conduits lie **on** the land: they follow its steps, cast a small shadow and light what they cross.
+   *Limit:* same places, sizes and hit shapes; their orange stays.
+7. **Hear the ground:** report to the sound piece which event fires when a ship crosses a ledge at speed, with its
+   strength. It adds a soft tick from that.
+
+*Add a scene* with slow, cruise and full speed one after the other, so that a judge can see point 4 of your
+last round. **Not yours:** short rides among rocks (the rides job) and the green striped creature (creatures
+wave).

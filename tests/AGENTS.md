@@ -128,7 +128,9 @@ passes or fails the same way on every run and every machine:
   lockstep, one game frame at a time: the pages run the frame with `page.clock.runFor` one after
   another in the order the scenario listed them, the server reading every message a page sent
   before the next page plays (so what two pages send on one frame reaches the server in the same
-  order on every run), then the world steps one frame. Messages are counted on both ends of each
+  order on every run), then the world steps one frame. A scenario that watches a long flight may
+  play a device that draws 30 pictures a second (`Frames`' third argument, 2): each picture then
+  spans two world frames, and the world still steps them all. Messages are counted on both ends of each
   page's game socket, and before any page plays, after every page frame and world frame, and after
   every input, `Frames` settles: it counts what the server has sent each page, waits until each
   page has received that much, then waits until the server has read every message every page

@@ -111,9 +111,12 @@ jobs:
   # and so does the WebGL2 shader check, which needs the same Chromium.
   # The browser scenarios each run a game server and a software-rendered browser, so their files are
   # split over four machines: a slow runner with four at once pushed a long one past its time limit.
+  # config/testing/vitest.ts deals them out so each machine has about as much to play. They run on
+  # x64, where Chromium draws each frame in about 60% of the time an arm64 runner takes, so the
+  # longest scenario keeps at least 20 s of its 60 s limit to spare.
   scenario-tests:
     name: scenario-tests (${{ matrix.part.name }})
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ matrix.part.suite == 'e2e' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false

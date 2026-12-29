@@ -9,9 +9,12 @@
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import {
   CIVIC_LOTS,
+  DOCK_ARM,
   pipeHopToParent,
   pipeToTownSquare,
+  TOWN_DECK_RADIUS,
   TOWN_HEARTH,
+  townDockArms,
 } from '../../../shared/furnaces';
 import { sampleHeight } from '../../../shared/heightfield';
 import { getTerrainField } from '../../../shared/terrainField';
@@ -85,17 +88,12 @@ const DECK_LOOK = {
 
 /** The hearth model's drawn radius as a share of the furnace intake radius. */
 const HEARTH_SHARE = 0.42;
-/** Town Square's octagonal deck, as a share of its intake radius. */
-const DECK_SHARE = 1.6;
 /**
- * A docking arm: its width in intake radii, and a module's length in widths; `half` is half
- * the breadth its sleeve covers. `lamp` is the teal its
- * dock throws on the floor, `moored` how far off the deck the tenders lie and `pod` their size, all
- * in intake radii.
+ * A docking arm: `half` is half the breadth its sleeve covers. `lamp` is the teal its dock throws
+ * on the floor, `moored` how far off the deck the tenders lie and `pod` their size, all in intake
+ * radii.
  */
 const ARM = {
-  width: 0.4,
-  length: 2.5,
   half: 0.28,
   lamp: { reach: 1.1, intensity: 0.75 },
   moored: 0.4,
@@ -245,8 +243,8 @@ const frontierSegments = new Set<string>();
 type FurnaceSceneRandom = () => number;
 
 /** How far Town Square and the light of its fire's own deck reach from the middle. */
-function townReach(radius: number, level: number): number {
-  return radius * (DECK_SHARE * 1.3 + ARM.width * ARM.length * dockArms(level).modules);
+function townReach(level: number): number {
+  return TOWN_DECK_RADIUS * 1.3 + DOCK_ARM.length * townDockArms(level).modules;
 }
 
 /** Emit every nearby furnace, foundation and conduit. `emit`: embers each fire may throw this frame. */
@@ -269,7 +267,7 @@ export function emitFurnaces(
     }
     const town = furnace.id === TOWN_HEARTH.id;
     const level = getSettlement().level;
-    const footprint = town ? townReach(furnace.radius, level) : furnace.radius * 1.4;
+    const footprint = town ? townReach(level) : furnace.radius * 1.4;
     if (!frame.isVisible(furnace.position.x, furnace.position.y, footprint)) {
       continue;
     }
@@ -279,7 +277,7 @@ export function emitFurnaces(
     }
     const place = town
       ? {
-          shade: furnace.radius * DECK_SHARE * FOOTING.deck,
+          shade: TOWN_DECK_RADIUS * FOOTING.deck,
           reach: FOOTING.reach,
           spill: FOOTING.spill,
           key: FOOTING.key,
@@ -437,26 +435,18 @@ function emitFlames(
   }
 }
 
-/** How many arms Town Square has at `level`, and how many modules long each is. */
-function dockArms(level: number): { arms: number; modules: number } {
-  return {
-    arms: Math.min(12, 2 + level * 2),
-    modules: 1 + Math.min(2, Math.floor(Math.max(0, level) / 3)),
-  };
-}
-
 /** Whether Town Square's deck or one of its arms lies over the floor at a point. */
 export function underTownSquare(x: number, y: number): boolean {
   const { position, radius } = TOWN_HEARTH;
   const dx = x - position.x;
   const dy = y - position.y;
   const out = Math.hypot(dx, dy);
-  const deck = radius * DECK_SHARE * Math.cos(Math.PI / 8);
+  const deck = TOWN_DECK_RADIUS * Math.cos(Math.PI / 8);
   if (out < deck) {
     return true;
   }
-  const { arms, modules } = dockArms(getSettlement().level);
-  if (out > deck + radius * ARM.width * ARM.length * modules) {
+  const { count: arms, modules } = townDockArms(getSettlement().level);
+  if (out > deck + DOCK_ARM.length * modules) {
     return false;
   }
   const between = (Math.PI * 2) / arms;
@@ -473,15 +463,14 @@ function emitTownSquare(
   level: number
 ): void {
   const atlas = meshAtlas().entries;
-  const deck = radius * DECK_SHARE;
+  const deck = TOWN_DECK_RADIUS;
   pushMesh(frame, atlas['town-deck'], x, y, deck, Math.PI / 8, { ...DECK_LOOK, lift: 0.13 });
   frame.cast.x = x;
   frame.cast.y = y;
   frame.cast.radius = deck;
   frame.cast.ground = sampleHeight(getTerrainField(), x, y);
-  const { arms, modules } = dockArms(level);
-  const width = radius * ARM.width;
-  const length = width * ARM.length;
+  const { count: arms, modules } = townDockArms(level);
+  const { width, length } = DOCK_ARM;
   for (let i = 0; i < arms; i++) {
     // North-up: the first arm points due east whatever the camera does.
     const angle = (i * Math.PI * 2) / arms;

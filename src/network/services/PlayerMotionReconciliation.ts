@@ -156,9 +156,7 @@ export class PlayerMotionReconciliation {
       }
       ship.position = { ...snapshot.position };
       ship.velocity = { ...snapshot.velocity };
-      ship.knockbackVelocityLimit = snapshot.contourLock
-        ? 0
-        : Math.hypot(snapshot.velocity.x, snapshot.velocity.y);
+      ship.placeThrown(!snapshot.contourLock);
       ship.angle = snapshot.angle;
       ship.mass = snapshot.mass;
     }
@@ -210,11 +208,7 @@ export class PlayerMotionReconciliation {
         x: ship.velocity.x + kick.x - this.appliedKick.x,
         y: ship.velocity.y + kick.y - this.appliedKick.y,
       };
-      ship.knockbackVelocityLimit = Math.max(
-        ship.knockbackVelocityLimit,
-        Math.hypot(ship.velocity.x, ship.velocity.y)
-      );
-      ship.releaseContourLock(true);
+      ship.takeBlow();
       this.diagnostics.noteKick();
     }
     this.appliedKick = { ...kick };

@@ -238,6 +238,14 @@ export function regainExcessMotion(body: { velocity: Velocity; angularVelocity: 
   }
 }
 
+/** Whether `body` is within both of the belt's ceilings: drag leaves it alone, and undoing drag does too. */
+export function coasts(body: { velocity: Velocity; angularVelocity: number }): boolean {
+  return (
+    Math.hypot(body.velocity.x, body.velocity.y) <= PHYSICS.DRIFT_CEILING &&
+    Math.abs(body.angularVelocity) <= PHYSICS.SPIN_CEILING
+  );
+}
+
 /** How far a body moving at `speed` now came in the last `ticks` ticks at most, above the ceiling all the way. */
 export function fastestTravel(speed: number, ticks: number): number {
   return (speed * ((1 - PHYSICS.LINEAR_DRAG) ** -ticks - 1)) / PHYSICS.LINEAR_DRAG;

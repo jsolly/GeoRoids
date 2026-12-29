@@ -41,6 +41,13 @@ export interface HullRow {
   bank: number;
   /** How far across, in model units, the tip of a Hauler's boom has swung out of line. */
   sway: number;
+  /** How far across, in model units, its main nozzles have swung, and 0..1 how far a shot has driven its barrels back. */
+  gimbal: number;
+  recoil: number;
+  /** 0..1: how bright its two strobes burn this instant. */
+  beacon: number;
+  /** World radius the finished hull is drawn to, its hit radius. */
+  radius: number;
   /** World radius that holds all of it, a deploying hull's far-flung pieces too. */
   reach: number;
   /** A deploying hull: its pieces are this many model units out and close as it falls to 0. */
@@ -49,6 +56,8 @@ export interface HullRow {
   identity: Readonly<Rgb>;
   /** 0..1 thrust: how much the engine bells light the plating round them. */
   engine: number;
+  /** 0..1 how hard they burn, on the floor behind them. */
+  fire: number;
   /** 0..1 how hot the bells are: an idling engine shows a low flame in the pilot's colour. */
   heat: number;
   /** 0..1 light a shot just fired throws back on the nose. */
@@ -64,6 +73,8 @@ export interface HullRow {
   cargoLamp: number;
   /** 0..1 running lights. */
   glow: number;
+  /** 0..1: how far it has gone dim, a partner's hull lying under the pilot's own. */
+  yields: number;
   /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
   mark: number;
 }

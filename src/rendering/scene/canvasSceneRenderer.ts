@@ -214,6 +214,7 @@ export class CanvasSceneRenderer {
       this.paintHeadlights(ctx, frame);
       this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
+      this.hulls.paintPools(ctx, frame);
       this.paintShadows(ctx, frame);
       this.paintParticles(ctx, frame, pixel, 'dust');
       this.paintVignette(ctx, frame, VIGNETTE_BODY_SHARE);

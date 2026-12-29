@@ -363,14 +363,14 @@ function ridePace(ship: Ship): number {
   return Math.min(1, Math.hypot(ship.velocity.x, ship.velocity.y) / top);
 }
 
-/** 0..1 how far `ship` lies over the pilot's own: 1 while their hulls touch, 0 a hull's width clear. */
+/** How far `ship` lies over the pilot's own: 0 a hull's width clear, 1 where their hulls touch, 2 on top of it. */
 function crowding(ship: Ship, own: Ship): number {
   if (!shouldDrawShipHull(own)) {
     return 0;
   }
   const apart = Math.hypot(ship.position.x - own.position.x, ship.position.y - own.position.y);
   const touching = ship.r + own.r;
-  return Math.max(0, Math.min(1, 2 - apart / touching));
+  return Math.max(0, 2 - apart / touching);
 }
 
 /** Live state the builder remembers between frames to notice new events. */
@@ -1136,6 +1136,7 @@ export class SceneBuilder {
         this.streaks.emit(
           frame,
           ship.position,
+          ship.r,
           flightVelocity,
           riding * ridePace(ship),
           this.streamlines.ridden(player.id, time),
@@ -1275,12 +1276,7 @@ export class SceneBuilder {
     const localId = inputs.localPlayer.id;
     this.seenExploding.clear();
     this.shipScene.beginFrame();
-    // Only a deploying hull reads the motion preferences.
-    let still: boolean | undefined;
-    const isStill = (): boolean => {
-      still ??= !cameraMotionAllowed();
-      return still;
-    };
+    const still = !cameraMotionAllowed();
     // Only a hull that just lost health asks where the blow came from.
     const blowFrom = (ship: Ship): number =>
       blowBearing(
@@ -1358,12 +1354,12 @@ export class SceneBuilder {
           crew,
           color,
           mark: crewCallsigns.markOf(player.id),
-          yields: isLocal ? 0 : crowding(ship, inputs.localPlayer.ship),
+          crowds: isLocal ? 0 : crowding(ship, inputs.localPlayer.ship),
           cargo: player.cargo / cargoCapacity(ship.kitId),
         },
         inputs.dtMs,
         inputs.nowMs,
-        isStill,
+        still,
         blowFrom
       );
     }

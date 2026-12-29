@@ -19,14 +19,20 @@ export const BURST_LIGHT_ROW = 8;
  * lights up what the mineral is.
  */
 const KEPT_TINT = { cold: 0.15, warm: 0.85 } as const;
+/** How far toward plain white a rock's skin (`lit`) throws a cold light and a warm one back. */
+const SKIN_WHITE = { cold: 0.08, warm: 0.4 } as const;
 
-/** `light` as a rock takes it: gold beside breaking ice shines gold, not lime, but fire turns all it nears orange. */
-export function rockBurstLight(light: Rgb): Rgb {
+/**
+ * `light` as a rock whose key side is `lit` throws it back: gold beside breaking ice shines gold, never
+ * lime or cream, but fire turns all it nears orange.
+ */
+export function rockBurstLight(light: Rgb, lit: Readonly<Rgb>): Rgb {
   const grey = light[0] * 0.3 + light[1] * 0.4 + light[2] * 0.3;
   const warm = Math.min(1, Math.max(0, (light[0] - light[2]) / Math.max(light[0], 1e-4)));
   const kept = KEPT_TINT.cold + (KEPT_TINT.warm - KEPT_TINT.cold) * warm;
+  const white = SKIN_WHITE.cold + (SKIN_WHITE.warm - SKIN_WHITE.cold) * warm;
   for (const c of [0, 1, 2] as const) {
-    light[c] = grey + (light[c] - grey) * kept;
+    light[c] = (grey + (light[c] - grey) * kept) * (lit[c] + (1 - lit[c]) * white);
   }
   return light;
 }
@@ -79,7 +85,8 @@ vec3 burstLight(vec2 world, vec3 n, float height) {
   }
   return light;
 }
-vec3 rockBurstLight(vec3 light) {
+vec3 rockBurstLight(vec3 light, vec3 lit) {
   float warm = clamp((light.r - light.b) / max(light.r, 1e-4), 0.0, 1.0);
-  return mix(vec3(dot(light, vec3(0.3, 0.4, 0.3))), light, mix(${glslFloat(KEPT_TINT.cold)}, ${glslFloat(KEPT_TINT.warm)}, warm));
+  vec3 taken = mix(vec3(dot(light, vec3(0.3, 0.4, 0.3))), light, mix(${glslFloat(KEPT_TINT.cold)}, ${glslFloat(KEPT_TINT.warm)}, warm));
+  return taken * mix(lit, vec3(1.0), mix(${glslFloat(SKIN_WHITE.cold)}, ${glslFloat(SKIN_WHITE.warm)}, warm));
 }`;

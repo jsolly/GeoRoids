@@ -437,7 +437,7 @@ export class CanvasRocks {
       nz,
       burst
     );
-    rockBurstLight(burst);
+    rockBurstLight(burst, surface.lit);
     // The blow lights the faces near it that turn its way.
     const dx = rock.hit[0] * L.spillOut - cx;
     const dy = rock.hit[1] * L.spillOut - cy;
@@ -452,10 +452,7 @@ export class CanvasRocks {
       const blaze = SHADING.flashColor[c] + (surface.identity[c] - SHADING.flashColor[c]) * 0.75;
       const self = (own + surface.veinColor[c] * deep) * (1 + L.heatLift * rock.heat);
       before = Math.max(before, self);
-      color[c] =
-        self +
-        (blaze * spill + burst[c] * (surface.lit[c] * 0.88 + 0.12) * L.burstGain) *
-          (1 + L.heatLift * rock.heat);
+      color[c] = self + (blaze * spill + burst[c] * L.burstGain) * (1 + L.heatLift * rock.heat);
     }
     // Thrown light fills a face up to its cap in its own hue, as the shader does.
     const peak = Math.max(color[0], color[1], color[2]);

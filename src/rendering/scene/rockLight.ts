@@ -825,7 +825,7 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     c *= 1.0 - 0.6 * min(1.0, scorch * 1.4) * exp(-far / ${f(L.scorchSize * 2.6)});
     c += mix(${glslVec3(SHADING.flashColor)}, hot, 0.85) * scorch * scorch * ${f(L.scorchGain)} * exp(-far / ${f(L.scorchSize)});
   }
-  vec3 thrown = rockBurstLight(burstLight(world, between, at.height * size)) * mix(ROCK_LIT[m], vec3(1.0), 0.4) * (0.4 + 0.8 * shade) * ${f(L.burstGain)};
+  vec3 thrown = rockBurstLight(burstLight(world, between, at.height * size), ROCK_LIT[m]) * (0.4 + 0.8 * shade) * ${f(L.burstGain)};
   vec3 contact = vec3(0.0);
   if (flash > 0.0) {
     // The blow's light rakes the faces turned toward it, and the contact burns.

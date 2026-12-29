@@ -9,18 +9,27 @@ import type { SceneCanvasContext } from './canvasStyle';
 import { type HullRow, overlaps, type SceneFrame } from './sceneFrame';
 import { type Rgb, SHADOW_DIRECTION, tonemapShoulder } from './shading';
 import type { ShipHull } from './shipHulls';
-import { HullLight } from './shipLight';
+import { HullLight, YIELD_DIM } from './shipLight';
 import { HULL_MAP, HULL_REACH } from './shipPictures';
-import { poolDepth, poolStrength, SHIP_POOL } from './shipPool';
+import {
+  POOL_FIRE_LIGHT,
+  poolDepth,
+  poolFire,
+  poolStrength,
+  SHIP_POOL,
+  shadeUnderFire,
+} from './shipPool';
 
 /** The largest picture a hull is lit into, in pixels a side. */
 const LARGEST = 144;
 /** Pixels a side of a hull's soft shadow. */
 const SHADOW_SIDE = 64;
 /** How it falls from a level hull, model units, its strength, and how far a full bank slides it. */
-const SHADOW = { offset: 0.14, alpha: 0.62, bankSlide: 0.4 } as const;
-/** The dark gap drawn round a hull that flies over another: how far out, model units, its strength. */
-const GAP = { width: 0.1, alpha: 0.9 } as const;
+const SHADOW = { offset: 0.3, alpha: 0.75, bankSlide: 0.72 } as const;
+/** The closer shadow a hull lays on another it flies over; a glow along its outline in its pilot's colour parts the two. */
+const CONTACT = { offset: 0.1, alpha: 0.9 } as const;
+/** How far in from its outline that glow reaches, in pixels of the hull's picture, and its strength. */
+const CROSSING_RIM = { width: 2, alpha: 0.5 } as const;
 /** Pixels across the shade round a ship; it is smooth enough to be stretched from few. */
 const POOL_SIDE = 40;
 /** Pieces a side a deploying hull's picture is cut into. */
@@ -45,8 +54,11 @@ function stateOf(row: HullRow, frame: SceneFrame, side: number): string {
     Math.round(row.angle * 7),
     Math.round(row.bank * 12),
     Math.round(row.sway * 40),
+    Math.round(row.gimbal * 60),
+    Math.round(row.recoil * 2),
     Math.round(row.engine * 4),
     Math.round(row.muzzle * 3),
+    Math.round(row.yields * 4),
     Math.round(row.heat * 3),
     Math.round(row.flash * 3),
     Math.round(row.damage * 8),
@@ -61,17 +73,37 @@ function stateOf(row: HullRow, frame: SceneFrame, side: number): string {
   ].join('|');
 }
 
+/** Lay a glow of `tint` inside the outline of what `image` holds, brightest at the edge. */
+function ring({ data, width: side }: ImageData, tint: Readonly<Rgb>): void {
+  const cover = Uint8Array.from({ length: side * side }, (_, o) => data[o * 4 + 3] as number);
+  const reach = CROSSING_RIM.width;
+  for (let o = 0; o < cover.length; o++) {
+    const [x, y] = [o % side, Math.floor(o / side)];
+    let near = 0;
+    for (let v = y - reach; v <= y + reach; v++) {
+      for (let u = x - reach; u <= x + reach; u++) {
+        near += u >= 0 && v >= 0 && u < side && v < side ? (cover[v * side + u] as number) : 0;
+      }
+    }
+    const open = 1 - near / (255 * (2 * reach + 1) ** 2);
+    const share = Math.min(1, 2 * open) * CROSSING_RIM.alpha;
+    for (const c of [0, 1, 2] as const) {
+      const at = o * 4 + c;
+      data[at] = (data[at] as number) + tint[c] * 255 * share;
+    }
+  }
+}
+
 export class CanvasHulls {
   private readonly lights = new WeakMap<ShipHull, HullLight>();
   private readonly shadows = new WeakMap<ShipHull, HTMLCanvasElement>();
-  private readonly gaps = new WeakMap<ShipHull, HTMLCanvasElement>();
   private readonly lit = new WeakMap<HullRow, LitHull>();
 
   private poolPicture: HTMLCanvasElement | null = null;
 
   constructor(private readonly createCanvas: () => HTMLCanvasElement) {}
 
-  /** Take the painted floor down round every ship: the deepest of the shades that reach a pixel. */
+  /** Take the painted floor down round every ship, the deepest shade that reaches a pixel, and lay their fire on it. */
   paintPools(ctx: SceneCanvasContext, frame: SceneFrame): void {
     const pools = frame.hulls;
     if (pools.length === 0) {
@@ -103,11 +135,25 @@ export class CanvasHulls {
     for (let row = 0; row < height; row++) {
       for (let column = 0; column < width; column++) {
         let depth = 0;
+        let fire = 0;
+        const light: Rgb = [0, 0, 0];
         for (const ship of pools) {
-          const far = Math.hypot(x0 + column * cell - ship.x, y0 + row * cell - ship.y);
-          depth = Math.max(depth, poolDepth(far, ship.radius, poolStrength(ship)));
+          const dx = x0 + column * cell - ship.x;
+          const dy = y0 + row * cell - ship.y;
+          depth = Math.max(depth, poolDepth(Math.hypot(dx, dy), ship.radius, poolStrength(ship)));
+          const burning = poolFire(ship, dx, dy);
+          fire += burning;
+          for (const c of [0, 1, 2] as const) {
+            light[c] += burning * ship.identity[c] * POOL_FIRE_LIGHT;
+          }
         }
-        image.data[(row * width + column) * 4 + 3] = depth * 255;
+        // The canvas keeps colour apart from cover, so light with no shade to lie in brings its own.
+        const cover = Math.min(1, Math.max(shadeUnderFire(depth, fire), ...light));
+        const o = (row * width + column) * 4;
+        for (const c of [0, 1, 2] as const) {
+          image.data[o + c] = cover > 0 ? (light[c] / cover) * 255 : 0;
+        }
+        image.data[o + 3] = cover * 255;
       }
     }
     shade.putImageData(image, 0, 0);
@@ -151,17 +197,21 @@ export class CanvasHulls {
   paint(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     let relit = false;
     // The first hull is on top, so it is painted last; it is also the first to be lit anew.
-    const pictures = frame.hulls.map((row) => {
+    const crossing = frame.hulls.map((row, i) =>
+      frame.hulls.slice(i + 1).some((below) => overlaps(row, below))
+    );
+    const pictures = frame.hulls.map((row, i) => {
       const side = Math.min(LARGEST, 2 * Math.ceil((HULL_REACH * row.scale) / pixel));
-      const state = stateOf(row, frame, side);
+      const ringed = crossing[i] === true && row.spread === 0;
+      const state = `${stateOf(row, frame, side)}|${ringed}`;
       let lit = this.lit.get(row);
       if (!lit) {
         lit = { picture: this.createCanvas(), state: '', angle: 0, reach: 1 };
         this.lit.set(row, lit);
-        this.light(lit, frame, row, side, state);
+        this.light(lit, frame, row, side, state, ringed);
       } else if (lit.state !== state && !relit) {
         relit = true;
-        this.light(lit, frame, row, side, state);
+        this.light(lit, frame, row, side, state, ringed);
       }
       return lit;
     });
@@ -170,8 +220,9 @@ export class CanvasHulls {
       const { picture, angle, reach } = pictures[i] as LitHull;
       // At the scale of the roll it was lit in, so a picture a few frames old keeps its hit radius.
       const half = (HULL_REACH * row.radius) / reach;
-      if (frame.hulls.slice(i + 1).some((below) => overlaps(row, below))) {
-        this.paintSilhouette(ctx, row, this.gapOf(row.hull), GAP.alpha, 0, 0);
+      if (crossing[i] === true) {
+        const [dx, dy] = SHADOW_DIRECTION.map((way) => way * CONTACT.offset) as [number, number];
+        this.paintSilhouette(ctx, row, this.shadowOf(row.hull), CONTACT.alpha, dx, dy);
       }
       ctx.save();
       ctx.translate(row.x, row.y);
@@ -215,7 +266,14 @@ export class CanvasHulls {
   }
 
   /** Light a hull into its picture, a square of `HULL_REACH` model units each way. */
-  private light(lit: LitHull, frame: SceneFrame, row: HullRow, side: number, state: string): void {
+  private light(
+    lit: LitHull,
+    frame: SceneFrame,
+    row: HullRow,
+    side: number,
+    state: string,
+    ringed: boolean
+  ): void {
     lit.state = state;
     lit.angle = row.angle;
     lit.picture.width = side;
@@ -235,6 +293,7 @@ export class CanvasHulls {
     light.pose(frame, row, unit);
     const [cos, sin] = [Math.cos(row.angle), Math.sin(row.angle)];
     const image = ctx.createImageData(side, side);
+    const kept = 1 - YIELD_DIM * row.yields;
     for (let y = 0; y < side; y++) {
       for (let x = 0; x < side; x++) {
         const wx = (x + 0.5) * unit - HULL_REACH;
@@ -242,10 +301,13 @@ export class CanvasHulls {
         const o = y * side + x;
         const share = light.at(cos * wx + sin * wy, cos * wy - sin * wx, color);
         for (const c of [0, 1, 2] as const) {
-          image.data[o * 4 + c] = tonemapShoulder(color[c]) * 255;
+          image.data[o * 4 + c] = tonemapShoulder(color[c] * kept) * 255;
         }
         image.data[o * 4 + 3] = share * 255;
       }
+    }
+    if (ringed) {
+      ring(image, row.identity);
     }
     ctx.putImageData(image, 0, 0);
   }
@@ -274,45 +336,6 @@ export class CanvasHulls {
         ctx.putImageData(image, 0, 0);
       }
       this.shadows.set(hull, picture);
-    }
-    return picture;
-  }
-
-  /** The hull's shadow grown by `GAP.width` all round and hardened. */
-  private gapOf(hull: ShipHull): HTMLCanvasElement {
-    let picture = this.gaps.get(hull);
-    if (!picture) {
-      picture = this.createCanvas();
-      picture.width = SHADOW_SIDE;
-      picture.height = SHADOW_SIDE;
-      const ctx = picture.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(this.shadowOf(hull), 0, 0);
-        const image = ctx.getImageData(0, 0, SHADOW_SIDE, SHADOW_SIDE);
-        const grown = Uint8ClampedArray.from(image.data);
-        const out = Math.round((GAP.width * SHADOW_SIDE) / (2 * HULL_REACH));
-        const alphaAt = (x: number, y: number) =>
-          image.data[
-            (Math.min(SHADOW_SIDE - 1, Math.max(0, y)) * SHADOW_SIDE +
-              Math.min(SHADOW_SIDE - 1, Math.max(0, x))) *
-              4 +
-              3
-          ] as number;
-        for (let y = 0; y < SHADOW_SIDE; y++) {
-          for (let x = 0; x < SHADOW_SIDE; x++) {
-            let most = 0;
-            for (let dy = -out; dy <= out; dy++) {
-              for (let dx = -out; dx <= out; dx++) {
-                most = Math.hypot(dx, dy) <= out ? Math.max(most, alphaAt(x + dx, y + dy)) : most;
-              }
-            }
-            grown[(y * SHADOW_SIDE + x) * 4 + 3] = Math.min(255, most * 1.6);
-          }
-        }
-        image.data.set(grown);
-        ctx.putImageData(image, 0, 0);
-      }
-      this.gaps.set(hull, picture);
     }
     return picture;
   }

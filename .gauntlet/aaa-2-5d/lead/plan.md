@@ -2190,6 +2190,7 @@ sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for 
 | Ships | 16 | 6 of 12, 1 more tied | 7 | b9ece270 |
 | Rocks | 14 | 7 of 12, 1 more tied | 7.5 | 29fedab3 |
 | HUD | 12 | 11 of 12, 1 tied | 8 | eaeee84b |
+| Roly-poly | 2 | reviewed, not blind | approved | bc7a5696 |
 
 **Ships: ship as they are, with one tone pass in the final join, no new models.** Every close-up still they lost,
 they lost on lit metal: level or at rest a hull is one even mid tone. In the coherence pass, on material and light

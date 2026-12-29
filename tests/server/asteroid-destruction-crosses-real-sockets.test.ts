@@ -8,18 +8,18 @@ import { actor, testWorld } from './server.helpers';
 const FIELD = { x: -9_000, y: 9_000 };
 
 test.for([
-  { size: 'medium', radius: 20, points: ROID.POINTS_MEDIUM, fragments: false },
-  { size: 'large', radius: 40, points: ROID.POINTS_LARGE, fragments: true },
+  { size: 'medium', radius: 20, points: ROID.POINTS_MEDIUM, cracked: false, fragments: false },
+  { size: 'large', radius: 40, points: ROID.POINTS_LARGE, cracked: true, fragments: true },
 ])(
   'A pilot can shoot a $size ice rock to nothing, see no deposit left behind, and find its points left as loot',
-  async ({ radius, points, fragments }) => {
+  async ({ radius, points, cracked, fragments }) => {
     const target = { x: FIELD.x + radius + 30, y: FIELD.y };
     const world = await testWorld({
       seed: 41,
       scene: {
         pilots: [{ name: 'Shooter', kit: 'scout', at: FIELD }],
         rocks: [
-          { id: 'solo-ice', material: 'ice', size: radius, at: target },
+          { id: 'solo-ice', material: 'ice', size: radius, cracked, at: target },
           { id: 'untouched-ice', material: 'ice', size: 20, at: { x: FIELD.x, y: FIELD.y - 900 } },
         ],
         pickupsAt: { x: FIELD.x - 2_400, y: FIELD.y - 2_400 },

@@ -48,6 +48,7 @@ import {
   cinderStreak,
   cinderSwerve,
   glintWink,
+  HULL_MASK,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
   particleCurlAt,
@@ -962,7 +963,17 @@ export class CanvasSceneRenderer {
       const r = d[o + 8] as number;
       const g = d[o + 9] as number;
       const b = d[o + 10] as number;
-      const a = d[o + 11] as number;
+      let a = d[o + 11] as number;
+      if (
+        (kind === PARTICLE_KIND.flash || kind === PARTICLE_KIND.ring) &&
+        frame.ownHull.radius > 0 &&
+        size > frame.ownHull.radius * HULL_MASK.wide
+      ) {
+        // WebGL leaves only the hull out of the glow; here the whole of a glow that covers it is dimmer.
+        const { ownHull } = frame;
+        const over = Math.hypot(x - ownHull.x, y - ownHull.y) < size;
+        a *= over ? HULL_MASK.dim + 0.2 : 1;
+      }
       const fade = 1 - progress;
       if (kind === PARTICLE_KIND.smoke) {
         ctx.globalCompositeOperation = 'source-over';
@@ -1014,11 +1025,13 @@ export class CanvasSceneRenderer {
         const cos = Math.cos(2 * swerve) * reach;
         const sin = Math.sin(2 * swerve) * reach;
         const heat = cinderHeat(progress);
-        ctx.lineWidth = size;
+        // Nothing glows over white here: a brighter color keeps its hue instead.
+        const hue = 1 / Math.max(1, r, g, b);
+        ctx.lineWidth = size * 0.65;
         ctx.strokeStyle = colorStyle(
-          r + (1.5 - r) * heat,
-          g + (1.42 - g) * heat,
-          b + (1.25 - b) * heat,
+          r * hue + (1.5 - r * hue) * heat,
+          g * hue + (1.42 - g * hue) * heat,
+          b * hue + (1.25 - b * hue) * heat,
           a * fade
         );
         ctx.beginPath();

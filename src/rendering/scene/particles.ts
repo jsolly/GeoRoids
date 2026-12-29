@@ -139,6 +139,12 @@ export function particleSizeAt(size0: number, size1: number, progress: number): 
   return size0 + (size1 - size0) * eased;
 }
 
+/**
+ * A burst's glow keeps off the pilot's own hull: a flash or ring wider than `wide` hulls is this dim
+ * within `from` hull radii of its middle, and whole again from `to`.
+ */
+export const HULL_MASK = { wide: 1.5, dim: 0.2, from: 1, to: 2.2 } as const;
+
 export const PARTICLE_MOTION_GLSL = `
 float particleAxis(float x0, float v0, float drag, float age) {
   return drag > 0.001 ? x0 + v0 * (1.0 - exp(-drag * age)) / drag : x0 + v0 * age;

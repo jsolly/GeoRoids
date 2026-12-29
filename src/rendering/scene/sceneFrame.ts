@@ -153,6 +153,8 @@ export class SceneFrame {
   readonly view: SceneView = { centerX: 0, centerY: 0, zoom: 1, width: 1, height: 1 };
   /** Effects-clock seconds; particles are evaluated at this time. */
   time = 0;
+  /** The pilot's own hull: no burst's glow washes over it. Its radius is 0 while there is none. */
+  readonly ownHull = { x: 0, y: 0, radius: 0 };
   contours: readonly ContourLayer[] = [];
   /** The relief under the visible contours (shaded by `shadeRelief`), or plain void when null. */
   floor: FloorRelief | null = null;
@@ -219,6 +221,7 @@ export class SceneFrame {
     this.held = CREW_ROOM;
     this.meshCount = 0;
     this.hulls.length = 0;
+    this.ownHull.radius = 0;
     this.droppedHulls = 0;
     this.rockCount = 0;
     this.floorLineCount = 0;

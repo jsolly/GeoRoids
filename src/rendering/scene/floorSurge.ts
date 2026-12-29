@@ -916,11 +916,11 @@ const BREAKUP = {
   echo: 0.5,
 } as const;
 /**
- * The ground a body went to pieces on stays hot: a glow in its color, `radius` wide (world units,
- * by the blow's scale), that settles into the terraces while it cools over `seconds`, as long as
+ * The ground a body went to pieces on stays hot: a glow in its color, `radius` wide (world units)
+ * and `perSize` of the body's radius more, so it dies within two widths of the body, that settles into the terraces while it cools over `seconds`, as long as
  * the light of the rock's own fire (`BLOW_LIGHT.break`) lasts to the eye.
  */
-const AFTERGLOW = { seconds: 1.25, radius: 165, light: 3.4, rise: 0.05 } as const;
+const AFTERGLOW = { seconds: 1.25, radius: 14, perSize: 1.2, light: 2.8, rise: 0.05 } as const;
 /** The most blows ringing at once; past it the oldest gives way. */
 const STRIKE_LIMIT = 24;
 /** A ring is drawn in straight pieces this share of its width long: longer, and corners show. */
@@ -1007,13 +1007,13 @@ export class FloorStrikes {
 
   /** The hot ground a breakup leaves, `since` seconds after it. */
   private afterglow(frame: SceneFrame, strike: Strike, since: number): void {
-    const { seconds, radius, light, rise } = AFTERGLOW;
+    const { seconds, radius, perSize, light, rise } = AFTERGLOW;
     const left = 1 - since / seconds;
     if (left <= 0) {
       return;
     }
     const { x, y, color } = strike;
-    const wide = radius * Math.sqrt(strike.scale);
+    const wide = radius + perSize * strike.size;
     const lit = light * strike.strength * Math.min(1, since / rise) * left * (2 - left);
     // A dome as long as it is wide: a shorter ridge would not reach its full light.
     pushSurge(frame, x - wide / 2, y, x + wide / 2, y, wide, 0, color, lit);

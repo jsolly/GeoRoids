@@ -305,6 +305,8 @@ export const ROCK_LIGHT = {
   thrownFloor: 0.42,
   /** The pit it leaves glows, cooling, for `scorchMs`. */
   scorchMs: 880,
+  /** Radii a blow's light runs through the body while the scorch cools: right through in 0.15 s. */
+  crackSpeed: 12.9,
   scorchSize: 0.02,
   scorchGain: 1.5,
   /** The dent a hard knock leaves, as a share of the rock's radius. */

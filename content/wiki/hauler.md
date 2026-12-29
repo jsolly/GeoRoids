@@ -49,7 +49,7 @@ Towing a living spider attracts rescuers that can bite through your cable. Bring
 
 ## Mining lasers
 
-Hauler hits metal and colossal deposits harder. Direct shots are safe for crew hulls; [ricochets](/wiki/#combat-survival) are dangerous.
+Hauler hits rocks twice as hard, so most ordinary ones break on its first shot. Direct shots are safe for crew hulls; [ricochets](/wiki/#combat-survival) are dangerous.
 
 ## Loaded flight
 

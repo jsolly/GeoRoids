@@ -201,7 +201,9 @@ export class GlSceneRenderer {
   >;
   private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
-  private readonly particle: Program<'u_view' | 'u_time' | 'u_low' | 'u_puffs' | 'u_fireballs'>;
+  private readonly particle: Program<
+    'u_view' | 'u_time' | 'u_low' | 'u_hull' | 'u_puffs' | 'u_fireballs'
+  >;
   private readonly ribbon: Program<'u_view'>;
   private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
   private readonly blur: Program<'u_source' | 'u_direction'>;
@@ -354,6 +356,7 @@ export class GlSceneRenderer {
       'u_view',
       'u_time',
       'u_low',
+      'u_hull',
       'u_puffs',
       'u_fireballs',
     ]);
@@ -1160,6 +1163,8 @@ export class GlSceneRenderer {
     gl.uniform4f(pu.u_view as WebGLUniformLocation, centerX, centerY, viewX, viewY);
     gl.uniform1f(pu.u_time as WebGLUniformLocation, frame.time);
     gl.uniform1i(pu.u_low as WebGLUniformLocation, low ? 1 : 0);
+    const { x, y, radius } = frame.ownHull;
+    gl.uniform3f(pu.u_hull as WebGLUniformLocation, x, y, radius);
     // Unit 1, as `bindForms` does: the mesh passes on either side keep the atlas on unit 0.
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.puffs);

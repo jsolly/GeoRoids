@@ -52,6 +52,8 @@ interface PlacedRock {
   heat: number;
   /** How dim: harmless litter, which casts no shadow. */
   dim: number;
+  /** How far (radii) the light of a blow has run through the body from `hit`; under zero, none does. */
+  front: number;
   turn: Turn;
   /** Body direction damage spreads from. */
   fault: Readonly<Vec3>;
@@ -72,6 +74,7 @@ const rock: PlacedRock = {
   damage: 0,
   heat: 0,
   dim: 0,
+  front: -1,
   turn: [0, 0, 0, 1],
   fault: [1, 0, 0],
 };
@@ -105,6 +108,7 @@ function read(d: Float32Array, o: number): void {
   rock.damage = at(14);
   rock.heat = Math.min(1, Math.max(0, at(15)));
   rock.dim = Math.max(0, -at(15));
+  rock.front = at(19) > 0 ? (1 - at(19)) * L.crackSpeed : -1;
   const struck: Vec3 = [at(16), at(17), at(18)];
   rock.fault = rockFault(rock.seed, Math.hypot(...struck) > 0 ? struck : undefined);
   rock.turn = [at(20), at(21), at(22), at(23)];
@@ -498,6 +502,15 @@ export class CanvasRocks {
         );
         const valley = other === ROCK_EDGE.valley;
         rockSeam(rock.mineral, tag, valley ? 0.5 : other, valley, wear + rock.heat, seam);
+        if (rock.front >= 0) {
+          // The light of a blow runs through the body along its seams.
+          const behind = rock.front - Math.hypot(mx - rock.hit[0], my - rock.hit[1]);
+          const lit =
+            behind < 0
+              ? Math.exp(-((behind / 0.15) ** 2))
+              : Math.exp(-behind / 0.7) * Math.exp(-Math.max(0, rock.front - 2.2) / 1.5);
+          seam.burn = Math.max(seam.burn, lit);
+        }
         if (rock.mineral === ROCK_MINERAL.crystal) {
           // A crystal's light goes out as it fails.
           seam.burn *= 1 - 0.7 * Math.min(1, wear);

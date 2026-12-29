@@ -26,6 +26,7 @@ import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import {
   CINDER_GLSL,
   GLINT_WINK_GLSL,
+  HULL_MASK,
   PARTICLE_KIND,
   PARTICLE_MOTION_GLSL,
   SPARK_STRETCH,
@@ -602,7 +603,9 @@ flat out vec2 v_axis;
 out vec2 v_puff; // where on the tile of puffs
 flat out vec2 v_away; // the way it was thrown
 flat out vec4 v_film; // a fireball's frame, the share of the next, and how much of each its quad spans
+out vec3 v_hull; // the way here from the pilot's own hull, in its radii, and whether this keeps off it
 flat out vec2 v_cast; // which blast it plays, and its mirroring
+uniform vec3 u_hull; // the pilot's own hull: its middle and radius
 uniform bool u_low; // the puffs, which lie under every body, or all the rest
 ${PARTICLE_MOTION_GLSL}
 ${CINDER_GLSL}
@@ -668,7 +671,10 @@ void main() {
   v_away = thrown > 1e-3 ? p_a.zw / thrown : vec2(0.0);
   float puff = floor(fract(p_d.w * 13.0) * ${PUFF_ACROSS * PUFF_DOWN}.0);
   v_puff = (vec2(mod(puff, ${PUFF_ACROSS}.0), floor(puff / ${PUFF_ACROSS}.0)) + a_corner * ${(0.5 - 1 / PUFF_SIZE).toFixed(5)} + 0.5) / vec2(${PUFF_ACROSS}.0, ${PUFF_DOWN}.0);
-  gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, ${EFFECT_HEIGHT}.0);
+  vec2 place = position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y;
+  bool washes = (p_d.x == ${PARTICLE_KIND.flash}.0 || p_d.x == ${PARTICLE_KIND.ring}.0) && u_hull.z > 0.0 && size > u_hull.z * ${glslFloat(HULL_MASK.wide)};
+  v_hull = washes ? vec3((place - u_hull.xy) / u_hull.z, 1.0) : vec3(0.0);
+  gl_Position = clipAt(place, ${EFFECT_HEIGHT}.0);
 }`;
 
 export const PARTICLE_FRAGMENT = `${HEADER}
@@ -682,6 +688,7 @@ in vec2 v_puff;
 flat in vec2 v_away;
 flat in vec4 v_film;
 flat in vec2 v_cast;
+in vec3 v_hull;
 uniform sampler2D u_puffs;
 out vec4 outColor;
 ${PUFF_GLSL}
@@ -752,6 +759,9 @@ void main() {
   } else {
     float m = exp(-r * r * 5.0) * (1.0 - f * f);
     c = v_color.rgb * m * v_color.a;
+  }
+  if (v_hull.z > 0.5) {
+    c *= mix(${glslFloat(HULL_MASK.dim)}, 1.0, smoothstep(${glslFloat(HULL_MASK.from)}, ${glslFloat(HULL_MASK.to)}, length(v_hull.xy)));
   }
   outColor = vec4(c, a);
 }`;

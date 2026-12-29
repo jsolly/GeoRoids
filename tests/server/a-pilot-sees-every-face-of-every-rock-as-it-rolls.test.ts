@@ -20,7 +20,7 @@ const SIZES = [
 const HEALTHS = [1, 0.6, 0.4, 0.1];
 const HERE = { x: 0, y: 0 };
 
-test('A pilot sees every face of every rock, whatever its mineral, size and wear, as it rolls, and none has a hole in it', () => {
+test('A pilot sees every face of every rock and of every piece it breaks into, whatever its mineral, size and wear, as it rolls, and none has a hole in it', () => {
   const rocks = MINERALS.flatMap((mineral) =>
     SIZES.flatMap(({ size, shapes }) =>
       HEALTHS.flatMap((health) =>

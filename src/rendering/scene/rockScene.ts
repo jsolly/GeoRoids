@@ -122,19 +122,16 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
     rockFailHeat(rock.damage, rock.nowMs, rock.seed),
     rock.threat === true ? threatHeat(rock.nowMs, rock.seed) : 0
   );
-  // A blow punches the body a few percent smaller, then it recoils: only ever inward. The
-  // trembling of a rock about to go takes the room it needs the same way.
+  // The trembling of a rock about to go takes the room it needs by shrinking it.
   const shake = rock.still === true ? 0 : rockFailing(rock.damage) * ROCK_LIGHT.failTremble;
-  const shrunk = (1 - (pose?.punch ?? 0)) * (1 - shake);
+  const shrunk = 1 - shake;
   const size = rock.size * shrunk;
   const form = mineralRockForm(rock);
   const scorch = pose?.scorch ?? 0;
-  let turn = rollTurn(rock.seed, rock.angle, rock.mirror !== undefined);
-  if (pose && pose.tip !== 0 && !rock.mirror) {
-    // Tipped over the way the blow pushed: its near side goes down where it was struck.
-    turn = turnBoth(turnAbout([-pose.pushY, pose.pushX, 0], pose.tip), turn);
-    turn = turnBoth(turnAbout([0, 0, 1], pose.wrench), turn);
-  }
+  const turn = posedTurn(
+    rollTurn(rock.seed, rock.angle, rock.mirror !== undefined),
+    rock.mirror ? undefined : pose
+  );
   rockForms.face(form, turn, size);
   const hit =
     pose && (flash > 0 || scorch !== 0)
@@ -172,6 +169,15 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
     ...(rock.struck ? { struck: rock.struck } : {}),
     alpha: rock.alpha ?? 1,
   });
+}
+
+/** `turn` tipped over the way the blow pushed: its near side goes down where it was struck. */
+export function posedTurn(turn: Turn, pose: Readonly<RockPose> | undefined): Turn {
+  if (!pose || (pose.tip === 0 && pose.wrench === 0)) {
+    return turn;
+  }
+  const tipped = turnBoth(turnAbout([-pose.pushY, pose.pushX, 0], pose.tip), turn);
+  return turnBoth(turnAbout([0, 0, 1], pose.wrench), tipped);
 }
 
 /** A blow lands this far inside the outline. */

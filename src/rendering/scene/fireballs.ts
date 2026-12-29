@@ -4,14 +4,14 @@
  * no color, only how open to the light, how hot and how deep the smoke is, and how much more light
  * reaches it from the right than the left and from below than above, so a blast can be turned or
  * mirrored and still be lit from the top left. `FIREBALL_GLSL` and `paintFireball` are twins: they
- * color such a point from white through the rock's fire to soot, and eat old smoke from its thin
- * edges inward.
+ * color such a point from white through yellow and orange to grey-brown smoke, and eat old smoke
+ * from its thin edges inward.
  *
  * Every frame is filmed at its own reach, so a growing blast fills it and neighboring frames blend.
  */
 
 import layout from './fireballs/fireballs.json' with { type: 'json' };
-import { glslFloat, glslVec2, KEY_LIGHT, type Rgb } from './shading';
+import { glslFloat, glslVec2, glslVec3, KEY_LIGHT, type Rgb } from './shading';
 
 const { frames: FRAMES, size: SIZE, across: ACROSS, pace: PACE, reach: REACH } = layout;
 const BLASTS = REACH.length;
@@ -21,34 +21,34 @@ const BLOCK = DOWN * SIZE * 2 + (Math.ceil((FRAMES * 3) / (ACROSS * 2)) * SIZE) 
 export const FIREBALL_SHEET = { width: ACROSS * SIZE, height: BLOCK * BLASTS } as const;
 
 const LOOK = {
-  /** Heat in a full texel, how much brighter the first instant burns and how fast that goes. */
-  heat: 13,
-  flash: 3.2,
-  flashFor: 0.045,
-  /** Strength of the flame, how much of the rock's own fire color each step of heat keeps, and its brightest. */
-  flame: 1.5,
-  tint: 2.1,
-  brightest: 2.6,
-  /** Soot: how bright it is, how much of the fire's color is in it, and its far side against its key side. */
-  soot: 0.42,
-  sootTint: 0.2,
-  far: 0.07,
-  key: 1.5,
-  /** How hard the light slants across the billows, and how dark their clefts are. */
-  slant: 0.95,
-  cleft: 1.5,
-  /** Smoke gathers in those clefts and dims the fire in them by this much, over this stretch of its life. */
-  veil: 0.8,
-  veiled: [0.03, 0.22],
-  /** Fire inside lights the smoke over it. */
-  inner: 0.5,
-  /** How much depth of smoke is solid, and how solid old smoke stays. */
-  solid: 0.24,
-  thin: 0.8,
+  /** The light of each step of heat. Red is only the thin band where fire meets smoke. */
+  fire: [
+    [0, [0, 0, 0]],
+    [0.16, [0.12, 0.012, 0.005]],
+    [0.3, [0.75, 0.1, 0.012]],
+    [0.48, [1.6, 0.45, 0.05]],
+    [0.7, [2.1, 1.15, 0.25]],
+    [1, [2.8, 2.5, 1.9]],
+  ],
+  /** The heat that hides the smoke, and how bright a flame in the dark and one in the light is. */
+  burns: [0.06, 0.56],
+  flame: [0.5, 1.2],
+  /** The green of a rock's own fire that leaves `fire` as it is. */
+  green: 0.32,
+  /** Smoke on its dark side and its lit one, and how fast it goes from one to the other. */
+  smoke: [
+    [0.03, 0.02, 0.024],
+    [0.6, 0.49, 0.45],
+  ],
+  shading: 1.25,
+  /** How hard the light slants across the billows. */
+  slant: 0.9,
+  /** How much depth of smoke is solid. */
+  solid: 0.3,
   /** When it starts to go, how deep into it that eats, and how ragged its billows make the edge. */
-  goesFrom: 0.55,
+  goesFrom: 0.52,
   eats: 0.86,
-  torn: 0.5,
+  torn: 0.6,
 } as const;
 
 /** Which blast a particle's `seed` plays, which way it is turned (radians) and whether it is mirrored. */
@@ -112,18 +112,22 @@ void fireballTexel(float blast, float frame, vec2 p, out vec3 body, out vec2 sla
 }
 /** Premultiplied light of a point lit \`open\`, \`heat\` hot, \`depth\` deep; \`slant\` turned into the world. */
 vec4 fireballAt(vec3 body, vec2 slant, float f, vec3 hue) {
-  float hot = body.y * body.y * ${glslFloat(LOOK.heat)} * (1.0 + ${glslFloat(LOOK.flash)} * exp(-f / ${glslFloat(LOOK.flashFor)}));
-  float lit = clamp((pow(body.x, ${glslFloat(LOOK.cleft)}) + ${glslFloat(LOOK.slant)} * dot(slant, ${glslVec2(KEY_WAY)})), 0.0, 1.0);
-  hot *= 1.0 - ${glslFloat(LOOK.veil)} * smoothstep(${glslFloat(LOOK.veiled[0])}, ${glslFloat(LOOK.veiled[1])}, f) * (1.0 - smoothstep(0.1, 0.7, lit));
+  float lit = clamp(body.x * (1.0 + ${glslFloat(LOOK.slant)} * dot(slant, ${glslVec2(KEY_WAY)})), 0.0, 1.0);
   float gone = smoothstep(${glslFloat(LOOK.goesFrom)}, 1.0, f);
   float left = body.z - gone * (${glslFloat(LOOK.eats)} + ${glslFloat(LOOK.torn)} * (0.5 - body.x));
-  float cover = smoothstep(0.0, ${glslFloat(LOOK.solid)} + 0.5 * gone, left) * mix(1.0, ${glslFloat(LOOK.thin)}, smoothstep(0.2, 0.7, f));
-  vec3 flame = min(${glslFloat(LOOK.flame)} * pow(hue, vec3(0.42)) * pow(vec3(max(hot, 1e-4)), 1.0 + (1.0 - hue) * ${glslFloat(LOOK.tint)}), vec3(${glslFloat(LOOK.brightest)}));
-  float grey = dot(hue, vec3(0.3, 0.55, 0.15));
-  vec3 soot = (mix(vec3(grey), hue, ${glslFloat(LOOK.sootTint)}) + vec3(0.1, 0.1, 0.12)) * ${glslFloat(LOOK.soot)} * mix(${glslFloat(LOOK.far)}, ${glslFloat(LOOK.key)}, lit);
-  soot += hue * hue * ${glslFloat(LOOK.inner)} * smoothstep(0.02, 0.5, hot) * (0.5 + 0.5 * lit);
-  float burns = clamp(hot * 1.6, 0.0, 1.0);
-  return vec4(mix(soot, flame * mix(0.55 + 0.6 * lit, 1.0, clamp(hot - 0.6, 0.0, 1.0)), burns) * cover, cover);
+  float cover = smoothstep(0.0, ${glslFloat(LOOK.solid)} + 0.5 * gone, left);
+  vec3 flame = ${glslVec3(LOOK.fire[0][1])};
+  ${LOOK.fire
+    .slice(1)
+    .map(([to, light], i) => {
+      const from = LOOK.fire[i]?.[0] ?? 0;
+      return `flame = mix(flame, ${glslVec3(light)}, clamp((body.y - ${glslFloat(from)}) / ${glslFloat(to - from)}, 0.0, 1.0));`;
+    })
+    .join('\n  ')}
+  flame.g *= mix(sqrt(hue.g / ${glslFloat(LOOK.green)}), 1.0, body.y);
+  vec3 smoke = mix(${glslVec3(LOOK.smoke[0])}, ${glslVec3(LOOK.smoke[1])}, pow(lit, ${glslFloat(LOOK.shading)}));
+  float burns = smoothstep(${glslFloat(LOOK.burns[0])}, ${glslFloat(LOOK.burns[1])}, body.y);
+  return vec4(mix(smoke, flame * mix(${glslFloat(LOOK.flame[0])}, ${glslFloat(LOOK.flame[1])}, lit), burns) * cover, cover);
 }`;
 
 function ramp(from: number, to: number, x: number): number {
@@ -141,27 +145,28 @@ function fireballAt(
   hue: Readonly<Rgb>,
   out: Rgb
 ): number {
-  const lit = Math.min(1, Math.max(0, open ** LOOK.cleft + LOOK.slant * slant));
-  const veil = LOOK.veil * ramp(LOOK.veiled[0], LOOK.veiled[1], f) * (1 - ramp(0.1, 0.7, lit));
-  const hot =
-    heat * heat * LOOK.heat * (1 + LOOK.flash * Math.exp(-f / LOOK.flashFor)) * (1 - veil);
+  const lit = Math.min(1, Math.max(0, open * (1 + LOOK.slant * slant)));
   const gone = ramp(LOOK.goesFrom, 1, f);
   const left = depth - gone * (LOOK.eats + LOOK.torn * (0.5 - open));
-  const cover = ramp(0, LOOK.solid + 0.5 * gone, left) * (1 + (LOOK.thin - 1) * ramp(0.2, 0.7, f));
-  const grey = hue[0] * 0.3 + hue[1] * 0.55 + hue[2] * 0.15;
-  const burns = Math.min(1, hot * 1.6);
-  const white = Math.min(1, Math.max(0, hot - 0.6));
-  const shade = 0.55 + 0.6 * lit;
+  const cover = ramp(0, LOOK.solid + 0.5 * gone, left);
+  const burns = ramp(LOOK.burns[0], LOOK.burns[1], heat);
+  const bright = LOOK.flame[0] + (LOOK.flame[1] - LOOK.flame[0]) * lit;
+  const shade = lit ** LOOK.shading;
+  const green = Math.sqrt(hue[1] / LOOK.green);
   for (const c of [0, 1, 2] as const) {
-    const flame = Math.min(
-      LOOK.brightest,
-      LOOK.flame * hue[c] ** 0.42 * Math.max(hot, 1e-4) ** (1 + (1 - hue[c]) * LOOK.tint)
-    );
-    const ash = grey + (hue[c] - grey) * LOOK.sootTint + (c === 2 ? 0.12 : 0.1);
-    const soot =
-      ash * LOOK.soot * (LOOK.far + (LOOK.key - LOOK.far) * lit) +
-      hue[c] ** 2 * LOOK.inner * ramp(0.02, 0.5, hot) * (0.5 + 0.5 * lit);
-    out[c] = soot + (flame * (shade + (1 - shade) * white) - soot) * burns;
+    let flame: number = LOOK.fire[0][1][c];
+    let from: number = LOOK.fire[0][0];
+    for (const [to, light] of LOOK.fire) {
+      if (to > from) {
+        flame += (light[c] - flame) * Math.min(1, Math.max(0, (heat - from) / (to - from)));
+      }
+      from = to;
+    }
+    if (c === 1) {
+      flame *= green + (1 - green) * heat;
+    }
+    const smoke = LOOK.smoke[0][c] + (LOOK.smoke[1][c] - LOOK.smoke[0][c]) * shade;
+    out[c] = smoke + (flame * bright - smoke) * burns;
   }
   return cover;
 }

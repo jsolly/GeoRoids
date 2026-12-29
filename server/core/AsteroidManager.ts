@@ -1,6 +1,10 @@
 import { asteroidMaterialAt, MATERIAL_OUTLINES } from '../../shared/asteroidMaterials';
 import { containAsteroidPosition } from '../../shared/asteroidMotion';
-import { isColossalAsteroid, takesManyLaserHits } from '../../shared/asteroidScale';
+import {
+  isColossalAsteroid,
+  rockMiningHealth,
+  takesManyLaserHits,
+} from '../../shared/asteroidScale';
 import { hostsBeltCrawlers } from '../../shared/beltCrawler';
 import { DAMAGE, GAME, ROID } from '../../shared/constants/gameplay';
 
@@ -461,7 +465,6 @@ export class AsteroidManager {
       const velocity = this.rng.randomVelocity(ROID.SERVER_VELOCITY_MAX);
 
       const material = asteroidMaterialAt(i);
-      const healthValue = DAMAGE.LASER_HIT * (material === 'metal' ? 3 : 1);
       const jaggedness = material === 'rubble' ? 0.7 : 0.25;
       const offsets = MATERIAL_OUTLINES[material].map(
         (offset) => offset * (0.96 + this.rng.random() * 0.08)
@@ -470,6 +473,7 @@ export class AsteroidManager {
 
       // One size draw preserves the seeded production field.
       const size = this.rng.random() * 30 + 18;
+      const health = rockMiningHealth({ size, material });
 
       const asteroid: AsteroidData = {
         id: asteroidId,
@@ -479,8 +483,8 @@ export class AsteroidManager {
         jaggedness,
         rotation: this.rng.random() * Math.PI * 2,
         angularVelocity: this.randomSpin(),
-        health: healthValue,
-        maxHealth: healthValue,
+        health,
+        maxHealth: health,
         vertices,
         offsets,
         material,
@@ -493,7 +497,7 @@ export class AsteroidManager {
     return newAsteroids;
   }
 
-  /** Apply one accepted mining shot; only durable deposits require more hits. */
+  /** Apply one accepted mining shot; a rock breaks once its health is spent. */
   public registerLaserHit(
     asteroidId: string,
     shooterId: string,
@@ -512,11 +516,11 @@ export class AsteroidManager {
       if (asteroid.health > 0) {
         return { outcome: 'damaged', newAsteroids: [] };
       }
-      return this.finishDestroy(asteroidId, isColossalAsteroid(asteroid.size));
     }
     return this.finishDestroy(
       asteroidId,
-      asteroid.material === 'rubble' && asteroid.size > this.minAsteroidSize * 2
+      isColossalAsteroid(asteroid.size) ||
+        (asteroid.material === 'rubble' && asteroid.size > this.minAsteroidSize * 2)
     );
   }
 
@@ -634,6 +638,7 @@ export class AsteroidManager {
             () => this.rng.random() * newJaggedness * 2 + 1 - newJaggedness
           );
       const newVertices = newOffsets.length;
+      const health = rockMiningHealth({ size: newSize, material: destroyed.material });
 
       newAsteroids.push({
         id: this.ids.next('rock'),
@@ -649,8 +654,8 @@ export class AsteroidManager {
         jaggedness: newJaggedness,
         rotation: this.rng.random() * Math.PI * 2,
         angularVelocity: spin + FRAGMENT.TUMBLE * Math.sin((i + 0.5) * step),
-        health: Math.floor(newSize * 0.8),
-        maxHealth: Math.floor(newSize * 0.8),
+        health,
+        maxHealth: health,
         vertices: newVertices,
         offsets: newOffsets,
         ...(destroyed.material ? { material: destroyed.material } : {}),

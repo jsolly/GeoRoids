@@ -5,15 +5,14 @@
  * event arrived, so that frame always shows the blow at its peak however long
  * frames are. Each frame the scene asks a rock's pose: how bright its struck
  * side flashes, how far it tips over from the blow and rocks back, how far it is
- * wrenched round, how far it is thrown back, and how much it gives along the blow. A rock is
- * stone: ice and metal do not give at all, the others by a few hundredths, and its weight shows in
- * how little a great one moves. The shudder is over within `shudderMs`, and recoil takes the
- * outline at most `recoil` px past its hit circle for a frame or two. Two bodies
+ * wrenched round and how far it is thrown back. A rock is stone: it never gives. A small one
+ * rattles; a great one is shoved a few hundredths of its radius along the shot and leans slowly back
+ * into place, farther the nearer it is to breaking. All of it is over within `leanMs`. Two bodies
  * that meet are pressed against the point they meet at instead (`pin`), so no gap opens
  * between them, and a hard knock leaves a scuff that cools and stays.
  */
 
-import type { AsteroidMaterial, ImpactEvent, Position } from '../../../shared-types';
+import type { ImpactEvent, Position } from '../../../shared-types';
 import { rockTurn, unturned, type Vec3 } from './rockBodies';
 import { ROCK_LIGHT } from './rockMinerals';
 
@@ -29,15 +28,20 @@ const ROCK_WOBBLE = {
   /** Peak tip and wrench (radians) of a full-strength hit on a small rock and on a colossal one. */
   tip: [0.17, 0.05],
   wrench: [0.1, 0.028],
-  /** Peak recoil (px), and share it gives along the blow, for the same two. */
-  recoil: [3.6, 2.4],
-  squash: [0.04, 0.02],
+  /** Peak recoil (px) of a small one. */
+  recoil: 3.6,
+  /** A great one's shove (share of its radius) and lean (radians), whole and about to break, and how long both take. */
+  shove: [0.03, 0.05],
+  lean: [0.055, 0.11],
+  leanMs: 250,
   /** The radii those two stand for. */
   small: 18,
   colossal: 80,
   /** Knocks lighter than a full laser chip: speed change (px per tick) for full strength. */
   impactFullSpeed: 0.6,
   impactMinStrength: 0.35,
+  /** The hardest knock there is, against a full laser chip: it tips and wrenches a body that much more. */
+  impactMost: 1.7,
   /** How long a knocked body stays pressed to what it met, and the speed (share of full) that scars it. */
   pinMs: 110,
   scarFrom: 0.35,
@@ -47,7 +51,7 @@ const ROCK_WOBBLE = {
   scarStays: 0.8,
   scarCoolMs: 1100,
   /** A knock lights a body this share as much as a bolt: its flare is in the joint between the two. */
-  impactFlash: 0.4,
+  impactFlash: 0.6,
   /** A contact this close to a rock's hit circle belongs to it. */
   contactSlack: 6,
 } as const;
@@ -74,7 +78,8 @@ interface PosedRock {
   position: Position;
   angle: number;
   r: number;
-  material?: AsteroidMaterial;
+  health: number;
+  maxHealth: number;
 }
 
 /** A rock's pose this frame. */
@@ -84,8 +89,6 @@ export interface RockPose {
   scorch: number;
   /** How far (radians) the blow tips the rock over, away from the side it struck. */
   tip: number;
-  /** Share it gives along the blow: none for ice and metal. */
-  squash: number;
   /** How far (radians) the blow has wrenched the rock round where it floats. */
   wrench: number;
   /** Body direction of the last blow, and the world unit direction it pushed. */
@@ -140,7 +143,7 @@ export class RockPulses {
       way: hit[0] * hit[1] < 0 ? -1 : 1,
       pushX: -ux,
       pushY: -uy,
-      strength: Math.min(1, Math.max(strength, carried)),
+      strength: Math.max(strength, carried),
       flash: Math.min(1, Math.max(met ? strength * ROCK_WOBBLE.impactFlash : strength, carried)),
       scorch: met && strength < ROCK_WOBBLE.scarFrom ? 0 : 1,
       met,
@@ -163,9 +166,9 @@ export class RockPulses {
         y: impact.position.y,
         // A cargo smash shakes everything it touched at full strength.
         strength: impact.smash
-          ? 1
+          ? ROCK_WOBBLE.impactMost
           : Math.min(
-              1,
+              ROCK_WOBBLE.impactMost,
               Math.max(ROCK_WOBBLE.impactMinStrength, impact.speed / ROCK_WOBBLE.impactFullSpeed)
             ),
       });
@@ -201,12 +204,10 @@ export class RockPulses {
 
   /** Pose of `rock` at `nowMs`; `still` (reduced motion) keeps the flash and drops the shudder. */
   pose(rock: PosedRock, nowMs: number, still: boolean, out: RockPose): RockPose {
-    const rigid = rock.material === 'ice' || rock.material === 'metal';
     out.flash = 0;
     out.scorch = 0;
     out.tip = 0;
     out.wrench = 0;
-    out.squash = 0;
     out.pin = 0;
     out.knockX = 0;
     out.knockY = 0;
@@ -231,22 +232,26 @@ export class RockPulses {
     if (pulse.met) {
       out.pin = Math.exp(-age / ROCK_WOBBLE.pinMs);
     }
-    const left = 1 - age / ROCK_WOBBLE.shudderMs;
-    if (left <= 0) {
-      return out;
-    }
-    const { small, colossal } = ROCK_WOBBLE;
+    const { small, colossal, shove, lean } = ROCK_WOBBLE;
     const mass = Math.min(1, Math.max(0, (rock.r - small) / (colossal - small)));
     const by = ([light, heavy]: readonly [number, number]) => light + (heavy - light) * mass;
+    const worn = 1 - Math.min(1, Math.max(0, rock.health / Math.max(1, rock.maxHealth)));
+    // The weight of it: at its farthest on the first frame, then slowly back.
+    const back = Math.max(0, 1 - age / ROCK_WOBBLE.leanMs);
+    const slow = back * back * (3 - 2 * back) * mass * pulse.strength;
+    const left = Math.max(0, 1 - age / ROCK_WOBBLE.shudderMs);
     const envelope = Math.exp(-age / ROCK_WOBBLE.decayMs) * Math.sqrt(left) * pulse.strength;
     const phase = (age / ROCK_WOBBLE.periodMs) * Math.PI * 2;
     // The blow tips the rock over from the struck side at once, then it rocks back and settles.
-    out.tip = by(ROCK_WOBBLE.tip) * envelope * Math.sin(phase + ROCK_WOBBLE.tipLead);
+    out.tip =
+      by(ROCK_WOBBLE.tip) * envelope * Math.sin(phase + ROCK_WOBBLE.tipLead) +
+      (lean[0] + (lean[1] - lean[0]) * worn) * slow;
     out.wrench = pulse.way * by(ROCK_WOBBLE.wrench) * envelope * Math.cos(phase * 0.8);
-    out.squash = rigid ? 0 : by(ROCK_WOBBLE.squash) * envelope * Math.max(0, Math.cos(phase));
     if (!pulse.met) {
-      // Thrown back from the blow, then through its place and back again.
-      const recoil = by(ROCK_WOBBLE.recoil) * envelope * Math.cos(phase);
+      // A small rock is thrown back, then through its place and back again.
+      const recoil =
+        ROCK_WOBBLE.recoil * (1 - mass) * envelope * Math.cos(phase) +
+        rock.r * (shove[0] + (shove[1] - shove[0]) * worn) * slow;
       out.knockX = pulse.pushX * recoil;
       out.knockY = pulse.pushY * recoil;
     }

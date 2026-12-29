@@ -309,14 +309,13 @@ void main() {
  */
 const ROCK_ROW = `layout(location = 0) in vec4 i_a; // x, y, size, lift
 layout(location = 1) in vec4 i_b; // form row, seed, flash, alpha
-layout(location = 2) in vec4 i_c; // hit x, y, z (view axes), squash
+layout(location = 2) in vec4 i_c; // hit x, y, z (view axes), unused
 layout(location = 3) in vec4 i_d; // mineral, core glow, damage, heat (under zero: dim litter)
 layout(location = 4) in vec4 i_e; // struck x, y, z (first blow, body axes), scorch
 layout(location = 5) in vec4 i_f; // turn, body to view
-// A point of the rock's view to the world. Pressed flatter along the blow: only ever inward.
+// A point of the rock's view to the world.
 vec2 rockWorld(vec2 local) {
-  vec2 blow = i_c.xy / max(length(i_c.xy), 1e-3);
-  return i_a.xy + (local - blow * dot(local, blow) * i_c.w) * i_a.z;
+  return i_a.xy + local * i_a.z;
 }
 vec2 rockCorner() {
   return vec2(gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4 ? 1.0 : -1.0,
@@ -739,11 +738,12 @@ void main() {
     vec3 next;
     vec2 slant;
     vec2 slantNext;
-    fireballTexel(v_cast.x, v_film.x, at * v_film.z, body, slant);
-    fireballTexel(v_cast.x, v_film.x + 1.0, at * v_film.w, next, slantNext);
+    float soft = fireballSoft(f);
+    fireballTexel(v_cast.x, v_film.x, at * v_film.z, soft, body, slant);
+    fireballTexel(v_cast.x, v_film.x + 1.0, at * v_film.w, soft, next, slantNext);
     slant = mix(slant, slantNext, v_film.y) * vec2(v_cast.y, 1.0);
     slant = v_axis * slant.x + vec2(-v_axis.y, v_axis.x) * slant.y;
-    vec4 light = fireballAt(mix(body, next, v_film.y), slant, f, v_color.rgb) * v_color.a;
+    vec4 light = fireballAt(mix(body, next, v_film.y), slant, length(at * v_film.z), f, v_color.rgb) * v_color.a;
     c = light.rgb;
     a = light.a;
   } else if (kind == ${PARTICLE_KIND.flash}.0) {

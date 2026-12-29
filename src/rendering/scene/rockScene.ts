@@ -164,7 +164,6 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
     flash: hit ? flash : 0,
     scorch: hit ? scorch : 0,
     ...(hit ? { hit } : {}),
-    squash: pose?.squash ?? 0,
     heat,
     ...(rock.struck ? { struck: rock.struck } : {}),
     alpha: rock.alpha ?? 1,
@@ -212,8 +211,7 @@ function pressRoom(form: number, pose: Readonly<RockPose>, shrunk: number): numb
   for (const aside of PRESS_FAN) {
     const reach = rockForms.reach(form, toward + aside) * shrunk;
     const across = reach * Math.sin(aside);
-    // The body is pressed flatter along the blow as well.
-    const along = reach * Math.cos(aside) * (1 - pose.squash);
+    const along = reach * Math.cos(aside);
     room = Math.min(room, Math.sqrt(1 - across * across) - along);
   }
   return Math.max(0, room);

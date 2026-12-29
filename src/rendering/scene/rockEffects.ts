@@ -116,8 +116,8 @@ const BLOW_LIGHT = {
 const FIRE_LIGHT = {
   color: [1, 0.42, 0.1] as Rgb,
   burns: 0.62,
-  strength: 1.15,
-  floor: 0.7,
+  strength: 1.6,
+  floor: 0.45,
   wander: 0.5,
   wanderRate: 7,
   flicker: 0.16,
@@ -300,6 +300,8 @@ function greatness(r: number): number {
   return Math.min(1, Math.max(0, (r - 36) / 54));
 }
 
+/** How hard a knock of two rocks looks: its closing speed (px per tick) over `speed`, held between these. */
+const CONTACT = { least: 0.55, most: 1.9, speed: 0.6 } as const;
 /** Beads of light either side of the middle of the flare where two rocks knock. */
 const FLARE_BEADS = 7;
 /** Sparks one hit throws at most. */
@@ -467,7 +469,6 @@ export class RockEffects {
     scorch: 0,
     tip: 0,
     wrench: 0,
-    squash: 0,
     hit: [1, 0, 0],
     pushX: 0,
     pushY: 0,
@@ -772,7 +773,7 @@ export class RockEffects {
         y: impact.position.y,
         nx: impact.normal.x,
         ny: impact.normal.y,
-        strength: Math.min(1.3, Math.max(0.55, impact.speed / 0.6)),
+        strength: Math.min(CONTACT.most, Math.max(CONTACT.least, impact.speed / CONTACT.speed)),
       });
     }
   }
@@ -1103,7 +1104,7 @@ export class RockEffects {
           damage: Math.max(entry.damage, 0.95),
           surge: false,
           nowMs,
-          heat: 0.3 + 0.55 * given,
+          heat: 0.6 + 0.4 * given,
           ...(entry.struck ? { struck: entry.struck } : {}),
           ...(entry.mirror ? { mirror: entry.mirror } : {}),
         });
@@ -1362,6 +1363,9 @@ export class RockEffects {
       lifeMs: life * FIRE_LIGHT.burns * 1000,
       wander: r * FIRE_LIGHT.wander,
     });
+    if (!frame.filmed) {
+      return;
+    }
     this.particle(
       frame,
       PARTICLE_KIND.fireball,
@@ -1386,7 +1390,8 @@ export class RockEffects {
    */
   private cloud(frame: SceneFrame, blast: Blast): void {
     const { r } = blast;
-    const minerals = blast.minerals.filter((mineral) => !explodes(mineral));
+    // Until the film of the fireball has landed, metal and rubble burn as puffs too: a plain hot burst.
+    const minerals = blast.minerals.filter((mineral) => !explodes(mineral) || !frame.filmed);
     if (minerals.length === 0) {
       return;
     }
@@ -1836,12 +1841,14 @@ export class RockEffects {
       const mass = Math.min(touching[0]?.r ?? 20, touching[1]?.r ?? 20);
       const strength = contact.strength * Math.min(2.6, Math.max(0.75, (mass / 24) ** 0.7));
       for (const mineral of pair) {
-        this.throwLight(contact.x, contact.y, mass, mineral, BLOW_LIGHT.knock, 0.6 * strength);
+        this.throwLight(contact.x, contact.y, mass, mineral, BLOW_LIGHT.knock, strength);
       }
       const count = Math.round(20 + strength * 26);
       for (let i = 0; i < count; i++) {
         const side = i % 2 === 0 ? 1 : -1;
-        const spread = (this.random() - 0.5) * 0.9;
+        // Each rock sparks in its own color, on its own side of the joint.
+        const own = (i >> 1) % 2;
+        const spread = (own === 0 ? 0.7 : -0.7) * this.random() ** 1.5;
         const tx = -contact.ny * side;
         const ty = contact.nx * side;
         const speed = (110 + this.random() * 290) * strength;
@@ -1855,7 +1862,7 @@ export class RockEffects {
           0.22 + this.random() * 0.3,
           2,
           0.4,
-          i % 3 === 0 ? SPARK : lifted(rockSurface(pair[(i >> 1) % 2] as number).veinColor, 0.3),
+          i % 4 === 0 ? SPARK : lifted(rockSurface(pair[own] as number).veinColor, 0.2),
           1,
           4.4,
           this.spread()
@@ -1921,7 +1928,7 @@ export class RockEffects {
           contact.nx * side,
           frame.time,
           this.lead,
-          2 + Math.round(2 * strength)
+          3 + Math.round(3 * strength)
         );
       }
       // The shove of it: a low front of air, as wide as the masses behind it.
@@ -1942,8 +1949,9 @@ export class RockEffects {
       );
       const puffs = Math.round(6 + 5 * strength);
       for (let i = 0; i < puffs; i++) {
-        const mineral = pair[(i >> 1) % 2] as RockMineralId;
-        const dust = dustOf(rockSurface(mineral), 0.5);
+        const own = (i >> 1) % 2;
+        const into = own === 0 ? 1 : -1;
+        const dust = dustOf(rockSurface(pair[own] as RockMineralId), 0.75);
         const side = i % 2 === 0 ? 1 : -1;
         const speed = (16 + this.random() * 60) * strength;
         this.particle(
@@ -1951,8 +1959,8 @@ export class RockEffects {
           PARTICLE_KIND.dust,
           contact.x,
           contact.y,
-          -contact.ny * side * speed,
-          contact.nx * side * speed,
+          (-contact.ny * side + contact.nx * into * 0.45) * speed,
+          (contact.nx * side + contact.ny * into * 0.45) * speed,
           0.7 + this.random() * 0.6,
           5 + 4 * strength,
           14 + 14 * strength,

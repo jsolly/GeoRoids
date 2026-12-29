@@ -180,6 +180,8 @@ class BodyCutter {
   readonly blocks: Block[] = [];
   /** Its points reach the hit size, chopped only at the very tip, and it may be slimmer. */
   long = false;
+  /** No edge of its faces runs longer than this many radii: a longer one is cleaved, or its side looks sawn off. */
+  longest = Number.POSITIVE_INFINITY;
 
   constructor(readonly random: Random) {}
 
@@ -349,8 +351,11 @@ class BodyCutter {
   }
 }
 
+const LONGEST_ICE_EDGE = 0.82;
+
 /** Ice: chunky bergs of a few broad flat faces, near round, split, stepped or frozen together. */
 function cutIce(cut: BodyCutter): void {
+  cut.longest = LONGEST_ICE_EDGE;
   const family = cut.pick(5);
   const [long, broad, stack] = cut.frame(0.7);
   const hand = cut.random() < 0.5 ? 1 : -1;
@@ -685,8 +690,44 @@ export function sidesOf<F extends Face>(
   return sides;
 }
 
-/** Corners past the hit size are chopped off flat, which leaves a small facet there; a `long` rock keeps its reach. */
-function chopped(block: Block, random: Random, long: boolean): BodyFace[] {
+/** Bend every face with an edge over `longest` radii long, at the middle of that edge, into two. */
+function cleaved(block: Block, sides: BodyFace[], random: Random, longest: number): BodyFace[] {
+  let left = sides;
+  for (let round = 0; round < 7; round++) {
+    let most = longest;
+    let bend: Face | null = null;
+    for (const { n, points, tag } of left) {
+      for (let k = 0; k < points.length; k += 3) {
+        const next = (k + 3) % points.length;
+        const from = points.slice(k, k + 3) as Vec3;
+        const to = points.slice(next, next + 3) as Vec3;
+        const length = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+        if (length <= most) {
+          continue;
+        }
+        most = length;
+        const at = 0.4 + 0.2 * random();
+        const steep = (random() < 0.5 ? -1 : 1) * (0.2 + 0.16 * random());
+        const way = mix3(to, steep / length, from, -steep / length, n, 1);
+        const middle = mix3(to, at, from, 1 - at, n, 0);
+        const normal = unit(way);
+        bend = { n: normal, d: dot(normal, middle), tag: Math.floor(tag) + random() * 0.99 };
+      }
+    }
+    if (!bend) {
+      break;
+    }
+    block.faces.push(bend);
+    left = sidesOf(block.faces);
+  }
+  return left;
+}
+
+/**
+ * Corners past the hit size are chopped off flat, which leaves a small facet there; a `long` rock keeps its
+ * reach. Then its longest edges are broken (`cleaved`).
+ */
+function chopped(block: Block, { random, long, longest }: BodyCutter): BodyFace[] {
   let sides = sidesOf(block.faces);
   for (let round = 0; round < 14; round++) {
     let far = 1.001;
@@ -719,7 +760,7 @@ function chopped(block: Block, random: Random, long: boolean): BodyFace[] {
     });
     sides = sidesOf(block.faces);
   }
-  return sides;
+  return cleaved(block, sides, random, longest);
 }
 
 const AZIMUTHS = 72;
@@ -807,7 +848,7 @@ function closedAt(k: number): number {
 
 /** Fit a body to the band at every roll; returns its parts and how far short it still falls. */
 function fitted(cut: BodyCutter, lean: Readonly<Turn>): { parts: BodyFace[][]; near: number } {
-  const parts = cut.blocks.map((block) => chopped(block, cut.random, cut.long));
+  const parts = cut.blocks.map((block) => chopped(block, cut));
   const poses = Array.from({ length: ROLLS }, (_, roll) =>
     turnBoth(lean, turnAbout([0, 0, 1], (roll / ROLLS) * TAU))
   );
@@ -847,7 +888,7 @@ function fitted(cut: BodyCutter, lean: Readonly<Turn>): { parts: BodyFace[][]; n
       break;
     }
     for (const index of grown) {
-      const sides = chopped(cut.blocks[index] as Block, cut.random, cut.long);
+      const sides = chopped(cut.blocks[index] as Block, cut);
       parts[index] = sides;
       outlines[index] = rollOutline(sides, poses);
     }
@@ -1129,7 +1170,7 @@ const WEDGE_TEARS = 3;
 
 function single(cut: BodyCutter): RockBody {
   const [block] = cut.blocks as [Block];
-  return rows([], [{ axis: block.axis, faces: chopped(block, cut.random, cut.long) }]);
+  return rows([], [{ axis: block.axis, faces: chopped(block, cut) }]);
 }
 
 const AXES: [Vec3, Vec3, Vec3] = [

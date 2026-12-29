@@ -179,11 +179,17 @@ long.
 A rock is one solid mass full of light, never an embossed plate. Its key side
 (upper left) carries a wide hot rim and bright planes; light falls across the body
 to a deep tint of its mineral, where a little of its own light still shows depth.
-Every face is chipped into smaller facets along the mineral's grain, and those
-into smaller ones: a bigger rock shows more of them, not larger ones. A rock under about 25 units
+Every face of ice and crystal is chipped into smaller facets along the mineral's grain, and those
+into smaller ones: a bigger rock shows more of them, not larger ones. Gold and stone wear a carved skin instead
+(`rockRelief.ts`): ledges, chips, pits and cracks of three sizes, so there is something to see at 60, 150 and
+400 px and no blank patch is wider than an eighth of the rock. Gold is a hammered, torn nugget, never a cut gem, and its
+brightest tenth stays under 0.85 luminance, with small sharp glints on its ledges alone. Rubble is charcoal, warm only where the key
+catches it, with molten seams set into it between its plates: a hot core, light on the seam's own walls,
+wider where seams meet. The dark side of both takes a cool blue bounce from the floor, and at least three
+values of facet stay readable in it. A rock under about 25 units
 shows none of that: three values, its big faces and a rim. Gold and rubble, cut of many plates and stones, are lit
 as eleven broad planes there and up to about 80 units, each in full light, half light or shade: blurred by 3 px in
-grey, a nugget still shows all three. Cut finely it is crumpled foil. Seams emit:
+grey, a nugget still shows all three. Cut finely it is crumpled foil. The seams of ice and crystal emit:
 hairlines on most edges, wide hot runs on a few that pool where they meet, bloom
 and light the faces beside them. Body highlights stop below white, which is kept
 for hits. Rubble burns red-orange, so yellow light always means metal; gold
@@ -207,17 +213,18 @@ on a giant rock than on an ordinary one, burns white-hot. Up to 24 sparks, chips
 spray along the bolt's reflected path with a small ring, more of them and
 farther on a bigger or more broken rock. No two sparks are as long, as thick or as bright, and each starts white,
 cools to the mineral's color and swerves as it slows. Gold and rubble throw no dust: they spit a lick of fire that
-goes to thin smoke. The rock is thrown back along the blow, springs through its place and settles in two
-or three damped swings; it is squashed, tipped over from the struck side by about 0.3 radians and
-wrenched round by half that, a big rock less than a small one. All of it is drawing: the body
-shrinks by as much as it moves, so it never leaves its hit circle (`rockPulses.ts`). A wave of
+goes to thin smoke. A small rock is thrown back along the blow, springs through its place and settles in two
+or three damped swings, tipped over from the struck side and wrenched round. A big one takes the hit: it is shoved 3 to 5%
+of its radius along the shot and leans slowly back within 0.25 s, farther the nearer it is to breaking. No rock
+is ever squashed. All of it is drawing (`rockPulses.ts`). A wave of
 heat runs through its facets from the pit, which glows, smokes and spits embers
 until it cools, so mining never goes still between two shots. Every hit, knock and break throws a short light in the mineral's
 color onto the rocks, hulls and floor around it, which lifts bright faces more than
 dark ones, so a lit rock keeps its dark side. A knock from another rock
 flashes at the joint in both minerals' colors and on both struck faces, squeezes
-sparks, chips and dust of both out either side of it, and jolts both rocks. The flash is a thin flare
-along the plane they meet in, never a disc, and both are pressed flat against that point while it
+sparks, chips and dust of both out either side of it, each rock's in its own color on its own side, and tips and spins
+both by how fast they closed. The flash is a thin flare
+along the plane they meet in, never a disc, and both are pressed against that point while it
 lasts, so no gap opens between them. A knock at drifting speed or more leaves a scar that glows
 for half a second and then stays for four as pale crushed mineral in a dark ring. How much
 of it there is follows the lighter rock's mass as well as the speed they met at.
@@ -230,8 +237,8 @@ shade and redden, the mineral's hot light clear only at the bottom, broken by cr
 outline. The light stays in the depth and only touches the edges. Away from them the skin has thin
 hairlines at most, and its seams go out as the light drains into the wounds.
 
-Each mineral wears in its own way beside them: ice frosts white round the wound; gold is beaten and
-bruised, its light yellow going to white, never orange, or a dying nugget passes for rubble; crystal goes
+Each mineral wears in its own way beside them: ice frosts white round the wound; gold and rubble split
+near-black with a white-hot to orange core, wider at each state, and notch the outline; gold keeps yellow metal either side of the cut, or a dying nugget passes for rubble; crystal goes
 dark and snaps its points, and each crack in it is a sheet of light, white along its middle; rubble burns hotter. At about 24%, 48% and 78% a visible chunk leaves the
 silhouette and tumbles off in dust; gold loses a whole slab, so half its health shows in its outline. In its last two hits a rock stands open in two to four slabs that
 lean apart, beat with light twice a second, tremble by a hundredth of its size, never under reduced
@@ -239,7 +246,7 @@ motion, and leak three times the dust. It breaks into those slabs, along those l
 name the material and its rough health from a still. The silhouette only ever pulls inward, so the drawn
 extent stays inside the hit size, and no failing rock turns wholly white: a hit must still flash.
 
-A shot-apart rock holds for 48 ms (the hit-stop), still shaded, while its fissures
+A shot-apart rock holds for 84 ms (the hit-stop; the server's moment does not move), still shaded, while its fissures
 open and burn, so a rock that breaks on the first bolt still shows itself failing; when
 frames run slower than about 45 ms there is no hold. Then it bursts: a white-hot heart smaller than the
 rock for about 90 ms, and a fire or a cloud, whose light on the
@@ -251,10 +258,11 @@ across, with a wider wash of light. Cold light thrown by a burst only brightens 
 hue: gold beside breaking ice stays gold, never lime. Fire turns the near side of whatever it lights orange.
 
 Metal and rubble go up in one body of **fire** (`fireballs.ts`), never a heap of puffs: a blast simulated offline
-and played back, turned and mirrored so no two look alike. It is white for its first frames, then yellow, then deep
-red as a crust closes over it from outside in, with fire still down in its clefts, then charcoal smoke that is torn away from
+and played back, turned and mirrored so no two look alike. It is one bright soft flame for its first half second, white, then yellow, then orange; then smoke closes over it from
+outside in, lit from within by the fire still under it and never cut into cells sharper than itself, the look of lava; then it is charcoal smoke that is torn away from
 its thin edges and drifts with the pieces for about half its life. Its top left is lit and its underside dark
-throughout, and after the first white frames smoke gathers in its folds, so the fire always has dark creases in it. An ordinary rock's lasts about a second and a colossal one's just over two, with up to three lesser blasts breaking out
+throughout, and after the first white frames smoke gathers in its folds, so the fire always has dark creases in it. The biggest slabs come out of it trailing
+burning smoke. Until its film has landed a rock goes up in burning puffs instead, and no game waits for it. An ordinary rock's lasts about a second and a colossal one's just over two, with up to three lesser blasts breaking out
 from under the great one.
 
 The cloud of ice, crystal and plain rock is a heap of 13 to 54 puffs of different sizes (`puffs.ts`), never one flat body or a

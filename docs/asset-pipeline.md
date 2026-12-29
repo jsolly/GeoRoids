@@ -31,8 +31,8 @@ older than its requirements file.
 | --- | --- | --- | --- | --- |
 | Headless Blender (`bpy`) | 5.3.1 on CPython 3.13 | GPL-3.0 (tool only; models made here are ours) | Authoring low-poly models offline | `scripts/models/` build scripts |
 | librosa | 1.1.0 | ISC | Onset detection in captured audio | the judging harness's `onsets.mjs` |
-| scipy, soundfile, numpy | 1.18.1, 0.14.0, 2.5.5 | BSD-3-Clause | Filters, envelopes, true peak and WAV I/O for sound analysis; simulating the fireballs | the same, ad-hoc analysis and `scripts/effects/` |
-| ffmpeg | the system package (6.1 on Ubuntu 24.04) | LGPL-2.1+ / GPL-2.0+ | Clip muxing, spectrograms, filmstrips, packing the fireballs | the judging harness and `scripts/effects/` |
+| scipy, soundfile, numpy | 1.18.1, 0.14.0, 2.5.5 | BSD-3-Clause | Filters, envelopes, true peak and WAV I/O for sound analysis; simulating the fireballs and carving the rock skin | the same, ad-hoc analysis and `scripts/effects/` |
+| ffmpeg | the system package (6.1 on Ubuntu 24.04) | LGPL-2.1+ / GPL-2.0+ | Clip muxing, spectrograms, filmstrips, packing the fireballs and the rock skin | the judging harness and `scripts/effects/` |
 | ImageMagick | the system package (6.9 on Ubuntu 24.04) | ImageMagick licence | Image crops, montages and comparisons | manual review |
 | WebGL2 shader check | Chromium from the repository's Playwright | BSD-3-Clause / Apache-2.0 | Compiling and linking every program the renderer builds | `npm run check:shaders` (gate and CI's `scenario-tests` lane) |
 
@@ -114,8 +114,25 @@ older than its requirements file.
 - The sheet holds data, not color: 32 frames a blast of how open the smoke is to
   the light, how hot, how deep, and which sides are lit more. Both renderers color
   it (`src/rendering/scene/fireballs.ts`), turned and mirrored for each break.
-- The sheet stays under 400 KB. A game does not start until it is on the
-  graphics card or has failed to load, so the first break never waits for it.
+- The sheet stays under 400 KB. No game waits for it: until it lands, metal and
+  rubble go up in a plain burst of burning puffs. A download that fails is logged
+  as an error and tried again until it lands, however slow the line
+  (`src/rendering/scene/pictures.ts`).
+
+## Baked rock skin
+
+- `scripts/effects/rock_relief.py` carves the two tiles that gold and stone wear:
+  a hammered, torn nugget and broken, chipped rubble, each with detail at three
+  sizes. Rebuild them with
+  `bash scripts/asset-tools/run.sh sound scripts/effects/rock_relief.py` (about 40
+  seconds; the same file every time). It writes
+  `src/rendering/scene/relief/relief.webp` and `relief.json`; commit both.
+- The sheet holds data, not color: each tile's slope both ways, how deep a point
+  lies in a cut, and its tone. Every mineral but ice and crystal wears a tile
+  (`src/rendering/scene/rockRelief.ts`). The WebGL2 renderer lights it per pixel; the
+  Canvas 2D twin lays its light and shade over each face.
+- The sheet stays under 300 KB and is one texture. It loads as the fireballs do;
+  until it lands rocks show plain faces.
 
 ## Sound analysis
 

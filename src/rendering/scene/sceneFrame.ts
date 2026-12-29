@@ -75,7 +75,7 @@ export function overlaps(a: HullRow, b: HullRow): boolean {
 
 /**
  * x, y, size, lift | form row (`rockForms`), seed, flash, alpha |
- * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat (under
+ * hit x, y, z (view axes, on the surface), unused | mineral, core glow, damage, heat (under
  * zero: harmless litter, that much dimmer and with no shadow) |
  * struck x, y, z (first blow, body axes), scorch | turn x, y, z, w (body to view).
  */
@@ -155,6 +155,8 @@ export class SceneFrame {
   time = 0;
   /** The pilot's own hull: no burst's glow washes over it. Its radius is 0 while there is none. */
   readonly ownHull = { x: 0, y: 0, radius: 0 };
+  /** Whether the renderer holds the film fireballs are played from; without it a blast is made of puffs. */
+  filmed = false;
   contours: readonly ContourLayer[] = [];
   /** The relief under the visible contours (shaded by `shadeRelief`), or plain void when null. */
   floor: FloorRelief | null = null;
@@ -343,11 +345,8 @@ interface RockLook {
   /** 0..1 hit flash on the face struck at `hit`, a point of the surface in view axes (unit radius). */
   flash?: number;
   hit?: Readonly<Vec3>;
-  /** 0..1: the pit the last blow left, still glowing. */
   /** 1..0 as the pit of a bolt cools; under zero, the dark dent of a knock. */
   scorch?: number;
-  /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
-  squash?: number;
   /** Body direction of the first blow: cracks spread from there (omitted: a seeded fault). */
   struck?: Readonly<Vec3>;
 }
@@ -378,7 +377,7 @@ export function pushRock(
   d[o + 8] = look.hit?.[0] ?? 0.9;
   d[o + 9] = look.hit?.[1] ?? 0;
   d[o + 10] = look.hit?.[2] ?? 0;
-  d[o + 11] = look.squash ?? 0;
+  d[o + 11] = 0;
   d[o + 12] = look.mineral;
   d[o + 13] = look.glow ?? 0;
   d[o + 14] = look.damage ?? 0;

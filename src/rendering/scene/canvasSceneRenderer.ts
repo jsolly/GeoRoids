@@ -1067,6 +1067,11 @@ export class CanvasSceneRenderer {
     this.blastFilm = film;
   }
 
+  /** The carved skin of rocks: until it comes they show plain faces. */
+  takeRelief(texels: Uint8Array): void {
+    this.rocks.takeRelief(texels);
+  }
+
   /** A fireball `f` of the way through its life, reaching `size` at most; each frame it needs is painted once. */
   private paintBlast(
     ctx: SceneCanvasContext,

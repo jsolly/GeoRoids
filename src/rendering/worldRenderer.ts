@@ -13,7 +13,9 @@ import { type GlFrameStats, GlSceneRenderer } from './gl/glSceneRenderer';
 import { QualityGovernor } from './qualityGovernor';
 import { CanvasSceneRenderer } from './scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from './scene/canvasStyle';
-import { fetchFireballs, unpackFireballs } from './scene/fireballFilm';
+import { FIREBALL_FILM } from './scene/fireballs';
+import { fetchPicture, unpackPicture } from './scene/pictures';
+import { RELIEF_PICTURE, unpackRelief } from './scene/rockRelief';
 import { type SceneCapacity, type SceneDroppedRows, SceneFrame } from './scene/sceneFrame';
 import { requestStockShips } from './scene/shipHulls';
 
@@ -71,19 +73,17 @@ export class WorldRenderer {
   private droppedReported = false;
   /** Whether the programs have been drawn once at a real size (see `warmOnce`). */
   private warmed = false;
-  /**
-   * Settles once the fireballs' film has arrived (and sits on the graphics card), so the first
-   * rock that breaks never waits for it; without it blasts are only sparks and rubble.
-   */
-  readonly filmed: Promise<void>;
+  /** Files of the pictures that have landed: whichever renderer draws next unpacks them again. */
   private film: Blob | null = null;
+  private relief: Blob | null = null;
+  private readonly closed = new AbortController();
   private readonly onLost = (event: Event): void => {
     // Without preventDefault the browser never offers a restore.
     event.preventDefault();
     this.contextLost = true;
     this.losses += 1;
     logger.warn('RENDER', 'WebGL2 context lost; painting the world with the Canvas 2D twin');
-    void this.showFilm();
+    void this.showPictures();
   };
   private readonly onRestored = (): void => {
     this.restores += 1;
@@ -95,21 +95,10 @@ export class WorldRenderer {
     this.createGl();
   };
 
-  private readonly onFilmFailed = (error: unknown): void => {
-    logger.error(
-      'RENDER',
-      'Fireballs failed to load; rocks will break without them',
-      boundedDiagnosticError(error, 'Unknown download failure')
-    );
-  };
-
   constructor(phone: boolean) {
     this.phone = phone;
     this.frame = new SceneFrame(sceneCapacity(phone));
-    this.filmed = fetchFireballs().then((film) => {
-      this.film = film;
-      return this.showFilm();
-    }, this.onFilmFailed);
+    void this.fetchPictures();
   }
 
   /** Attach to the world canvas; `null` (or a forced twin) paints into the HUD canvas instead. */
@@ -140,25 +129,70 @@ export class WorldRenderer {
         boundedDiagnosticError(error, 'Unknown browser failure')
       );
     }
-    void this.showFilm();
+    void this.showPictures();
   }
 
-  /** Hand the fireballs' film, once it has arrived, to the renderer that draws now. */
+  /** Nothing waits for these: until each lands the world is drawn without it. */
+  private async fetchPictures(): Promise<void> {
+    const { signal } = this.closed;
+    await Promise.all([
+      fetchPicture(RELIEF_PICTURE, signal).then((relief) => {
+        this.relief = relief;
+        return this.showRelief();
+      }),
+      fetchPicture(FIREBALL_FILM, signal).then((film) => {
+        this.film = film;
+        return this.showFilm();
+      }),
+    ]);
+  }
+
+  /** Hand every picture that has landed to the renderer that draws now. */
+  private async showPictures(): Promise<void> {
+    this.frame.filmed = false;
+    await Promise.all([this.showRelief(), this.showFilm()]);
+  }
+
   private async showFilm(): Promise<void> {
     if (!this.film) {
       return;
     }
     try {
-      const sheet = await unpackFireballs(this.film);
+      const sheet = await unpackPicture(FIREBALL_FILM, this.film);
       if (this.gl && !this.contextLost) {
         this.gl.takeFireballs(sheet);
         sheet.close();
       } else {
         this.twin.takeFireballs(sheet);
       }
+      this.frame.filmed = true;
     } catch (error) {
-      this.onFilmFailed(error);
+      this.onUnpackFailed(error);
     }
+  }
+
+  private async showRelief(): Promise<void> {
+    if (!this.relief) {
+      return;
+    }
+    try {
+      const texels = await unpackRelief(this.relief);
+      if (this.gl && !this.contextLost) {
+        this.gl.takeRelief(texels);
+      } else {
+        this.twin.takeRelief(texels);
+      }
+    } catch (error) {
+      this.onUnpackFailed(error);
+    }
+  }
+
+  private onUnpackFailed(error: unknown): void {
+    logger.error(
+      'RENDER',
+      'A picture could not be unpacked; the world is drawn without it',
+      boundedDiagnosticError(error, 'Unknown decoding failure')
+    );
   }
 
   /** `fixedScale` holds the render scale at `devicePixelRatio` whatever the frame rate. */
@@ -328,6 +362,7 @@ export class WorldRenderer {
   }
 
   destroy(): void {
+    this.closed.abort();
     if (this.canvas) {
       this.canvas.removeEventListener('webglcontextlost', this.onLost);
       this.canvas.removeEventListener('webglcontextrestored', this.onRestored);

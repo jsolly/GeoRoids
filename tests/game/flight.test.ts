@@ -14,6 +14,14 @@ import {
   stopPainting,
 } from './game.helpers';
 
+/** Where the sheet every fireball is played from is served; the build adds its own mark to the name. */
+const FIREBALL_SHEET = '**/fireballs*';
+/** Frames for one shot to leave, cross to the rock and be answered. */
+const SHOT_FRAMES = 20;
+/** Frames in which a rock holds, bursts and turns to smoke. */
+const BURST_FRAMES = 45;
+/** More shots than any rock a pilot shoots here takes. */
+const MOST_SHOTS = 40;
 /** Half a second of flight. */
 const HALF_SECOND = 30;
 /** Frames in which a line pulls a hull it has just caught onto itself. */
@@ -317,6 +325,42 @@ test('A pilot with a full hold is warned how much ore the boulder ahead would co
     // The hold paid for the whole blow: the hull is as sound as it was.
     await pilot.seen.refresh();
     expect(pilot.seen.poses.get(id)?.hull).toBe(1);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+// Held back on purpose: a sheet that is late fails nothing the server or the console would report,
+// and the pilot would only see the join hang, or a rock vanish without its burst.
+test('A pilot on a slow line flies and breaks a rock before the picture of the fire has arrived, and flies on and breaks another once it has', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'phone', 36, { late: FIREBALL_SHEET });
+  const { page } = pilot;
+  const frames = new Frames([page], game);
+  const breaksRock = async (id: string) => {
+    game.leaveRubbleAhead(id);
+    for (let shot = 0; game.rocksLeft().length > 0; shot++) {
+      expect(shot, 'the rock breaks under fire').toBeLessThan(MOST_SHOTS);
+      await frames.act(() => page.keyboard.press('Space'));
+      await frames.play(SHOT_FRAMES);
+    }
+    // Into the burst and its smoke, so a fault in drawing them fails here.
+    await frames.play(BURST_FRAMES);
+  };
+  try {
+    await frames.act(() => joinAs(page, 'Ada'));
+    const id = await pilot.seen.pilotId();
+    await frames.act(() => page.keyboard.down('KeyS'));
+    game.place(id, SHORT_OF_A_LINE);
+    await frames.play(SHOT_FRAMES);
+    await breaksRock(id);
+
+    await pilot.arrive();
+    await breaksRock(id);
+    expect(await pilot.seen.decodeFailures()).toEqual([]);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

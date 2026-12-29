@@ -17,7 +17,7 @@
  */
 
 import { GpuResources } from '../gpuResources';
-import { FIREBALL_SHEET } from '../scene/fireballs';
+import { FIREBALL_FILM } from '../scene/fireballs';
 import { floorGrainTile, GRAIN_SIZE } from '../scene/floorGrain';
 import {
   CONTOUR_INK,
@@ -37,6 +37,7 @@ import { PARTICLE_FLOATS } from '../scene/particles';
 import { PUFF_ACROSS, PUFF_DOWN, PUFF_SIZE, puffTile } from '../scene/puffs';
 import { ROCK_FORM_TEXELS } from '../scene/rockCells';
 import { rockForms } from '../scene/rockForms';
+import { FLAT_RELIEF, RELIEF } from '../scene/rockRelief';
 import {
   type ContourLayer,
   LINE_GLOW_ALPHA,
@@ -199,7 +200,9 @@ export class GlSceneRenderer {
   private readonly mesh: Program<
     'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir' | 'u_bursts' | 'u_burstCount'
   >;
-  private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
+  private readonly rock: Program<
+    'u_view' | 'u_forms' | 'u_relief' | 'u_pixel' | 'u_bursts' | 'u_burstCount'
+  >;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
   private readonly particle: Program<
     'u_view' | 'u_time' | 'u_low' | 'u_hull' | 'u_puffs' | 'u_fireballs'
@@ -234,6 +237,8 @@ export class GlSceneRenderer {
   private readonly puffs: WebGLTexture;
   /** The film of the fireballs: empty, so none shows, until it has been fetched. */
   private readonly fireballs: WebGLTexture;
+  /** The skin of stone and metal: flat until it has been fetched. */
+  private relief: WebGLTexture;
   private readonly heroes: HeroHulls;
   private readonly contourArray: WebGLVertexArrayObject;
   private readonly contourBuffer: WebGLBuffer;
@@ -343,6 +348,7 @@ export class GlSceneRenderer {
     this.rock = this.link(ROCK_VERTEX, ROCK_FRAGMENT, [
       'u_view',
       'u_forms',
+      'u_relief',
       'u_pixel',
       'u_bursts',
       'u_burstCount',
@@ -439,9 +445,11 @@ export class GlSceneRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
-    this.fireballs = owner.texture(FIREBALL_SHEET.width, FIREBALL_SHEET.height, gl.R8);
+    this.fireballs = owner.texture(FIREBALL_FILM.width, FIREBALL_FILM.height, gl.R8);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+    this.relief = this.reliefTexture(FLAT_RELIEF, 1, 1);
 
     const corners = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
@@ -546,13 +554,35 @@ export class GlSceneRenderer {
       0,
       0,
       0,
-      FIREBALL_SHEET.width,
-      FIREBALL_SHEET.height,
+      FIREBALL_FILM.width,
+      FIREBALL_FILM.height,
       gl.RED,
       gl.UNSIGNED_BYTE,
       film
     );
     gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** Put the carved skin of rocks on the graphics card. */
+  takeRelief(texels: Uint8Array): void {
+    this.owner.releaseTargets([this.relief], [], []);
+    this.relief = this.reliefTexture(texels, RELIEF.size, RELIEF.levels);
+  }
+
+  private reliefTexture(texels: Uint8Array, size: number, levels: number): WebGLTexture {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE7);
+    const texture = this.owner.textureArray(size, RELIEF.layers, gl.RGBA8, levels);
+    const target = gl.TEXTURE_2D_ARRAY;
+    const kind = gl.UNSIGNED_BYTE;
+    gl.texSubImage3D(target, 0, 0, 0, 0, size, size, RELIEF.layers, gl.RGBA, kind, texels);
+    gl.generateMipmap(target);
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.activeTexture(gl.TEXTURE0);
+    return texture;
   }
 
   isContextLost(): boolean {
@@ -914,6 +944,10 @@ export class GlSceneRenderer {
       gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
       gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
       this.bindForms(ru.u_forms as WebGLUniformLocation);
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.relief);
+      gl.uniform1i(ru.u_relief as WebGLUniformLocation, 7);
+      gl.activeTexture(gl.TEXTURE0);
       setBurstLights(
         gl,
         ru.u_bursts as WebGLUniformLocation,

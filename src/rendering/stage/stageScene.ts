@@ -850,15 +850,17 @@ const LAUNCH = {
   /**
    * First the lens closes on the canopy from above and ahead: there by `in`, this many hull radii
    * off, `aside` of the nose and `high` over it in radians, creeping in by `creep` of the way. It
-   * rides with the ship as that swings round, and cuts to the bells on the hit. `gleam` is when a
+   * rides with the ship as that swings round, and cuts to the bells on the hit. The cockpit sits
+   * `down` the frame, the Hauler's lower so its bumper stays out of the shot. `gleam` is when a
    * highlight runs down the glass.
    */
   cockpit: {
     in: 0.36,
     distance: { scout: 0.66, hauler: 0.5 },
-    compact: 1.3,
+    compact: { scout: 1.3, hauler: 1.5 },
+    down: { scout: 0.5, hauler: 0.68 },
     aside: { scout: 0.42, hauler: 0.42 },
-    high: { scout: 0.68, hauler: 0.56 },
+    high: { scout: 0.68, hauler: 0.64 },
     creep: 0.1,
     gleam: [0.3, 0.95],
   },
@@ -3282,7 +3284,7 @@ export class TitleStageScene {
       const near =
         cockpit.distance[this.selected] *
         HERO *
-        (viewport.compact ? cockpit.compact : 1) *
+        (viewport.compact ? cockpit.compact[this.selected] : 1) *
         (1 - cockpit.creep * clamp01((flight - cockpit.in) / (LAUNCH.hit - cockpit.in)));
       const tremble = 0.12 * shake * close;
       return {
@@ -3294,7 +3296,7 @@ export class TitleStageScene {
         elevation: lerp(drifting.elevation, cockpit.high[this.selected], close),
         distance: Math.exp(lerp(Math.log(drifting.distance), Math.log(near), close)),
         anchorX: lerp(drifting.anchorX, 0.5, close),
-        anchorY: lerp(drifting.anchorY, 0.5, close),
+        anchorY: lerp(drifting.anchorY, cockpit.down[this.selected], close),
       };
     }
     const path = this.path;

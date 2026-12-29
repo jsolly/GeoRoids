@@ -756,7 +756,7 @@ play uses it.
   side burns with contour lines. It stays darker than the hero's lit planes.
 - **Launch.** Two shots with one cut, on the frame the engines light. On the press the lens
   pushes in on the canopy from above and ahead, never square to the visor and never nearer than the
-  crew's detail holds, and rides there while the stage dims and the hand shoves the throttle home.
+  crew's detail holds, with the Hauler's bumper out of the shot, and rides there while the stage dims and the hand shoves the throttle home.
   The hull stays lit, and its edges read to the last frame. The hit cuts to the bells, the ship up
   off its pad with its engines to the lens, low behind one shoulder and close, and the blast throws
   the lens back. **Ignition is light, not a

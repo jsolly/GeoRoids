@@ -2054,3 +2054,30 @@ sheet across a third of the rock. **First merge `gauntlet/aaa-2-5d`.**
 
 Not yours: controls covering a rock on phones (the lead gives it to the HUD). This is the last round of the present script; a
 follow-on starts by itself from the lead, so leave honest notes on what is not finished.
+
+## Converging: how the loop ends (John, 2026-12-29)
+
+John's ruling: keep the pass mark, stop looping, then join and merge with a known limit. The round in
+progress on 2026-12-29 is each piece's last: floor 13, ships 16, rocks 14, HUD 12, title 12, sound 14.
+The hangar gets round 11 only for faults named after its round 10. Ride waves and the quick title keep
+their own limits. Each piece's last score and open faults go in the known-limits list.
+
+## The floor after its round 13
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.
+
+## Ships after their round 16
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.
+
+## The HUD after its round 12
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.
+
+## The title after its round 12
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.

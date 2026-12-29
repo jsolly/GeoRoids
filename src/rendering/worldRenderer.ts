@@ -136,9 +136,15 @@ export class WorldRenderer {
     yield* floorGrainSteps();
     yield* puffTileSteps();
     const gl = GlSceneRenderer.create(canvas, this.frame.capacity);
-    yield;
-    yield* gl.programsReady(() => this.due);
-    this.gl = gl;
+    try {
+      yield;
+      yield* gl.programsReady(() => this.due);
+      this.gl = gl;
+    } finally {
+      if (this.gl !== gl) {
+        gl.destroy();
+      }
+    }
     this.configureTargets();
     yield;
     if (this.due) {
@@ -167,6 +173,7 @@ export class WorldRenderer {
 
   private stopBuilding(): void {
     window.cancelAnimationFrame(this.buildRequest);
+    this.building?.return();
     this.building = null;
   }
 

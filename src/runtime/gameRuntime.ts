@@ -200,7 +200,9 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(hideFieldHints, resetCargoFullHint);
     cleanup.push(installGlobalErrorLogging());
     cleanup.push(disposeAudioRuntime, disposeMusic);
-    mountMusic();
+    // Opening the sound device can take most of a second: a step of its own, once the menu is up.
+    const musicStart = window.setTimeout(mountMusic);
+    cleanup.push(() => window.clearTimeout(musicStart));
     cleanup.push(mountMenuSounds());
     window.addEventListener('playViewOff', stopShipLoops);
     cleanup.push(() => window.removeEventListener('playViewOff', stopShipLoops));
@@ -237,6 +239,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     const fallbackName = generatePilotNickname();
     const initialName = readStoredResumeName() ?? '';
     let joining = false;
+    let launchWaits = false;
     let joinError: string | null = null;
     let failureNotice: string | null = null;
     let pilotsOnline: number | null = null;
@@ -308,6 +311,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           soundWaits: soundAwaitsTouch(),
         }),
         inPlay: isPlayViewOn(),
+        launchWaits,
         crew: readCrewRescue(),
         hud: isPlayViewOn() ? readHudReadout() : null,
 
@@ -395,6 +399,10 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         soundEngine.holdWorld(true);
         canvasManager.camera.arriveBeside(TOWN_DECK);
         titleStage.arrive(readLaunchArrival, {
+          waits(on) {
+            launchWaits = on;
+            presentation.transition();
+          },
           steer: (view) => canvasManager.setLaunchView(view),
           landed: (flown) => {
             setLaunchArrival('landed');
@@ -679,14 +687,15 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
         // No await or import before this call: preserve the accepted user gesture.
         activateAudio();
-        playCue('launch-ignition');
-        playStinger('launch');
-        noteLaunch();
         joining = true;
         joinError = null;
         failureNotice = null;
         presentation.transition();
-        titleStage.launch();
+        titleStage.launch(() => {
+          playCue('launch-ignition');
+          playStinger('launch');
+          noteLaunch();
+        });
         const pilotName = sanitizePlayerName(name.trim()) || fallbackName;
         void controller
           .startGame(pilotName, getSelectedShipKitId())

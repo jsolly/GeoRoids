@@ -1,4 +1,4 @@
-import { caughtUp, linkProgram, programsLinked } from './hangar/hero/glProgram';
+import { byTurns, caughtUp, linkProgram, programsLinked } from './hangar/hero/glProgram';
 
 /** A program and where its uniforms are. */
 export interface GpuProgram<Name extends string> {
@@ -72,10 +72,7 @@ export class GpuResources {
         break;
       }
     }
-    for (const { program } of this.programs) {
-      gl.useProgram(program);
-      yield;
-    }
+    yield* byTurns(this.programs, ({ program }) => gl.useProgram(program));
   }
 
   buffer(): WebGLBuffer {

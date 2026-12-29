@@ -32,7 +32,7 @@ export function programsLinked(gl: WebGL2RenderingContext): boolean {
  * Give way a frame at a time until the graphics card has done all it was given. Asking never holds
  * the page; handing it more data while it builds a shader does, until the shader is built.
  */
-export function* caughtUp(gl: WebGL2RenderingContext): Generator<false, void> {
+export function* caughtUp(gl: WebGL2RenderingContext): Generator<void, void> {
   const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   if (!mark) {
     // The context is lost, and nothing is on its way.
@@ -40,9 +40,24 @@ export function* caughtUp(gl: WebGL2RenderingContext): Generator<false, void> {
   }
   gl.flush();
   while (!gl.isContextLost() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED) {
-    yield false;
+    yield;
   }
   gl.deleteSync(mark);
+}
+
+/** How long `byTurns` keeps the page before it gives way, in milliseconds. */
+const TURN_MS = 8;
+
+/** Does `each` for all of `items`, giving way a frame whenever that has held the page a while. */
+export function* byTurns<T>(items: Iterable<T>, each: (item: T) => void): Generator<void, void> {
+  let since = performance.now();
+  for (const item of items) {
+    each(item);
+    if (performance.now() - since > TURN_MS) {
+      yield;
+      since = performance.now();
+    }
+  }
 }
 
 /**

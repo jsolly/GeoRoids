@@ -483,7 +483,7 @@ export class HeroPass {
    * Sends `bodies` to the graphics card a few megabytes at a time, giving way each time until it has
    * taken them: handed more than it can hold, it keeps the page waiting.
    */
-  *sendAhead(bodies: readonly Pick<HeroBody, 'parts' | 'whole'>[]): Generator<false, void> {
+  *sendAhead(bodies: readonly Pick<HeroBody, 'parts' | 'whole'>[]): Generator<void, void> {
     let sent = 0;
     for (const { parts, whole } of bodies) {
       this.grid(whole);

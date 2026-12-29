@@ -284,34 +284,53 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
   }
 });
 
-test('A pilot can type a name and enter while the title is still being dressed, and is in play at once', async ({
+/** What the ship needs to stand on its pad and lift off once everything it is made of is there. */
+const LIFT_OFF_FRAMES = 30;
+
+test('A pilot can type a name and enter while the title is still being dressed, and their ship lifts off as soon as it stands', async ({
   game,
   browser,
 }) => {
   const context = await newVisitor(browser, 'desktop');
-  const { promise: arrives, resolve: arrive } = Promise.withResolvers<void>();
-  await context.route('**/*.bin', async (route) => {
-    await arrives;
+  const { promise: dressed, resolve: dress } = Promise.withResolvers<void>();
+  // Everything the title downloads is there; the work of making its ships and cards is not done.
+  await context.route('**/stageKit.worker*.js', async (route) => {
+    await dressed;
     await route.continue();
   });
   try {
     const page = await heldPage(context, 13);
     const errors = collectErrors(page);
+    // The worker closes once it has handed the ships over to a launch.
+    const { promise: made, resolve: handOver } = Promise.withResolvers<void>();
+    page.on('worker', (worker) => {
+      if (worker.url().includes('stageKit')) {
+        worker.once('close', () => handOver());
+      }
+    });
     await page.goto(`${game.origin}/${GAME_QUERY}`);
     await waitForIslands(page);
     const frames = new Frames([page], game);
+    await frames.play(LOADING_FRAMES);
     const start = startScreen(page);
+    const ship = page.locator('#title-stage[data-painted]');
+    // The page never stops to do that work itself, so the pilot can type.
+    expect(await ship.count()).toBe(0);
     await start.pilotName.pressSequentially('Mira');
     expect(await start.pilotName.inputValue()).toBe('Mira');
-    expect(await page.locator('#title-stage[data-painted]').count()).toBe(0);
     await frames.act(() => start.pilotName.press('Enter'));
     await playfield(page).waitFor({ state: 'visible' });
-    // There is no ship to launch yet, so the HUD is the pilot's from the first frame.
-    await openUniverseMap(page, false);
     expect((await game.health()).world.players).toBe(1);
+
+    dress();
+    await made;
+    await frames.until(() => ship.isVisible(), 'the ship lifts off', LIFT_OFF_FRAMES);
+    await page.keyboard.press('KeyS');
+    await ship.waitFor({ state: 'hidden' });
+    await openUniverseMap(page, false);
     expect(errors).toEqual([]);
   } finally {
-    arrive();
+    dress();
     await context.close();
   }
 });

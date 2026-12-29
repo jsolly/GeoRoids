@@ -48,6 +48,8 @@ export interface GamePresentation {
   readonly hud: import('./hudReadout').HudReadoutView | null;
   readonly menu: GameMenuView;
   readonly inPlay: boolean;
+  /** Play has begun, and the title stays up until its ship can lift off. */
+  readonly launchWaits: boolean;
   readonly joining: boolean;
   readonly joinError: string | null;
   readonly failureNotice: string | null;

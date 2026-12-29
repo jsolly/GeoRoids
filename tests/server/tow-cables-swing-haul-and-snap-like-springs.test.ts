@@ -378,15 +378,16 @@ test('A Hauler sprinting a contour rail with cargo in tow, struck by a rock only
   await flyTogether(world, [client], 30, () => face(Math.PI));
   expect(client.lockContour()).toEqual(rail);
   await flyTogether(world, [client], 90, () => thrustX(-1));
-  // A rock drifts onto the rail right ahead of where the server has the hull. The pilot's own
-  // screen is a trip further along and past it already, so their browser feels no blow.
+  // A rock too heavy to shoulder drifts onto the rail right ahead of where the server has the hull.
+  // The pilot's own screen is a trip further along and past it already, so their browser feels no
+  // blow.
   const hull = actor(latestFrame(hauler), hauler.id);
   expect(hull.contourLock).toEqual(rail);
   world.addRock({
     id: 'loose',
-    material: 'rubble',
-    size: 15,
-    at: alongRail(hull.position, rail, hullRadiusForKit('hauler') + 15 + 4),
+    material: 'metal',
+    size: 24,
+    at: alongRail(hull.position, rail, hullRadiusForKit('hauler') + 24 + 4),
   });
   let frames = 0;
   while (client.diagnostics.report().kicks === 0) {

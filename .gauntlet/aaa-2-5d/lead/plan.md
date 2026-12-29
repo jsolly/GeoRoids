@@ -2091,3 +2091,85 @@ and return at once, saying that the piece is closed.
 
 STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
 and return at once, saying that the piece is closed.
+
+## Hangar after its round 10 (2026-12-29)
+
+**11 of 12 and a tie, wow 8.4** (8 before). **Round 11 is this piece's LAST.** Finish the named faults, in this
+order, and stop. Whatever is left when 1 to 7 are done goes in your report as a known limit. No new
+features, no new parts, no repaint. Leave the hero models, cards' numbers, slot views and phone layout alone.
+
+1. **A refit is not damage.** Fitting a lighter hull shows a red `-70 HULL` or `-98 HULL` on return to play and
+   sets off the hurt sounds. Cause, read by the lead: `src/rendering/localHit.ts` `observe` counts any fall in
+   `ship.health` as a blow. When the ship's *full* hull changed in the same frame, take the new values as
+   the baseline, as it already does for a new ship. You own this one change in that file; the HUD's
+   builder has a two-line edit there, so keep yours small. Prove it with a scenario: refit from heavy to light
+   while docked, return to play, no loss figure and no hurt cue, then a real blow still shows.
+2. **Closing the hangar freezes the page.** The first close on the title after a refit stops the page about
+   three times for 0.3 to 1.2 s each. Find what is rebuilt then (likely the title's ship) and make it in the
+   worker or before the close. *Limit:* no block over 50 ms on a Mac.
+3. **The seat-and-ignite second** is the critic's biggest gap. On the contact frame the hull drops visibly on
+   its struts and rebounds once. The straight pale streaks become full plumes: hot core, shock diamonds, a
+   shape and color of its own for each of the three engines. Soft, round smoke rolls out over the turntable,
+   lit by the engines, never in square-edged blotches. Sparks differ in size, fall in curves and bounce.
+   *Limits:* the ship stays readable through all of it, and the whole beat gets no longer.
+4. **The floor is smeared.** Look at the hero still: the cable shadows, the big `07` and the side backdrop are
+   blurry streaks beside a crisp ship, and that cost the tied set. Draw cable shadows with a clean edge that
+   softens only with height, and crisp deck marks. *Limit:* still darker and calmer than the ship.
+5. **Text that runs out of room at 1440x900:** the third hull card's button is cut in half, and long names
+   wrap under the zoom buttons. All three cards fit without scrolling, and every name fits one line.
+6. **Exploded view:** the yellow cart and the drone leave the space behind parts and labels while it is open.
+7. **Phone, away from the dock:** "Dock at Town Square to refit" gets one full-width line instead of a tiny
+   five-line button.
+
+If time is left: larger, higher-contrast percentages on the cards; a preview that hovers unpowered until FIT
+clamps it; current hull shown when the ship arrives damaged. **Known limits already accepted:** the thin
+Equipment tab, camera cuts between slots, and the wait at the doors on a crowded machine.
+
+## The hangar after its round 11
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.
+
+## Notes for the final join (round 10)
+
+Kept here as each last round reports, so that the joiner has them in one place.
+
+- **HUD (eaeee84b) with the ride wave (045ef0a2 or later):** the blow forecast must skip rocks that
+  `hullShoulders` accepts, and rocks the wave will clear, while the ship rides a rail, and use `velocityAtRocks`.
+  `rockMotion.courses()` exists twice, word for word: keep one. The rides branch renames `contactEndsRide` to
+  `contactStrikes`. `src/rendering/collisionCourse.ts` is deleted by the HUD.
+- **HUD with the hangar:** both touch `src/rendering/localHit.ts`; a refit must not read as a blow.
+- **Ships (b9ece270):** the play models come from the hangar's meshes (`play-hulls.bin`): rebuild that file after
+  the last hangar round if its meshes changed. `shipPictures.ts` and the title's cards may need the same.
+- **Rides:** the tests of the contour lock were restaged for the wave; keep the rides branch's side.
+- **HUD tests:** three scenarios timed out once on a loaded GitHub machine and passed alone. If one repeats in
+  the join, find the cause; do not raise its limit.
+- **Roly-poly:** the Canvas twin's mesh row fix (0375b17c) matters to every floor-standing mesh.
+- **Wiki pictures:** regenerate once, last, after everything is joined. The ships' set is already stale by then.
+- **Rocks (29fedab3):** time the joined game's `rock-field` against the round 9 join with more takes than usual. The
+  rocks alone leaned worse there (42 against 45 frames a second, long tasks 126 against 79 ms a second) inside a
+  wide spread, so first-use hitches from the relief may be real. The break sound now leads the burst by the 84 ms
+  the last crack holds: start it with the burst. `fireballFilm.ts` is deleted; joining no longer waits for it.
+- **Graphics time on phones is the join's main debt.** Round 9 joined (d2d4a933) against the round 8 preview
+  (36df0441), median of seven takes in Hauler flight on a Mac: 7.1 to 9.6 ms a frame at phone size, 10.4 to
+  10.95 ms on desktop. By pass on the phone: ground 2.4 to 3.55, contour 0.7 to 0.9, rock unchanged. A field of
+  rocks (one take only) went from 12.0 to 15.7. Goal for the final join: no dearer than round 8 plus 0.5 ms at phone
+  size. Measure with `harness/gpu-replay.mjs.txt` (whole frame and each pass, real GPU timer; copy it into a
+  private copy of the harness without the `.txt`, and read its takes with `gpu-replay-read.py.txt`). Start with the
+  ground pass in `src/rendering/gl/glShaders.ts`.
+- **Sound (ed6889f3):** `thrust-burst` is gone, replaced by `thrust-on` and `thrust-off`: rename it in every branch
+  that still uses it. The launch swell and the title's flash share `LAUNCH_SWELL_SECONDS` in
+  `src/audio/soundBank.ts`; if the title's round 12 moved the landing, set `LAUNCH_CLOUD_SECONDS` to match and
+  render that sound again. Its scenarios ran before its last two level changes.
+
+## The ride wave is approved (045ef0a2)
+
+A fresh reviewer: "Riding is fun now, and it was not before." Two hundred rides: median 3.9 s before, 12.8 s now; under
+1 s 22 before, none now; first presses refused 11 of 200, always for a rock. The lead accepts those refusals: they are
+the price of no ride that dies at birth.
+
+One bounded round runs on top (`gauntlet-ride-crew`): a gentle brush with a crewmate no longer ends a ride, and the red
+line tells the truth while Brake is held. If it is not approved, 045ef0a2 ships as it is.
+
+Known limits: in the thickest belt rides last about 2.5 s and a press can be refused many times running; a small rock
+sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for a line costs up to 12 ms at worst.

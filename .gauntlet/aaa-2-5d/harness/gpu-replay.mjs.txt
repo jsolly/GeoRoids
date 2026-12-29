@@ -1,0 +1,93 @@
+// What one frame costs the graphics card, free of the machine's load: record the WebGL commands of live
+// frames, stop the game, then draw those same frames again and again under the card's own timer.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'; import process from 'node:process';
+const [oldDir, newDir, minutes = '20', list = '', only = '', edits = ''] = process.argv.slice(2);
+const H = process.env.HARNESS_DIR;
+export const install = () => {
+  const P = WebGL2RenderingContext.prototype; const world = (gl) => gl.canvas?.id === 'worldCanvas';
+  const st = { rec: null, frames: [], gl: null, off: false, progs: [], ids: new WeakMap(), raw: {} }; window.__rp = st;
+  const copy = (a) => (ArrayBuffer.isView(a) ? a.slice() : Array.isArray(a) ? a.slice() : a);
+  for (const m of Object.getOwnPropertyNames(P)) {
+    const d = Object.getOwnPropertyDescriptor(P, m); if (typeof d.value !== 'function' || m === 'constructor') continue;
+    const f = d.value; st.raw[m] = f; const quiet = /^(get|is|check)/.test(m);
+    P[m] = function (...a) { if (st.rec && !quiet && world(this)) st.rec.push([m, f, a.map(copy)]); return f.apply(this, a); };
+  }
+  const raf = window.requestAnimationFrame.bind(window); window.__raf = raf;
+  window.requestAnimationFrame = (cb) => (st.off ? 0 : raf(cb));
+  let every = 0; const { port1, port2 } = new MessageChannel();
+  const src = new WeakMap(); const parts = new WeakMap(); st.locs = new WeakMap(); st.parts = parts; st.src = src;
+  const hook = (m, after) => { const f = P[m]; P[m] = function (...a) { const v = f.apply(this, a); after(a, v); return v; }; };
+  hook('shaderSource', ([sh, t]) => src.set(sh, t)); hook('attachShader', ([p, sh]) => parts.set(p, [...(parts.get(p) ?? []), sh]));
+  hook('getUniformLocation', ([p, n], v) => { if (v) st.locs.set(v, n); });
+  const last = () => {
+    if (st.rec) { const c = st.rec; st.rec = null; const n = c.filter((x) => x[0].startsWith('draw')).length;
+      if (n > 5 && !c.some((x) => /^(create|delete|tex(Sub)?Image|bufferData|link|compile)/.test(x[0]))) st.frames.push(c); else st.dropped = (st.dropped ?? 0) + 1; }
+    else if (st.on && ++every % 12 === 0 && st.frames.length < 10) st.rec = [];
+    if (!st.off) port2.postMessage(0);
+  };
+  port1.onmessage = () => raf(last); port2.postMessage(0);
+};
+export const replay = async ({ passes, times, variants }) => {
+  const st = window.__rp; st.off = true; st.on = false; st.rec = null; await new Promise((r) => setTimeout(r, 500));
+  const gl = document.querySelector('#worldCanvas').getContext('webgl2'); const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); const raw = st.raw;
+  const name = (p) => { let id = st.ids.get(p); if (id === undefined) { id = st.progs.length; st.ids.set(p, id); const u = []; const n = raw.getProgramParameter.call(gl, p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) u.push(raw.getActiveUniform.call(gl, p, i).name); st.progs.push(u.join(' ')); } return id; };
+  const frames = st.frames.map((c) => { let cur = -1; return c.map(([m, f, a]) => { if (m === 'useProgram' && a[0]) cur = name(a[0]); return [f, a, m.startsWith('draw') ? cur : -2]; }); });
+  const draw = (c, skip) => { for (const [f, a, id] of c) if (id !== skip || skip < 0) f.apply(gl, a); };
+  const wait = () => new Promise((r) => setTimeout(r, 0));
+  const time = async (c, skip) => { const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); for (let i = 0; i < times; i++) draw(c, skip); gl.endQuery(ext.TIME_ELAPSED_EXT); gl.flush(); while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) await wait(); const t = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6 / times; gl.deleteQuery(q); return t; };
+  const failed = {}; const made = {};
+  const SET = { [gl.FLOAT]: 'uniform1fv', [gl.FLOAT_VEC2]: 'uniform2fv', [gl.FLOAT_VEC3]: 'uniform3fv', [gl.FLOAT_VEC4]: 'uniform4fv', [gl.INT]: 'uniform1iv', [gl.BOOL]: 'uniform1iv', [gl.SAMPLER_2D]: 'uniform1iv', [gl.UNSIGNED_INT]: 'uniform1uiv' };
+  const build = (from, edits) => { const p = raw.createProgram.call(gl);
+    for (const sh of st.parts.get(from)) { let t = st.src.get(sh); const type = raw.getShaderParameter.call(gl, sh, gl.SHADER_TYPE); if (type === gl.FRAGMENT_SHADER) for (const [a, b] of edits) { if (!t.includes(a)) return `no ${a}`; t = t.replace(a, b); } const n = raw.createShader.call(gl, type); raw.shaderSource.call(gl, n, t); raw.compileShader.call(gl, n); if (!raw.getShaderParameter.call(gl, n, gl.COMPILE_STATUS)) return raw.getShaderInfoLog.call(gl, n); raw.attachShader.call(gl, p, n); }
+    raw.linkProgram.call(gl, p); if (!raw.getProgramParameter.call(gl, p, gl.LINK_STATUS)) return raw.getProgramInfoLog.call(gl, p); return p; };
+  for (const [v, [mark, edits]] of Object.entries(variants ?? {})) {
+    let from; for (const c of st.frames) for (const [m, , a] of c) if (m === 'useProgram' && a[0] && !from && st.progs[name(a[0])].includes(mark)) from = a[0];
+    if (!from) { failed[v] = 'no program'; continue; }
+    const p = build(from, edits); if (typeof p === 'string') { failed[v] = p.slice(0, 200); continue; }
+    raw.useProgram.call(gl, p); const loc = new Map(); const n = raw.getProgramParameter.call(gl, from, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const u = raw.getActiveUniform.call(gl, from, i); const base = u.name.replace('[0]', ''); 
+      for (let k = 0; k < u.size; k++) { const nm = u.size > 1 ? `${base}[${k}]` : base; const to = raw.getUniformLocation.call(gl, p, nm); if (!to) continue; let val = raw.getUniform.call(gl, from, raw.getUniformLocation.call(gl, from, nm)); val = typeof val === 'object' ? val : [Number(val)]; raw[SET[u.type]].call(gl, to, val); }
+      loc.set(base, raw.getUniformLocation.call(gl, p, base)); }
+    made[v] = { from, p, loc }; }
+  st.frames.forEach((c, i) => { frames[i].byVariant = Object.fromEntries(Object.entries(made).map(([v, { from, p, loc }]) => { let on = false;
+    return [v, c.map(([m, f, a]) => { if (m === 'useProgram') { on = a[0] === from; if (on) return [f, [p], -2]; } if (on && m.startsWith('uniform') && a[0]) return [f, [loc.get((st.locs.get(a[0]) ?? '').replace('[0]', '')) ?? null, ...a.slice(1)], -2]; return [f, a, -2]; })]; })); });
+  const shot = (c) => { draw(c, -1); const w = 300; const px = new Uint8Array(w * w * 4); raw.bindFramebuffer.call(gl, gl.FRAMEBUFFER, null); raw.readPixels.call(gl, (gl.drawingBufferWidth - w) >> 1, (gl.drawingBufferHeight - w) >> 1, w, w, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+  const out = [];
+  if (variants) { for (const c of frames.slice(0, 6)) { const got = { base: [] }; for (const v of Object.keys(made)) got[v] = []; const diff = {}; const first = shot(c);
+      for (const v of Object.keys(made)) { const px = shot(c.byVariant[v]); let sum = 0; let most = 0; for (let i = 0; i < px.length; i++) { const e = Math.abs(px[i] - first[i]); sum += e; most = Math.max(most, e); } diff[v] = [+(sum / px.length).toFixed(3), most]; }
+      await time(c, -1); for (let i = 0; i < passes; i++) for (const v of ['base', ...Object.keys(made), 'base']) got[v].push(+(await time(v === 'base' ? c : c.byVariant[v], -1)).toFixed(3));
+      out.push({ got, diff }); } return { failed, error: gl.getError(), size: [gl.drawingBufferWidth, gl.drawingBufferHeight], frames: out }; }
+  for (const c of frames) { const used = [...new Set(c.map((x) => x[2]).filter((x) => x >= 0))]; const got = Object.fromEntries([-1, ...used].map((k) => [k, []])); await time(c, -1);
+    for (let i = 0; i < passes; i++) { for (const k of [-1, ...used, -1]) got[k].push(+(await time(c, k)).toFixed(3)); }
+    out.push({ calls: c.length, got }); }
+  return { size: [gl.drawingBufferWidth, gl.drawingBufferHeight], error: gl.getError(), dropped: st.dropped ?? 0, progs: st.progs, frames: out };
+};
+if (oldDir) {
+  const { actions } = await import(`${H}/actions.mjs`); const { PROFILES } = await import(`${H}/browser.mjs`); const { layoutFor, STAGE_ORIGIN, scenarios } = await import(`${H}/scenarios.mjs`);
+  const { Session } = await import(`${H}/session.mjs`); const { startStack, stopStack, restartServer } = await import(`${H}/stack.mjs`);
+  const PORTS = { old: 4310, new: 4320 }; const T0 = Date.now(); const out = 'gpu'; mkdirSync(out, { recursive: true });
+  const variants = edits ? JSON.parse(readFileSync(new URL(edits, import.meta.url), 'utf8')) : undefined;
+  const cases = list.split(',').map((c) => c.split(':'));
+  const take = async (build, profile, name) => {
+    const { serverPort } = await restartServer(PORTS[build]); const origin = `http://127.0.0.1:${serverPort}`; const sc = scenarios[name];
+    await fetch(`${origin}/harness/scene`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ worker: false, spiders: false }) });
+    const baseUrl = `http://127.0.0.1:${PORTS[build]}/`;
+    const s = new Session({ baseUrl, observerUrl: `${baseUrl}?performance=1&renderDpr=2`, observerProfile: profile, observerKit: sc.observerKit ?? 'scout', wingmanKits: sc.wingmanKits ?? ['hauler', 'scout'], pilots: 3, outDir: null, headed: true, lightCrew: true });
+    try {
+      await s.open(); await s.observer.page.addInitScript(install); await s.observer.page.reload(); await s.joinAll({ startWingmen: false });
+      const stage = await s.stage(sc.stage(layoutFor(PROFILES[profile], STAGE_ORIGIN)), origin); s.startWingmen(); const observer = s.observer;
+      const ctx = { session: s, observer, stage, memo: {}, log: () => undefined, capture: async () => undefined, mark: () => undefined };
+      await observer.page.evaluate(() => { window.__rp.on = true; }); let missed;
+      for (const step of sc.steps) { const { reason } = (await actions[step.action](ctx, step)) ?? {}; if (reason !== undefined) { missed = `${step.action}: ${reason}`; break; } }
+      return { build, profile, name, missed, ...(await observer.page.evaluate(replay, { passes: 5, times: 6, variants })) };
+    } finally { await s.close(); }
+  };
+  await startStack({ checkout: oldDir, 'client-port': PORTS.old }); await startStack({ checkout: newDir, 'client-port': PORTS.new });
+  const all = [];
+  loop: for (let round = 0; round < 30; round++) for (const [profile, name] of cases) for (const build of only ? [only] : round % 2 ? ['new', 'old'] : ['old', 'new']) {
+    if (Date.now() - T0 > Number(minutes) * 60_000) break loop;
+    const t = await take(build, profile, name).catch((e) => ({ build, profile, name, error: String(e).slice(0, 300) })); all.push(t);
+    console.log(build, profile, name, t.error ?? '', t.frames?.length, JSON.stringify(t.failed ?? t.frames?.map((f) => Math.min(...f.got[-1])))); writeFileSync(`${out}/takes.json`, JSON.stringify(all));
+  }
+  for (const p of Object.values(PORTS)) await stopStack(p).catch(() => undefined); process.exit(0);
+}

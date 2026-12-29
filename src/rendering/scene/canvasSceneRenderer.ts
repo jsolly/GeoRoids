@@ -70,6 +70,7 @@ import {
   SURGE_ROW,
 } from './sceneFrame';
 import {
+  addShellRim,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
@@ -853,6 +854,7 @@ export class CanvasSceneRenderer {
           },
           shaded
         );
+        addShellRim(material, normal, identity, shaded);
         this.fillShaded(ctx, frame, x, y, scale, surface, alpha);
       }
     }

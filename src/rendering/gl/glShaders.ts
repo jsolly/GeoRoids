@@ -490,6 +490,7 @@ void main() {
   resolveSurface(v_material, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z,
                  base, gloss, emissive);
   vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_look.y, emissive);
+  color += shellRim(v_material, normalize(v_normal), v_identity.rgb);
   color += burstLight(v_world, normalize(v_normal), 0.0) * (base + 0.12);
   // The outline fades out over its last pixel: phones draw without multisampling.
   float pixel = fwidth(v_edge);

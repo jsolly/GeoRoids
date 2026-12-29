@@ -37,7 +37,6 @@ import { hudLayoutForCanvas } from './hud/hudLayout';
 import { localHit } from './localHit';
 import { flightZoom, scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
-import { drawRolyPolys } from './rolyPolyRenderer';
 import { SceneBuilder, type SceneInputs } from './scene/sceneBuilder';
 import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
@@ -217,7 +216,6 @@ function drawWorldLayers(
 
   drawContourBridges(currShip.position);
   drawWorldRemains(currShip.position);
-  drawRolyPolys(currShip.position);
   drawTerrainSpiders(currShip.position, currPlayer.id, currShip.health > 0 && !currShip.exploding);
 
   drawRoidsRelative(currShip, roids);

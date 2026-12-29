@@ -1,7 +1,7 @@
 /**
  * Fills one `SceneFrame` from live game state: the void floor (stars, contour
  * lines, the world boundary), faceted rocks, crew hulls, Earth-observation
- * hardware, loot, furnaces, spiders, shots and tow cables, plus closed-form
+ * hardware, loot, furnaces, spiders, roly-polys, shots and tow cables, plus closed-form
  * particle bursts. Both backends paint exactly this list. Work stays local: only
  * entities inside the padded view are emitted, and contour and star candidates
  * come from the existing patch-local queries.
@@ -80,6 +80,7 @@ import { hashId, rollTurn } from './rockBodies';
 import { RockEffects, SMOKE, SPARK } from './rockEffects';
 import { rockForms } from './rockForms';
 import { mineralLook, rockMineralId } from './rockMinerals';
+import { emitRolyPolys } from './rolyPolyScene';
 import {
   pushBurstLight,
   pushFloorLight,
@@ -588,6 +589,7 @@ export class SceneBuilder {
     const flames = Math.floor(this.flameCarry);
     this.flameCarry -= flames;
     emitFurnaces(frame, inputs.nowMs, flames, this.randomSource);
+    emitRolyPolys(frame, inputs.nowMs, inputs.dtMs, this.still);
     emitTerrainSpiders(frame);
     this.loot(frame, inputs.loot, inputs.nowMs);
     this.pickups(frame, inputs.pickups);

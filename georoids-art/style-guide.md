@@ -128,6 +128,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Town Square | `#55647A` on `#111C2B`, channels `#FF6B1A`, dock lamps `#1FEBDB` | Docking station: a bowl of dark plates round the hearth, molten channels and docking arms; the same teal lamps mark a dark lot's kerb |
 | EO satellites | `#C4B5FD` | The six lilac Earth-observation pickups |
 | Tow cable | `#E8D5A3`, tip `#FDE68A` | Hauler tow cable and latch |
+| Roly-poly | `#93C99B` | The sage shell of harmless wildlife, matte and never emissive |
 | Loot | `#E8D5A3` | Shard and salvage pickups |
 | Surge | `#7DD3FC` | Surge rock halo and its released ring |
 | HUD | `#E2E8F0`, muted `#64748B` | HUD text and secondary marks |
@@ -458,6 +459,14 @@ rings, rubble scatters.
 - **Creatures.** Spiders, belt crawlers and roly-polys are lit, faceted bodies.
   Spider and roly-poly legs stay thin lines, crawler eyes are red emissive
   points, and a curled roly-poly is a lit, ridged shell.
+- **Roly-polys** are calm, harmless wildlife, quieter than any ship, ore or hazard: no part of one
+  emits light. Seven plates of sage armour overlap from a small head with two feelers to the tail,
+  each with a worn pale edge and a dark gap under it, and the side away from the key wears a thin
+  rim. All its motion is ground covered: a foot that is down stays put while the body passes over
+  it, and a ball turns by exactly as far as it rolls, along its way, never sliding or spinning on
+  the spot. It shuts in a quarter of a second, legs drawn in and back swelling to fill its hit
+  circle, and opens in under half, rocking level first. Under reduced motion it changes pose at
+  once, its feet still and its shell unturned (`rolyPolyMesh.ts`, `rolyPolyScene.ts`).
 
 See [cooperative ships](cooperative-ships.md) for kit roles and
 [EO satellites](eo-satellites/roster-and-briefs.md) for the hardware briefs.

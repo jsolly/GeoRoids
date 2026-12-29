@@ -1808,3 +1808,43 @@ Three things stand between this and a pass. **First merge `gauntlet/aaa-2-5d`.**
 
 *Check:* step through the first hit on the colossal ice frame by frame, and the two fire clips side by side.
 Timing on a Mac with three pilots and many breaks at once is being done by the join.
+
+## The title after its round 11 (2026-12-29)
+
+Wow 8 (was 7.6); won 10 of 12. Every still but the cockpit won, and the arrival won. The two losses are the
+**pilot** and the **ignition clip**, both to CYGNI. The ship, the pads, the picker and the logo are done:
+leave them alone apart from the small list at the end.
+
+1. **Let us see the engine light. This is the round.** Today the cut lands on bells at full burn and the first
+   frame is the peak. In order, on the same cut:
+   - 0 to 0.25 s: dark bells, in the silence the sound already leaves. Hull lit only by the deck and forge.
+   - 0.25 s: a coal-red glow catches deep in the main bell; the side bells follow a tenth later.
+   - about 0.4 s: it snaps white-hot. Light floods hull, deck and partner; the existing sound hit lands here.
+   - then a fat, turbulent plume, at least the bell's own width, slams the pad and rolls smoke out past the lens.
+   - The camera takes one hard shove. From here the ship **shrinks every frame**: no hover, no hang.
+   *Limits:* white fills at most a sixth of the frame; teal stays teal away from the bells; the whole launch
+   grows by at most 0.3 s. The Hauler and the phone get the same beats.
+2. **A person in the cockpit.** Round 10's painted faces read as dolls and round 11's mirror reads as blank.
+   Go between them: a smoked visor with the panel's reflection on its lower half, and behind the upper half a
+   modelled brow, nose and eyes, mostly in shade, lit from below by the panel. One clear act drives the cut:
+   the hand shoves the throttle and **that** lights the engine. *Limit:* if the face looks like a doll at
+   1600 px wide, keep the mirror, turn the head farther and let the act carry it. Show which you chose and why.
+3. **The cloud must feel like the fastest part.** Three layers of bank with lit edges; wisps that streak past
+   the lens in front of the ship; the engine lights the cloud from inside; a rock whips past the lens once,
+   blurred. The sound piece has been asked for a wind bed with a rising line there.
+4. **Touch down as the same ship.** Between 8.15 and 8.6 s the worn, lit hull fades to a paler, flatter one. The
+   ships' round 15 (fedbe8a3) gives play a sculpted, worn hull: merge it, then match light side, value and size
+   on the swap frame, and hide the swap inside the landing flash.
+5. **The dust becomes a black hole.** At 8.8 s a soft black disc covers the floor round the ship. Find what draws
+   it (dust, contact shade or the floor's own dimming) and fix the cause: dust is lit, thins out, and is never
+   darker than the ground under it.
+6. **Small list:** no empty beat in a ship swap, a visible thud on the pad, the arriving ship clear of the
+   "Drag to turn" chip; on phones the partner stands smaller and farther back, and the dark box behind the
+   tagline goes; the Hauler's connector boxes get a second level of detail and some bounce light.
+7. **Reduced motion:** with the system setting on, "Launching..." sat dimmed for over 5 s with ghosted cards.
+   The machine was crowded, so measure it alone first. If it is ours, enter play at once.
+
+*Not yours:* the title-start branch (f19bb860, in review) changes when the stage and cards are built. If it is
+approved before you finish, merge it by the notes in its report; its launch waits up to 4 s for the stage.
+
+Keep: 29 bytes over 3 MiB of meshes is the ceiling. Make room before you add the face.

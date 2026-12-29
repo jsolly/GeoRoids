@@ -209,7 +209,7 @@ const HANGAR_MOTION = {
   /** A drive's bell, in radii of the light in its throat. */
   bellWide: 2.6,
   /** The last seat drops the hull on its struts this far and this fast; it comes back once, this much past. */
-  strutDrop: 0.055,
+  strutDrop: 0.09,
   strutDropMs: 60,
   strutRiseMs: 170,
   strutSettleMs: 210,

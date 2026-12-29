@@ -12,11 +12,11 @@ import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position, Velocity } from '../../../shared-types';
 import { CRUISE } from './floorSurge';
-import { underTownSquare } from './furnaceScene';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { pushRibbonCurve, type RibbonKnot, ribbonKnot, type SceneFrame } from './sceneFrame';
 import type { Rgb } from './shading';
 import { streamlineColor } from './streamlines';
+import { underTownSquare } from './townFootprint';
 
 const STREAK = {
   /** The lines that carry one, in levels from the hull's own: hairlines lie at the halves. */
@@ -81,7 +81,7 @@ function setPace(cruise: number, riding: number): void {
   }
 }
 
-const knots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
+const knots: [RibbonKnot, RibbonKnot] = [ribbonKnot(1), ribbonKnot(1)];
 
 export class RailStreaks {
   private readonly rail = new LockedRail();

@@ -21,6 +21,7 @@ import {
   FLOOR_LIGHT,
   FLOOR_LIGHT_ROW,
   type FloorLightSample,
+  farCalmAt,
   floorLightAt,
   inkKeyShade,
   keptInk,
@@ -84,7 +85,7 @@ const GLOW_FALLOFF = [0, 0.25, 0.5, 0.75, 1].map(
 
 const corner1: [number, number, number, number] = [0, 0, 0, 0];
 const corner2: [number, number, number, number] = [0, 0, 0, 0];
-const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0] };
+const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0], shine: 0 };
 const shaded: Rgb = [0, 0, 0];
 const burst: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
@@ -316,7 +317,8 @@ export class CanvasSceneRenderer {
       const x = rows[o] as number;
       const y = rows[o + 1] as number;
       const reach = rows[o + 2] as number;
-      const strength = (rows[o + 3] as number) * FLOOR_LIGHT.groundGlow * GROUND_SHOWS;
+      const strength =
+        (rows[o + 3] as number) * (rows[o + 9] as number) * FLOOR_LIGHT.groundGlow * GROUND_SHOWS;
       const glow = ctx.createRadialGradient(x, y, 0, x, y, reach);
       for (const [at, share] of GROUND_FALLOFF) {
         glow.addColorStop(
@@ -515,7 +517,7 @@ export class CanvasSceneRenderer {
           }
           lightInk.alpha = Math.min(1, lightInk.alpha * (1 + FLOOR_SURGE.inkGain * swell));
         }
-        lightInk.alpha *= kept * crowd;
+        lightInk.alpha *= kept * crowd * farCalmAt(frame.calm, x, y);
         const [r, g, b] = lightInk.color;
         const { ax, ay, bx, by } = segment;
         lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
@@ -797,7 +799,7 @@ export class CanvasSceneRenderer {
     // Painter's order by draw height, like the GL depth test: lower bodies first.
     for (let i = 0; i < frame.meshCount; i++) {
       const o = i * MESH_ROW;
-      if ((d[o + 16] as number) < 0 !== grounded) {
+      if ((d[o + 7] as number) < 0 !== grounded) {
         continue;
       }
       const x = d[o] as number;
@@ -873,7 +875,7 @@ export class CanvasSceneRenderer {
       );
       for (let c = 0; c < 3; c++) {
         shaded[c] =
-          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) + 0.12);
+          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) + look.shine);
       }
     }
     const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);

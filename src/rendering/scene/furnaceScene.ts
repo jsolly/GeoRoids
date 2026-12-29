@@ -1,17 +1,13 @@
 /**
- * Furnaces, Town Square and their orange conduits as scene rows: lit hearth
- * models, the docking deck and arms, the stone kerbs of their intakes, a golden
- * fire roaring off each grate, and the pipelines (with their running
- * embers and delivery pulses) back to Town Square. Work stays local: only
- * furnaces, foundations and pipe segments near the view are emitted.
+ * Furnaces and Town Square as scene rows: lit hearth models, the docking deck and arms, the stone
+ * kerbs of their intakes, and a golden fire roaring off each grate. `conduits.ts` draws the pipes
+ * between them. Work stays local: only furnaces and foundations near the view are emitted.
  */
 
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import {
   CIVIC_LOTS,
   DOCK_ARM,
-  pipeHopToParent,
-  pipeToTownSquare,
   TOWN_DECK_RADIUS,
   TOWN_HEARTH,
   townDockArms,
@@ -20,17 +16,15 @@ import { sampleHeight } from '../../../shared/heightfield';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position } from '../../../shared-types';
 import { PALETTE } from '../../constants';
-import { activeFurnacePipePulses, furnacePipeFrame } from '../../fx/furnacePipePulse';
 import { getSettlement, getWorldExploration, worldFurnaces } from '../../network/worldExploration';
 import { payoutMoment } from '../payoutMoment';
+import { emitConduits } from './conduits';
 import { FLOOR_LIGHT } from './floorLook';
 import { meshAtlas } from './meshes';
 import { PARTICLE_KIND } from './particles';
 import {
-  type LineLook,
   pushBurstLight,
   pushFloorLight,
-  pushLine,
   pushMesh,
   pushRibbonSegment,
   type RibbonKnot,
@@ -39,10 +33,7 @@ import {
 } from './sceneFrame';
 import { hexToRgb, type Rgb } from './shading';
 
-const CONDUIT_GLOW = hexToRgb('#FB923C');
-const CONDUIT_CORE = hexToRgb(PALETTE.LASER_LOCAL);
 const EMBER_A = hexToRgb(PALETTE.LASER_LOCAL);
-const EMBER_B = hexToRgb(PALETTE.LOOT);
 const FURNACE_LOOK = {
   identity: hexToRgb('#FB923C'),
   gloss: 0.5,
@@ -95,12 +86,11 @@ const DECK_LOOK = {
 /** The hearth model's drawn radius as a share of the furnace intake radius. */
 const HEARTH_SHARE = 0.42;
 /**
- * A docking arm: `half` is half the breadth its sleeve covers. `lamp` is the teal its dock throws
+ * A docking arm: `lamp` is the teal its dock throws
  * on the floor, `moored` how far off the deck the tenders lie and `pod` their size, all in intake
  * radii.
  */
 const ARM = {
-  half: 0.28,
   lamp: { reach: 1.1, intensity: 0.75 },
   moored: 0.4,
   pod: 0.24,
@@ -112,9 +102,6 @@ const DARK_LOT_GLOW = 0.45;
 const MOUTH_DROP = 0.32;
 /** The draft may surge most of the way up the intake, never past its ring (in radii above centre). */
 const FLAME_APEX = 0.97;
-/** World units between embers riding a lit conduit, and their speed share. */
-const EMBER_SPACING = 28;
-const EMBER_SPEED = 0.85;
 
 /**
  * A blast-furnace draft: a column of gold roaring up the intake inside an orange edge, two licks
@@ -219,33 +206,6 @@ function flameReach(radius: number, heightScale: number, roar: number): number {
   return Math.min(radius * heightScale * roar, radius * (MOUTH_DROP + FLAME_APEX));
 }
 
-const conduitGlow: LineLook = {
-  color: CONDUIT_GLOW,
-  halfWidth: 2.2,
-  glow: 7,
-  alpha: 0.42,
-  occlusion: 0.4,
-};
-const conduitCore: LineLook = {
-  color: CONDUIT_CORE,
-  halfWidth: 0.7,
-  glow: 0,
-  alpha: 0.5,
-  occlusion: 0.3,
-};
-const emberLook: LineLook = { color: EMBER_A, halfWidth: 1.8, glow: 6, alpha: 0.8, occlusion: 0 };
-const pulseLook: LineLook = {
-  color: CONDUIT_CORE,
-  halfWidth: 1.6,
-  glow: 10,
-  alpha: 1,
-  occlusion: 0,
-};
-const segmentStart = { x: 0, y: 0 };
-const segmentEnd = { x: 0, y: 0 };
-const ember = { x: 0, y: 0 };
-const frontierSegments = new Set<string>();
-
 type FurnaceSceneRandom = () => number;
 
 /** How far Town Square and the light of its fire's own deck reach from the middle. */
@@ -329,11 +289,13 @@ export function emitHearth(
     color: near.color,
     reach: lit * near.reach,
     intensity: burning * near.intensity,
+    pool: FLOOR_LIGHT.hearth.pool,
   });
   pushFloorLight(frame, x, y, {
     color: far.color,
     reach: lit * far.reach,
     intensity: burning * far.intensity,
+    pool: FLOOR_LIGHT.hearth.pool,
   });
   pushBurstLight(
     frame,
@@ -449,25 +411,6 @@ function emitFlames(
   }
 }
 
-/** Whether Town Square's deck or one of its arms lies over the floor at a point. */
-export function underTownSquare(x: number, y: number): boolean {
-  const { position, radius } = TOWN_HEARTH;
-  const dx = x - position.x;
-  const dy = y - position.y;
-  const out = Math.hypot(dx, dy);
-  const deck = TOWN_DECK_RADIUS * Math.cos(Math.PI / 8);
-  if (out < deck) {
-    return true;
-  }
-  const { count: arms, modules } = townDockArms(getSettlement().level);
-  if (out > deck + DOCK_ARM.length * modules) {
-    return false;
-  }
-  const between = (Math.PI * 2) / arms;
-  const off = Math.atan2(dy, dx);
-  return Math.abs(Math.sin(off - Math.round(off / between) * between)) * out < radius * ARM.half;
-}
-
 /** The octagonal deck, its docking arms (more as the settlement grows) and the tenders moored between them. */
 function emitTownSquare(
   frame: SceneFrame,
@@ -541,219 +484,4 @@ function emitFoundations(frame: SceneFrame, center: Position, reach: number): vo
       emitKerb(frame, lot.position.x, lot.position.y, lot.radius, DARK_LOT_GLOW);
     }
   }
-}
-
-function hearthRadiusAt(point: Position): number {
-  if (point.x === TOWN_HEARTH.position.x && point.y === TOWN_HEARTH.position.y) {
-    return TOWN_HEARTH.radius;
-  }
-  for (const lot of CIVIC_LOTS) {
-    if (lot.position.x === point.x && lot.position.y === point.y) {
-      return lot.radius;
-    }
-  }
-  return 0;
-}
-
-/**
- * Write the part of segment a→b outside both end hearths into `segmentStart`/`segmentEnd`.
- * Returns false when nothing of it is left, so a pipe meets each rim and never crosses a hearth.
- */
-function trimToRims(a: Position, b: Position, trimA: number, trimB: number): boolean {
-  const length = Math.hypot(b.x - a.x, b.y - a.y);
-  if (length <= trimA + trimB) {
-    return false;
-  }
-  const ux = (b.x - a.x) / length;
-  const uy = (b.y - a.y) / length;
-  segmentStart.x = a.x + ux * trimA;
-  segmentStart.y = a.y + uy * trimA;
-  segmentEnd.x = b.x - ux * trimB;
-  segmentEnd.y = b.y - uy * trimB;
-  return true;
-}
-
-function segmentNear(center: Position, a: Position, b: Position, reach: number): boolean {
-  const abx = b.x - a.x;
-  const aby = b.y - a.y;
-  const lengthSquared = abx * abx + aby * aby;
-  const t =
-    lengthSquared === 0
-      ? 0
-      : Math.max(0, Math.min(1, ((center.x - a.x) * abx + (center.y - a.y) * aby) / lengthSquared));
-  const dx = center.x - (a.x + abx * t);
-  const dy = center.y - (a.y + aby * t);
-  return dx * dx + dy * dy <= reach * reach;
-}
-
-/** One lit conduit run: a glowing orange pipe with a hot core and embers riding it. */
-function emitConduit(
-  frame: SceneFrame,
-  points: readonly Position[],
-  nowMs: number,
-  center: Position,
-  reach: number
-): void {
-  const last = points.length - 1;
-  let travelled = 0;
-  for (let i = 1; i <= last; i++) {
-    const a = points[i - 1] as Position;
-    const b = points[i] as Position;
-    const span = Math.hypot(b.x - a.x, b.y - a.y);
-    const startTravel = travelled;
-    travelled += span;
-    if (!segmentNear(center, a, b, reach)) {
-      continue;
-    }
-    const trimA = i === 1 ? hearthRadiusAt(a) : 0;
-    const trimB = i === last ? hearthRadiusAt(b) : 0;
-    if (!trimToRims(a, b, trimA, trimB)) {
-      continue;
-    }
-    pushLine(
-      frame,
-      'floor',
-      segmentStart.x,
-      segmentStart.y,
-      segmentEnd.x,
-      segmentEnd.y,
-      conduitGlow
-    );
-    pushLine(
-      frame,
-      'floor',
-      segmentStart.x,
-      segmentStart.y,
-      segmentEnd.x,
-      segmentEnd.y,
-      conduitCore
-    );
-    // Embers march from the furnace toward Town Square along the whole run.
-    const phase = ((nowMs / 1000) * EMBER_SPACING * EMBER_SPEED) % EMBER_SPACING;
-    const first = Math.ceil((startTravel + trimA - phase) / EMBER_SPACING);
-    for (let k = first; k * EMBER_SPACING + phase <= travelled - trimB; k++) {
-      const along = k * EMBER_SPACING + phase - startTravel;
-      const t = span > 0 ? along / span : 0;
-      ember.x = a.x + (b.x - a.x) * t;
-      ember.y = a.y + (b.y - a.y) * t;
-      if (!frame.isVisible(ember.x, ember.y, 4)) {
-        continue;
-      }
-      emberLook.color = k % 2 === 0 ? EMBER_A : EMBER_B;
-      pushLine(frame, 'floor', ember.x, ember.y, ember.x, ember.y, emberLook);
-    }
-  }
-}
-
-/** Lit furnaces' pipelines back to Town Square, plus any delivery light racing along one. */
-function emitConduits(frame: SceneFrame, center: Position, reach: number, nowMs: number): void {
-  for (const lot of CIVIC_LOTS) {
-    if (!worldFurnaces.isLit(lot.id)) {
-      continue;
-    }
-    const hop = pipeHopToParent(lot.id);
-    if (hop.length >= 2) {
-      emitConduit(frame, hop, nowMs, center, reach);
-    }
-  }
-  // Frontier routes span tens of thousands of units and share their trunk: only
-  // segments near the view emit, each shared segment once.
-  frontierSegments.clear();
-  for (const site of worldFurnaces.frontierHearths()) {
-    const route = pipeToTownSquare(site.id);
-    for (let i = 1; i < route.length; i++) {
-      const a = route[i - 1] as Position;
-      const b = route[i] as Position;
-      if (!segmentNear(center, a, b, reach)) {
-        continue;
-      }
-      const key =
-        a.x < b.x || (a.x === b.x && a.y < b.y)
-          ? `${a.x},${a.y}:${b.x},${b.y}`
-          : `${b.x},${b.y}:${a.x},${a.y}`;
-      if (frontierSegments.has(key)) {
-        continue;
-      }
-      frontierSegments.add(key);
-      const trimA = i === 1 ? site.radius : hearthRadiusAt(a);
-      const trimB = hearthRadiusAt(b);
-      if (
-        !clipToReach(a, b, center, reach) ||
-        !trimToRims(segmentStart, segmentEnd, trimA, trimB)
-      ) {
-        continue;
-      }
-      pushLine(
-        frame,
-        'floor',
-        segmentStart.x,
-        segmentStart.y,
-        segmentEnd.x,
-        segmentEnd.y,
-        conduitGlow
-      );
-      pushLine(
-        frame,
-        'floor',
-        segmentStart.x,
-        segmentStart.y,
-        segmentEnd.x,
-        segmentEnd.y,
-        conduitCore
-      );
-    }
-  }
-  // A delivery lights its whole run back to Town Square; like the standing
-  // trail it stops at every hearth rim it passes, and its head hides inside one.
-  for (const pulse of activeFurnacePipePulses(nowMs)) {
-    const lit = furnacePipeFrame(pulse, nowMs);
-    if (!lit) {
-      continue;
-    }
-    pulseLook.alpha = lit.alpha;
-    for (let i = 1; i < pulse.points.length; i++) {
-      const a = pulse.points[i - 1] as Position;
-      const b = pulse.points[i] as Position;
-      if (
-        segmentNear(center, a, b, reach) &&
-        trimToRims(a, b, hearthRadiusAt(a), hearthRadiusAt(b))
-      ) {
-        pushLine(
-          frame,
-          'floor',
-          segmentStart.x,
-          segmentStart.y,
-          segmentEnd.x,
-          segmentEnd.y,
-          pulseLook
-        );
-      }
-    }
-    if (frame.isVisible(lit.head.x, lit.head.y, 8) && !insideHearth(lit.head, pulse.points)) {
-      pulseLook.halfWidth = 5;
-      pushLine(frame, 'floor', lit.head.x, lit.head.y, lit.head.x, lit.head.y, pulseLook);
-      pulseLook.halfWidth = 1.6;
-    }
-  }
-}
-
-function insideHearth(point: Position, run: readonly Position[]): boolean {
-  for (const stop of run) {
-    const radius = hearthRadiusAt(stop);
-    if (radius > 0 && Math.hypot(point.x - stop.x, point.y - stop.y) < radius) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Clip an axis-aligned frontier segment to the square of half-size `reach` around `center`. */
-function clipToReach(a: Position, b: Position, center: Position, reach: number): boolean {
-  const clampX = (value: number) => Math.max(center.x - reach, Math.min(center.x + reach, value));
-  const clampY = (value: number) => Math.max(center.y - reach, Math.min(center.y + reach, value));
-  segmentStart.x = clampX(a.x);
-  segmentStart.y = clampY(a.y);
-  segmentEnd.x = clampX(b.x);
-  segmentEnd.y = clampY(b.y);
-  return segmentStart.x !== segmentEnd.x || segmentStart.y !== segmentEnd.y;
 }

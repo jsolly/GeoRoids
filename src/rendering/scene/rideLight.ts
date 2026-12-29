@@ -1,18 +1,12 @@
 /**
  * The light a ride throws off its rail, drawn as ribbons so both backends show the same: the comets
- * racing up it, the core that burns white round a tight bend, and the streaks a hull lets fly when it lets the rail go.
+ * racing up it, the core that burns white round a tight bend, and the ring that opens when a hull lets the rail go.
  * What the ride does to the ground itself is `RideSurge` (`floorSurge.ts`).
  */
 
 import { CONTOUR_LOCK_LOOK } from './floorLook';
 import type { LockedRail, RailPoint } from './lockedRail';
-import {
-  pushRibbonCurve,
-  pushRibbonSegment,
-  type RibbonKnot,
-  ribbonKnot,
-  type SceneFrame,
-} from './sceneFrame';
+import { pushRibbonCurve, type RibbonKnot, ribbonKnot, type SceneFrame } from './sceneFrame';
 import type { Rgb } from './shading';
 
 /** Distances are world units along the rail; `from` and `full` are turn radii. */
@@ -37,7 +31,7 @@ const bendY = new Float64Array(BEND_POINTS);
 const bendTx = new Float64Array(BEND_POINTS);
 const bendTy = new Float64Array(BEND_POINTS);
 const point: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
-const knots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
+const knots: [RibbonKnot, RibbonKnot] = [ribbonKnot(1), ribbonKnot(1)];
 
 /** 0..1: how tight a turn of `angle` (radians) over `length` world units is. */
 function tightness(angle: number, length: number): number {
@@ -109,11 +103,54 @@ const NEEDLE = {
   length: 150,
   point: 26,
   pieces: 7,
+  step: 24,
   halfWidth: 5.4,
   ahead: 1100,
   cools: 620,
   behind: 420,
 } as const;
+
+/**
+ * One needle of light lying on `rail`, its point `head` along it from where the rail was located and
+ * the rest `length` behind that, following its curves. `way` is the way it points, and `heat` (0..1)
+ * how white it burns.
+ */
+export function emitNeedle(
+  frame: SceneFrame,
+  rail: LockedRail,
+  way: number,
+  head: number,
+  length: number,
+  halfWidth: number,
+  alpha: number,
+  heat: number,
+  color: Readonly<Rgb>
+): void {
+  const pieces = Math.max(NEEDLE.pieces, Math.ceil(length / NEEDLE.step));
+  let [from, to] = knots;
+  for (let n = 0; n <= pieces; n++) {
+    const t = n / pieces;
+    if (!rail.pointAt((head - length * (1 - t)) * way, point)) {
+      break;
+    }
+    // Drawn out behind, fullest near the head and pointed at it.
+    const full = t < 0.8 ? (t / 0.8) ** 1.5 : Math.sqrt(1 - (t - 0.8) / 0.2);
+    to.x = point.x;
+    to.y = point.y;
+    to.nx = -point.ty * way;
+    to.ny = point.tx * way;
+    to.halfWidth = halfWidth * (0.2 + 0.8 * full);
+    to.heat = full * heat;
+    to.alpha = alpha * full;
+    to.r = color[0];
+    to.g = color[1];
+    to.b = color[2];
+    if (n > 0) {
+      pushRibbonCurve(frame, from, to);
+    }
+    [from, to] = [to, from];
+  }
+}
 
 /** Draws the needles of comets that have run `at` world units past the hull, `strength` strong. */
 export function emitComets(
@@ -136,117 +173,40 @@ export function emitComets(
     }
     // White-hot near the hull and cooling to the rail's teal far off, where white would grey at the screen's edge.
     const heat = Math.max(0, 1 - off / NEEDLE.cools);
-    let [from, to] = knots;
-    for (let n = 0; n <= NEEDLE.pieces; n++) {
-      const t = n / NEEDLE.pieces;
-      if (!rail.pointAt((head - NEEDLE.length * (1 - t)) * way, point)) {
-        break;
-      }
-      // Drawn out behind, fullest near the head and pointed at it.
-      const full = t < 0.8 ? (t / 0.8) ** 1.5 : Math.sqrt(1 - (t - 0.8) / 0.2);
-      to.x = point.x;
-      to.y = point.y;
-      to.nx = -point.ty * way;
-      to.ny = point.tx * way;
-      to.halfWidth = NEEDLE.halfWidth * (0.2 + 0.8 * full) * (0.6 + 0.4 * shown);
-      to.heat = full * heat;
-      to.alpha = shown * full;
-      to.r = color[0];
-      to.g = color[1];
-      to.b = color[2];
-      if (n > 0) {
-        pushRibbonCurve(frame, from, to);
-      }
-      [from, to] = [to, from];
-    }
+    const wide = NEEDLE.halfWidth * (0.6 + 0.4 * shown);
+    emitNeedle(frame, rail, way, head, NEEDLE.length, wide, shown, heat, color);
   }
 }
 
-/** The streaks a hull lets fly the way it leaves its rail; lengths are world units. */
-const FLING = {
-  seconds: 0.62,
-  streaks: 13,
-  /** How far to either side of the exit they fan (radians), and how far off the hull's middle they start. */
-  fan: 0.3,
-  abreast: 34,
-  /** How far the middle ones fly after the longest ride; the outer ones fly this share of it. */
-  reach: 520,
-  outer: 0.45,
-  halfWidth: 5,
-  alpha: 1,
-  pieces: 6,
-} as const;
+/** The ring that opens round a hull as it lets its rail go: how finely it is cut, and how white it burns. */
+const RING = { pieces: 48, heat: 0.7 } as const;
 
-/** One hull's leaving of a rail: where, which way (unit), when and how hard (0..1). */
-export interface Fling {
-  x: number;
-  y: number;
-  ux: number;
-  uy: number;
-  at: number;
-  power: number;
-}
-
-/** A fixed spread of numbers in 0..1, one for each streak and use, so a burst is never a comb. */
-function scatter(n: number, use: number): number {
-  const value = Math.sin(n * 12.9898 + use * 78.233) * 43758.5453;
-  return value - Math.floor(value);
-}
-
-/** Streaks burst out of the hull toward the exit, stretch, and are drawn after their own tips. */
-export function emitFling(frame: SceneFrame, fling: Readonly<Fling>, color: Readonly<Rgb>): void {
-  const since = (frame.time - fling.at) / FLING.seconds;
-  if (!(since >= 0 && since < 1) || fling.power <= 0) {
-    return;
-  }
-  const { x, y, ux, uy, power } = fling;
-  const count = Math.round(FLING.streaks * (0.4 + 0.6 * power));
-  for (let i = 0; i < count; i++) {
-    const side = (2 * (i + 0.5)) / count - 1;
-    const wait = 0.12 * scatter(i, 1);
-    const age = (since - wait) / (1 - wait);
-    if (age <= 0) {
-      continue;
+/** A ring of light lying on the ground round (`x`, `y`). */
+export function emitLightRing(
+  frame: SceneFrame,
+  x: number,
+  y: number,
+  radius: number,
+  halfWidth: number,
+  alpha: number,
+  color: Readonly<Rgb>
+): void {
+  let [from, to] = knots;
+  for (let n = 0; n <= RING.pieces; n++) {
+    const angle = (n / RING.pieces) * Math.PI * 2;
+    to.nx = Math.cos(angle);
+    to.ny = Math.sin(angle);
+    to.x = x + to.nx * radius;
+    to.y = y + to.ny * radius;
+    to.halfWidth = halfWidth;
+    to.heat = RING.heat * alpha;
+    to.alpha = alpha;
+    to.r = color[0];
+    to.g = color[1];
+    to.b = color[2];
+    if (n > 0) {
+      pushRibbonCurve(frame, from, to);
     }
-    const angle = side * FLING.fan * (0.6 + 0.4 * scatter(i, 2));
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const dx = ux * cos - uy * sin;
-    const dy = ux * sin + uy * cos;
-    const far =
-      FLING.reach *
-      power *
-      (1 - (1 - FLING.outer) * Math.abs(side)) *
-      (0.65 + 0.35 * scatter(i, 3));
-    const head = far * (1 - (1 - age) ** 2.6);
-    const tail = far * age ** 1.5 * 0.92;
-    if (head - tail < 2) {
-      continue;
-    }
-    const startX = x - uy * side * FLING.abreast;
-    const startY = y + ux * side * FLING.abreast;
-    const left = (1 - age) ** 0.8;
-    const wide = FLING.halfWidth * (0.45 + 0.55 * scatter(i, 4)) * (0.6 + 0.4 * power);
-    let [from, to] = knots;
-    for (let n = 0; n <= FLING.pieces; n++) {
-      const t = n / FLING.pieces;
-      const out = tail + (head - tail) * t;
-      to.x = startX + dx * out;
-      to.y = startY + dy * out;
-      to.nx = -dy;
-      to.ny = dx;
-      // A needle: fullest near its head, drawn out to nothing behind.
-      const full = t < 0.78 ? (t / 0.78) ** 1.4 : 1 - ((t - 0.78) / 0.22) ** 2;
-      to.halfWidth = wide * (0.15 + 0.85 * full);
-      to.heat = 0.9 * full * left;
-      to.alpha = FLING.alpha * full * left * (0.5 + 0.5 * power);
-      to.r = color[0];
-      to.g = color[1];
-      to.b = color[2];
-      if (n > 0) {
-        pushRibbonSegment(frame, from, to);
-      }
-      [from, to] = [to, from];
-    }
+    [from, to] = [to, from];
   }
 }

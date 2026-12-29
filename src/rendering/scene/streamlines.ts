@@ -369,8 +369,8 @@ export function streamlineColor(color: Readonly<Rgb>, cooled: number, out: Rgb):
   }
 }
 
-const knotA = ribbonKnot();
-const knotB = ribbonKnot();
+const knotA = ribbonKnot(1);
+const knotB = ribbonKnot(1);
 
 const wakePoint: WakePoint = {
   x: 0,

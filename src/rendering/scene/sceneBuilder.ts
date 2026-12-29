@@ -53,6 +53,8 @@ import {
   bodyShade,
   CONTOUR_LOCK_LOOK,
   crewFloorColor,
+  crowdOf,
+  FAR_CALM,
   FLOOR_LIGHT,
   floorReliefFor,
   idleRun,
@@ -75,8 +77,9 @@ import { LockedRail, type RailPoint } from './lockedRail';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { MeteorScene } from './meteorScene';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
+import { RailRelease } from './railRelease';
 import { RailStreaks } from './railStreaks';
-import { emitBendHeat, emitComets, emitFling, type Fling } from './rideLight';
+import { emitBendHeat, emitComets, emitLightRing } from './rideLight';
 import { hashId, rollTurn } from './rockBodies';
 import { RockEffects, SMOKE, SPARK } from './rockEffects';
 import { rockForms } from './rockForms';
@@ -166,8 +169,8 @@ const FIRE = hexToRgb('#FDBA74');
 /** What a furnace throws up as it takes a rock: the reward's gold, never the danger red. */
 const SWALLOW = hexToRgb('#FFB52E');
 const DANGER = hexToRgb(PALETTE.DANGER);
-/** The streaks of a rail let go: ice, as the light the ride held. */
-const FLING_LIGHT: Rgb = [0.42, 0.82, 1];
+/** The light of a rail let go: ice, as the ride held it. */
+const RELEASE_LIGHT: Rgb = [0.42, 0.82, 1];
 /** Sparks thrown off a ridden rail burn teal-white at the core; the lip's dust is pale rock. */
 const RAIL_CORE: Rgb = [0.9, 1.35, 1.3];
 const RAIL_DUST: Rgb = [0.34, 0.44, 0.52];
@@ -354,19 +357,18 @@ const LOCK_STRIKE = {
 } as const;
 
 /**
- * Letting go answers the lock at up to `share` of its flash, and a flare leaves the nose: a spear of light
- * this wide that springs `reach` world units out ahead in `seconds` and is drawn after its own tip.
+ * Letting go flashes on the hull at up to `share` of the lock's strike and opens one ring of light on
+ * the ground where it happened: for how long, from how far out to how far (world units), and its line.
  */
 const LET_GO = {
-  share: 1,
-  seconds: 0.36,
-  reach: 190,
-  halfWidth: 9,
-  heat: 0.85,
+  share: 0.8,
+  floor: 0.9,
+  seconds: 0.42,
+  from: 22,
+  to: 150,
+  halfWidth: 7,
   alpha: 0.95,
-  knots: 6,
 } as const;
-const flareKnots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
 const jawKnots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
 
 /**
@@ -432,17 +434,12 @@ export class SceneBuilder {
   /** Where the camera was last frame, for the star dust's speed streak. */
   /** The local pilot's hold on the contours: a new lock pulses, a released or broken one fades. */
   private ride = new RideSurge();
-  /** Every partner's, by pilot. */
-  private readonly partnerRides = new Map<string, RideSurge>();
+  /** Every partner's, by pilot, with the light of a rail they let go. */
+  private readonly partnerRides = new Map<string, { ride: RideSurge; release: RailRelease }>();
   private readonly partnerRail = new LockedRail();
-  private readonly fling: Fling = {
-    x: 0,
-    y: 0,
-    ux: 1,
-    uy: 0,
-    at: Number.NEGATIVE_INFINITY,
-    power: 0,
-  };
+  /** The light of the local pilot's rail let go, and where that happened. */
+  private readonly release = new RailRelease();
+  private readonly letGoAt: Position = { x: 0, y: 0 };
   private readonly lockedRail = new LockedRail();
   private readonly railPoint: RailPoint = { x: 0, y: 0, tx: 1, ty: 0 };
   private grindCarry = 0;
@@ -606,8 +603,31 @@ export class SceneBuilder {
     this.meteorScene.burst(frame);
     this.shots(frame, inputs.players);
     this.bursts(frame);
+    this.calmFar(frame, inputs);
     this.rockEffects.shineLights(frame, inputs.nowMs);
     return events;
+  }
+
+  /** Notes how crowded the view's floor has become, and from whom its far lines step back. */
+  private calmFar(frame: SceneFrame, inputs: SceneInputs): void {
+    const { calm } = frame;
+    calm.count = 0;
+    calm.zoom = frame.view.zoom;
+    for (const { ship } of inputs.players) {
+      const { x, y } = ship.position;
+      if (
+        calm.count < FAR_CALM.ships &&
+        !ship.exploding &&
+        frame.isVisible(x, y, FAR_CALM.far / calm.zoom)
+      ) {
+        calm.ships[calm.count * 2] = x;
+        calm.ships[calm.count * 2 + 1] = y;
+        calm.count += 1;
+      }
+    }
+    // A rock drifting into view must not make the floor flicker.
+    const step = Math.min(1, (inputs.dtMs / 1000) * FAR_CALM.follow);
+    calm.crowd += (crowdOf(frame.floorLightCount) - calm.crowd) * step;
   }
 
   private floor(frame: SceneFrame, inputs: SceneInputs): void {
@@ -768,15 +788,10 @@ export class SceneBuilder {
       this.lockSparks(frame, ship.position, look.block.color, look.burst.breakSpeed);
     } else if (step.released) {
       this.recoil(ship, RIDE_LIGHT, ride.payoff);
-      this.flingFrom(ship, time, ride.payoff);
-      const { slingSpeed, sparkSpeed } = look.burst;
-      this.lockSparks(
-        frame,
-        ship.position,
-        CREW_LOOK.local.identity,
-        (slingSpeed / sparkSpeed) * (0.4 + 0.6 * ride.payoff),
-        out.way
-      );
+      this.letGoAt.x = ship.position.x;
+      this.letGoAt.y = ship.position.y;
+      ride.leave(rail, ship.velocity);
+      this.release.begin(frame, rail, ride.level, out.way, ship.velocity);
     }
     if (ride.locked) {
       this.grindRail(frame, ship, out.way, dtMs / 1000);
@@ -787,9 +802,9 @@ export class SceneBuilder {
         emitComets(frame, rail, out.way, out.flowAt, running, CREW_LOOK.local.identity);
       }
     } else if (!ride.broke) {
-      this.releaseFlare(frame, ship, (time - ride.endedAt) / LET_GO.seconds, ride.payoff);
-      if (!this.still) {
-        emitFling(frame, this.fling, FLING_LIGHT);
+      this.releaseRing(frame, ship, (time - ride.endedAt) / LET_GO.seconds, ride.payoff);
+      if (!this.still && out.level === ride.level) {
+        this.release.emit(frame, rail, out.way, ended, ride.payoff, RELEASE_LIGHT);
       }
     }
   }
@@ -812,62 +827,25 @@ export class SceneBuilder {
     this.strikes.add('release', ship.position, 0, strength, color);
   }
 
-  /** Remembers where, which way and how hard the pilot left the rail, for the streaks thrown there. */
-  private flingFrom(ship: Ship, time: number, power: number): void {
-    const { x, y } = ship.velocity;
-    const speed = Math.hypot(x, y);
-    const { fling } = this;
-    fling.x = ship.position.x;
-    fling.y = ship.position.y;
-    fling.ux = speed > 0.1 ? x / speed : Math.cos(ship.angle);
-    fling.uy = speed > 0.1 ? y / speed : -Math.sin(ship.angle);
-    fling.at = time;
-    fling.power = power;
-  }
-
-  /** The flare off the nose of a hull that let its rail go, `age` 0..1 of it gone, with its flash. */
-  private releaseFlare(frame: SceneFrame, ship: Ship, age: number, power: number): void {
+  /** What a hull leaves where it let its rail go, `age` 0..1 of it gone: a flash on it and a ring that opens. */
+  private releaseRing(frame: SceneFrame, ship: Ship, age: number, power: number): void {
     if (!(age >= 0 && age < 1) || ship.exploding) {
       return;
     }
-    const { halfWidth, heat, alpha, knots } = LET_GO;
-    const share = LET_GO.share * power;
-    const reach = LET_GO.reach * power;
-    const ux = Math.cos(ship.angle);
-    const uy = -Math.sin(ship.angle);
-    const nose = { x: ship.position.x + ux * ship.r, y: ship.position.y + uy * ship.r };
-    const { reach: lit, floor, body, color } = LOCK_STRIKE;
+    const { reach, body, color } = LOCK_STRIKE;
     const left = (1 - age) ** 2;
-    const flash = { color, reach: lit, intensity: floor * share * left };
-    pushFloorLight(frame, nose.x, nose.y, flash, true);
-    pushBurstLight(frame, nose.x, nose.y, lit, body * share * left, color);
+    const { x, y } = this.letGoAt;
+    pushFloorLight(frame, x, y, { color, reach, intensity: LET_GO.floor * power * left }, true);
+    const { x: hullX, y: hullY } = ship.position;
+    pushBurstLight(frame, hullX, hullY, reach, body * LET_GO.share * power * left, color);
     if (this.still) {
       return;
     }
-    const head = reach * (1 - (1 - age) ** 2.2);
-    const tail = head * age ** 3;
-    const { identity } = CREW_LOOK.local;
-    let [from, to] = flareKnots;
-    for (let n = 0; n < knots; n++) {
-      const t = n / (knots - 1);
-      const out = tail + (head - tail) * t;
-      to.x = nose.x + ux * out;
-      to.y = nose.y + uy * out;
-      to.nx = -uy;
-      to.ny = ux;
-      // Fullest near the nose and drawn out to a point ahead.
-      const full = Math.sin(Math.PI * t ** 0.7);
-      to.halfWidth = halfWidth * (0.3 + 0.7 * full);
-      to.heat = heat * (1 - age);
-      to.alpha = alpha * full * (1 - age);
-      to.r = identity[0];
-      to.g = identity[1];
-      to.b = identity[2];
-      if (n > 0) {
-        pushRibbonSegment(frame, from, to);
-      }
-      [from, to] = [to, from];
-    }
+    const open = 1 - (1 - age) ** 2.4;
+    const radius = LET_GO.from + (LET_GO.to - LET_GO.from) * open;
+    const wide = LET_GO.halfWidth * (1 - 0.65 * open);
+    const alpha = LET_GO.alpha * (0.4 + 0.6 * power) * (1 - age) ** 1.2;
+    emitLightRing(frame, x, y, radius, wide, alpha, RELEASE_LIGHT);
   }
 
   /** The way (radians) a hull flew last frame, before a line it has just caught turned it. */
@@ -1048,14 +1026,15 @@ export class SceneBuilder {
       }
       const { ship } = player;
       const height = ship.exploding ? null : (ship.contourLock?.height ?? null);
-      let ride = this.partnerRides.get(player.id);
-      if (!ride) {
+      let hold = this.partnerRides.get(player.id);
+      if (!hold) {
         if (height === null) {
           continue;
         }
-        ride = new RideSurge();
-        this.partnerRides.set(player.id, ride);
+        hold = { ride: new RideSurge(), release: new RailRelease() };
+        this.partnerRides.set(player.id, hold);
       }
+      const { ride, release } = hold;
       // Snapshots do not say why a partner's hold ended, so theirs only ever fades.
       const step = ride.note(
         time,
@@ -1082,8 +1061,14 @@ export class SceneBuilder {
           this.strikes.add('lock', rail.tangent, 0, PARTNER_RIDE_LIGHT, crew);
         } else if (step.released) {
           this.recoil(ship, crew, PARTNER_RIDE_LIGHT * ride.payoff);
+          ride.leave(rail, ship.velocity);
+          release.begin(frame, rail, ride.level, way, ship.velocity);
         }
         ride.emit(frame, rail, way, ridePace(ship), partnerLight, this.still);
+        if (!this.still) {
+          const age = (time - ride.endedAt) / CONTOUR_LOCK_LOOK.releaseSeconds;
+          release.emit(frame, rail, way, age, PARTNER_RIDE_LIGHT * ride.payoff, crew);
+        }
       }
     }
     for (const id of this.partnerRides.keys()) {
@@ -1093,22 +1078,18 @@ export class SceneBuilder {
     }
   }
 
-  /**
-   * The lock's hit under the hull: sparks thrown along the rail, beneath every body, both ways or
-   * (`oneWay`) only on ahead.
-   */
+  /** The lock's hit under the hull: sparks thrown both ways along the rail, beneath every body. */
   private lockSparks(
     frame: SceneFrame,
     { x, y }: Position,
     color: Readonly<Rgb>,
-    pace: number,
-    oneWay = 0
+    pace: number
   ): void {
     const look = CONTOUR_LOCK_LOOK.burst;
     const { tx, ty } = this.lockedRail.tangent;
     for (let i = 0; i < look.sparks; i++) {
-      const way = oneWay !== 0 ? oneWay : i % 2 === 0 ? 1 : -1;
-      const sideways = (this.random() - 0.5) * (oneWay !== 0 ? 0.22 : 1.1);
+      const way = i % 2 === 0 ? 1 : -1;
+      const sideways = (this.random() - 0.5) * 1.1;
       const speed = look.sparkSpeed * pace * (0.5 + this.random() * 0.7);
       this.particle(
         frame,

@@ -552,7 +552,9 @@ function readMotion(frames) {
           .map(([before, after]) => after.clientTick - before.clientTick)
       ),
     ],
-    samePicture: pairs.filter(([before, after]) => before.hash === after.hash).length,
+    samePicture: pairs
+      .filter(([before, after]) => before.hash === after.hash)
+      .map(([, after]) => after.frame),
     boltSteps,
     unevenBoltSteps: uneven,
   };

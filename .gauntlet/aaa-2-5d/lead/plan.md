@@ -1631,3 +1631,18 @@ panel language, the radar ranks, the threat timers, the tow line and the payout.
 in `hudWarmUp.ts`. Merge `gauntlet/aaa-2-5d` first, which has it, and add each mark you paint with a new
 gradient, blend or clip, the strike band and the hatched preview included. Reduced motion is
 unjudged for a third round: record it.
+
+## Freezes: approved after round 2 (2026-12-29)
+
+`f49cde8f`, already in the preview. An independent reviewer's Mac runs agree: the first hangar visit's
+worst frame fell from 1.4–1.9 s to 0.3–0.6 s, and no shader is built in flight any more.
+
+- **The trade, accepted by the lead:** on the first visit the doors part about one second later, while
+  the page keeps moving. Later visits are quicker than before. The hangar piece may win that second
+  back, never by freezing.
+- **Owed at the round 9 join (owner: the joiner):** the first opening of the universe map on a phone
+  froze 0.6 s. The likely cause is the smoothed fog picture in `src/ui/mapFog.ts` line 68. Prove it on a
+  Mac with wiped shader caches, then draw it with paint the page already uses, or warm it in
+  `warmHud`. The coast must stay smooth.
+- **Before any piece with a new panel mark joins,** one cold-cache Mac run: no automated test sees a
+  new shader freeze.

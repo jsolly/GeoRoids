@@ -80,4 +80,4 @@ Your headlights illuminate the route ahead, while your engines glow and trail in
 
 ## Ride the music
 
-Narrow, winding passages cut between contour districts. With Music enabled, a quick run of notes and light hats open up in the music of open space the faster you fly and the harder you bank, then thin out as you ease off; mining, towing and danger bring in the drums.
+Narrow, winding passages cut between contour districts. With Music enabled, open space keeps a light beat, and a quick run of notes and more percussion join it the faster you fly and the harder you bank. Mining brings in the whole drum kit, a tow a slow, heavy beat that tightens as the furnace nears, and danger a driving one.

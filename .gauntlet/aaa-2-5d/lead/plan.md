@@ -1934,3 +1934,42 @@ better. Hit sizes and drawn bounds do not change. Show both in the report.
 *Check:* one sheet, level and braked, desktop and phone, at 100%, beside the hangar's ship shrunk to the same
 length. A stranger must say "the same ship". Fly the live belt too, not the cleared scene alone: that is where
 the judge lost sight of the ship. Not yours: engine, shot and turn sounds (the sound piece has them).
+
+## The HUD after its round 11 (2026-12-29)
+
+**12 of 12 again, wow 8 again.** Two things hold it there: a forecast that lies, and no signature of its own.
+Keep the layout, the radar ranks, the crew alarm, the tow line, the edge blocks and the downed panel.
+**First merge `gauntlet/aaa-2-5d`.**
+
+1. **The forecast tells the truth.** This is the gap. Seen in the clips: it promised -18 hull and -320 ore, and
+   the hit took 0 and 250; a second ram had the pink arc and nothing else; a -35 blinked on and off and never came.
+   - One prediction, worked out in one place, drives the arc, the countdown pin, the hatched cells and the number.
+     If one shows, all show, slow rams too. The damage comes from the same rule in `shared/` that the server
+     uses, with ore taking its share first.
+   - The soonest hit wins. A forecast must hold for 150 ms before it clears, and clears once, with a short fade.
+   - Contour rides now shoulder small rocks aside. A rock that will be shouldered shows no pink arc.
+   - *Proof:* a scenario rams at three speeds, laden and empty. The last forecast before each touch equals the
+     loss text exactly. It must fail if the forecast reads another rule.
+2. **A signature: the hull as contour lines.** The game's own mark is the contour. When hull falls under a
+   quarter, two or three broken contour rings in alarm red close in round the ship, as many as the hull
+   that is left, and each hit snaps a piece off. "HULL CRITICAL" is cut from the same shape and
+   opens like a ring breaking. The delivery payout uses the same ring in gold, closing instead of breaking.
+   *Limits:* rings stay within 1.6 ship lengths, never fill, and leave a rock behind them 80% of its
+   contrast; reduced motion gets them still. It is one idea in two places, not a new style for every panel.
+3. **Quiet when nothing is wrong.** Hull and the current goal lead. While cruising, credits, an empty ore bar
+   and the empty goal bar drop to about half strength, and come back at once when they change. The
+   labels ORE and CREDITS stand beside their numbers, with a fixed place for a loss, so nothing is replaced.
+4. **Text on solid ground.** Outlines of passing ships tangle with the words. Behind text the plate stays dark
+   and solid; the ship's outline shows only where there is no text, at half strength. This replaces
+   round 10's point 3. Tool buttons the same.
+5. **The payout does not land on its own target.** +1,080 prints over 5,000 and the crystal row. Shrink it into
+   the credits icon, then roll the number.
+6. **What is a partner doing?** A small icon in the crew row: mining, towing, riding a line, needs help. It
+   replaces the distance on the edge marker when both would say the same.
+7. **The phone's radar at 1.0 km** is mud. Plain rocks thin out with distance to a third or fewer; crew, danger,
+   hearth and the wanted mineral keep full strength.
+8. **Faults:** the tag said 15% while the roster said 14%, so one rounded value feeds both. An edge marker
+   showed for a ship still in sight under the buttons. The radar tip covers a worker's name tag. "ORION
+   DESTROYED" prints over Town Square's arm on arrival.
+
+*Check:* record reduced motion again and say what you saw. Nobody has judged it for four rounds.

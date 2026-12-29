@@ -34,6 +34,16 @@ import {
   towHullInvMass,
 } from '../../../shared/physics/towSpring';
 import { LINK_HOLD_TICKS } from '../../../shared/playerMotion';
+import {
+  RIDE_WAVE,
+  type RideCourse,
+  rideCourse,
+  rideEngine,
+  WaveBeat,
+  waveShove,
+  waveSpares,
+} from '../../../shared/rideWave';
+import { hullRadiusForKit } from '../../../shared/shipKits';
 import { isTowCableUtility } from '../../../shared/shipUtilities';
 import type {
   AsteroidBoost,
@@ -117,8 +127,22 @@ interface PredictingHull {
   haulerUtility?: HaulerUtilityId;
   harpoonTargetId: string | null;
   towCable?: TowCable | null;
+  contourDraftFrames?: number;
   exploding: boolean;
   health: number;
+}
+
+/** Another ship in flight, as this page last heard of it. */
+export interface CrewHull {
+  readonly position: Position;
+  readonly velocity: Velocity;
+  readonly r: number;
+  readonly kitId: ShipKitId;
+  readonly loadout?: ShipLoadout | undefined;
+  readonly contourDraftFrames?: number;
+  readonly contourLock?: ContourLockState | null | undefined;
+  /** Protected: hulls pass through it. */
+  readonly immune: boolean;
 }
 
 /** A rock as a bolt meets it (`flyBolt`), where it stands at the bolt's tick. */
@@ -139,6 +163,9 @@ export interface RockFrame {
    * holds the hull back (`towHeldCargo`).
    */
   remoteCargo: ReadonlyMap<string, number>;
+  /** The other living ships, where they stood on tick `crewTick`. */
+  crew: readonly CrewHull[];
+  crewTick: number;
 }
 
 /** The pose of a predicted rock the contact solver may push. */
@@ -286,6 +313,10 @@ class RockTrack implements PredictedRock {
   sampledTick: number | undefined;
   /** The next sent pose whose contact `forward` has yet to meet. */
   nextPose: number | undefined;
+  /** The rider's own wave shoved it: until this tick it is predicted however far off it is. */
+  shovedUntil = Number.NEGATIVE_INFINITY;
+  /** The pose this page broke it with, while the server has yet to say so (`RockMotion.breakRock`). */
+  brokenBy: number | undefined;
   errorX = 0;
   errorY = 0;
   errorAngle = 0;
@@ -338,11 +369,21 @@ class RockTrack implements PredictedRock {
   }
 }
 
+/** A beat of the wave the local hull sent out with a pose (`shared/rideWave.ts`). */
+interface SentWave {
+  readonly beat: number;
+  readonly course: RideCourse;
+  readonly hullRadius: number;
+  /** The rocks it left alone. */
+  readonly spared: ReadonlySet<string>;
+}
+
 /**
  * The poses this browser sent, by sequence: where the hull was, its velocity
- * and the velocity it met its rocks with (`velocityAtRocks`), the tick it was flown for, whether the hull rammed rocks then,
- * and which it bounced off. A snapshot that has not read a pose yet is carried forward through
- * that pose's contacts exactly as the server will repeat them.
+ * and the velocity it met its rocks with (`velocityAtRocks`), the tick it was flown for, whether the
+ * hull rammed rocks then, which it bounced off, the rail it rode and the wave that went out with it.
+ * A snapshot that has not read a pose yet is carried forward through that pose's contacts exactly as
+ * the server will repeat them.
  */
 class SentPoses {
   private readonly sequences = new Float64Array(POSE_LOG).fill(-1);
@@ -355,13 +396,17 @@ class SentPoses {
   private readonly iys = new Float64Array(POSE_LOG);
   private readonly rams = new Uint8Array(POSE_LOG);
   private readonly bounces: (readonly string[])[] = new Array<readonly string[]>(POSE_LOG).fill([]);
+  private readonly rails: (ContourLockState | null)[] = new Array<null>(POSE_LOG).fill(null);
+  private readonly waves: (SentWave | null)[] = new Array<null>(POSE_LOG).fill(null);
   private newest = -1;
 
-  record(sequence: number, tick: number, pose: SentPose, rams: boolean): void {
-    if (sequence <= this.newest) {
-      // A new motion epoch numbers its poses from the start again.
-      this.clear();
-    }
+  record(
+    sequence: number,
+    tick: number,
+    pose: SentPose,
+    rams: boolean,
+    wave: SentWave | null
+  ): void {
     const previous = this.has(sequence - 1) ? this.slot(sequence - 1) : -1;
     const slot = this.slot(sequence);
     this.sequences[slot] = sequence;
@@ -378,7 +423,24 @@ class SentPoses {
     this.iys[slot] = met.y;
     this.rams[slot] = rams ? 1 : 0;
     this.bounces[slot] = pose.bounced ?? [];
+    this.rails[slot] = pose.contourLock ?? null;
+    this.waves[slot] = wave;
     this.newest = sequence;
+  }
+
+  /** Whether `sequence` begins the poses of a new motion epoch, which numbers them from the start. */
+  startsOver(sequence: number): boolean {
+    return sequence <= this.newest;
+  }
+
+  /** The number the next pose of this epoch takes. */
+  get next(): number {
+    return this.newest + 1;
+  }
+
+  /** The wave that went out with pose `sequence`, if a beat fell on it. */
+  wave(sequence: number): SentWave | null {
+    return this.waves[this.slot(sequence)] ?? null;
   }
 
   /** The oldest remembered pose no snapshot has acknowledged, or undefined when all are read. */
@@ -414,7 +476,7 @@ class SentPoses {
   /** Pose `sequence` into `pose`, and the velocity it met its rocks with into `incoming`. */
   read(
     sequence: number,
-    pose: { position: Position; velocity: Velocity },
+    pose: { position: Position; velocity: Velocity; contourLock: ContourLockState | null },
     incoming: Velocity
   ): void {
     const slot = this.slot(sequence);
@@ -422,6 +484,7 @@ class SentPoses {
     pose.position.y = this.ys[slot] ?? 0;
     pose.velocity.x = this.vxs[slot] ?? 0;
     pose.velocity.y = this.vys[slot] ?? 0;
+    pose.contourLock = this.rails[slot] ?? null;
     incoming.x = this.ixs[slot] ?? 0;
     incoming.y = this.iys[slot] ?? 0;
   }
@@ -557,10 +620,17 @@ export class RockMotion {
   private readonly poses = new SentPoses();
   /** Rocks the hull bounced off since the last pose. */
   private readonly bounces = new Set<string>();
-  private readonly replayPose = {
+  private readonly replayPose: {
+    position: Position;
+    velocity: Velocity;
+    contourLock: ContourLockState | null;
+  } = {
     position: { x: 0, y: 0 },
     velocity: { x: 0, y: 0 },
+    contourLock: null,
   };
+  /** The beat of the wave the local hull sends out as it rides. */
+  private beat = new WaveBeat();
   private readonly replayIncoming = { x: 0, y: 0 };
   /** The rock a repeated pose met, as the blow leaves it and as it came to it. */
   private readonly struck = restingRock();
@@ -617,6 +687,14 @@ export class RockMotion {
     server.contourRider = row.contourRider ? { ...row.contourRider } : null;
     track.serverTick = tick;
     track.unreconciled = true;
+    if (track.brokenBy !== undefined) {
+      if (this.frame?.clock.poseAcknowledged(track.brokenBy) === true) {
+        // The server has read the blow and the rock is still here: it held after all.
+        track.brokenBy = undefined;
+      } else {
+        roid.health = 0;
+      }
+    }
     if (blend && drawnTick !== undefined && this.sampleAt(track, drawnTick, this.after)) {
       this.blendInterpolated(track, this.before, this.after);
       this.takeSample(track, drawnTick, this.after);
@@ -660,6 +738,11 @@ export class RockMotion {
     }
   }
 
+  /** Whether this page has shattered rock `id` and still waits for the server to say so (`breakRock`). */
+  brokeHere(id: string): boolean {
+    return this.tracks.get(id)?.brokenBy !== undefined;
+  }
+
   /** The rock left the belt. */
   forget(id: string): void {
     this.tracks.delete(id);
@@ -667,10 +750,118 @@ export class RockMotion {
 
   /**
    * The local hull sent pose `sequence`, flown for server `tick`; `rams` says
-   * whether the hull met rocks then (`localHullRams`).
+   * whether the hull met rocks then (`localHullRams`). When a beat of the ride's wave goes out with
+   * it, the rocks it shoves are predicted from here on, however far ahead they are, so the pilot
+   * sees them go at once and not a trip and back later.
    */
   notePoseSent(sequence: number, tick: number, pose: SentPose, rams: boolean): void {
-    this.poses.record(sequence, tick, pose, rams);
+    if (this.poses.startsOver(sequence)) {
+      this.poses.clear();
+      for (const track of this.tracks.values()) {
+        track.brokenBy = undefined;
+      }
+    }
+    const rail = pose.contourLock ?? null;
+    const beat = this.beat.pose(rail !== null, tick);
+    const frame = this.frame;
+    const wave =
+      beat !== null && rail && frame?.hull ? this.sendWave(beat, rail, pose, frame) : null;
+    this.poses.record(sequence, tick, pose, rams, wave);
+    if (wave && frame && this.shoves(wave, frame, tick)) {
+      this.reconcile(frame, this.predictionTick);
+    }
+  }
+
+  /** Beat `beat` of the wave of a hull that rides `rail` from `pose`. */
+  private sendWave(
+    beat: number,
+    rail: ContourLockState,
+    pose: SentPose,
+    frame: RockFrame
+  ): SentWave | null {
+    const hull = frame.hull;
+    if (!hull) {
+      return null;
+    }
+    const spared = new Set<string>();
+    for (const { roid } of this.tracks.values()) {
+      if (this.sparedByWave(roid)) {
+        spared.add(roid.id);
+      }
+    }
+    return {
+      beat,
+      course: rideCourse(rail, pose, rideEngine(hull), RIDE_WAVE.ticks),
+      hullRadius: hullRadiusForKit(hull.kitId),
+      spared,
+    };
+  }
+
+  /** Take up every rock `wave`, sent on `tick`, shoves; says whether there is any. */
+  private shoves(wave: SentWave, frame: RockFrame, tick: number): boolean {
+    let any = false;
+    for (const { roid, body, ago } of this.courses()) {
+      const track = this.tracks.get(roid.id);
+      copyDrift(this.struck, body);
+      this.struck.position.x += body.velocity.x * ago;
+      this.struck.position.y += body.velocity.y * ago;
+      if (!track || !this.waveOn(track, wave, this.struck)) {
+        continue;
+      }
+      any = true;
+      track.shovedUntil = tick + RIDE_WAVE.ticks;
+      if (!track.predicted && this.wantsPrediction(track, frame)) {
+        this.switchMode(track, true, frame.clock.interpolationTick(), this.predictionTick);
+        this.predictedRocks.push(track);
+      }
+    }
+    return any;
+  }
+
+  /** What `wave` changes of the velocity of a rock that stands as `body` does when it goes out. */
+  private waveOn(track: RockTrack, wave: SentWave, body: DriftingRock): Velocity | null {
+    return wave.spared.has(track.roid.id)
+      ? null
+      : waveShove(
+          wave.course,
+          0,
+          wave.beat,
+          wave.hullRadius,
+          track.contactBodyAt(this.contactB, body)
+        );
+  }
+
+  /** Whether the wave of a ride leaves `roid` alone, held or beside a furnace or a ship as it is now. */
+  sparedByWave(roid: Roid): boolean {
+    const { hull, remoteCargo, crew } = this.frame ?? {};
+    const held = roid.id === hull?.harpoonTargetId || remoteCargo?.has(roid.id) === true;
+    const lies = { position: roid.position, radius: roid.r, boost: roid.boost };
+    return waveSpares(lies, held, worldFurnaces, crew ?? []);
+  }
+
+  /** The next beat of the wave on a ride that goes on, or starts, `after` ticks from now. */
+  nextBeat(after: number): { beat: number; wait: number } {
+    return this.beat.next(this.predictionTick, after);
+  }
+
+  /** The other ships this hull can meet, and how many ticks ago they stood where they are given. */
+  crew(): { hulls: readonly CrewHull[]; ago: number } {
+    const frame = this.frame;
+    return frame
+      ? { hulls: frame.crew, ago: Math.max(0, this.predictionTick - frame.crewTick) }
+      : { hulls: [], ago: 0 };
+  }
+
+  /**
+   * The local hull has just shattered `roid`: it is gone from this page, neither met nor drawn, until
+   * the server says the same, or has read the blow and still has the rock.
+   */
+  breakRock(roid: Roid): void {
+    const track = this.tracks.get(roid.id);
+    if (track) {
+      track.brokenBy = this.poses.next;
+      roid.health = 0;
+    }
   }
 
   /** The local hull bounced off rock `id` this frame; the next pose reports it. */
@@ -692,6 +883,7 @@ export class RockMotion {
     this.tracks.clear();
     this.hullHistory.clear();
     this.poses.clear();
+    this.beat = new WaveBeat();
     this.bounces.clear();
     this.predictedRocks.length = 0;
     this.frame = undefined;
@@ -933,7 +1125,7 @@ export class RockMotion {
     if (!hull || track.serverTick < 0 || frame.remoteCargo.has(roid.id)) {
       return false;
     }
-    if (hull.harpoonTargetId === roid.id) {
+    if (hull.harpoonTargetId === roid.id || this.predictionTick < track.shovedUntil) {
       return true;
     }
     const edge =
@@ -1200,8 +1392,8 @@ export class RockMotion {
     while (pose !== undefined && this.poses.tick(pose) <= serverTick) {
       const flown = this.poses.tick(pose);
       const past = pasts.find((course) => flown < course.left);
-      if (this.repeatPoseContact(track, hull, pose, serverTick - flown, past)) {
-        // Later poses met the rock as this blow left it.
+      if (this.repeatPose(track, hull, pose, serverTick - flown, past)) {
+        // Later poses met the rock as this one left it.
         pasts = NO_PASTS;
       }
       pose = this.poses.after(pose);
@@ -1216,20 +1408,20 @@ export class RockMotion {
   private meetPoses(track: RockTrack, hull: PredictingHull | undefined, tick: number): void {
     let pose = track.nextPose;
     while (pose !== undefined && this.poses.tick(pose) <= tick) {
-      this.repeatPoseContact(track, hull, pose, 0);
+      this.repeatPose(track, hull, pose, 0);
       pose = this.poses.after(pose);
     }
     track.nextPose = pose;
   }
 
   /**
-   * Repeat one sent pose's contact with the rock being carried forward, as
-   * `ContactCombat.poseContact` will on the server: the rock stood `ago`
-   * ticks back along its path when the pose was flown, or where `past` had it
-   * if it has been turned since, and the blow has been carrying it off from
+   * Repeat what one sent pose did to the rock being carried forward, as the server will: the blow of
+   * its contact (`ContactCombat.poseContact`), then the shove of the wave that went out with it
+   * (`RideWaves.follow`). The rock stood `ago` ticks back along its path when the pose was flown, or
+   * where `past` had it if it has been turned since, and the change has been carrying it off from
    * then on. Says whether there was one.
    */
-  private repeatPoseContact(
+  private repeatPose(
     track: RockTrack,
     hull: PredictingHull | undefined,
     sequence: number,
@@ -1237,38 +1429,61 @@ export class RockMotion {
     past?: PastCourse
   ): boolean {
     const roid = track.roid;
+    const wave = this.poses.wave(sequence);
     if (
       !hull ||
-      !this.poses.rammed(sequence) ||
+      !(wave || this.poses.rammed(sequence)) ||
       roid.health <= 0 ||
-      !rockThereAt(roid, this.poses.tick(sequence)) ||
-      !rockTakesRam(hull, roid)
+      rockIsAnchored(roid) ||
+      !rockThereAt(roid, this.poses.tick(sequence))
     ) {
       return false;
     }
-    this.poses.read(sequence, this.replayPose, this.replayIncoming);
     const forward = track.forward;
     const { struck, unstruck } = this;
     for (const rock of [struck, unstruck]) {
       copyDrift(rock, past?.body ?? forward);
       driftRock(rock, past ? this.poses.tick(sequence) - past.at : -ago);
     }
-    const rock = track.contactBodyAt(this.contactB, struck);
+    const met = this.repeatContact(track, hull, sequence, struck);
+    const shove = wave && this.waveOn(track, wave, struck);
+    if (shove) {
+      struck.velocity.x += shove.x;
+      struck.velocity.y += shove.y;
+    }
+    if (!met && !shove) {
+      return false;
+    }
+    carryBlow(forward, unstruck, struck, Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, ago));
+    forward.contourRider = null;
+    return true;
+  }
+
+  /** Give `rock`, the one in `track` where pose `sequence` met it, the blow it took; false for none. */
+  private repeatContact(
+    track: RockTrack,
+    hull: PredictingHull,
+    sequence: number,
+    rock: DriftingRock
+  ): boolean {
+    if (!this.poses.rammed(sequence) || !rockTakesRam(hull, track.roid)) {
+      return false;
+    }
+    this.poses.read(sequence, this.replayPose, this.replayIncoming);
+    const body = track.contactBodyAt(this.contactB, rock);
     const met = resolvePoseContact(
       this.contactA,
       this.replayPose,
       this.replayIncoming,
       hull,
-      rock,
-      this.poses.bounced(sequence, roid.id),
+      body,
+      this.poses.bounced(sequence, track.roid.id),
       this.contact
     );
-    if (met === 'none' || rockIsAnchored(roid)) {
+    if (met === 'none') {
       return false;
     }
-    struck.angularVelocity = rock.spin;
-    carryBlow(forward, unstruck, struck, Math.min(SHIP_CONTACT.MAX_REWIND_TICKS, ago));
-    forward.contourRider = null;
+    rock.angularVelocity = body.spin;
     return true;
   }
 

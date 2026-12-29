@@ -37,6 +37,7 @@ import type { SatellitePickup } from '../../entities/satellitePickup/SatellitePi
 import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import { findHarpoonFieldBody } from '../../entities/ship/harpoonField';
 import type { Ship } from '../../entities/ship/Ship';
+import type { RideEnd } from '../../entities/ship/shipCombatNetwork';
 import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import type { FallingMeteor } from '../../network/meteorField';
@@ -757,7 +758,7 @@ export class SceneBuilder {
   }
 
   /**
-   * How far along the rail a rock will end a ride of `focus` (`Ship.rideEnd`), up to the rock's edge
+   * How far along the rail something will end a ride of `focus` (`Ship.rideEnd`), up to its near edge
    * (0: none does as far as a pilot looks); the ground there glows red.
    */
   private railBlock(
@@ -767,7 +768,7 @@ export class SceneBuilder {
     way: number
   ): number {
     const end = ship.rideEnd(focus);
-    if (!end?.rock) {
+    if (!end?.blocker) {
       return 0;
     }
     const point = this.railPoint;
@@ -775,18 +776,18 @@ export class SceneBuilder {
       // Past the end of the line as it is drawn.
       return end.distance;
     }
-    const edge = this.rockEdge(end.rock, way, end.distance);
+    const edge = this.blockerEdge(end.blocker, way, end.distance);
     const beat = this.still ? 0.8 : 0.7 + 0.3 * Math.sin(frame.time * RAIL_BLOCK.beat);
     this.lockedRail.pointAt(way * edge, point);
-    emitRailPool(frame, point, end.rock.r, (focus.locked ? 1 : 0.5) * beat);
+    emitRailPool(frame, point, end.blocker.r, (focus.locked ? 1 : 0.5) * beat);
     return edge;
   }
 
-  /** On along the rail from `s`, where the hull would touch it, to the rock itself as it is drawn. */
-  private rockEdge(rock: Roid, way: number, s: number): number {
+  /** On along the rail from `s`, where the hull would touch it, to the blocker itself as it is drawn. */
+  private blockerEdge(blocker: NonNullable<RideEnd['blocker']>, way: number, s: number): number {
     const point = this.railPoint;
-    const { x, y } = rock.position;
-    const gap = () => Math.hypot(x - point.x, y - point.y) - rock.r * RAIL_BLOCK.edge;
+    const { x, y } = blocker.position;
+    const gap = () => Math.hypot(x - point.x, y - point.y) - blocker.r * RAIL_BLOCK.edge;
     let last = gap();
     for (let on = s; on < s + RAIL_BLOCK.onward; on += RAIL_BLOCK.step) {
       if (last <= 0 || !this.lockedRail.pointAt(way * (on + RAIL_BLOCK.step), point)) {

@@ -822,12 +822,24 @@ line instead: it takes its share of the blow, breaks and hurts the hull as in an
 ram, and the rider keeps the along-rail part of the speed the blow left it
 (`shoulderedSpeed`) and builds the rest up again on the rail's own engine. The
 server sends no kick for it, and a rock broken this way pays no points, shard or
-drop. A pose that names a heavier rock but keeps claiming its rail is kicked off
-it. Lasers pass through invulnerable hulls without breaking the lock; direct
+drop. The blow costs half a ram's damage (`IMPACT.SHOULDER_HARM`), a rock nearly
+as heavy as the hull rides it out (`IMPACT.SHOULDER_GIVE`), and any that does
+leaves the line sideways at `SHIP_CONTACT.SHOULDER_SLIP` or faster. A pose that
+names a heavier rock but keeps claiming its rail is kicked off it. Lasers pass through invulnerable hulls without breaking the lock; direct
 crew shots also pass through without contact. A
 release itself changes no speed; the next flight step caps it back to ordinary contour
 cruise, except for server-owned knockback.
 There is no charge, recharge timer, or cooldown; pilots may capture again immediately.
+
+A rider also sends out a wave (`shared/rideWave.ts`): on the pose that locks on and
+on the first pose of every second after, each loose rock the ride is about to meet
+takes one change of velocity off the line. Nothing on the wire names it. The server
+derives each beat from the poses it accepts (`server/core/RideWaves.ts`) and rows
+carry the shoved rocks as they carry a rammed one; the rider's page derives the same
+beats from the poses it sent and repeats those the server has yet to acknowledge
+(`RockMotion.notePoseSent`). Letting go and locking on again never brings a beat
+sooner than a second after the last. The held brake is the pose's own
+`thrusting: false` with a slower step along the rail.
 A combo of hops ends after `CONTOUR_BRIDGE.comboFrames` flown steps without one, counted by
 the browser as it flies them and by the server from pose sequences, so a link that holds a
 pilot's poses never makes a fourth hop look early. The server counts no more of those steps than

@@ -126,7 +126,7 @@ type FreePose = Pick<GameEntity, 'position' | 'velocity' | 'angle' | 'thrusting'
 };
 
 /** Where a pose puts its hull, and the rocks it says the hull bounced off. */
-export type PoseKinematics = Pick<FreePose, 'position' | 'bounced'>;
+export type PoseKinematics = Pick<FreePose, 'position' | 'velocity' | 'bounced' | 'contourLock'>;
 
 /**
  * Ship-on-rock contact for client-flown hulls, read from the poses this
@@ -157,6 +157,8 @@ interface PoseContactPort {
   ): number | undefined;
   /** Apply the same contacts to the rocks, once the pose is accepted. */
   commit(actor: GameEntity, pose: PoseKinematics, incoming: Velocity, tick: number): void;
+  /** Every pose that was accepted, once its contacts have been applied, and the tick it was flown on. */
+  flown(actor: GameEntity, pose: PoseKinematics, tick: number): void;
 }
 
 /** A pose read before the server ran the tick it was flown for, or behind one that was. */
@@ -1094,6 +1096,7 @@ export class PlayerMotionService {
     if (contactSpeed !== undefined) {
       this.contacts.commit(session.actor, pose, metAt, tick);
     }
+    this.contacts.flown(session.actor, pose, tick);
     return { ok: true, blockedMs, tookOver };
   }
 

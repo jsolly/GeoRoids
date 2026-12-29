@@ -249,7 +249,8 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
   const viewport = canvasManager.getViewportSize();
   crewCallsigns.update(currPlayer.id, allPlayers);
   canvasManager.easeZoomToward(viewZoom(currShip, viewport.width, viewport.height), now);
-  const roids = currRoidBelt.getRoids();
+  // One the pilot has just shattered is gone before the server says so (`RockMotion.breakRock`).
+  const roids = currRoidBelt.getRoids().filter(({ health }) => health > 0);
   const loot = LootField.getInstance().getAll();
   const satellitePickups = SatellitePickupManager.getInstance().getAll();
   collisionCourse.observe(currPlayer, roids, now);

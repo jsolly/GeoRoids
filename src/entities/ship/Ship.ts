@@ -1,10 +1,10 @@
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
-import { CONTOUR_BRIDGE, contourDraftMultiplier } from '../../../shared/contourBridge';
+import { CONTOUR_BRIDGE } from '../../../shared/contourBridge';
 import {
   acceleratedContourVelocity,
+  brakedContourVelocity,
   CONTOUR_LOCK,
   canReachContour,
-  contourLockSpeed,
   contourLockVelocity,
   contourRailVelocity,
 } from '../../../shared/contourLock';
@@ -14,6 +14,7 @@ import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
 import { loadoutCruise, loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
+import { rideEngine } from '../../../shared/rideWave';
 import {
   type AbilityHost,
   type AbilityWorld,
@@ -61,8 +62,6 @@ import { getHarpoonField, syncHarpoonFieldFromPlay } from './harpoonField';
 import type { RideEnd, ShipCombatNetwork } from './shipCombatNetwork';
 import { applyShipSpawnProtection, applyThrustOrFriction, tickShipImpactFlash } from './shipUtils';
 
-/** A ride this short is over before the Lock pad, redrawn ten times a second, has shown it. */
-const RIDE_START_FRAMES = 6;
 /**
  * The nose of a riding hull points to where the ride will have carried it `ahead` frames on, turning
  * the short way by `turn` of what is left each frame. A fresh catch aims at one point `join` frames
@@ -357,9 +356,10 @@ class Ship {
 
   /**
    * What keeps this ship off a contour: it is destroyed, something else moves or holds it (a pipe
-   * ride, a rescue, an unloading stop, a knock that outlasts a held press), no contour is in reach or about to be, or a rock
-   * would end the ride as it starts. Null when a press would catch one and hold it. Play holding the
-   * ship still is no reason: a parked pilot's Contour Lock lets the ship go first
+   * ride, a rescue, an unloading stop, a knock that outlasts a held press), no contour is in reach or
+   * about to be, or a rock or a crewmate would end every ride in reach within a second
+   * (`CONTOUR_LOCK.shortestRideFrames`). Null when a press would catch one and hold it. Play holding
+   * the ship still is no reason: a parked pilot's Contour Lock lets the ship go first
    * (`togglePlayerContourLock`).
    */
   contourLockObstacle(): 'destroyed' | 'not-free' | 'out-of-reach' | 'rock' | null {
@@ -381,7 +381,8 @@ class Ship {
       return this.contourAhead() === null ? 'out-of-reach' : null;
     }
     // Where a knock leaves the ship is not known yet, so its rocks are judged once it has faded.
-    return !this.thrown && this.rideRun(capture) <= RIDE_START_FRAMES ? 'rock' : null;
+    const end = this.thrown ? null : this.rideEnd(capture);
+    return end?.blocker && end.frames < CONTOUR_LOCK.shortestRideFrames ? 'rock' : null;
   }
 
   /** Whether a knock still carries this ship faster than its engines fly it: it has no line then. */
@@ -830,12 +831,15 @@ class Ship {
 
   /**
    * This tick's flight along `rail`. A rail keeps the hull on its contour, so
-   * a cable only slows it along the rail. The rail's guidance turns a slow hull
+   * a cable only slows it along the rail, and so does a held brake. The rail's guidance turns a slow hull
    * in more sharply than a fast one, so once the cable has decided how fast
    * the hull goes, the rail decides where, as the server checks it.
    */
   private railVelocity(rail: ContourLockState, pullX: number, pullY: number): Velocity | null {
-    const target = this.railStep(rail, this, this.shoulderedTo ?? undefined);
+    const speed = this.shoulderedTo ?? Math.hypot(this.velocity.x, this.velocity.y);
+    const target = this.thrusting
+      ? this.railStep(rail, this, speed)
+      : brakedContourVelocity(this.position, rail, rideEngine(this).cruise, speed);
     this.shoulderedTo = null;
     if (!target) {
       return null;
@@ -865,29 +869,14 @@ class Ship {
     }
   }
 
-  /** How fast this ship rides a rail once it has come up to speed. */
-  get rideSpeed(): number {
-    return contourLockSpeed(this.railCruise);
-  }
-
-  /** The cruise a ride multiplies: a bridge's draft adds to it for a while. */
-  private get railCruise(): number {
-    return loadoutCruise(this) * contourDraftMultiplier(this.contourDraftFrames);
-  }
-
   /** One tick along `rail` from `pose`, at the speed this ship's engine brings `speed` to. */
-  railStep(
+  private railStep(
     rail: ContourLockState,
     pose: { position: Position; velocity: Velocity },
     speed = Math.hypot(pose.velocity.x, pose.velocity.y)
   ): Velocity | null {
-    return acceleratedContourVelocity(
-      pose.position,
-      rail,
-      this.railCruise,
-      speed,
-      loadoutThrust(this) / GAME.FPS
-    );
+    const { cruise, thrust } = rideEngine(this);
+    return acceleratedContourVelocity(pose.position, rail, cruise, speed, thrust);
   }
 
   private capVelocity(maximum: number): void {

@@ -294,7 +294,7 @@ const PAD_GAP = { wide: 6.6, compact: 8.8 } as const;
  * hulls stay in the shot. On a wide screen the whole pass swings right, away from the menu's column.
  */
 const PAD_PASS = {
-  wide: { left: 0.9, right: 1.8 },
+  wide: { left: 0.55, right: 1.8 },
   compact: { left: 1.72, right: 1.72 },
 } as const;
 /** How far a hull turns its nose the way its pad goes, halfway round: it leads out and swings back in. */
@@ -1146,7 +1146,7 @@ const QUIET = { back: 2.3, radius: 2.4 } as const;
 
 const SPIN_SECONDS = 0.8;
 /** The front pad comes to rest with a thud: the dust it shakes off, and how hard the lens takes it, in hull radii. */
-const THUD = { seconds: 0.85, puffs: 30, lit: [1.5, 1.9, 2.05] as Rgb, shake: 0.035 };
+const THUD = { seconds: 0.85, puffs: 30, lit: [1.15, 1.48, 1.6] as Rgb, shake: 0.035 };
 /** A drag turns the ship by this much a pixel; let go, it keeps turning for about this long. */
 const TURN = { perPixel: 0.0085, coastSeconds: 0.12, most: 9 } as const;
 /** Left alone this long, a turned ship eases back to its best side: a second after the hand lets go it is home. */
@@ -3270,19 +3270,19 @@ export class TitleStageScene {
     }
   }
 
-  /** The pad stops dead and shakes its dust loose: it rolls low off the deck's edge, all the way round. */
+  /** The pad stops dead and shakes its dust loose: it rolls out low over the deck's edge, all the way round. */
   private setDown([x, y]: readonly [number, number], arrived: number, fires: StageFire[]): void {
     const age = arrived / THUD.seconds;
     if (age >= 1) {
       return;
     }
-    const out = PEDESTAL.radius * (0.92 + 0.42 * (1 - (1 - age) ** 3)) * HERO;
+    const out = PEDESTAL.radius * (0.97 + 0.42 * (1 - (1 - age) ** 3)) * HERO;
     for (let i = 0; i < THUD.puffs; i++) {
       const angle = ((i + ((i * 0.618) % 1) * 0.7) / THUD.puffs) * Math.PI * 2;
       const at: Vec3 = [
         x + Math.cos(angle) * out,
         y + Math.sin(angle) * out,
-        DECK * (1 - 0.7 * age) + 0.06 * HERO,
+        DECK + (0.1 + 0.16 * age) * HERO,
       ];
       fires.push({
         kind: 'puff',
@@ -3293,7 +3293,8 @@ export class TitleStageScene {
         cover: 0.62 * smooth(age / 0.06) * (1 - age) ** 1.5,
         lit: THUD.lit,
         from: [x, y, DECK + 0.5 * HERO],
-        ground: 0,
+        // It fades on the deck it lies on, which would cut it in slices.
+        ground: DECK,
       });
     }
   }

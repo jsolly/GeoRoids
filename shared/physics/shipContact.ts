@@ -50,6 +50,14 @@ export const SHIP_CONTACT = {
    * over a few ticks instead of throwing the ship.
    */
   HULL_PUSH_PER_TICK: 2,
+  /**
+   * Frames before the same two hulls bump again, or the same hull rams the same
+   * rock again. A pilot feels a kick only once the snapshot carrying it
+   * arrives, so the poses in flight still close on what they met; this keeps
+   * one meeting to one blow. A contact inside the window still pushes the rock
+   * (its pose renews the window), but deals no second damage or kick.
+   */
+  MEETING_FRAMES: 45,
 } as const;
 
 /**

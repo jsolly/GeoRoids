@@ -545,6 +545,8 @@ export class RockMotion {
   private readonly poses = new SentPoses();
   /** Rocks the hull bounced off since the last pose. */
   private readonly bounces = new Set<string>();
+  /** The tick the hull last bounced off each rock it is still meeting. */
+  private readonly touchedAt = new Map<string, number>();
   private readonly replayPose = {
     position: { x: 0, y: 0 },
     velocity: { x: 0, y: 0 },
@@ -665,6 +667,23 @@ export class RockMotion {
     if (this.bounces.size < SHIP_CONTACT.MAX_BOUNCES) {
       this.bounces.add(id);
     }
+    for (const [touched, tick] of this.touchedAt) {
+      if (this.predictionTick - tick >= SHIP_CONTACT.MEETING_FRAMES) {
+        this.touchedAt.delete(touched);
+      }
+    }
+    this.touchedAt.set(id, this.predictionTick);
+  }
+
+  /**
+   * Whether a contact with rock `id` on the tick flown `frames` from now would belong to the ram under
+   * way, which the server has charged for already (`SHIP_CONTACT.MEETING_FRAMES`).
+   */
+  sameRam(id: string, frames: number): boolean {
+    const touched = this.touchedAt.get(id);
+    return (
+      touched !== undefined && this.predictionTick + frames - touched < SHIP_CONTACT.MEETING_FRAMES
+    );
   }
 
   /** The rocks bounced off since the last call, for the pose about to be sent. */
@@ -680,6 +699,7 @@ export class RockMotion {
     this.hullHistory.clear();
     this.poses.clear();
     this.bounces.clear();
+    this.touchedAt.clear();
     this.predictedRocks.length = 0;
     this.frame = undefined;
   }
@@ -687,6 +707,21 @@ export class RockMotion {
   /** The rocks the local hull's contacts act on this frame. */
   predicted(): readonly PredictedRock[] {
     return this.predictedRocks;
+  }
+
+  /**
+   * Every rock this page knows that is there to be met, with where it stands on the tick the local
+   * hull flies now: the simulated rock for a predicted one, and for the rest their newest row, which
+   * is `ago` ticks old.
+   */
+  *courses(): Generator<{ roid: Roid; body: DriftingRock; ago: number }> {
+    for (const { roid, predicted, body, server, serverTick } of this.tracks.values()) {
+      if (roid.health > 0) {
+        yield predicted
+          ? { roid, body, ago: 0 }
+          : { roid, body: server, ago: Math.max(0, this.predictionTick - serverTick) };
+      }
+    }
   }
 
   /** Whether `roid` is there to be met on the tick the local hull flies `frames` from now. */

@@ -12,7 +12,6 @@ import { furnaceTravelPose } from '../../../shared/furnaceTravel';
 import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
 import { loadoutCruise, loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
-import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import {
   type AbilityHost,
   type AbilityWorld,
@@ -29,7 +28,6 @@ import {
   DEFAULT_SHIP_KIT_ID,
   hullRadiusForKit,
 } from '../../../shared/shipKits';
-import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
   AsteroidBoost,
   ContourLockState,
@@ -55,12 +53,11 @@ import { logger } from '../../utils/Logger';
 import { addPositionAndVelocity } from '../../utils/mathUtils';
 import type { Laser } from '../laser/Laser';
 import { createLaser } from '../laser/laserUtils';
-import { advanceCruiseVelocity } from './cruiseMotion';
+import { type FreeHull, flightLimit, stepFreeFlight } from './freeFlight';
 import { getHarpoonField, syncHarpoonFieldFromPlay } from './harpoonField';
 import type { ShipCombatNetwork } from './shipCombatNetwork';
 import {
   applyShipSpawnProtection,
-  applyThrustOrFriction,
   calculateHealthAfterDamage,
   tickShipImpactFlash,
 } from './shipUtils';
@@ -74,6 +71,9 @@ const RIDE_START_FRAMES = 6;
  * way it is about to go, and not first along the line it happens to touch.
  */
 const RIDE_HEADING = { ahead: 7, join: 30, turn: 0.24 } as const;
+
+/** How long a look ahead lets the turn under way carry on. */
+const TURN_ON_FRAMES = 10;
 
 const wrapAngle = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -91,7 +91,7 @@ class Ship {
   /** The speed a blow left the hull with, fading: above cruise, the hull flies its throw. */
   throwSpeed = 0;
   /** How fast a blow lets the hull fly past the terrain's own limit, fading with the throw. */
-  private overspeed = 0;
+  overspeed = 0;
   /** The fastest its last step could have flown. */
   private stepLimit = 0;
   r: number = hullRadiusForKit(DEFAULT_SHIP_KIT_ID);
@@ -741,8 +741,7 @@ class Ship {
     this.contourDraftFrames = Math.max(0, this.contourDraftFrames - 1);
     this.angle += this.angularVelocity;
     const speed = loadoutCruise(this);
-    const terrainLimit = terrainSpeedLimit(this.position, speed);
-    this.stepLimit = Math.max(terrainLimit, this.overspeed);
+    this.stepLimit = flightLimit(this);
     if (this.throwSpeed > speed) {
       this.releaseContourLock(true);
     }
@@ -756,36 +755,50 @@ class Ship {
       }
       this.releaseContourLock(true);
     }
-    const velocityLimit = this.stepLimit;
-    if (this.thrusting && this.throwSpeed <= speed) {
-      // Contour alignment adds speed while cruise continues to follow the nose.
-      // A blow keeps its motion until the excess speed decays.
-      advanceCruiseVelocity(this, speed);
-    } else {
-      this.velocity = applyThrustOrFriction(
-        this.velocity,
-        this.angle,
-        this.thrusting ? loadoutThrust(this) / GAME.FPS : 0,
-        this.frictionCoefficient,
-        this.thrusting ? Math.min(velocityLimit, this.fastestUnderThrust(speed)) : velocityLimit
-      );
+    stepFreeFlight(this, this.stepLimit, this.frictionCoefficient, pullX, pullY);
+  }
+
+  /**
+   * Where this ship flies over its next `frames` steps if its pilot changes nothing and no blow
+   * lands: the same steps `update` will take, on a copy. A turn under way carries on for
+   * `TURN_ON_FRAMES`, since the nose stops where the pilot points. Each pose is a step's end; the
+   * first is where the ship is now.
+   */
+  flightAhead(frames: number): { position: Position; velocity: Velocity }[] {
+    const hull: FreeHull = {
+      position: { ...this.position },
+      velocity: { ...this.velocity },
+      angle: this.angle,
+      thrusting: this.thrusting,
+      throwSpeed: this.throwSpeed,
+      overspeed: this.overspeed,
+      kitId: this.kitId,
+      loadout: this.loadout,
+    };
+    const poses = [{ position: hull.position, velocity: { ...hull.velocity } }];
+    const held = this.cargoHover || this.movementLocked;
+    let rail = this.throwSpeed > loadoutCruise(this) ? null : this.contourLock;
+    for (let frame = 1; frame <= frames; frame++) {
+      const step = rail ? this.railStep(rail, hull) : null;
+      if (held) {
+        hull.velocity = { x: 0, y: 0 };
+      } else if (step) {
+        hull.velocity = step;
+        hull.position = addPositionAndVelocity(hull.position, step);
+      } else {
+        rail = null;
+        hull.angle += frame <= TURN_ON_FRAMES ? this.angularVelocity : 0;
+        stepFreeFlight(
+          hull,
+          flightLimit(hull),
+          this.frictionCoefficient,
+          this.towPull.x,
+          this.towPull.y
+        );
+      }
+      poses.push({ position: hull.position, velocity: { ...hull.velocity } });
     }
-    if (!this.thrusting && this.throwSpeed <= speed) {
-      const current = Math.hypot(this.velocity.x, this.velocity.y);
-      const next = Math.max(0, current - loadoutThrust(this) / GAME.FPS);
-      this.velocity =
-        current > 0
-          ? { x: (this.velocity.x * next) / current, y: (this.velocity.y * next) / current }
-          : { x: 0, y: 0 };
-    }
-    // The cable's pull lands after cruise, which renormalizes speed along the
-    // nose and would otherwise discard which way the load pulls.
-    this.velocity.x += pullX;
-    this.velocity.y += pullY;
-    this.capVelocity(velocityLimit);
-    this.throwSpeed *= PLAYER_MOTION.knockbackRetention;
-    this.overspeed *= PLAYER_MOTION.knockbackRetention;
-    this.position = addPositionAndVelocity(this.position, this.velocity);
+    return poses;
   }
 
   /**
@@ -808,18 +821,6 @@ class Ship {
   placeThrown(thrown: boolean): void {
     this.throwSpeed = thrown ? Math.hypot(this.velocity.x, this.velocity.y) : 0;
     this.overspeed = this.throwSpeed;
-  }
-
-  /**
-   * The fastest a thrown hull's engines leave it: the top speed they reach on
-   * this heading, or the speed the blow left it with while that is faster. A
-   * hull leaning on a rock takes a blow from it every step, and engines that
-   * pushed on past their own top speed after each would drive the rock with
-   * them, ever faster.
-   */
-  private fastestUnderThrust(cruise: number): number {
-    const target = terrainCruiseVelocity(this.position, this.angle, cruise);
-    return Math.max(Math.hypot(target.x, target.y), Math.hypot(this.velocity.x, this.velocity.y));
   }
 
   /**
@@ -870,15 +871,6 @@ class Ship {
       Math.hypot(pose.velocity.x, pose.velocity.y),
       loadoutThrust(this) / GAME.FPS
     );
-  }
-
-  private capVelocity(maximum: number): void {
-    const currentSpeed = Math.hypot(this.velocity.x, this.velocity.y);
-    if (currentSpeed > maximum) {
-      const scale = maximum / currentSpeed;
-      this.velocity.x *= scale;
-      this.velocity.y *= scale;
-    }
   }
 }
 

@@ -9,8 +9,8 @@ import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { readFieldHints } from '../../ui/fieldHint';
 import { radarTipUp } from '../../ui/radarTip';
 import type { BlowSources } from '../blowBearing';
+import { blowForecast } from '../blowForecast';
 import { canvasManager } from '../canvasSurface';
-import { collisionCourse } from '../collisionCourse';
 import { crewCallsigns } from '../crewCallsigns';
 import { crewLosses } from '../crewLosses';
 import { HULL_CRITICAL, localHit } from '../localHit';
@@ -99,11 +99,11 @@ function mustSee(
       velocity,
       r,
       ink: HUD_INK.danger,
-      danger: collisionCourse.threat(id) !== undefined,
+      danger: blowForecast.threat(id) !== undefined,
     })),
-    ...collisionCourse
+    ...blowForecast
       .threats()
-      .filter(({ id, called }) => called && !meteors.has(id))
+      .filter(({ id }) => !meteors.has(id))
       .map(({ position, velocity, r }) => ({
         position,
         velocity,
@@ -207,8 +207,8 @@ export function drawHud(
   const objective = fx.buildOrder(model.objective, now);
   const laden = model.pilot.tow !== null || model.pilot.cargo > 0;
   buildOrder.observe(objective, model.pilot.tow?.material ?? null, fx.orderKinds(), now);
-  const crash = collisionCourse.imminent();
-  threatMarks.listen(crash, collisionCourse.dodgedAt(), ship.position, now);
+  const crash = blowForecast.next();
+  threatMarks.listen(crash, blowForecast.dodgedAt(), ship.position, now);
   rockTarget.observe(roids, now);
   if (
     model.pilot.tow !== null ||
@@ -344,15 +344,12 @@ export function drawHud(
       return at;
     });
 
-  const calledOnScreen = collisionCourse
-    .threats()
-    .filter((threat) => threat.called)
-    .map(({ position }) => {
-      const at = { x: 0, y: 0 };
-      project(at, position);
-      return at;
-    });
-  const strikeBodies = [...crewOnScreen, ...calledOnScreen].filter(
+  const dangersOnScreen = blowForecast.threats().map(({ position }) => {
+    const at = { x: 0, y: 0 };
+    project(at, position);
+    return at;
+  });
+  const strikeBodies = [...crewOnScreen, ...dangersOnScreen].filter(
     ({ x }) => x > 0 && x < hudViewport.width
   );
 
@@ -377,7 +374,7 @@ export function drawHud(
     beginEdgeMarkers();
     threatMarks.place(
       labels,
-      collisionCourse.threats(),
+      blowForecast.threats(),
       project,
       ship.position,
       worldScale,
@@ -446,7 +443,7 @@ export function drawHud(
         model.pilot,
         motion,
         fx,
-        crash,
+        blowForecast.price(now),
         layout.compact,
         now,
         seeThrough.of('pilot')

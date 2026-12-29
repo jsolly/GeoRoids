@@ -12,7 +12,7 @@ const MERGE_MS = 420;
 /** What the hold still passes to a furnace after the hull has left its intake, in points. */
 const BANKING_SLACK = 1;
 
-class LocalHit {
+export class LocalHit {
   /** When the hull and the hold last lost something. */
   hullAt = Number.NEGATIVE_INFINITY;
   oreAt = Number.NEGATIVE_INFINITY;
@@ -31,7 +31,7 @@ class LocalHit {
   private points = Number.NaN;
 
   /** Read this frame's losses; `drawGame` calls it before the scene is built. */
-  observe(local: Player, now: number): void {
+  observe(local: Pick<Player, 'ship' | 'cargo' | 'score'>, now: number): void {
     const { ship } = local;
     this.freshHull = 0;
     this.freshOre = 0;

@@ -1,6 +1,6 @@
 import { hexToRgba } from '../../utils/colorUtils';
 import { formatPoints } from '../../utils/formatPoints';
-import type { CollisionThreat } from '../collisionCourse';
+import type { BlowPrice } from '../blowForecast';
 import { HULL_CRITICAL } from '../localHit';
 import { drawFurnaceMapMark } from './furnaceMapMark';
 import type { HudFx } from './hudFx';
@@ -192,8 +192,8 @@ export function drawPilotPanel(
   pilot: HudPilot,
   motion: HudMotion,
   fx: HudFx,
-  /** The soonest called blow, if any. */
-  crash: CollisionThreat | undefined,
+  /** What the soonest blow on course would take, if any (`BlowForecast.price`). */
+  crash: BlowPrice | null,
   compact: boolean,
   now: number,
   glass: Glass
@@ -234,8 +234,8 @@ interface Row {
 }
 
 /** The share of a bar that a called blow would take, hatched on its end. */
-function bite(crash: CollisionThreat | undefined, lost: number, room: number, now: number) {
-  if (crash === undefined || lost <= 0) {
+function bite(crash: BlowPrice | null, lost: number, room: number, now: number) {
+  if (crash === null || lost <= 0) {
     return null;
   }
   const phase = 0.5 + 0.5 * Math.sin((now / BITE_MS) * Math.PI * 2);
@@ -243,8 +243,8 @@ function bite(crash: CollisionThreat | undefined, lost: number, room: number, no
 }
 
 /** 0..1 how far the figure of what a coming blow may take has opened beside its bar. */
-function riskOf(crash: CollisionThreat | undefined, lost: number): number {
-  return crash === undefined || lost < 0.5 ? 0 : crash.level;
+function riskOf(crash: BlowPrice | null, lost: number): number {
+  return crash === null || lost < 0.5 ? 0 : crash.level;
 }
 
 /** Hull: green, amber below 55%, red once critical. Its figure and its bar read one number. */
@@ -253,7 +253,7 @@ function drawHull(
   m: PanelMetrics,
   pilot: HudPilot,
   motion: HudMotion,
-  crash: CollisionThreat | undefined,
+  crash: BlowPrice | null,
   { x, right, y }: Row,
   now: number
 ): void {
@@ -319,7 +319,7 @@ function drawHold(
   pilot: HudPilot,
   motion: HudMotion,
   fx: HudFx,
-  crash: CollisionThreat | undefined,
+  crash: BlowPrice | null,
   { x, right, y }: Row,
   compact: boolean,
   now: number

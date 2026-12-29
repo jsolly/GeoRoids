@@ -848,19 +848,21 @@ const LAUNCH = {
   /** The stage's lights go down late in the cockpit shot, while the bells redden. */
   dark: [0.62, 1.12],
   /**
-   * First the lens closes on the canopy from above and ahead: there by `in`, this many hull radii
-   * off, `aside` of the nose and `high` over it in radians, creeping in by `creep` of the way. It
+   * First the lens closes on the canopy from high above and ahead, so it looks past the panel's hood
+   * to the crew's hands: there by `in`, this many hull radii off a point `aft` of the cockpit's
+   * middle, `aside` of the nose and `high` over it in radians, creeping in by `creep` of the way. It
    * rides with the ship as that swings round, and cuts to the bells on the hit. The cockpit sits
    * `down` the frame, the Hauler's lower so its bumper stays out of the shot. `gleam` is when a
    * highlight runs down the glass.
    */
   cockpit: {
     in: 0.36,
-    distance: { scout: 0.66, hauler: 0.5 },
+    distance: { scout: 0.5, hauler: 0.5 },
+    aft: { scout: 0.04, hauler: 0 },
     compact: { scout: 1.3, hauler: 1.5 },
-    down: { scout: 0.5, hauler: 0.68 },
-    aside: { scout: 0.42, hauler: 0.42 },
-    high: { scout: 0.68, hauler: 0.64 },
+    down: { scout: 0.5, hauler: 0.72 },
+    aside: { scout: 0.75, hauler: 0.5 },
+    high: { scout: 0.95, hauler: 0.7 },
     creep: 0.1,
     gleam: [0.3, 0.95],
   },
@@ -1018,10 +1020,10 @@ const CREW_LAMP = { at: [-0.75, -1.25, 0.5] as Vec3, waiting: 26, awake: 46, rea
 /** The glow of the instruments: over the panel, before the crew, in model units. */
 const PANEL_LIGHT = {
   at: { scout: [0.385, 0, 0.165], hauler: [0.03, 0, 0.17] } as Record<ShipKitId, Vec3>,
-  reach: 0.16,
-  gain: { scout: 17, hauler: 6 } as Record<ShipKitId, number>,
-  /** Amber, against the teal of the hull round it. */
-  color: [1, 0.7, 0.42],
+  reach: 0.19,
+  gain: { scout: 24, hauler: 10 } as Record<ShipKitId, number>,
+  /** Screen blue: the tub reads as a lit room round the orange suit, against the warm deck light. */
+  color: [0.45, 0.65, 1],
 } as const;
 /** Where each cockpit's own light shows, in model units. */
 const COCKPIT: Record<ShipKitId, Vec3> = {
@@ -3287,10 +3289,13 @@ export class TitleStageScene {
         (viewport.compact ? cockpit.compact[this.selected] : 1) *
         (1 - cockpit.creep * clamp01((flight - cockpit.in) / (LAUNCH.hit - cockpit.in)));
       const tremble = 0.12 * shake * close;
+      const aft = cockpit.aft[this.selected] * HERO;
+      const overX = cockpitAt[0] - aft * Math.cos(heading);
+      const overY = cockpitAt[1] - aft * Math.sin(heading);
       return {
         ...drifting,
-        targetX: lerp(drifting.targetX, cockpitAt[0], close) + tremble * Math.sin(flight * 53),
-        targetY: lerp(drifting.targetY, cockpitAt[1], close) + tremble * Math.sin(flight * 41 + 1),
+        targetX: lerp(drifting.targetX, overX, close) + tremble * Math.sin(flight * 53),
+        targetY: lerp(drifting.targetY, overY, close) + tremble * Math.sin(flight * 41 + 1),
         targetZ: lerp(drifting.targetZ, cockpitAt[2], close) + tremble * Math.sin(flight * 37 + 2),
         azimuth: lerpAngle(drifting.azimuth, ahead, close),
         elevation: lerp(drifting.elevation, cockpit.high[this.selected], close),

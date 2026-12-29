@@ -43,9 +43,24 @@ jobs:
             node_modules
             ~/.cache/capture
           key: capture-3-${{ matrix.job.runner }}-${{ hashFiles('package-lock.json', '.nvmrc') }}
+      # Ubuntu's mirror has sent a machine these packages at 31 KB/s, 12 minutes for 23 MB. They
+      # fit only the machine image they were fetched on.
+      - name: Name the system packages
+        if: runner.os == 'Linux'
+        run: |
+          kind=$(jq -er .kind .gauntlet/aaa-2-5d/harness/remote/request.json)
+          echo "SYSTEM_PACKAGES=$ImageOS-$ImageVersion-$kind" >> "$GITHUB_ENV"
+      - name: Restore system packages
+        id: system
+        if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/system-packages
+          key: system-1-${{ matrix.job.runner }}-${{ env.SYSTEM_PACKAGES }}-${{ hashFiles('package-lock.json') }}
       - name: Install dependencies
         env:
           CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+          SYSTEM_HIT: ${{ steps.system.outputs.cache-hit }}
         run: node .gauntlet/aaa-2-5d/harness/remote/setup.mjs
       - name: Run ${{ matrix.job.id }}
         env:

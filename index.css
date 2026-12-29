@@ -127,6 +127,13 @@
       background-image: url("./src/rendering/stage/stills/hauler-compact.webp");
     }
   }
+  /* While a launch waits for the stage the panels are gone: the still has the screen to itself. */
+  #title-stage:not([data-painted], [hidden]) ~ #gameWrapper .start-screen.launching {
+    background: #050b16;
+  }
+  .start-screen.launching .stage-window::before {
+    mask: linear-gradient(#000 86%, transparent 99%);
+  }
   /* The live shot has come up under it, in the same place. */
   #title-stage[data-painted] ~ #gameWrapper .stage-window::before {
     opacity: 0;

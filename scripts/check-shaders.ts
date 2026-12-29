@@ -86,7 +86,9 @@ globalThis.georoidsShaderCheck = async () => {
       particles: 1,
     });
     // Asks each program for all its uniforms: one it does not have throws.
-    Array.from(world.programsReady(() => true));
+    for (const _ of world.programsReady()) {
+      await new Promise(requestAnimationFrame);
+    }
     world.destroy();
     // The title's menu stage builds its own programs on its own canvas.
     const stageGl = document.createElement('canvas').getContext('webgl2');

@@ -701,12 +701,11 @@ export class GlStageRenderer {
   }
 
   /**
-   * Has `draw` paint the first picture, a step each frame so the page is never held, and again while
-   * it no longer `stands` once the graphics card is done with it. The browser builds the programs
-   * beside the page, but every question about one waits in the graphics card's queue, behind other
-   * tabs too: they are asked once they are done.
+   * Gives way a frame at a time until `draw` can paint without holding the page. The browser builds
+   * the programs beside the page, but every question about one waits in the graphics card's queue,
+   * behind other tabs too: they are asked once they are done.
    */
-  *firstPicture(draw: () => void, stands: () => boolean): Generator<false, void> {
+  *ready(): Generator<false, void> {
     const { gl } = this;
     while (!programsLinked(gl)) {
       yield false;
@@ -727,10 +726,6 @@ export class GlStageRenderer {
       { parts: [pads.scout, pads.hauler, foundry], whole: null },
     ]);
     yield* caughtUp(gl);
-    do {
-      draw();
-      yield* caughtUp(gl);
-    } while (!stands());
   }
 
   private buffer(data: Float32Array, usage: number = this.gl.STATIC_DRAW): WebGLBuffer {

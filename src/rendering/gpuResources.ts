@@ -59,22 +59,15 @@ export class GpuResources {
 
   /**
    * Gives way until every program can be used without holding the page: the browser is asked once
-   * they are done, about one at a time. Once `due` it waits for nothing. A broken program throws.
+   * they are done, about one at a time. A broken program throws.
    */
-  *programsReady(due: () => boolean): Generator<void, void> {
+  *programsReady(): Generator<false, void> {
     const gl = this.gl;
-    while (!(due() || programsLinked(gl))) {
-      yield;
+    while (!programsLinked(gl)) {
+      yield false;
     }
-    for (const _ of due() ? [] : caughtUp(gl)) {
-      yield;
-      if (due()) {
-        break;
-      }
-    }
-    for (const _ of byTurns(this.programs, ({ program }) => gl.useProgram(program))) {
-      yield;
-    }
+    yield* caughtUp(gl);
+    yield* byTurns(this.programs, ({ program }) => gl.useProgram(program));
   }
 
   buffer(): WebGLBuffer {

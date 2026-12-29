@@ -219,9 +219,12 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       getSelectedShipKitId(),
       preferredOrStockLoadout(),
       cameraMotionAllowed(),
-      (urls) => {
-        portraits = Object.freeze(urls);
-        notifyPresentation();
+      {
+        cards(urls) {
+          portraits = Object.freeze(urls);
+          notifyPresentation();
+        },
+        clear: () => canvasManager.buildWorld(),
       }
     );
     cleanup.push(() => titleStage.dispose());

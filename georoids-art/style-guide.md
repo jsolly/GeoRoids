@@ -806,8 +806,11 @@ play uses it.
   answers from the moment it shows, and both cards change over together.
   A still of the same shot stands in until the stage is drawn. WebGL2 without a graphics
   card holds the stage still but for what the pilot asks of it, and moves it again for the
-  launch. A pilot who enters before the stage is drawn waits on the still for up to four
-  seconds until the ship lifts off; any key or tap goes straight to play, as it does in flight.
+  launch. A pilot who enters before the stage is drawn waits on the still, which fills the
+  screen under one word. Drawn within four seconds, the ship lifts off once its picture is up; not
+  drawn by then, play begins without it. Any key or tap goes straight to play, as it does in flight.
+  The page sets up one canvas at a time: play's world waits for that first picture, or for the pilot
+  to enter without it.
 - **Hangar models.** The hangar's hulls and modules are modelled in Blender
   (`scripts/models/hero/`) and stand up to a camera a hand's breadth away: round
   parts are round, edges are bevelled, ends are closed, and structure shows under

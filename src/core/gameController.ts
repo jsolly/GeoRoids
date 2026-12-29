@@ -681,12 +681,13 @@ export class GameController {
       return;
     }
     // Under the title's launch, play cuts the rocks the ship lands among a few a frame, paints
-    // one frame (its renderer warms up) and then none until the launch's cloud opens on it.
+    // one frame once its renderer stands (which warms up) and then none until the launch's cloud
+    // opens on it.
     if (isPlayCovered()) {
       const view = canvasManager.getViewportSize();
       const reach = Math.hypot(view.width, view.height) / 2 / canvasManager.getPlayfieldScale();
       const cut = cutRocksAhead(this.currRoidBelt.getRoids(), currPlayer.ship.position, reach);
-      if (!cut || this.paintedUnderLaunch) {
+      if (!cut || this.paintedUnderLaunch || !canvasManager.worldStands()) {
         return;
       }
       this.paintedUnderLaunch = true;

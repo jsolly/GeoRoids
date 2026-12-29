@@ -287,10 +287,14 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
   }
 });
 
-/** What the ship needs to stand on its pad and lift off once everything it is made of is there. */
+/** The four seconds play waits for a ship that is not drawn yet, to within a frame. */
+const WAITED_FRAMES = 239;
+/** From there past the end of the wait: the ship is drawn 8 ms before it, and up 8 ms after it. */
+const LAST_MOMENT_MS = 20;
+/** What the ship needs to stand on its pad and lift off once it is drawn. */
 const LIFT_OFF_FRAMES = 30;
 
-test('A pilot can type a name and enter while the title is still being dressed, and their ship lifts off as soon as it stands', async ({
+test('A pilot can type a name and enter while the title is still being dressed, and a ship drawn just as the wait for it runs out still lifts off', async ({
   game,
   browser,
 }) => {
@@ -325,8 +329,12 @@ test('A pilot can type a name and enter while the title is still being dressed, 
     await playfield(page).waitFor({ state: 'visible' });
     expect((await game.health()).world.players).toBe(1);
 
+    await frames.play(WAITED_FRAMES);
     dress();
     await made;
+    await page.clock.runFor(LAST_MOMENT_MS);
+    expect(await ship.count()).toBe(0);
+    expect(await page.locator('#title-stage').getAttribute('hidden')).toBeNull();
     await frames.until(() => ship.isVisible(), 'the ship lifts off', LIFT_OFF_FRAMES);
     await page.keyboard.press('KeyS');
     await ship.waitFor({ state: 'hidden' });

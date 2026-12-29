@@ -578,8 +578,8 @@ export class GlSceneRenderer {
   }
 
   /** Gives way until every program can draw without holding the page (`GpuResources.programsReady`). */
-  programsReady(due: () => boolean): Generator<void, void> {
-    return this.owner.programsReady(due);
+  programsReady(): Generator<false, void> {
+    return this.owner.programsReady();
   }
 
   stats(): Readonly<GlFrameStats> {

@@ -24,14 +24,14 @@ const LOOK = {
   /** The light of each step of heat. Red is only the thin band where fire meets smoke. */
   fire: [
     [0, [0, 0, 0]],
-    [0.16, [0.12, 0.012, 0.005]],
-    [0.3, [0.75, 0.1, 0.012]],
+    [0.14, [0.3, 0.04, 0.008]],
+    [0.28, [1.05, 0.21, 0.02]],
     [0.48, [1.6, 0.45, 0.05]],
     [0.7, [2.1, 1.15, 0.25]],
     [1, [2.8, 2.5, 1.9]],
   ],
   /** The heat that hides the smoke, and how bright a flame in the dark and one in the light is. */
-  burns: [0.06, 0.56],
+  burns: [0.08, 0.42],
   flame: [0.5, 1.2],
   /** The green of a rock's own fire that leaves `fire` as it is. */
   green: 0.32,

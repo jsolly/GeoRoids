@@ -921,6 +921,8 @@ const BREAKUP = {
  * the light of the rock's own fire (`BLOW_LIGHT.break`) lasts to the eye.
  */
 const AFTERGLOW = { seconds: 1.25, radius: 14, perSize: 1.2, light: 2.8, rise: 0.05 } as const;
+/** The light of a broken rock's ring fades to its `least` share between these many radii from the rock's middle. */
+const BREAK_TINT = { from: 2, to: 5, least: 0.12 } as const;
 /** The most blows ringing at once; past it the oldest gives way. */
 const STRIKE_LIMIT = 24;
 /** A ring is drawn in straight pieces this share of its width long: longer, and corners show. */
@@ -1027,6 +1029,10 @@ export class FloorStrikes {
       return;
     }
     const left = (1 - age) ** 1.4 * strike.strength;
+    // A rock's break tints only the ground near it, however far the swell runs on.
+    const past = strike.kind === 'break' ? out / strike.size - BREAK_TINT.from : 0;
+    const near = 1 - Math.min(1, Math.max(0, past / (BREAK_TINT.to - BREAK_TINT.from)));
+    const light = look.light * left * (BREAK_TINT.least + (1 - BREAK_TINT.least) * near);
     const count = Math.max(12, Math.ceil((Math.PI * 2 * out) / (wide * RING_STEP)));
     run.lift();
     for (let i = 0; i <= count; i++) {
@@ -1038,7 +1044,7 @@ export class FloorStrikes {
         wide,
         look.height * strike.scale * left,
         strike.color,
-        look.light * left
+        light
       );
     }
   }

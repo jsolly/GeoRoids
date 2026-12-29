@@ -551,20 +551,35 @@ frames. A receipt racing the send callback is retained without releasing credit
 until the transport succeeds. Future, regressing and superseded-owner receipts
 cannot change credit; a duplicate applied receipt is harmless.
 
-Ordinary outstanding snapshots are bounded by 64 KiB, eight frames and a
-750 ms offering-age limit. Offers blocked by pending writes, transport pressure
-or applied credit leave the sent baseline alone and prepare no recipient world;
-the next eligible offer samples current state and can remain a delta. A frame
-larger than the ordinary byte window travels alone, within the existing 1 MiB
-hard outbound bound. One reserved resync keyframe can follow rejected ordinary
-deltas without clearing their debt, preventing a full-window recovery deadlock.
-Its applied acknowledgment retires the older frames. Repeated resync requests
-coalesce; a rejected sole oversized frame requires a new socket instead of
-queuing a second oversized frame. Missing applied receipts close for recovery
-after six seconds, or ten seconds with oversized outstanding work. Failed
-transport writes also close and resume through a fresh socket; their receipt
-and baseline are never treated as successful delivery. These bounds cannot make
-an indivisible large keyframe arrive faster than the connection can transfer it.
+A pilot is sent every snapshot their link can carry, and no more. The server
+reads which from the acknowledgments (`SnapshotLink`): on a link that carries
+less than the game sends, each snapshot waits behind the ones before it, so they
+land one by one after ever longer trips. Once three in a row take 80 ms longer
+than the link's shortest trip, the bytes in flight are held to what the link
+lands in that trip, and grow again by a frame a trip while nothing queues; more
+would arrive no sooner and make all of it late. A link is not held for being
+long, nor for a lost segment, whose snapshots land together; only a run of
+losses can pass for a full link, and then for a few seconds. The first snapshot
+goes alone, so the trip of the second is the link's own, and no more is in
+flight than the link has lately landed in 1200 ms.
+
+Ordinary outstanding snapshots are bounded besides by 256 KiB, more than the
+belt fills in that time, and by a 1200 ms offering-age limit, which outlasts a
+lost segment on both legs at 150 ms each way: a pilot the server stops sending
+to hears late of every rock a crewmate rams. Offers blocked by pending writes,
+transport pressure, a full link or applied credit leave the sent baseline alone
+and prepare no recipient world; the next eligible offer samples current state
+and can remain a delta. A frame larger than 64 KiB travels alone, within the
+existing 1 MiB hard outbound bound. One reserved resync keyframe can follow
+rejected ordinary deltas without clearing their debt, preventing a full-window
+recovery deadlock. Its applied acknowledgment retires the older frames. Repeated
+resync requests coalesce; a rejected sole oversized frame requires a new socket
+instead of queuing a second oversized frame. Missing applied receipts close for
+recovery after six seconds, or ten seconds with oversized outstanding work.
+Failed transport writes also close and resume through a fresh socket; their
+receipt and baseline are never treated as successful delivery. These bounds
+cannot make an indivisible large keyframe arrive faster than the connection can
+transfer it.
 Excluded recipients keep their own baseline. Each recipient receives nearby
 asteroids, projectiles, loot and pickups within 2,800 world units on each axis.
 The crew roster, streamed shared exploration, and revealed `mapAssets` remain global.

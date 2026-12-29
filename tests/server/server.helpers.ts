@@ -231,6 +231,8 @@ class Pilot {
   private toolSequence = 0;
   id = '';
   resumeToken = '';
+  /** Whether this pilot's page acknowledges what it hears itself (`PredictingClient.acknowledge`). */
+  pageAcknowledges = false;
 
   /**
    * `broadcast` sends every pilot the frame the server's periodic broadcast would send now and
@@ -272,7 +274,7 @@ class Pilot {
         message: this.wire.mark() - 1,
         state: result.state,
       });
-      if (this.wire.ws.readyState === WebSocket.OPEN) {
+      if (!this.pageAcknowledges && this.wire.ws.readyState === WebSocket.OPEN) {
         this.send('snapshotAck', { sequence: result.metadata.sequence });
       }
       return;
@@ -2020,6 +2022,9 @@ export class PredictingClient {
   private heldUntil = 0;
   /** No pose this client sends before then reaches the server sooner (`losePose`). */
   private sentUntil = 0;
+  /** Bytes the connection brings this client a frame, and when it has brought all it was sent. */
+  private bandwidth = Number.POSITIVE_INFINITY;
+  private broughtAt = 0;
 
   constructor(
     readonly pilot: Pilot,
@@ -2120,6 +2125,14 @@ export class PredictingClient {
     this.heldUntil = this.played + this.latency + frames;
   }
 
+  /**
+   * The connection is a slow one: from now on it brings this client `bytesPerSecond` at most, and
+   * whatever the server sends waits until it has brought everything sent before.
+   */
+  squeeze(bytesPerSecond: number): void {
+    this.bandwidth = bytesPerSecond / GAME.FPS;
+  }
+
   /** The connection finds a shorter way: from now on each message takes `latency` frames. */
   quicken(latency: number): void {
     this.latency = latency;
@@ -2131,6 +2144,14 @@ export class PredictingClient {
    */
   losePose(frames: number): void {
     this.sentUntil = this.played + this.latency + frames;
+  }
+
+  /**
+   * From now on the server hears that a frame was applied only once this page has heard the frame
+   * and its word has crossed the connection, held up and lost with its poses, as a real page's is.
+   */
+  acknowledge(): void {
+    this.pilot.pageAcknowledges = true;
   }
 
   /**
@@ -2146,15 +2167,27 @@ export class PredictingClient {
 
   /** After the world played a frame: whatever the socket received starts its trip, in order. */
   hear(): void {
-    const due = Math.max(this.played + this.latency, this.heldUntil);
     const frames = new Map(
       this.pilot.frames.slice(this.heard).map((frame) => [frame.message, frame])
     );
-    for (const [index, { type, data }] of this.pilot.wire.messages.slice(this.read).entries()) {
+    const heard = this.pilot.wire.wireMessages.slice(this.read);
+    for (const [index, { raw, message }] of heard.entries()) {
+      const { type, data } = message;
       const frame = frames.get(this.read + index);
+      this.broughtAt =
+        Math.max(this.played, this.broughtAt) + Buffer.byteLength(raw) / this.bandwidth;
+      const due = Math.max(this.broughtAt + this.latency, this.heldUntil);
       if (frame) {
         const seen = structuredClone(frame.state);
-        this.inbox.push({ due, arrive: () => this.receive(frame.tick, seen) });
+        this.inbox.push({
+          due,
+          arrive: () => {
+            this.receive(frame.tick, seen);
+            if (this.pilot.pageAcknowledges) {
+              this.send('snapshotAck', { sequence: frame.sequence });
+            }
+          },
+        });
       } else if (type === 'shotAcknowledged') {
         this.inbox.push({
           due,
@@ -2374,6 +2407,82 @@ export async function flyTogether(
       client.hear();
     }
     afterFrame(frame);
+  }
+}
+
+/** A rock as one browser drew it on one frame, stamped with the tick it drew it at. */
+interface DrawnPose {
+  frame: number;
+  tick: number;
+  at: Position;
+  speed: number;
+}
+
+/** Everywhere one browser drew rock `id`, frame by frame. */
+export class DrawnRock {
+  private readonly poses: DrawnPose[] = [];
+
+  constructor(
+    readonly client: PredictingClient,
+    private readonly id: string
+  ) {}
+
+  /** Notes where the browser drew the rock on `frame`, once it has heard of it. */
+  record(frame: number): void {
+    const roid = this.client.roid(this.id);
+    if (roid) {
+      this.poses.push({
+        frame,
+        tick: this.client.drawnTick(roid),
+        at: { ...roid.position },
+        speed: Math.hypot(roid.velocity.x, roid.velocity.y),
+      });
+    }
+  }
+
+  /** Where the browser drew the rock at whole server `tick`, between the two frames about it. */
+  at(tick: number): Position | undefined {
+    const next = this.poses.findIndex((pose) => pose.tick >= tick);
+    const [a, b] = [this.poses[next - 1], this.poses[next]];
+    if (!(a && b)) {
+      return undefined;
+    }
+    const part = (tick - a.tick) / (b.tick - a.tick);
+    return { x: a.at.x + (b.at.x - a.at.x) * part, y: a.at.y + (b.at.y - a.at.y) * part };
+  }
+
+  /** The first frame the browser drew the rock over a pixel from where it first drew it. */
+  firstMoved(): number {
+    const first = this.poses[0];
+    const moved = this.poses.find(({ at }) => first && gap(at, first.at) > 1);
+    if (!moved) {
+      throw new Error(`${this.client.pilot.name} never drew ${this.id} move`);
+    }
+    return moved.frame;
+  }
+
+  /** The fastest the browser ever drew the rock flying, in px a tick. */
+  fastest(): number {
+    return Math.max(...this.poses.map(({ speed }) => speed));
+  }
+
+  /** The furthest the drawn rock ever moved in one frame past what its own speed explains. */
+  furthestLeap(): number {
+    return Math.max(
+      ...this.poses.slice(1).map(({ at, speed }, index) => {
+        const last = this.poses[index];
+        return last ? gap(at, last.at) - Math.max(speed, last.speed) : 0;
+      })
+    );
+  }
+
+  /** The last frame this browser drew the rock over `px` from where `other` drew it at that tick. */
+  lastApart(other: DrawnRock, px: number): number {
+    const apart = this.poses.filter(({ tick }) => {
+      const [mine, theirs] = [this.at(Math.floor(tick)), other.at(Math.floor(tick))];
+      return mine && theirs && gap(mine, theirs) > px;
+    });
+    return apart.at(-1)?.frame ?? 0;
   }
 }
 

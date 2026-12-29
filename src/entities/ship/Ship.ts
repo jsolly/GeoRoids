@@ -46,7 +46,7 @@ import type {
   Velocity,
 } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
-import { playShipDestroyed } from '../../audio/worldSounds';
+import { playContourRelease, playShipDestroyed } from '../../audio/worldSounds';
 import { PALETTE } from '../../constants';
 import { playLocalHaptic } from '../../fx/haptics';
 import { worldFurnaces } from '../../network/worldExploration';
@@ -166,7 +166,11 @@ class Ship {
       this.contourLockBroke = !this.lettingGo;
     }
     if (this.isLocalPlayer && wasLocked !== (state !== null)) {
-      playCue(state ? 'contour-lock' : this.contourLockBroke ? 'contour-break' : 'contour-release');
+      if (state === null && !this.contourLockBroke) {
+        playContourRelease(this.contourRideFrames);
+      } else {
+        playCue(state ? 'contour-lock' : 'contour-break');
+      }
     }
   }
   /**

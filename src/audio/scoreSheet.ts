@@ -9,7 +9,7 @@
  * other on a bar line:
  *
  *   explore  A minor: open space, a light groove and a slow tune
- *   home     C major: the hearth in reach, and the game's motif sung out
+ *   home     C major: the hearth in reach, and the game's theme sung whole
  *   work     D minor: the whole kit and the riff of mining
  *   haul     D minor, half time: a heavy thing on a line, tightening as the furnace nears
  *   danger   E phrygian: every drum, a driving bass and a lead that never resolves

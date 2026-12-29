@@ -27,8 +27,13 @@ export const TITLE_BARS = 32;
 export const LAUNCH_SWELL_SECONDS = 1.2;
 /** Seconds the pad holds the ship after the ignition while its engines swell, before it tears away. */
 export const LAUNCH_HOLD_SECONDS = 0.45;
-/** The breath held before it lands: the spool and the riser cut out, so the ignition hits silence. */
-export const LAUNCH_HUSH_SECONDS = 0.14;
+/**
+ * The dark before it lands: the spool and the riser cut out this long before the ignition, and only the
+ * coals catching in the bells are heard until it hits.
+ */
+export const LAUNCH_HUSH_SECONDS = 0.38;
+/** Seconds after the ignition that the ship is in the clouds: from the first bank to the landing. */
+export const LAUNCH_CLOUD_SECONDS = [1.1, 3] as const;
 
 /** Seconds after a ship is picked that its pad swings in and stops: the stage's bump, the sound's thump. */
 export const PAD_STOP_SECONDS = 0.48;
@@ -113,7 +118,10 @@ export const SFX_ASSETS = {
   'contour-blocked': { kind: 'oneShot', variants: 1 },
   'pass-by': { kind: 'oneShot', variants: 6 },
   'bank-whoosh': { kind: 'oneShot', variants: 4 },
-  'thrust-burst': { kind: 'oneShot', variants: 3 },
+  'thrust-scout': { kind: 'oneShot', variants: 3 },
+  'thrust-hauler': { kind: 'oneShot', variants: 3 },
+  'thrust-cut-scout': { kind: 'oneShot', variants: 2 },
+  'thrust-cut-hauler': { kind: 'oneShot', variants: 2 },
   boost: { kind: 'oneShot', variants: 2 },
   scan: { kind: 'oneShot', variants: 1 },
   'count-tick': { kind: 'oneShot', variants: 2 },

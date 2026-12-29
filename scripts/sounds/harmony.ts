@@ -1,5 +1,5 @@
 /** The chords and the grid the title, the score and the stingers are all written on. */
-import type { ScoreChord } from '../../src/audio/scoreSheet';
+import { CHORD_ROOTS, type ScoreChord } from '../../src/audio/scoreSheet';
 
 export interface Chord {
   /** Bass root, MIDI. */
@@ -46,3 +46,45 @@ export function stepsWhere(g: Grid, keep: (stepInBar: number, bar: number) => bo
 
 /** Notes of a tune: [step, length in steps, MIDI]. */
 export type Phrase = ReadonlyArray<readonly [number, number, number]>;
+
+/**
+ * The GeoRoids theme, six notes long: a leap up a fourth, two steps back to where it began, a dip under it and home,
+ * in a 3-3-2. Everything that sings in the game sings this. It is five semitones and three over the note it
+ * starts from whichever chord it is on, a minor chord's fifth or a major chord's third, so it is the same tune everywhere.
+ */
+const THEME = [
+  [0, 3, 0],
+  [3, 3, 5],
+  [6, 2, 3],
+  [8, 4, 0],
+  [12, 2, -2],
+  [14, 2, 0],
+] as const satisfies Phrase;
+
+interface ThemeUse {
+  /** How long its last note is held, steps. */
+  hold?: number;
+  /** Which of its notes are sung, from and to (not included). */
+  notes?: readonly [number, number];
+  /** How many times slower than the title it goes. */
+  pace?: number;
+  /** How much of each note's length is sung: a riff bites its notes short. */
+  bite?: number;
+}
+
+/** The theme on `chord`, starting from the lowest of its own notes at or over `above` (MIDI). */
+export function theme(
+  chord: ScoreChord,
+  above: number,
+  { hold, notes: [from, to] = [0, THEME.length], pace = 1, bite = 1 }: ThemeUse = {}
+): Phrase {
+  const { root, minor } = CHORD_ROOTS[chord];
+  // The dominant of danger has no third to lean on: it takes the fifth, as a minor chord does.
+  const degree = root + (minor || chord === 'E' ? 7 : 4);
+  const start = above + ((((degree - above) % 12) + 12) % 12);
+  return THEME.slice(from, to).map(([step, length, up], k, sung) => [
+    step * pace,
+    (k === sung.length - 1 && hold !== undefined ? hold : length * pace) * bite,
+    start + up,
+  ]);
+}

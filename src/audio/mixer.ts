@@ -1,10 +1,10 @@
 /**
  * The mix graph every GeoRoids sound passes through.
  *
- *   world beds (loops) ─ beds ─ carve ────────────────────── width ─┐
+ *   world beds (loops) ─ beds ─ thin ─ carve ────────────────── width ─┐
  *   world effects ──────── sfx ────────────────────────────────┤
  *   air past the hull ──── air ──────────────────────────────── width ─┤
- *   score ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ─ width ┤
+ *   score ─ layers ─ music ─ breath ─ lows ─ hole ─ settled ─ side-chain ─ carve ─ width ┤
  *   stingers ─────────────────────── accents ──────────────────── width ┴─ muffle ─┐
  *   the pilot's own hull hits ─ focus ────────────────────────────────────┤
  *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ guard ─ speakers
@@ -20,7 +20,7 @@
  * thump lands, and the bass returning under the debris is the drop.
  *
  * The score also rides under the one-shot effects all the time: an
- * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 4 dB
+ * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 5 dB
  * while shots and chips sound, so the moment-to-moment layer is
  * always heard over the arrangement (see `SIDECHAIN_MAX_DB`), and its lows
  * by more, so the kick never beats the pilot's own hits. The whooshes of flying
@@ -82,6 +82,20 @@ const SETTLE_SECONDS = 0.35;
 const DUCK_ATTACK = 0.004;
 /** How fast it opens again after its hold: about 95% back within 400 ms. */
 const DUCK_RELEASE = 0.13;
+/**
+ * The breath before a great blow (`openHole`): the world's loops step down this far, dB, and the band this far
+ * and behind a low-pass, Hz, closing and opening over these time constants, s. A filtered tail of the
+ * score always stays under it: with nothing there it was heard as a dropout.
+ */
+const HOLE_BEDS_DB = 14;
+const HOLE_DB = 3;
+const HOLE_HZ = 1100;
+const HOLE_CLOSE = 0.02;
+const HOLE_OPEN = 0.03;
+/** While a rock hangs on the line the world's loops give up this much, dB, under this, Hz, over this time constant, s. */
+const TOW_THIN_HZ = 210;
+const TOW_THIN_DB = 10;
+const TOW_THIN_SECONDS = 0.25;
 /** The score's low shelf: below this the side-chain cuts deeper than the rest. */
 const LOWS_SHELF_HZ = 280;
 /** How much deeper the lows duck than the whole score, and the most they ever dip, dB. */
@@ -111,9 +125,9 @@ const SCORE_CARVE_DB = -4;
  * chip is heard over the arrangement and the score swells back between
  * them. The same key also pulls the lows shelf down (`SIDECHAIN_LOWS_DB`), so
  * a kick that lands on a mining hit steps out of its way. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
- * cut: a lone laser takes under 1 dB, a mining burst 2-3 dB, a break all of it.
+ * cut: a lone laser takes about 1 dB, a mining burst 3-4 dB, a break all of it.
  */
-const SIDECHAIN_MAX_DB = 4;
+const SIDECHAIN_MAX_DB = 5;
 /** The most the same key takes off the score's lows on top, dB: the kick gives way to the pilot's hits. */
 const SIDECHAIN_LOWS_DB = 9;
 const SIDECHAIN_SENSE = 40;
@@ -198,6 +212,15 @@ export interface Mixer {
   settleScore(settled: boolean): void;
   /** Pull the whole score and the world's loops down under a big moment, then let them breathe back. */
   duckBeds(depthDb: number, holdSeconds: number, at?: number): void;
+  /**
+   * The breath before a great blow: for `seconds` the world's loops drop away and the band is heard from behind a
+   * wall, turned down and closed over but never gone. Its hit opens it again.
+   */
+  openHole(seconds: number): void;
+  /** Dip the score's low end alone, a little and for a moment, so an engine or a rail has somewhere to speak. */
+  dipLows(depthDb: number, holdSeconds: number): void;
+  /** Thin the world's loops under `TOW_THIN_HZ` for as long as a haul lasts, so the score's kick and bass lead it. */
+  thinBeds(thin: boolean): void;
   /** Pull only the band down while a stinger speaks, from `at` (context time). */
   duckLayers(depthDb: number, holdSeconds: number, at?: number): void;
   /**
@@ -239,18 +262,18 @@ function duck(
   param.setTargetAtTime(1, state.until, DUCK_RELEASE);
 }
 
-/** Cut the score's lows under a hit, on the same timing as the broadband duck. */
+/** Cut the score's lows by `cutDb` under a hit, on the same timing as the broadband duck. */
 function duckLows(
   param: AudioParam,
   context: AudioContext,
-  depthDb: number,
+  cutDb: number,
   holdSeconds: number,
   state: { until: number; depth: number },
   at = context.currentTime
 ): void {
   const now = context.currentTime;
   const start = Math.max(now, at);
-  const depth = Math.min(LOWS_MAX_DB, depthDb * LOWS_DEPTH);
+  const depth = Math.min(LOWS_MAX_DB, cutDb);
   const deepest = start < state.until ? Math.max(state.depth, depth) : depth;
   state.depth = deepest;
   state.until = Math.max(state.until, start + holdSeconds);
@@ -504,12 +527,19 @@ export function createMixer(context: AudioContext): Mixer {
   lows.type = 'lowshelf';
   lows.frequency.value = LOWS_SHELF_HZ;
   lows.gain.value = 0;
+  const wall = context.createBiquadFilter();
+  wall.type = 'lowpass';
+  wall.frequency.value = MUFFLE_OPEN_HZ;
+  const behind = context.createGain();
   const layers = context.createGain();
   const accents = context.createGain();
   accents.gain.value = MUSIC_GAIN;
   accents.connect(spread);
   const beds = context.createGain();
   const bedsDuck = context.createGain();
+  const bedsLows = context.createBiquadFilter();
+  bedsLows.type = 'lowshelf';
+  bedsLows.frequency.value = TOW_THIN_HZ;
   const bedsCarve = carve(context, BEDS_CARVE_DB);
   const bedsOpen = context.createGain();
   const heldSfx = context.createGain();
@@ -518,7 +548,8 @@ export function createMixer(context: AudioContext): Mixer {
   const musicCarve = carve(context, SCORE_CARVE_DB);
   const musicSide = context.createGain();
   beds.connect(bedsDuck);
-  bedsDuck.connect(bedsCarve);
+  bedsDuck.connect(bedsLows);
+  bedsLows.connect(bedsCarve);
   bedsCarve.connect(bedsOpen);
   bedsOpen.connect(heldBeds);
   heldBeds.connect(spread);
@@ -554,7 +585,9 @@ export function createMixer(context: AudioContext): Mixer {
   }
   scoreTail.connect(lows);
   lows.connect(musicDuck);
-  musicDuck.connect(settled);
+  musicDuck.connect(wall);
+  wall.connect(behind);
+  behind.connect(settled);
   settled.connect(settledTone);
   settledTone.connect(musicSide);
   musicSide.connect(musicCarve);
@@ -585,10 +618,13 @@ export function createMixer(context: AudioContext): Mixer {
     settled,
     settledTone,
     lows,
+    wall,
+    behind,
     layers,
     accents,
     beds,
     bedsDuck,
+    bedsLows,
     bedsCarve,
     bedsOpen,
     heldSfx,
@@ -625,7 +661,27 @@ export function createMixer(context: AudioContext): Mixer {
     duckBeds: (depthDb, holdSeconds, at) => {
       duck(musicDuck.gain, context, depthDb, holdSeconds, musicState, at);
       duck(bedsDuck.gain, context, depthDb, holdSeconds, bedsState, at);
-      duckLows(lows.gain, context, depthDb, holdSeconds, lowsState, at);
+      duckLows(lows.gain, context, depthDb * LOWS_DEPTH, holdSeconds, lowsState, at);
+    },
+    openHole: (seconds) => {
+      const now = context.currentTime;
+      duck(bedsDuck.gain, context, HOLE_BEDS_DB, seconds, bedsState);
+      for (const [param, held, open] of [
+        [wall.frequency, HOLE_HZ, MUFFLE_OPEN_HZ],
+        [behind.gain, 10 ** (-HOLE_DB / 20), 1],
+      ] as const) {
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(param.value, now);
+        param.setTargetAtTime(held, now, HOLE_CLOSE);
+        param.setTargetAtTime(open, now + seconds, HOLE_OPEN);
+      }
+    },
+    dipLows: (depthDb, holdSeconds) =>
+      duckLows(lows.gain, context, depthDb, holdSeconds, lowsState),
+    thinBeds: (thin) => {
+      const now = context.currentTime;
+      bedsLows.gain.cancelScheduledValues(now);
+      bedsLows.gain.setTargetAtTime(thin ? -TOW_THIN_DB : 0, now, TOW_THIN_SECONDS);
     },
     duckLayers: (depthDb, holdSeconds, at) =>
       duck(layers.gain, context, depthDb, holdSeconds, layerState, at),

@@ -11,11 +11,11 @@
  * target also raises a tension riser, and a rock skimming past the hull at
  * speed tears the air (`pass-by`).
  */
-import { ROID, SHIP } from '../../shared/constants/gameplay';
+import { DAMAGE, ROID, SHIP } from '../../shared/constants/gameplay';
 import { contourLockSpeed } from '../../shared/contourLock';
 import type { ShipLoadout } from '../../shared/loadout';
 import { loadoutCruise, loadoutRockDamage, loadoutTowPull } from '../../shared/loadoutStats';
-import { IMPACT } from '../../shared/physics/impact';
+import { hullImpactDamage } from '../../shared/physics/impact';
 import {
   TOW_SPRING,
   towCargoInvMass,
@@ -86,6 +86,7 @@ interface PassingRock {
   /** Radius, world units. */
   r: number;
   health: number;
+  material?: AsteroidMaterial | undefined;
 }
 
 /** Wingmen whose engines are voiced at once; farther pilots stay silent. */
@@ -144,6 +145,7 @@ export function updateShipLoops(
       : null
   );
   updateTowRiser(cargoSpeed, cargoClosing);
+  soundEngine.thinBeds(towing);
   setTowLoad(towing ? Math.max(pull, swing) : null, towing ? cargoHeft(cargo) : 0);
   setHaulHome(towing ? haulHome(cargo.position) : 0);
   setFlight(alive ? share : 0, Math.abs(turn));
@@ -218,12 +220,27 @@ function cargoApproach(cargo: Cargo, pilot: Position, rocks: readonly PassingRoc
 
 const STILL: Position = { x: 0, y: 0 };
 
-/** Frames before a great blow, as drawn, that the mix empties for it: under a fifth of a second, and the news of the blow adds a little more. */
-const HOLE_FRAMES = 11;
+/**
+ * Frames before a great blow, as drawn, that the mix makes room for it, and how long after it (s) that is held for
+ * the server's word of the hit. Together they are never more than 0.2 s for a smash or a colossal rock's
+ * fall and 0.15 s for a ram: any longer reads as the sound dropping out. A blow that never comes lets it close again softly.
+ */
+const HOLE_FRAMES = 9;
+const RAM_HOLE_FRAMES = 6;
+const HOLE_SPARE_SECONDS = 0.05;
+/** How a hull springs off a rock, about: for guessing what a ram will cost. */
+const RAM_BOUNCE = 0.35;
 /** The ram under way has been made room for; the next one is not under way until the course is clear. */
 let ramHoled = false;
 
-/** 0..1 how soon the hull rams a rock on its present course; the towed rock never counts. */
+/** Whether a ram at closing speed `closing` costs the hull more than a knock: the shared rule, on the blow's own momentum. */
+function ramCrushes(ship: LocalShip, rock: PassingRock, closing: number): boolean {
+  const hull = towHullInvMass(ship);
+  const share = hull / (hull + towCargoInvMass(rock));
+  return hullImpactDamage((1 + RAM_BOUNCE) * closing * share) > DAMAGE.ASTEROID_COLLISION;
+}
+
+/** 0..1 how soon the hull rams a rock hard enough to be crushed, on its present course; a knock gets no build, and the towed rock never counts. */
 function hullApproach(ship: LocalShip, rocks: readonly PassingRock[], cargo?: Cargo): number {
   let soonest = RAM_FRAMES;
   for (const rock of rocks) {
@@ -231,8 +248,7 @@ function hullApproach(ship: LocalShip, rocks: readonly PassingRock[], cargo?: Ca
       continue;
     }
     const v = { x: ship.velocity.x - rock.velocity.x, y: ship.velocity.y - rock.velocity.y };
-    if (Math.hypot(v.x, v.y) < IMPACT.HULL_HARM) {
-      // It would only bump.
+    if (!ramCrushes(ship, rock, Math.hypot(v.x, v.y))) {
       continue;
     }
     const frames = framesToContact(
@@ -244,8 +260,8 @@ function hullApproach(ship: LocalShip, rocks: readonly PassingRock[], cargo?: Ca
       soonest = Math.min(soonest, frames);
     }
   }
-  if (soonest <= HOLE_FRAMES && !ramHoled) {
-    soundEngine.openHole(soonest / 60);
+  if (soonest <= RAM_HOLE_FRAMES && !ramHoled) {
+    soundEngine.openHole(soonest / 60 + HOLE_SPARE_SECONDS);
     ramHoled = true;
   } else if (soonest === RAM_FRAMES) {
     ramHoled = false;
@@ -283,7 +299,7 @@ function updateBreakHole(ship: LocalShip | null, rocks: readonly PassingRock[]):
     }
     if (soonest <= HOLE_FRAMES) {
       holed.add(bolt);
-      soundEngine.openHole(soonest / 60);
+      soundEngine.openHole(soonest / 60 + HOLE_SPARE_SECONDS);
     }
   }
 }
@@ -312,7 +328,7 @@ function updateSmashHole(cargo: Cargo | null, rocks: readonly PassingRock[]): vo
     }
   }
   if (target && target.id !== holedFor) {
-    soundEngine.openHole(target.frames / 60);
+    soundEngine.openHole(target.frames / 60 + HOLE_SPARE_SECONDS);
   }
   holedFor = target?.id ?? null;
 }
@@ -393,16 +409,13 @@ const BANK_REARM = 0.45;
 const BANK_MIN_SPEED = 0.5;
 /** World units beside the hull, toward the turn, that the whoosh is placed at. */
 const BANK_SIDE = 160;
-/** A brake held at least this long (ms) re-ignites the engine audibly when it lets go. */
-const RELIGHT_AFTER_MS = 220;
 let banking = false;
 let wasThrusting: boolean | null = null;
-let thrustStoppedAt = 0;
 
 /**
  * One-shots the pilot's own handling throws: a whoosh as the hull banks hard
- * at speed (once per bank, placed on the side it turns toward) and a burst as
- * the engine catches again after a brake.
+ * at speed (once per bank, placed on the side it turns toward), and the engine
+ * cutting out and catching as the brake comes on and lets go. A rail carries the hull whatever its engine does.
  */
 function updateManoeuvres(ship: LocalShip | null, speed: number, turn: number): void {
   if (ship === null) {
@@ -425,15 +438,11 @@ function updateManoeuvres(ship: LocalShip | null, speed: number, turn: number): 
   } else if (banking && hard < BANK_REARM) {
     banking = false;
   }
-  const now = performance.now();
-  if (wasThrusting === true && !ship.thrusting) {
-    thrustStoppedAt = now;
-  } else if (
-    wasThrusting === false &&
-    ship.thrusting &&
-    now - thrustStoppedAt >= RELIGHT_AFTER_MS
-  ) {
-    playCue('thrust-burst', { levelDb: -4 * speed });
+  if (wasThrusting !== null && wasThrusting !== ship.thrusting && !ship.contourLocked) {
+    playCue(ship.thrusting ? 'thrust-on' : 'thrust-off', {
+      kit: ship.kitId,
+      ...(ship.thrusting ? {} : { levelDb: -5 * (1 - speed) }),
+    });
   }
   wasThrusting = ship.thrusting;
 }
@@ -844,8 +853,8 @@ function updateEngineSound(state: EngineState): void {
   const hunt = speed * (0.6 * Math.sin(now / 1130) + 0.4 * Math.sin(now / 470));
   const level =
     (0.012 +
-      0.02 * speed +
-      0.028 * push +
+      0.014 * speed +
+      0.05 * push +
       0.2 * lean +
       0.018 * grip +
       0.19 * surge +
@@ -856,7 +865,13 @@ function updateEngineSound(state: EngineState): void {
     (1 - 0.18 * labour) *
     voice.rate;
   const cutoff =
-    (420 + 1900 * speed + 1500 * push + 4600 * lean + 5200 * surge + 1400 * labour + 500 * hunt) *
+    (380 +
+      (900 + 1200 * push) * speed +
+      1500 * push +
+      4600 * lean +
+      5200 * surge +
+      1400 * labour +
+      500 * hunt) *
     voice.cutoff;
   if (state.kit === 'hauler' && engine.heft?.alive !== true) {
     engine.heft = soundEngine.startLoop('engine-heft');
@@ -898,6 +913,7 @@ export function stopShipLoops(): void {
   stopEngineSound();
   updateTowStrain(null);
   updateTowRiser(null, 0);
+  soundEngine.thinBeds(false);
   setTowLoad(null);
   setFlight(0, 0);
   setApproach(0);
@@ -918,21 +934,18 @@ export function stopShipLoops(): void {
 const TWANG_JUMP = 0.3;
 /** How fast that recent load follows the line, ms. */
 const LOAD_MEMORY_MS = 260;
+/** The load of a straight, steady haul as the cable sounds it (`cablePull`): only what is over it is strain. */
+const STEADY_LOAD = 0.36;
 /**
- * Seconds of full load between creaks while the cargo drags: each wait is
+ * Seconds of full strain between creaks while the cargo drags: each wait is
  * drawn afresh from this range, so the line groans like a load shifting and
- * never like a clock. Load is the cable's pull or the cargo's swing, or, while
- * the cargo moves, a third of full load plus the rest scaled by its share of
- * top speed, whichever is more. It counts presented time, so the rhythm holds
- * at any frame rate.
+ * never like a clock. A line with no strain on it waits `CREAK_IDLE` of that pace. It counts
+ * presented time, so the rhythm holds at any frame rate.
  */
-const CREAK_SECONDS = [2.6, 5.4] as const;
-/**
- * A line gives in runs: after a creak the next may follow almost at once (these seconds of full
- * load), this often when it is slack and this often at its limit.
- */
-const CREAK_RUN_SECONDS = [0.12, 0.34] as const;
-const CREAK_RUN_CHANCE = [0.04, 0.22] as const;
+const CREAK_SECONDS = [1.5, 3.4] as const;
+const CREAK_IDLE = 0.22;
+/** How far a creak on a line with no strain sits under one at its limit, dB. */
+const CREAK_RANGE_DB = 13;
 /** How near a strike (`TowLine.closing`) the last creak may fall. */
 const CREAK_UNTIL = 0.35;
 /** Cargo slower than this share of top speed is resting on the line, not dragging. */
@@ -1000,19 +1013,18 @@ function updateTowStrain(line: TowLine | null): void {
     Math.min(1, STIR_SENSE * Math.abs(pull - recentLoad) + 0.7 * swing)
   );
   recentLoad += (pull - recentLoad) * (1 - Math.exp((-dt * 1000) / LOAD_MEMORY_MS));
-  const moving = speed > DRAG_FROM ? 0.35 + 0.65 * speed : 0;
-  strainSeconds += dt * (Math.max(pull, moving) + 1.5 * stir);
+  // How far the line is past an even pull: what the pilot does with it, and nothing the cargo does by itself.
+  const tight = Math.min(1, Math.max(0, Math.max(pull, swing) - STEADY_LOAD) / (1 - STEADY_LOAD));
+  if (speed > DRAG_FROM) {
+    strainSeconds += dt * (CREAK_IDLE + (1 - CREAK_IDLE) * Math.max(tight, stir));
+  }
   // A cargo about to strike goes quiet: the riser has the last second, and nothing masks the blow.
   if (strainSeconds >= creakAfter && closing < CREAK_UNTIL) {
     strainSeconds = 0;
-    const tight = Math.max(pull, swing);
-    const runs =
-      Math.random() < CREAK_RUN_CHANCE[0] + (CREAK_RUN_CHANCE[1] - CREAK_RUN_CHANCE[0]) * tight;
-    const [soonest, latest] = runs ? CREAK_RUN_SECONDS : CREAK_SECONDS;
-    creakAfter = soonest + Math.random() * (latest - soonest);
+    creakAfter = CREAK_SECONDS[0] + Math.random() * (CREAK_SECONDS[1] - CREAK_SECONDS[0]);
     playCue('tow-creak', {
       at,
-      levelDb: -1 + 0.5 * Math.max(tight, 0.5 * speed) + 0.5 * heft,
+      levelDb: -CREAK_RANGE_DB * (1 - tight),
       progress: tight,
       intensity: heft,
     });
@@ -1029,7 +1041,9 @@ function updateTowStrain(line: TowLine | null): void {
   // a load coming on, each answered at once and let go within half a second.
   // It is gone two thirds of a second before the cargo strikes, so the blow has that much more to rise out of.
   const level =
-    (0.04 + 0.1 * pull + 0.2 * stir) * (0.6 + 0.4 * heft) * Math.max(0, 1 - 1.6 * closing);
+    (0.008 + 0.008 * pull + 0.045 * tight + 0.07 * stir) *
+    (0.6 + 0.4 * heft) *
+    Math.max(0, 1 - 1.6 * closing);
   if (strain && differs(level, strainLevel)) {
     // The line sings up most of an octave between slack and its limit, leans up through a swing
     // and sinks under a heavy load.
@@ -1049,11 +1063,11 @@ function updateTowStrain(line: TowLine | null): void {
     drag = soundEngine.startLoop('tow-drag');
     dragLevel = -1;
   }
-  // The mass is felt before it is heard: heft sets how deep and how loud it can get, and
+  // Heft sets how deep and how loud the mass can get, and
   // the line's pull, the cargo's speed and its swing lean on it. It lets go as the cargo closes
   // on its target, with the score's own lows, so the blow lands in an empty low end.
   const work = Math.min(1, 0.12 + 0.6 * speed + 0.5 * pull + 0.6 * swing);
-  const rumble = (0.02 + 0.07 * heft) * work * (1 - 0.85 * closing);
+  const rumble = (0.02 + 0.045 * heft) * work * (1 - 0.85 * closing);
   if (drag && differs(rumble, dragLevel)) {
     drag.set(
       rumble,

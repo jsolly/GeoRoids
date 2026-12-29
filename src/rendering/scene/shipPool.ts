@@ -29,10 +29,10 @@ export const SHIP_POOL = {
  */
 const POOL_FIRE = {
   behind: 1.35,
-  aft: 1.5,
-  fore: 0.5,
-  side: 0.72,
-  light: 0.34,
+  aft: 1.7,
+  fore: 0.55,
+  side: 0.92,
+  light: 0.48,
   lifts: 0.55,
 } as const;
 

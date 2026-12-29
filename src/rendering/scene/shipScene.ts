@@ -387,6 +387,8 @@ const CHANNELS = [0, 1, 2] as const;
 
 /** Share of a teammate's flash and flame lost right over the local ship. */
 const YIELD_DEPTH = 0.7;
+/** How far their hulls must overlap for the lower to have dimmed fully, as a share of both their radii. */
+const YIELD_OVER = 0.4;
 
 /** Share of the contour-speed violet an engine at full bonus speed takes on. */
 const BOOST_TINT_MAX = 0.2;
@@ -515,10 +517,11 @@ interface CrewHullInput {
   /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 for a hull that is not crew. */
   mark: number;
   /**
-   * 0..1: how far a teammate's fire is dimmed where their ship crosses the local one, so the
+   * How far a teammate's ship lies over the local one: 0 a hull's width clear, 1 where they touch, 2 on
+   * top of it. Its fire dims as it comes near and its hull once it lies under the pilot's, so the
    * pilot's own hull stays the one that reads in a close crew.
    */
-  yields: number;
+  crowds: number;
   /** How full the pilot's cargo hold is, 0..1; lights the bay's crates aft to fore. */
   cargo?: number;
 }
@@ -863,7 +866,7 @@ export class ShipScene {
       gimbal: pose.gimbal,
       recoil: pose.recoil,
       fire: Math.min(1, fire * blaze * (1 + 0.3 * pose.kick)),
-      yields: input.yields,
+      yields: Math.max(0, Math.min(1, (input.crowds - 1) / YIELD_OVER)),
       radius: ship.r,
       reach: ship.r + spread * scale,
       spread,
@@ -884,7 +887,7 @@ export class ShipScene {
     pose.row = pose.row ? Object.assign(pose.row, row) : row;
     pushHull(frame, pose.row);
 
-    const dim = 1 - YIELD_DEPTH * input.yields;
+    const dim = 1 - YIELD_DEPTH * Math.min(1, input.crowds);
     if (ignition > 0) {
       this.muzzleTongues(frame, ship, pose.row, pose, color, dim);
       if (fired) {

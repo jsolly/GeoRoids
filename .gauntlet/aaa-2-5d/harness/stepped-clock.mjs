@@ -8,6 +8,9 @@ import { log } from './util.mjs';
 /** Real time without a sleeping pilot or an answer on its way before the run counts as hung. */
 const HUNG_MS = 60_000;
 
+/** Real time a page may take over one click or tap: drawn in software, the title's first pictures hold it for half a minute. */
+const PRESS_MS = 300_000;
+
 const turn = () =>
   new Promise((resolve) => {
     setImmediate(resolve);
@@ -159,8 +162,8 @@ function steppedLocator(locator, clock) {
   return answered(locator, clock, {
     waitFor: ({ state = 'visible', timeout = 30_000 } = {}) =>
       eachFrame(clock, () => REACHED[state](locator), timeout, `${locator} to be ${state}`),
-    click: whenReady('click'),
-    tap: whenReady('tap'),
+    click: (options) => whenReady('click')({ timeout: PRESS_MS, ...options }),
+    tap: (options) => whenReady('tap')({ timeout: PRESS_MS, ...options }),
     fill: whenReady('fill'),
   });
 }

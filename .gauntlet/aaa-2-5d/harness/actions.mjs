@@ -185,6 +185,16 @@ export const actions = {
     await ctx.capture(step.name);
   },
 
+  /** The observer's page at each of `sizes` ([name, width, height]), captured once it has settled. */
+  async resize(ctx, step) {
+    for (const [name, width, height] of step.sizes) {
+      await ctx.observer.page.setViewportSize({ width, height });
+      await sleep(step.settleMs ?? 700);
+      await ctx.capture(name);
+    }
+    return { sizes: step.sizes.length };
+  },
+
   mark(ctx, step) {
     ctx.mark(step.name);
     return Promise.resolve();
@@ -1248,6 +1258,62 @@ export const actions = {
     await page.keyboard.press('Equal');
     await sleep(settle);
     return { achieved: part !== null };
+  },
+
+  /**
+   * A refit made and flown at once: opens the hangar (from the title, or docked in play with H),
+   * fits each of `modules` ([slot, module] pairs), seats the ship and leaves. In play it captures
+   * `left`, the first frame after the doors, and `later`, a second on; from the title it captures
+   * `last`, the hangar's last frame, and the join that follows takes over.
+   */
+  async refitAndLeave(ctx, step) {
+    const { observer } = ctx;
+    const { page } = observer;
+    const captures = step.captures ?? {};
+    const timeout = 20_000;
+    const root = page.locator('[data-hangar]');
+    if (step.docked) {
+      await page.keyboard.press('KeyH');
+    } else {
+      await observer.press('#open-hangar');
+    }
+    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
+    await hangarStill(page);
+    await observer.press('[data-hangar-action="explode"]');
+    await page.locator('[data-hangar][data-exploded="true"]').waitFor({ timeout });
+    await hangarStill(page);
+    for (const [slot, module] of step.modules) {
+      await observer.press(`[data-hangar-slot="${slot}"]`);
+      await page.locator(`[data-hangar][data-selected="${slot}"]`).waitFor({ timeout });
+      await hangarStill(page);
+      const before = await root.getAttribute('data-loadout');
+      await observer.press(`[data-hangar-module="${module}"]`);
+      await page.waitForFunction(
+        (previous) => document.querySelector('[data-hangar]')?.dataset.loadout !== previous,
+        before,
+        { timeout }
+      );
+      await hangarStill(page);
+      await captureIf(ctx, captures[slot]);
+    }
+    const snaps = Number(await root.getAttribute('data-snaps'));
+    await observer.press('[data-hangar-action="assemble"]');
+    await page.waitForFunction(
+      (count) => Number(document.querySelector('[data-hangar]')?.dataset.snaps) > count,
+      snaps,
+      { timeout }
+    );
+    await sleep(step.seatedMs ?? 600);
+    await captureIf(ctx, captures.last);
+    await observer.press('#hangar-close');
+    await page.locator('#hangar-dialog').waitFor({ state: 'hidden', timeout: 60_000 });
+    if (step.docked) {
+      await captureIf(ctx, captures.left);
+      await sleep(1000);
+      await captureIf(ctx, captures.later);
+      await sleep(1500);
+    }
+    return { achieved: true };
   },
 
   /**

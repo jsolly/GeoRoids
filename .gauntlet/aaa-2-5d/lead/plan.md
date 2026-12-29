@@ -1646,3 +1646,39 @@ worst frame fell from 1.4–1.9 s to 0.3–0.6 s, and no shader is built in flig
   `warmHud`. The coast must stay smooth.
 - **Before any piece with a new panel mark joins,** one cold-cache Mac run: no automated test sees a
   new shader freeze.
+
+## The floor after its round 11 (2026-12-29)
+
+10 wins, 1 tie, 1 loss of 12; wow 8. The lock-on, the crew's light, the depth and the phone picture are
+praised. It lost where nothing happens: steady riding and letting go. Look at
+`lead-look/floor-r11.jpg` in the lead's scratchpad: the first ground every pilot sees is the worst.
+
+**First merge `gauntlet/aaa-2-5d`,** so you judge with today's HUD, ships' light and rocks.
+
+1. **Town Square is the first impression.** Its ground is navy, plum and black with salmon lines. Give it the
+   relief, value and color separation of the teal and blue country: no plateau there darker than the
+   staged clips' darkest basin, amber or violet for furnace warmth instead of brown.
+   *Limit:* round 11's belt rule stays (99th percentile of the ground under 140 of 255).
+   *Check:* a blurred spawn frame beside a blurred staged frame, at real size, desktop and phone.
+2. **The ride is alive.** The rail is a still neon tube. Pulses race along it at more than ship speed, the
+   core swells to white under the hull and on tight bends, sparks leave the outside of corners.
+   Terraces on both sides answer with a bow wave that grows over the first 4 seconds of a ride.
+   *Limit:* the ship stays the brightest thing within 100 px of itself, and at full strength the wave
+   never lifts the ground above the belt rule more than two lines away.
+3. **Letting go is the payoff.** The stored light snaps off as a slingshot: a crack runs along the rail, a wave
+   crosses the terraces and streaks burst toward the exit. Last round's limit of two thirds of the
+   lock was too timid: go as far as equal to the lock, growing with how long the ride lasted. A ride
+   under half a second lets go quietly.
+   - Tell the sound piece what you need through your report: a bright transient with a tail, on
+     the same frame, in place of the present sag from -9 to -25 dB.
+4. **Three speeds you can tell apart in a still:** slow, cruise and full thrust differ in wake width,
+   streamline length and ripple. Streamlines are long tapered curves along the contours, not scratches
+   beside the hull. Ships own the exhaust, you own everything on the ground.
+5. **Red means danger and nothing else.** Salmon and pink terrain lines sit too near the blocked-line red.
+   Move them to amber or violet. The rail never turns bone or gold.
+6. **Seat the objects:** firmer directional shadows, and ice, crystal and rubble tint the ground under them.
+7. **One more tier on wide plateaus:** strata on terrace walls, or glints that move when a ship passes.
+   *Limit:* seen only where light passes, as before. No leather wrinkles.
+
+**Not yours:** rides cut short by rocks (the rides job is building that now), and Brake doing nothing on a
+locked line (the lead takes it to the rides job). Reduced motion keeps brightness and drops the motion.

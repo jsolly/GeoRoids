@@ -213,9 +213,9 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `town-square` | Scout | 3 | crew 900 short of the hearth | `arrive`, `lap-a`, `lap-b`, `menu` |
 
 A rock a wingman mines has to outlast the clip, or the crew sits idle in the
-rest of it. Only metal, and any rock of size 90 and up, spends health hit by hit;
-every other rock breaks on its first bolt whatever its `health`
-(`takesManyLaserHits` in `shared/asteroidScale.ts`), so the stage server refuses a
+rest of it. Metal, any rock of size 90 and up and, since rocks round 13, any rock of
+size 24 and up spends health hit by hit; every other rock breaks on its first
+bolt whatever its `health` (`takesManyLaserHits` in `shared/asteroidScale.ts`), so the stage server refuses a
 `health` on one. A wingman that loses its rock is reported in `pageErrors`.
 `tow-crew`, `deliver-crew`, `smash-crew` and `take-damage-crew` add two mining
 wingmen beside the observer's start; they run only by name.

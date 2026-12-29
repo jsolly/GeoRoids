@@ -48,7 +48,7 @@ const { sectorDeposits } = await fromCheckout('server/world/depositLayout.ts');
 const { hullRadiusForKit } = await fromCheckout('shared/shipKits.ts');
 const { parkSatellitePickups } = await fromCheckout('scripts/harness/satellitePickups.ts');
 const { METEOR } = await fromCheckout('shared/meteors.ts');
-const { takesManyLaserHits } = await fromCheckout('shared/asteroidScale.ts');
+const { rockMiningHealth, takesManyLaserHits } = await fromCheckout('shared/asteroidScale.ts');
 const { legacyWorldDigest, migrateCooperativeWorld } = await fromCheckout(
   'server/world/cooperativeSchema.ts'
 );
@@ -120,10 +120,11 @@ function stagedRock(entry) {
   // A checkout without this rule by name is not checked.
   if (entry.health !== undefined && takesManyLaserHits?.(entry) === false) {
     throw new Error(
-      `${entry.name}: ${entry.material} of size ${entry.size} breaks on its first bolt whatever its health; stage metal or size 90 and up`
+      `${entry.name}: ${entry.material} of size ${entry.size} breaks on its first bolt whatever its health; stage metal or a larger rock`
     );
   }
-  const maxHealth = entry.health ?? look.health;
+  // The outline is borrowed from a rock of another size; its health is not.
+  const maxHealth = entry.health ?? rockMiningHealth?.(entry) ?? look.health;
   // Optional `damage` (0 to 1): the share of its health the rock has already lost.
   const health = Math.max(1, Math.round(maxHealth * (1 - (entry.damage ?? 0))));
   return {

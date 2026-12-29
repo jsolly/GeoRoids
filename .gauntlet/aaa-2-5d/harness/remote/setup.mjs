@@ -1,5 +1,6 @@
 // Runs on the GitHub runner before the job: the checkout's npm packages, its Playwright's
-// Chromium, and ffmpeg. The workflow caches node_modules and ~/.cache/capture.
+// Chromium, and ffmpeg. The workflow caches node_modules, ~/.cache/capture and, on Linux, the
+// Ubuntu packages in ~/.cache/system-packages.
 import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -33,6 +34,25 @@ function sh(command, args) {
 
 const playwright = (...args) => sh(process.execPath, ['node_modules/playwright/cli.js', ...args]);
 
+/** Chromium's libraries and `names`, from the cache or, on a new machine image, from Ubuntu. */
+function installSystemPackages(names) {
+  const kept = join(homedir(), '.cache', 'system-packages');
+  const install = ['apt-get', 'install', '-y', '-qq', '--no-install-recommends'];
+  const packagesIn = (folder) =>
+    readdirSync(folder)
+      .filter((name) => name.endsWith('.deb'))
+      .map((name) => join(folder, name));
+  if (process.env.SYSTEM_HIT === 'true') {
+    sh('sudo', ['dpkg', '--install', '--auto-deconfigure', ...packagesIn(kept)]);
+    return;
+  }
+  sh('sudo', ['apt-get', 'clean']);
+  playwright('install-deps', 'chromium');
+  sh('sudo', [...install, ...names]);
+  mkdirSync(kept, { recursive: true });
+  sh('cp', [...packagesIn('/var/cache/apt/archives'), kept]);
+}
+
 /** Start each headless shell below `folder` through these lines, whatever flags a script passes. */
 function wrapShells(folder, lines) {
   for (const name of readdirSync(folder, { recursive: true })) {
@@ -51,7 +71,6 @@ function wrapShells(folder, lines) {
  * cached browsers, so that recordings keep Chromium's own pictures.
  */
 function useLavapipe() {
-  sh('sudo', ['apt-get', 'install', '-y', '-qq', '--no-install-recommends', 'mesa-vulkan-drivers']);
   const drivers = '/usr/share/vulkan/icd.d';
   const lavapipe = readdirSync(drivers).find((name) => name.startsWith('lvp_icd'));
   const copy = join(process.env.RUNNER_TEMP, 'browsers');
@@ -95,8 +114,7 @@ if (process.platform === 'darwin') {
   // It draws WebGL in software unless told to use the Mac's graphics card.
   wrapShells(browsers, 'exec "$0.real" "$@" --use-angle=metal');
 } else {
-  playwright('install-deps', 'chromium');
-  sh('sudo', ['apt-get', 'install', '-y', '-qq', '--no-install-recommends', 'ffmpeg']);
+  installSystemPackages(kind === 'play' ? ['ffmpeg', 'mesa-vulkan-drivers'] : ['ffmpeg']);
   if (kind === 'play') {
     used = useLavapipe();
   }

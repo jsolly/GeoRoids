@@ -723,7 +723,8 @@ play uses it.
 - **Inventory hardware.** Satellites, pods and tools take the same care as a hull: real instruments
   of different shapes and finishes rather than rows of equal boxes, foil creased like sheet, and the
   tell-tale part (a panel, a dish, a radar) turned so nothing hides it. The two ore pods are shown at
-  one scale: the Scout's is a small drum, the Hauler's a caged crate of three bays.
+  one scale: the Scout's is a small drum, the Hauler's a caged crate of three bays. The ore in
+  them is the belt's four minerals in their own colors, breaking out of dull stone.
 - **The bay.** A few big worn marks (the bay's number on the floor and the doors, the lane out, tyre
   tracks) break up its large planes. It stays darker and calmer than the ship.
 - **Closer.** The wheel or a pinch brings the camera in, eased, toward what is under it, from the

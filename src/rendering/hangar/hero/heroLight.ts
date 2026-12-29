@@ -248,6 +248,38 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     chip: 0,
     glow: 0,
   },
+  [HERO.stone]: {
+    base: [0.135, 0.115, 0.105],
+    metal: 0,
+    rough: 0.86,
+    coat: 0,
+    chip: 0,
+    glow: 0,
+  },
+  [HERO.ice]: {
+    base: [0.24, 0.72, 0.82],
+    metal: 0.1,
+    rough: 0.2,
+    coat: 0.9,
+    chip: 0,
+    glow: 0,
+  },
+  [HERO.rubble]: {
+    base: [0.66, 0.25, 0.07],
+    metal: 0,
+    rough: 0.62,
+    coat: 0.12,
+    chip: 0,
+    glow: 0,
+  },
+  [HERO.crystal]: {
+    base: [0.4, 0.17, 0.78],
+    metal: 0.2,
+    rough: 0.16,
+    coat: 1,
+    chip: 0,
+    glow: 0,
+  },
 };
 
 /** Heat stains on a bell, from its cool throat flange (0) to the lip (1): bare, straw, bronze, violet, blue. */

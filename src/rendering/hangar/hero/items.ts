@@ -36,6 +36,11 @@ const {
   bone,
   cell,
   heat,
+  gold,
+  stone,
+  ice,
+  rubble,
+  crystal,
 } = HERO;
 const FORE: Vec3 = [1, 0, 0];
 const AFT: Vec3 = [-1, 0, 0];
@@ -104,17 +109,17 @@ function label(
   stencilText(s, text, at, along, normal, height, material);
 }
 
-/** What a lump of ore is made of: the stone, and its cut and shining faces. */
+/** The belt's minerals, how much of a lump each fills, and whether it grows in points. */
 const ORES = [
-  { stone: mech, cut: foil },
-  { stone: rubber, cut: light },
-  { stone: mech, cut: copper },
-  { stone: carbon, cut: steel },
+  { mineral: gold, share: 0.6, points: false },
+  { mineral: ice, share: 0.75, points: true },
+  { mineral: rubble, share: 0.65, points: false },
+  { mineral: crystal, share: 0.7, points: true },
 ] as const;
 
-/** A lump of ore: a broken stone of one mineral, its fresh faces shining. */
+/** A lump of ore: one mineral breaking out of the stone it was dug from. */
 function nugget(s: Solid, at: Vec3, size: number, seed: number): void {
-  const { stone, cut } = ORES[seed % ORES.length] as (typeof ORES)[number];
+  const { mineral, share, points } = ORES[seed % ORES.length] as (typeof ORES)[number];
   const sides = 7;
   const rings: Vec3[][] = [];
   for (const [r, z] of [
@@ -136,9 +141,8 @@ function nugget(s: Solid, at: Vec3, size: number, seed: number): void {
       })
     );
   }
-  s.skin(rings, (band, side) => (pick(seed * 13, band * sides + side) > 0.78 ? cut : stone));
-  if (cut === light) {
-    // Ice and crystal grow out of the stone in points.
+  s.skin(rings, (band, side) => (pick(seed * 13, band * sides + side) < share ? mineral : stone));
+  if (points) {
     for (let k = 0; k < 4; k++) {
       const angle = pick(seed, k) * Math.PI * 2;
       const dir: Vec3 = [Math.cos(angle) * 0.8, Math.sin(angle) * 0.8, 0.5 + pick(seed, k + 9)];
@@ -151,7 +155,7 @@ function nugget(s: Solid, at: Vec3, size: number, seed: number): void {
           [size * 0.45, width * 0.9],
           [size * 0.75, 0.001],
         ],
-        k % 2 === 0 ? lens : light,
+        mineral,
         { sides: 5, crease: 0.99 }
       );
     }
@@ -339,7 +343,9 @@ function oreCrate(s: Solid, filled: PodFill): void {
   s.pair(() => {
     for (const x of [-0.42, 0, 0.42]) {
       s.box([x, hy, 0.24], [0.36, 0.035, 0.28], enamel, { bevel: 0.016 });
-      s.box([x, hy + 0.02, 0.24], [0.27, 0.018, 0.19], x === 0 ? bone : carbon, { bevel: 0.009 });
+      s.box([x, hy + 0.02, 0.24], [0.27, 0.018, 0.19], x === 0 ? stencil : carbon, {
+        bevel: 0.009,
+      });
       if (x !== 0) {
         s.vent([x, hy + 0.0295, 0.24], FORE, PORT, [0.2, 0.12], 8);
       }
@@ -347,7 +353,7 @@ function oreCrate(s: Solid, filled: PodFill): void {
       s.bolts([x - 0.155, hy + 0.0175, 0.13], [x + 0.155, hy + 0.0175, 0.13], PORT, 4, 0.0085);
       s.box([x, hy - 0.022, 0.24], [0.3, 0.014, 0.2], mech, { bevel: 0.005 });
     }
-    label(s, 'ORE', [0, hy + 0.0295, 0.25], AFT, PORT, 0.075);
+    label(s, 'ORE', [0, hy + 0.0295, 0.25], AFT, PORT, 0.075, rubber);
     for (const x of [-0.21, 0.21]) {
       s.box([x, hy + 0.006, 0.24], [0.055, 0.075, 0.36], steel, { bevel: 0.013 });
       s.bolts([x, hy + 0.044, 0.12], [x, hy + 0.044, 0.36], PORT, 3, 0.011, mech);

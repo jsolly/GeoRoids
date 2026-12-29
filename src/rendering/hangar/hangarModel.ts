@@ -262,7 +262,7 @@ function scoutParts(loadout: ShipLoadout): StagePart[] {
         'laser',
         side,
         loadout.laser,
-        { at: gun, axis: [0.35, 0.38, 0.86], travel: 0.62 },
+        { at: gun, axis: [0.1, 0.45, 0.84], travel: 0.76 },
         23,
         (s) => s.within({ at: gun }, () => s.cast(loadout.laser))
       )
@@ -319,7 +319,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         'engine',
         side,
         loadout.engine,
-        { at: seat(stern), axis: [-0.99, 0.13, 0.06], travel: 0.32 },
+        { at: seat(stern), axis: [-0.9, 0.45, 0.06], travel: 0.36 },
         17,
         (s) => s.within({ at: seat(stern), scale: scale * 1.16 }, () => s.cast(loadout.engine))
       )
@@ -332,7 +332,7 @@ function haulerParts(loadout: ShipLoadout, utility: HaulerUtilityId | null): Sta
         'laser',
         side,
         loadout.laser,
-        { at: seat(gun), axis: [-0.08, 0.16, 0.98], travel: 0.58 },
+        { at: seat(gun), axis: [-0.08, 0.05, 0.98], travel: 0.6 },
         23,
         (s) => s.within({ at: seat(gun), scale: scale * 1.45 }, () => s.cast(loadout.laser))
       )

@@ -83,6 +83,12 @@ export const HERO = {
   gold: 23,
   /** What is left of the bay's big painted marks: thin, scuffed and never brighter than the ship. */
   faded: 24,
+  /** Broken rock, dull and warm: what every mineral is dug out of. */
+  stone: 25,
+  /** The minerals of the belt, in the colors the map and the rocks give them. */
+  ice: 26,
+  rubble: 27,
+  crystal: 28,
 } as const;
 export type HeroMaterial = (typeof HERO)[keyof typeof HERO];
 

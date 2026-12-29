@@ -376,7 +376,7 @@ export const CUES = {
       { asset: 'break-boom', gainDb: 1, sizePitch: [2, -4], sizeGainDb: [-7, -3] },
       { asset: mineral('collapse'), gainDb: -4, delayMs: 60, sizePitch: [3, -4] },
     ],
-    gainDb: -22.5,
+    gainDb: -23.7,
     voices: 2,
     pitchJitter: 2,
     gainJitterDb: 2,

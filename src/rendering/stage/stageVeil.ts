@@ -3,7 +3,8 @@
  * the floor, each a slice of one tile of billows laid flat in the stage's world, so they slide past
  * at their own speeds as the ship tears over them. They close over the whole frame, the stage is
  * dropped behind the lowest in one step, and they part from round the ship on play, so the two
- * worlds are never in one picture. `VEIL_GLSL` and `veilAt` are twins.
+ * worlds are never in one picture. Over the ship, wisps stream by the lens itself (`lensAt`).
+ * `VEIL_GLSL` holds the twins of `veilAt` and `lensAt`.
  */
 
 import { glslFloat, glslVec3, type Rgb } from '../scene/shading';
@@ -22,6 +23,21 @@ export interface StageVeil {
   readonly rays: readonly [Rgb, Rgb, Rgb];
   /** The fire under the cloud that lights it from below: stage floor coordinates. */
   readonly fire: readonly [number, number];
+  /** What goes by between the ship and the lens. */
+  readonly lens: StageLens;
+}
+
+/** Torn wisps that stream over the ship, and one rock that all but hits the lens. */
+interface StageLens {
+  /** How much of the wisps shows. */
+  readonly strength: number;
+  /** The way the ship flies and where it is, on the stage's floor, and how far it has flown. */
+  readonly heading: readonly [number, number];
+  readonly over: readonly [number, number];
+  readonly flown: number;
+  /** The rock's smear over this frame, from one end to the other, in the frame's longer sides; its size, 0 when away. */
+  readonly smear: readonly [number, number, number, number];
+  readonly size: number;
 }
 
 export const CLOUD_TILE = 256;
@@ -57,8 +73,8 @@ const DECKS: readonly Deck[] = [
     low: [0.012, 0.018, 0.062],
   },
   {
-    height: 0.26,
-    tile: 2150,
+    height: 0.36,
+    tile: 1900,
     turn: [0.309, -0.951],
     shift: [0.52, 0.29],
     full: 0.56,
@@ -68,8 +84,8 @@ const DECKS: readonly Deck[] = [
     low: [0.034, 0.046, 0.135],
   },
   {
-    height: 0.5,
-    tile: 2300,
+    height: 0.66,
+    tile: 1650,
     turn: [-0.656, 0.755],
     shift: [0.87, 0.44],
     full: 0.45,
@@ -106,10 +122,10 @@ const VEIL = {
   tint: [1.5, 0.62, 0.3] as Rgb,
   warmReach: 400,
   /** The light that shows through where a billow is thin. */
-  rim: [0.07, 0.15, 0.24] as Rgb,
+  rim: [0.2, 0.36, 0.58] as Rgb,
   /** The engines light the cloud they burn over: its color, how far behind the hull and how wide, in hull radii. */
-  wash: [0.14, 0.62, 0.86] as Rgb,
-  washAt: { back: 1.5, wide: 2.5 },
+  wash: [0.2, 0.86, 1.2] as Rgb,
+  washAt: { back: 1.7, wide: 3.1 },
   /** How wide the parting edge is, in the frame's longer sides, and how far its banks tear it. */
   edge: 0.42,
   torn: 0.5,
@@ -121,6 +137,23 @@ const VEIL = {
   shadow: { off: 0.75, wide: 1.1, dark: 0.55 },
   /** Sight lines are read no flatter than this, or the far cloud would shimmer. */
   flattest: 0.16,
+} as const;
+
+/** The wisps by the lens: how high they hang, as shares of the camera's height, and what one tile of them covers. */
+const WISPS = {
+  sheets: [
+    { height: 0.76, long: 1500, wide: 150, shift: [0.2, 0.61], from: 0.56 },
+    { height: 0.89, long: 1300, wide: 95, shift: [0.7, 0.13], from: 0.6 },
+  ],
+  /** How soon a wisp thickens, and how much of it is there over the ship itself. */
+  thickens: 0.34,
+  most: 0.5,
+  overShip: 0.25,
+  color: [0.4, 0.55, 0.92] as Rgb,
+  rock: [0.1, 0.058, 0.055] as Rgb,
+  /** The pale and burnt bands its faces smear into, and the light on its near shoulder. */
+  bands: [0.3, 0.15, 0.1] as Rgb,
+  shoulder: [0.2, 0.26, 0.4] as Rgb,
 } as const;
 /** How far the parting runs from round the ship to clear every deck out of the frame. */
 const PARTING = 0.62 + VEIL.edge + 0.85 * VEIL.torn + 0.2;
@@ -311,6 +344,63 @@ export function veilAt(veil: StageVeil, x: number, y: number, out: Rgb): number 
   return cover;
 }
 
+/** What goes by the lens at (`x`, `y`), measured as for `veilAt`: writes its light, returns its cover. */
+export function lensAt(veil: StageVeil, x: number, y: number, out: Rgb): number {
+  const { along, ship, eye, rays, lens } = veil;
+  const sight = (k: 0 | 1 | 2) => rays[0][k] + rays[1][k] * x + rays[2][k] * y;
+  const fall = Math.max(VEIL.flattest, -sight(2));
+  const [ox, oy] = [x - ship[0], y - ship[1]];
+  const near = ramp(0.6, 3.2, Math.hypot(ox, oy) / ship[2]);
+  const back = (ox * along[0] + oy * along[1]) / ship[2];
+  const aside = (ox * along[1] - oy * along[0]) / ship[2];
+  const burnt = Math.exp(-((aside / 1.5) ** 2) - ((back + 2.2) / 2.2) ** 2);
+  out[0] = 0;
+  out[1] = 0;
+  out[2] = 0;
+  let cover = 0;
+  for (const { height, long, wide, shift, from } of WISPS.sheets) {
+    const far = (eye[2] * (1 - height)) / fall;
+    const [px, py] = [
+      eye[0] + sight(0) * far - lens.over[0],
+      eye[1] + sight(1) * far - lens.over[1],
+    ];
+    const [hx, hy] = lens.heading;
+    const u = (px * hx + py * hy + lens.flown) / long + shift[0];
+    const v = (py * hx - px * hy) / wide + shift[1];
+    const torn = cloudAt(0, u, v * 0.5) * 0.66 + cloudAt(1, u * 2.6, v * 1.7) * 0.5;
+    const shown =
+      ramp(from, from + WISPS.thickens, torn) *
+      WISPS.most *
+      lens.strength *
+      (WISPS.overShip + (1 - WISPS.overShip) * near);
+    const thin = 1 - ramp(from + 0.04, from + 0.24, torn);
+    for (const k of [0, 1, 2] as const) {
+      const color = WISPS.color[k] * (0.4 + 0.75 * thin) + VEIL.wash[k] * burnt;
+      out[k] = out[k] * (1 - shown) + color * shown;
+    }
+    cover = cover * (1 - shown) + shown;
+  }
+  if (lens.size > 0) {
+    const [ax, ay, bx, by] = lens.smear;
+    const [ux, uy] = [bx - ax, by - ay];
+    const t = clamp01(((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy + 1e-6));
+    const [dx, dy] = [x - ax - ux * t, y - ay - uy * t];
+    const lumps = cloudAt(0, (ax + dx) * 1.3 + 0.2, (ay + dy) * 1.3) - 0.5;
+    const off = Math.hypot(dx, dy) / lens.size + lumps * 0.5;
+    const shown = (1 - ramp(0.62, 1.08, off)) * (1 - 0.35 * Math.abs(t * 2 - 1));
+    const run = Math.hypot(ux, uy) + 1e-3;
+    const cross = (dx * uy - dy * ux) / run / lens.size;
+    const face = ramp(0.3, 0.75, cloudAt(1, cross * 0.42 + 0.3, t * 0.12));
+    const lit = ramp(0.45, 1, off) * ramp(0, 0.9, -(dx + dy) / lens.size);
+    for (const k of [0, 1, 2] as const) {
+      const color = WISPS.rock[k] + WISPS.bands[k] * face + WISPS.shoulder[k] * lit;
+      out[k] = out[k] * (1 - shown) + color * shown;
+    }
+    cover = cover * (1 - shown) + shown;
+  }
+  return cover;
+}
+
 function glslVec2([x, y]: readonly [number, number]): string {
   return `vec2(${glslFloat(x)}, ${glslFloat(y)})`;
 }
@@ -369,5 +459,42 @@ vec4 veilAt(vec2 at) {
   float met = smoothstep(0.0, 1.0, (u_veil.x * ${glslFloat(1 + VEIL.front)} - (1.0 - ahead)) / ${glslFloat(VEIL.front)});
   vec4 light = vec4(0.0);
 ${DECKS.map(deckGlsl).join('\n')}
+  return light;
+}
+uniform vec4 u_wind; // the ship's heading on the floor, how far it has flown, and the wisps' strength
+uniform vec2 u_over;
+uniform vec4 u_smear;
+uniform float u_rock;
+/** sheet: height, long, wide, from. */
+void wispSheet(vec4 sheet, vec2 shift, vec3 sight, float fall, float held, float burnt, inout vec4 light) {
+  vec2 p = u_eye.xy + sight.xy * (u_eye.z * (1.0 - sheet.x) / fall) - u_over;
+  vec2 uv = vec2(dot(p, u_wind.xy) + u_wind.z, p.y * u_wind.x - p.x * u_wind.y) / sheet.yz + shift;
+  float torn = texture(u_cloud, uv * vec2(1.0, 0.5)).r * 0.66 + texture(u_cloud, uv * vec2(2.6, 1.7)).g * 0.5;
+  float shown = smoothstep(sheet.w, sheet.w + ${glslFloat(WISPS.thickens)}, torn) * held;
+  float thin = 1.0 - smoothstep(sheet.w + 0.04, sheet.w + 0.24, torn);
+  vec3 color = ${glslVec3(WISPS.color)} * (0.4 + 0.75 * thin) + ${glslVec3(VEIL.wash)} * burnt;
+  light = light * (1.0 - shown) + vec4(color, 1.0) * shown;
+}
+vec4 lensAt(vec2 at) {
+  vec3 sight = u_rays * vec3(1.0, at);
+  float fall = max(${glslFloat(VEIL.flattest)}, -sight.z);
+  vec2 off = (at - u_ship.xy) / u_ship.z;
+  float held = ${glslFloat(WISPS.most)} * u_wind.w * mix(${glslFloat(WISPS.overShip)}, 1.0, smoothstep(0.6, 3.2, length(off)));
+  vec2 jet = vec2(off.x * u_along.y - off.y * u_along.x, dot(off, u_along) + 2.2) / vec2(1.5, 2.2);
+  float burnt = exp(-dot(jet, jet));
+  vec4 light = vec4(0.0);
+${WISPS.sheets.map(({ height, long, wide, shift, from }) => `  wispSheet(vec4(${[height, long, wide, from].map(glslFloat).join(', ')}), ${glslVec2(shift)}, sight, fall, held, burnt, light);`).join('\n')}
+  if (u_rock > 0.0) {
+    vec2 run = u_smear.zw - u_smear.xy;
+    float t = clamp(dot(at - u_smear.xy, run) / (dot(run, run) + 1e-6), 0.0, 1.0);
+    vec2 d = at - u_smear.xy - run * t;
+    float lumps = texture(u_cloud, (u_smear.xy + d) * 1.3 + vec2(0.2, 0.0)).r - 0.5;
+    float away = length(d) / u_rock + lumps * 0.5;
+    float shown = (1.0 - smoothstep(0.62, 1.08, away)) * (1.0 - 0.35 * abs(t * 2.0 - 1.0));
+    float cross_ = (d.x * run.y - d.y * run.x) / (length(run) + 1e-3) / u_rock;
+    float face = smoothstep(0.3, 0.75, texture(u_cloud, vec2(cross_ * 0.42 + 0.3, t * 0.12)).g);
+    float lit = smoothstep(0.45, 1.0, away) * smoothstep(0.0, 0.9, -(d.x + d.y) / u_rock);
+    light = light * (1.0 - shown) + vec4(${glslVec3(WISPS.rock)} + ${glslVec3(WISPS.bands)} * face + ${glslVec3(WISPS.shoulder)} * lit, 1.0) * shown;
+  }
   return light;
 }`;

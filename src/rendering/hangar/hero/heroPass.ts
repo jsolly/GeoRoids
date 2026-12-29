@@ -355,7 +355,9 @@ export class HeroPass {
       'u_reflect',
       'u_mirror',
       'u_cabin',
+      'u_burning',
       'u_seat',
+      'u_still',
       'u_seated',
       'u_clear',
       'u_shadow',
@@ -610,6 +612,7 @@ export class HeroPass {
     gl.uniform4f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength, deck.wear ?? 0);
     const cabin = mood.cabin ?? CABIN_IDLE;
     gl.uniform3f(at.u_cabin, cabin.level, cabin.seconds, cabin.slide);
+    gl.uniform1f(at.u_burning, mood.burning ?? 0);
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
@@ -646,8 +649,9 @@ export class HeroPass {
       gl.uniform1f(at.u_flash, pose.flash);
       const seat = pose.seat ?? part.seat;
       gl.uniform1f(at.u_seated, seat ? 1 : 0);
-      if (seat) {
+      if (seat && part.seat) {
         gl.uniformMatrix4fv(at.u_seat, false, seat);
+        gl.uniformMatrix4fv(at.u_still, false, part.seat);
       }
       this.drawFronts(part, show.mirror !== undefined);
     };

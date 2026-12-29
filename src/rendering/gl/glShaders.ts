@@ -136,7 +136,7 @@ void main() {
     glow = max(glow, ${glslFloat(CONTOUR_INK.indexGlow)} * u_widthScale);
   }
   float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
-    + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.3 + u_pixel * 1.5;
+    + glow * haloGrowth(lockMax) * 2.3 + u_pixel * 1.5;
   // A contour runs on into its next segment within a few degrees, so its quad only has to fill
   // the wedge between them; any other line needs room for the whole glow past its end.
   float past = u_floorLit > 0.5 ? reach * 0.16 + u_pixel : reach;
@@ -232,9 +232,9 @@ void main() {
     vec3 focusColor = mix(u_focusColor, ${glslVec3(CONTOUR_LOCK_LOOK.block.color)}, danger);
     float cssHalf = halfWidth / u_widthScale;
     float cssGlow = glowRadius / u_widthScale;
-    glowGain = lockedInk(lock, focusColor, color, alpha, cssHalf, cssGlow);
+    glowGain = lockedInk(lock, focusColor, danger, color, alpha, cssHalf, cssGlow);
     // However white its core burns, the rail's halo keeps the pilot's color.
-    halo = mix(color, focusColor, min(1.0, lock));
+    halo = mix(color, focusColor, max(danger, min(1.0, lock)));
     halfWidth = cssHalf * u_widthScale;
     glowRadius = cssGlow * u_widthScale;
     // A lit rail burns on under the hull it holds.

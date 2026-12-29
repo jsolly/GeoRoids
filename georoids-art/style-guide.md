@@ -295,17 +295,17 @@ rings, rubble scatters.
   dark from the ship outward, while one hot streak and its sparks sling on ahead: a flare leaves the
   nose, the line swings back like a plucked string and the ground kicks back once behind the hull, all
   at two thirds of the lock's strength.
-  A rock in the way shows before it is met: the rail turns danger red toward it,
+  A rock in the way shows before it is met: the rail, or the line a press would catch, turns danger red toward it,
   the ground there pulses red and the line breaks, while light runs off the hull and
   down the clear line beside it, the way out. The nose swings once, the short way, down
   the lit rail, banking, in under half a second. As the ride charges the other lines
   and the brightest ground ease down a step, so nothing competes with it; the
   hot spot under the hull stays low so the hull's silhouette and rim read on
-  top of the rail. Streamlines are two light ribbons a side at the wing, bent along the path
-  flown, and beyond them light that streams back down the contours themselves, opening
+  top of the rail. Streamlines are two light ribbons a side at the wing and a thin thread off its
+  tip, clear of the plume, bent along the path flown, and beyond them light that streams back down the contours themselves, opening
   outward line by line as the ride goes on, so none ever crosses a line: hot and narrow at the hull, fullest a moment later, then
   tapering and fading in a little over half a second; faster flight lays
-  longer, brighter ribbons, a drift hardly any, and they briefly light the contours they pass.
+  longer, brighter ribbons, a drift hardly any, so a free hull's speed shows at its wingtips, and they briefly light the contours they pass.
   The rail behind a hull is as smooth a curve as the one ahead.
   They burn in a light of their own, pale at the wing cooling fast to the
   violet of contour speed with a trace of the callsign color, and the exhaust

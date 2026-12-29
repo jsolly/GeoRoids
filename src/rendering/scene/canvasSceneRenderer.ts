@@ -575,7 +575,7 @@ export class CanvasSceneRenderer {
         const own = focus.color[c] as number;
         railColor[c] = own + ((CONTOUR_LOCK_LOOK.block.color[c] as number) - own) * danger;
       }
-      lockedInk(ink, lock, railColor, lit);
+      lockedInk(ink, lock, railColor, danger, lit);
       const [r, g, b] = lit.color;
       const glowGain = 1 + (CONTOUR_LOCK_LOOK.glowGain - 1) * Math.min(1, lock);
       ctx.beginPath();
@@ -585,7 +585,7 @@ export class CanvasSceneRenderer {
       }
       const glow = (lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.9) / LOCK_GLOW_RINGS;
       // As in the GL shader, the halo keeps the rail's color however white its core burns.
-      const held = Math.min(1, lock);
+      const held = Math.max(danger, Math.min(1, lock));
       ctx.strokeStyle = colorStyle(
         r + ((railColor[0] as number) - r) * held,
         g + ((railColor[1] as number) - g) * held,

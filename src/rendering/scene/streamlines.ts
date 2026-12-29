@@ -5,7 +5,8 @@
  * peel off both wings and trail along the path flown: narrow where they leave the
  * hull, fullest a moment later, then tapering to nothing as they ease apart
  * and fade over a little over half a second. They leave the wing ice blue and cool to the
- * violet of contour speed, so they never read as exhaust or as one more contour. A faster ship lays longer,
+ * violet of contour speed, so they never read as exhaust or as one more contour. In free flight a thin
+ * thread off each wingtip shows how fast the hull goes. A faster ship lays longer,
  * brighter ribbons. Beyond the wingtips the light runs down the contours themselves
  * (`railStreaks.ts`), so nothing trails across a line.
  * They are world-fixed light on the floor, and the young part of each streamline
@@ -49,10 +50,18 @@ const STREAMLINE = {
   lifeSeconds: 0.6,
   driftSeconds: 0.3,
   /**
+   * A free hull's slipstream grows with its share of cruise speed to this power, up to `flatOut`:
+   * nothing to speak of at a drift, plain at cruise, longer and brighter yet down a slope or a line.
+   */
+  curve: 1.3,
+  flatOut: 1.5,
+  /**
    * Ribbons per side, inner to outer: lateral offset and aft offset in hull radii,
    * how fast the ribbon drifts outward (world units per second of age), peak
    * alpha and half width (hull radii). `cruise` is how much of it shows in plain
-   * flight at `floorPace`: they are the engines' slipstream, in the pilot's own color.
+   * flight at cruise speed, and `opens` the distance (world units) over which it comes in behind the
+   * hull: they are the hull's slipstream, in the pilot's own color. The outermost
+   * is a thin thread off the wingtip, clear of the plume, which hides the rest in free flight.
    * Farther out the light keeps to the contours themselves (`RailStreaks`).
    */
   lanes: [
@@ -62,7 +71,8 @@ const STREAMLINE = {
       spread: 5,
       alpha: 0.42,
       halfWidth: 0.16,
-      cruise: 2.4,
+      cruise: 1.9,
+      opens: 40,
     },
     {
       offset: 0.62,
@@ -70,7 +80,17 @@ const STREAMLINE = {
       spread: 8,
       alpha: 0.6,
       halfWidth: 0.14,
+      cruise: 0.96,
+      opens: 40,
+    },
+    {
+      offset: 1.02,
+      aft: 0.45,
+      spread: 14,
+      alpha: 0.65,
+      halfWidth: 0.075,
       cruise: 1.2,
+      opens: 10,
     },
   ],
   /** A ribbon leaves the hull at this share of its width and reaches full width this old (s). */
@@ -112,7 +132,7 @@ const STREAMLINE = {
   /** The path is resampled this far apart (world units), then smoothed this many times. */
   spacing: 4,
   smoothing: 6,
-  /** The ribbons taper to a point over this distance (world units) at both ends of a wake. */
+  /** The ribbons taper to a point over this distance (world units) at the far end of a wake. */
   capLength: 40,
   /** A lane keeps its outer edge within this share of the turn's radius on its inner side. */
   innerShare: 0.85,
@@ -523,10 +543,11 @@ function laneKnot(
   const { radius, young, old, hue } = trail;
   const age = path.age(k, time);
   const riding = path.strength[k] as number;
-  const swift = Math.max(riding, floorPace(path.speed[k] as number) / floorPace(CRUISE));
-  const lasts = look.driftSeconds + (look.lifeSeconds - look.driftSeconds) * Math.min(1, swift);
+  const free = Math.min(look.flatOut, ((path.speed[k] as number) / CRUISE) ** look.curve);
+  const swift = Math.min(1, Math.max(riding, free));
+  const lasts = look.driftSeconds + (look.lifeSeconds - look.driftSeconds) * swift;
   const life = Math.max(0, 1 - age / lasts);
-  const wash = lane.cruise * floorPace(path.speed[k] as number);
+  const wash = lane.cruise * free;
   const strength = Math.max(riding, wash);
   // The slipstream wears the pilot's color; the current turns it to its own.
   const own = 1 - riding / Math.max(1e-6, strength);
@@ -538,7 +559,7 @@ function laneKnot(
   const end = path.back[path.count - 1] as number;
   const cap = Math.min(
     1,
-    Math.max(0, Math.min(back - lane.aft * radius, end - back) / look.capLength)
+    Math.max(0, Math.min((back - lane.aft * radius) / lane.opens, (end - back) / look.capLength))
   );
   const taper = cap * (2 - cap);
   const grow = Math.min(1, look.birthWidth + ((1 - look.birthWidth) * age) / look.fullAt);
@@ -568,7 +589,7 @@ function laneKnot(
     lane.alpha *
     life *
     strength *
-    Math.max(pace, wash) *
+    Math.max(pace, Math.sqrt(wash)) *
     shown *
     taper *
     open *

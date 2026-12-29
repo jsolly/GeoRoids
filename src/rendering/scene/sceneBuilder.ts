@@ -836,9 +836,10 @@ export class SceneBuilder {
   }
 
   /**
-   * How far along the rail a ride `way` round it would meet a rock, where each rock will have
-   * drifted to by then, up to the rock's edge (0: clear as far as the light runs); the ground
-   * there glows red.
+   * How far along the rail a ride `way` round it would meet a rock, up to the rock's edge (0: clear as
+   * far as the light runs); the ground there glows red. A ride looks where each rock will have
+   * drifted to by then. A line not yet caught looks where rocks are now, so a flying fragment never
+   * flashes it red.
    */
   private railBlock(
     frame: SceneFrame,
@@ -870,7 +871,7 @@ export class SceneBuilder {
       if (!this.lockedRail.pointAt(way * s, point)) {
         return 0;
       }
-      const rock = this.rockAt(point, s / speed, ship.r);
+      const rock = this.rockAt(point, riding ? s / speed : 0, ship.r);
       if (rock) {
         const edge = this.rockEdge(rock, way, s);
         const beat = this.still ? 0.8 : 0.7 + 0.3 * Math.sin(frame.time * RAIL_BLOCK.beat);

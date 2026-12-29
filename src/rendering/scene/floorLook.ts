@@ -762,10 +762,13 @@ export const CONTOUR_LOCK_LOOK = {
   opacity: 0.95,
   /**
    * Whatever line is caught, its rail starts from an index line's weight. Then extra core half
-   * width (CSS px), glow radius factor and glow strength factor at full lock.
+   * width (CSS px), glow radius factor and glow strength factor at full lock. Light past full lock
+   * goes to the core: the halo widens only by `glowSpill` of it, so a passing flash never lays a
+   * wide patch with a front of its own over flat ground.
    */
   widen: 0.95,
   glowGrowth: 1.7,
+  glowSpill: 0.25,
   glowGain: 2.5,
   /** Above full lock (the pulse riding over the lit rail) the core runs toward white. */
   hotWhite: 0.75,
@@ -788,9 +791,10 @@ export const CONTOUR_LOCK_LOOK = {
    * A rock in the way of a ride: the rail burns over from the pilot's color to the danger color
    * from `warn` world units before the rock and wholly in its last `close`, at least this lit
    * right up to the rock, and dies away under it. That red is purer than the interface's, whose
-   * rose on a glowing line would read as a partner's pink.
+   * rose on a glowing line would read as a partner's pink; for the same reason a line in danger takes
+   * the red `ink` times as fast as it lights, so a dim one is dark red and not its own pale ink's pink.
    */
-  block: { warn: 380, close: 90, lit: 1.1, color: hexToRgb('#FF2B1A') },
+  block: { warn: 380, close: 90, lit: 1.1, color: hexToRgb('#FF2B1A'), ink: 2.4 },
   /**
    * Wherever a rail's light stops (a rock, or the end of an open line) it dissolves into the plain
    * contour over this many world units, narrowing and dimming together; light that runs both ways
@@ -810,7 +814,7 @@ export const CONTOUR_LOCK_LOOK = {
    */
   pulseSeconds: 0.6,
   pulseReach: 1500,
-  pulseFront: 26,
+  pulseFront: 80,
   pulseTail: 230,
   pulseGain: 1.5,
   /** The light starts out this short either side of the hull and spreads to full in this long (seconds). */
@@ -879,7 +883,7 @@ export interface ContourFocus {
   /** How far from the ship the engage pulse has run, and its strength (0 when none runs). */
   pulseReach: number;
   pulseStrength: number;
-  /** The share of the pulse that runs back along the rail too. */
+  /** The share of the pulse that runs back along the rail too; the rest dissolves behind the hull. */
   pulseBack: number;
   /** Extra light where the hull meets the line. */
   contact: number;
@@ -950,7 +954,7 @@ export function railLight(focus: Readonly<ContourFocus>, along: number, out: Rai
     light +=
       Math.exp(-band * band) *
       focus.pulseStrength *
-      (s > 0 ? kept : focus.pulseBack) *
+      (s > 0 ? kept : Math.max(focus.pulseBack, smoothstep(-look.taper, 0, s))) *
       smoothstep(0, look.taper, round / 2 - Math.abs(s));
   }
   if (focus.length > 0) {
@@ -962,27 +966,32 @@ export function railLight(focus: Readonly<ContourFocus>, along: number, out: Rai
 
 /**
  * The lit look of a contour line at lock strength `lock` (0 off, 1 full, above
- * 1 where the pulse rides over the lit rail), shared by both backends. It
- * writes into `out`, starting from the line's own ink.
+ * 1 where the pulse rides over the lit rail) and `danger` (0..1, how far `focusColor` has
+ * turned to the danger color), shared by both backends. It writes into `out`, starting from the
+ * line's own ink.
  */
 export function lockedInk(
   ink: Readonly<ContourInkStyle>,
   lock: number,
   focusColor: Readonly<Rgb>,
+  danger: number,
   out: ContourInkStyle
 ): ContourInkStyle {
   const look = CONTOUR_LOCK_LOOK;
   const lit = Math.min(1, lock);
   const hot = Math.min(1, Math.max(0, lock - 1)) * look.hotWhite;
+  const turned = Math.min(1, lock * (1 + (look.block.ink - 1) * danger)) * look.colorMix;
   for (let c = 0; c < 3; c++) {
     const base = ink.color[c] as number;
-    const toward = base + ((focusColor[c] as number) - base) * lit * look.colorMix;
+    const toward = base + ((focusColor[c] as number) - base) * turned;
     out.color[c] = toward + (1 - toward) * hot;
   }
   out.alpha = ink.alpha + (look.opacity - ink.alpha) * lit;
   const { indexHalfWidth, indexGlow } = CONTOUR_INK;
   out.halfWidth = ink.halfWidth + (indexHalfWidth - ink.halfWidth) * lit + look.widen * lock;
-  out.glow = (ink.glow + (indexGlow - ink.glow) * lit) * (1 + look.glowGrowth * lock);
+  out.glow =
+    (ink.glow + (indexGlow - ink.glow) * lit) *
+    (1 + look.glowGrowth * (lit + look.glowSpill * (lock - lit)));
   return out;
 }
 
@@ -1853,21 +1862,27 @@ float railLight(float along, vec4 focus, vec4 reach, vec4 pulse, vec4 ends, out 
   if (pulse.y > 0.0) {
     float past = abs(s) - pulse.x;
     float band = past / (past > 0.0 ? ${glslFloat(CONTOUR_LOCK_LOOK.pulseFront)} : ${glslFloat(CONTOUR_LOCK_LOOK.pulseTail)});
-    light += exp(-band * band) * pulse.y * (s > 0.0 ? kept : ends.w)
+    light += exp(-band * band) * pulse.y * (s > 0.0 ? kept : max(ends.w, smoothstep(-${glslFloat(CONTOUR_LOCK_LOOK.taper)}, 0.0, s)))
       * smoothstep(0.0, ${glslFloat(CONTOUR_LOCK_LOOK.taper)}, once * 0.5 - abs(s));
   }
   if (ends.y > 0.0) { light *= smoothstep(0.0, ${glslFloat(CONTOUR_LOCK_LOOK.taper)}, min(along, ends.y - along)); }
   return light;
 }
+// How much wider than its rest a lit rail's halo is.
+float haloGrowth(float lock) {
+  float lit = min(1.0, lock);
+  return 1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * (lit + ${glslFloat(CONTOUR_LOCK_LOOK.glowSpill)} * (lock - lit));
+}
 // color, alpha, half width (CSS px), glow radius (CSS px); returns the glow strength factor.
-float lockedInk(float lock, vec3 focusColor, inout vec3 color, inout float alpha,
+float lockedInk(float lock, vec3 focusColor, float danger, inout vec3 color, inout float alpha,
     inout float halfWidth, inout float glow) {
   float lit = min(1.0, lock);
   float hot = clamp(lock - 1.0, 0.0, 1.0) * ${glslFloat(CONTOUR_LOCK_LOOK.hotWhite)};
-  color = mix(color, focusColor, lit * ${glslFloat(CONTOUR_LOCK_LOOK.colorMix)});
+  float turned = min(1.0, lock * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.block.ink - 1)} * danger));
+  color = mix(color, focusColor, turned * ${glslFloat(CONTOUR_LOCK_LOOK.colorMix)});
   color = mix(color, vec3(1.0), hot);
   alpha = mix(alpha, ${glslFloat(CONTOUR_LOCK_LOOK.opacity)}, lit);
   halfWidth = mix(halfWidth, ${glslFloat(CONTOUR_INK.indexHalfWidth)}, lit) + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * lock;
-  glow = mix(glow, ${glslFloat(CONTOUR_INK.indexGlow)}, lit) * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lock);
+  glow = mix(glow, ${glslFloat(CONTOUR_INK.indexGlow)}, lit) * haloGrowth(lock);
   return 1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGain - 1)} * lit;
 }`;

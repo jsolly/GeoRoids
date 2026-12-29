@@ -1848,3 +1848,39 @@ leave them alone apart from the small list at the end.
 approved before you finish, merge it by the notes in its report; its launch waits up to 4 s for the stage.
 
 Keep: 29 bytes over 3 MiB of meshes is the ceiling. Make room before you add the face.
+
+## Sound after its round 13 (2026-12-29)
+
+Wow 7.8 (was 7); won 7, tied 1, lost 1 of 9. The recorded kit, the impact ladder, the hull blow, the smash and
+the delivery work: **keep them**. The loss is the tow; the tie is the cruise.
+
+1. **The cable's creak steals the show. This decides the round.** It fires as a ratchet of about 28 clicks a
+   second, pinned at -3 dB peak for 0.75 s and cut dead, within 0 to 3 dB of the smash.
+   - The creak stack comes down 8 to 10 dB; its clicks are soft enough never to touch the limiter; it lets go
+     over 150 to 250 ms.
+   - Level and pitch follow the cable's real strain: a straight, steady tow only murmurs.
+   - Thin strain, drag and engine beds below 200 Hz while towing, so that kick and bass lead.
+   - **The top 6 dB belong to smash, break, hull blow and delivery.** Assert this in the simulator for every sound.
+2. **A tune to hum.** Cruise ties because nothing leads. Write one GeoRoids theme of 4 to 8 notes and use it in the
+   title (whole), in cruise (sparse, on a lead voice at 600 Hz to 3 kHz), in work (cut up, on the beat) and
+   for the homecoming (whole, warm). Two other phrases for each state, so a loop comes back after 50 s or
+   more, not 18. *Limits:* it rests at least half the time in cruise; it steps back 4 dB for any hit; no
+   section gets louder. A little more air above 4 kHz in cruise (5% of the energy now; aim at 8 to 12%).
+3. **Three missing moments,** asked for by the pieces that draw them:
+   - *Launch cloud:* a wind and engine bed with a rising line from about 1.4 s after ignition to the
+     landing at about 3.0 s, at -14 to -16 dB, swelling into the landing. It sags to -23 dB today. The title's
+     round 12 moves the ignition's white flash about 0.4 s after the cut: key the hit to its cue, not a time.
+   - *Letting go of a contour line:* a bright crack with a tail on the release frame. Almost nothing for a ride
+     under 0.5 s, full from 3.5 s.
+   - *Thrust:* you can hardly hear it go on and off. Each hull has its own engine voice, and the score's low end
+     dips 3 dB for 200 ms as thrust starts.
+4. **Every big hit slides from 200 to 40 Hz.** Give three of them a low end of their own: the cable latch a
+   short dry clamp, the hull blow a flat plate thud, the delivery a swallow that rises. Smash and break keep
+   the slide. Aim: under 0.5 alike in the first half second (0.7 now).
+5. **The hush** ran 0.4 s in a live hull blow and read as a dropout. At most 150 ms for a hull blow and 200 ms for a
+   smash; a filtered tail of the score stays under it; none for a knock of 25 hull or less.
+6. **Smash:** a dry crack on the first frame, boom and sub on the burst frame. Picture and sound peak together.
+7. **A crew at work** should sound like more than one ship: distant, panned weight from wingmen's breaks. *Limit:* at
+   least 8 dB under your own.
+
+If time is short, 1, 2 and 3 decide the round. Merge the lead branch first.

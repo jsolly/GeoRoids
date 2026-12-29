@@ -232,7 +232,7 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     glow: 0,
   },
   [HERO.gold]: {
-    // Redder than the metal is: under a blue lamp true gold shows its green.
+    // Redder than the metal is, for its shade: see `gildedShade`.
     base: [0.95, 0.535, 0.15],
     metal: 0.86,
     rough: 0.24,
@@ -440,6 +440,14 @@ export const HERO_LIGHT = {
   flashGain: 0.55,
   flashEdge: 0.35,
   flashReach: 0.13,
+  /**
+   * Gold in shade answers with its own hue, however blue the light it stands in: teal light on true
+   * gold turns moss green. It keeps this much of its hue, up to the brightness where glints begin,
+   * and never falls darker than `gildedDeep` of itself, less in its corners.
+   */
+  gildedShade: 0.88,
+  gildedGlint: [0.5, 1.3] as const,
+  gildedDeep: 0.42,
   /** How dark the key's shadow falls. */
   shadow: 0.86,
   /**
@@ -598,6 +606,7 @@ const clear: Rgb = [0, 0, 0];
 
 /** How sharp the clear coat mirrors the bay, and how much of the relief under it the coat levels out. */
 const COAT_ROUGH = 0.09;
+const BRIGHTNESS: Rgb = [0.3, 0.55, 0.15];
 const COAT_BLEND = 0.55;
 
 function rotate(m: Float32Array, v: Vec3, out: [number, number, number]): void {
@@ -1128,6 +1137,16 @@ export function shadeHero(
         s.identity[c] * L.heldRim * away ** 6 +
         L.scanColor[c] * bar * ((base[c] + 0.015) * L.scanGain + line * L.scanEdge);
     }
+  }
+  if (s.material === HERO.gold) {
+    const level = dot(out, BRIGHTNESS) / Math.max(1e-3, dot(base, BRIGHTNESS));
+    const kept = L.gildedShade * (1 - smooth(...L.gildedGlint, level));
+    const deep = Math.max(level, L.gildedDeep * (0.4 + 0.6 * open));
+    for (const c of C) {
+      out[c] += (base[c] * deep - out[c]) * kept;
+    }
+  }
+  for (const c of C) {
     out[c] = haze(tonemapShoulder(out[c]), mood, c);
   }
   return out;
@@ -1504,6 +1523,11 @@ ${L.creases
     float scan = (highlight - ${g(HELD)} - p.x) / ${g(L.scanWidth)};
     lit += identity * ${g(L.heldRim)} * rim * rim * rim
       + ${glslVec3(L.scanColor)} * exp(-scan * scan) * ((base + 0.015) * ${g(L.scanGain)} + line * ${g(L.scanEdge)});
+  }
+  if (material == ${HERO.gold}) {
+    float level = dot(lit, ${glslVec3(BRIGHTNESS)}) / max(1e-3, dot(base, ${glslVec3(BRIGHTNESS)}));
+    lit = mix(lit, base * max(level, ${g(L.gildedDeep)} * (0.4 + 0.6 * open)),
+      ${g(L.gildedShade)} * (1.0 - smoothstep(${g(L.gildedGlint[0])}, ${g(L.gildedGlint[1])}, level)));
   }
   return lit;
 }`;

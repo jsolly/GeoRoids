@@ -124,8 +124,8 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.stroke();
-  // A flame as large as the universe map draws it, which is filled another way than a small one.
-  drawFurnaceMapMark(ctx, 260, 160, 12);
+  // A flame as large as the universe map draws it on a sharp phone. A small one is filled another way.
+  drawFurnaceMapMark(ctx, 270, 180, 32);
   drawRadarGrid(ctx, 90, 210, 70);
   // The radar's marks are cut to its dial, and a payout's bloom adds its light.
   ctx.beginPath();

@@ -131,7 +131,7 @@ export type CueSpec = (
  * held under it.
  */
 const LOUDNESS_LADDER = {
-  smash: { gainDb: -9.5, duck: [14, 0.6], reach: 3, priority: 9 },
+  smash: { gainDb: -7.5, duck: [14, 0.6], reach: 3, priority: 9 },
   delivery: { gainDb: -13, duck: [14, 0.4], reach: 3, priority: 8 },
   damage: { gainDb: -15.5, duck: [16, 0.4], reach: 1, priority: 7 },
   break: { gainDb: -19, duck: [12, 0.18], reach: 1.8, priority: 7 },
@@ -162,10 +162,10 @@ const BIG_BREAK_INTENSITY = Math.sqrt(BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE);
  * Breaks in a row (`progress`) climb: burst, crack and boom a little, the chime up its chord.
  */
 const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
-  { asset: 'impact-front', gainDb: 6, sizePitch: [2, -2] },
+  { asset: 'impact-front', gainDb: 6, sizePitch: [2, -2], sizeGainDb: [0, 3] },
   { asset: 'impact-crack', gainDb: 6, wearPitch: [0, 3] },
   { asset: mineral('burst'), gainDb: 1, sizePitch: [2, -4], wearPitch: [0, 4] },
-  { asset: 'break-boom', gainDb: -1, sizePitch: [4, -3], sizeGainDb: [-1, 3], wearPitch: [0, 2] },
+  { asset: 'break-boom', gainDb: -1, sizePitch: [4, -3], sizeGainDb: [-1, 1], wearPitch: [0, 2] },
   {
     asset: mineral('shatter'),
     gainDb: 6,
@@ -178,7 +178,7 @@ const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
     tuned: ({ material }) => material === 'crystal',
   },
   { asset: mineral('collapse'), gainDb: 0, delayMs: 60, sizePitch: [4, -4], sizeGainDb: [-3, 2] },
-  { asset: 'boom', gainDb: -1, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-5, 2] },
+  { asset: 'boom', gainDb: -3, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-5, 2] },
 ];
 
 /**
@@ -188,19 +188,19 @@ const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
  * the game is the deepest, the loudest and the longest.
  */
 const SMASH_LAYERS: readonly CueLayer[] = [
-  { asset: 'impact-front', gainDb: 10, sizePitch: [-2, -2] },
-  { asset: 'smash-drop', gainDb: -3 },
+  { asset: 'impact-front', gainDb: 12, sizePitch: [-2, -2] },
+  { asset: 'smash-drop', gainDb: -6.5 },
   { asset: 'impact-crack', gainDb: 6 },
-  { asset: mineral('burst'), gainDb: 3, sizePitch: [-1, -4] },
-  { asset: 'burst-metal', gainDb: 0, sizePitch: [2, 2] },
-  { asset: 'boom', gainDb: -3 },
+  { asset: mineral('burst'), gainDb: 1, sizePitch: [-1, -4] },
+  { asset: 'burst-metal', gainDb: -2, sizePitch: [2, 2] },
+  { asset: 'boom', gainDb: -5 },
   { asset: mineral('body'), gainDb: -13, sizePitch: [-3, -7] },
-  { asset: 'smash-roll', gainDb: -3, delayMs: 180, sizePitch: [0, -2] },
+  { asset: 'smash-roll', gainDb: -5, delayMs: 220, sizePitch: [0, -2] },
   // It goes on breaking: the wreck splits again and a slab comes down after it, each a blow of its own.
-  { asset: 'impact-front', gainDb: 0, delayMs: 330, sizePitch: [-5, -5] },
-  { asset: 'burst-rubble', gainDb: -1, delayMs: 330, sizePitch: [-3, -6] },
-  { asset: 'boom', gainDb: -4, delayMs: 700, sizePitch: [-2, -5] },
-  { asset: mineral('collapse'), gainDb: 1, delayMs: 420, sizePitch: [-2, -5] },
+  { asset: 'impact-front', gainDb: -4, delayMs: 330, sizePitch: [-5, -5] },
+  { asset: 'burst-rubble', gainDb: -5, delayMs: 330, sizePitch: [-3, -6] },
+  { asset: 'boom', gainDb: -7, delayMs: 700, sizePitch: [-2, -5] },
+  { asset: mineral('collapse'), gainDb: -2, delayMs: 420, sizePitch: [-2, -5] },
 ];
 
 /** The rail's catch: a bright snap on the first instant, the coupling's weight, and the light running off. */

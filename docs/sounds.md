@@ -120,13 +120,13 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 
 | Rung | Cues | Level | Bed duck | Reach |
 | --- | --- | --- | --- | --- |
-| `smash` | `tow-smash` | -9.5 dB, over hotter layers, with its own sub drop and no level jitter | 14 dB for 0.6 s | 3x, so it is barely quieter at the edge of the screen |
-| `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -15 dB | 10 dB for 0.4 s | 3x |
+| `smash` | `tow-smash` | -7.5 dB, over hotter layers, with its own sub drop and no level jitter | 14 dB for 0.6 s | 3x, so it is barely quieter at the edge of the screen |
+| `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -13 dB | 14 dB for 0.4 s | 3x |
 | `damage` | `hull-damage`, `ship-death` | -15.5 dB | 16 dB for 0.4 s (death 12 dB for 1.2 s) | local |
-| `break` | `rock-break` (a rock someone else broke is `wing-break`, -23 dB, off the ladder) | -15 dB, 4.7 dB less for a rock that went on the first shot | 10 dB for 0.2 s, a third of that within 1.1 s of the last break | 1.8x |
+| `break` | `rock-break` (a rock someone else broke is `wing-break`, -23 dB, off the ladder) | -19 dB, 2.5 dB less for a rock that went on the first shot | 12 dB for 0.2 s, a third of that within 1.1 s of the last break | 1.8x |
 | `attach` | `tow-latch`, `tow-creak`, `tow-twang`, `tow-snap`, `tow-launch`, `tow-release` | -10.5 to -22 dB each | 12 dB for 0.4 s on the latch, 7 dB for 0.15 s on the twang, 5 dB for 0.2 s on a creak | 1.2x |
 | `chip` | `mining-hit`, `fragment-pop` | -21 dB | none | 1x |
-| `shot` | `shot` (`wing-shot` -33) | -19.5 dB | 4 dB for 50 ms | 1x |
+| `shot` | `shot` (`wing-shot` -33) | -21.5 dB | none | 1x |
 
 The `smash`, `delivery` and `break` levels go with hot layer gains (`SMASH_LAYERS`
 and its neighbours), so a rung's level alone does not say how loud it lands.
@@ -206,7 +206,7 @@ Only the mineral's `shatter` follows them, by 14 ms, so the crack is heard clean
 whatever envelope went into it, so each driven layer is shaped again after it
 (`blow` in `sfx.ts`), full for 35-50 ms and then falling. Over all of it stands the `impact-front`: a hit's first 20 ms are
 3 to 6 dB louder than the 100 ms after them, and from there it only falls. A smash adds its drop, a second, brighter burst, the blast and the
-roll, which starts 180 ms in as the blow lets go of the ceiling, and it goes on breaking: a third burst with a front of its own at 330 ms, the
+roll, which starts 220 ms in as the blow lets go of the ceiling, and it goes on breaking: a third burst with a front of its own at 330 ms, the
 rock's fall from 420 ms and a second, lower blast at 700 ms, so it is the deepest and longest sound in the game as well as the loudest.
 
 **A break is as big as its rock.** A small rock's body lands at about -14 dB, a middling one's at -12 and a boulder's at -10 to
@@ -384,9 +384,9 @@ limiter with a 120 ms release caught every crack and held the body under it,
 so each break swelled for a tenth of a second after its own hit);
 `trim` takes back exactly the makeup gain Web Audio's
 compressor adds (so the quiet bed of open space is not lifted toward a smash), and a
-4x-oversampled soft clipper is linear to -5 dBFS and bends into a -2.4 dBFS
+4x-oversampled soft clipper is linear to -5 dBFS and bends into a -2.8 dBFS
 ceiling. Its oversampling filter rings over that on the first sample of a square front, so a plain clipper after it (`guard`)
-holds the output under -2 dBFS. The margin under the usual -1 dBTP is for lossy
+holds the output under -2.5 dBFS. The margin under the usual -1 dBTP is for lossy
 re-encoding: an Opus recording of the game overshoots a hard-held ceiling by up
 1.5 dB or more on a sharp hit, so effects keep their clicks at a millisecond
 or more of attack (the furnace reward's 0.4 ms register clack overshot by 3
@@ -429,7 +429,7 @@ lands, the band comes back on the first half bar 2.5 s after the hit.
 
 On phones and tablets (a coarse pointer) the lows leaving `weight` under
 130 Hz also feed a saturator whose upper harmonics, kept between 150 and
-900 Hz, are mixed back in at 0.4 of the dry level: a handset speaker plays
+900 Hz, are mixed back in at 0.32 of the dry level: a handset speaker plays
 nothing at a kick's or an impact sub's 41-54 Hz, but the ear rebuilds the
 missing fundamental from its harmonics, so the groove and a smash still thump
 there. The lows themselves stay in, for headphones and larger speakers, and
@@ -539,7 +539,7 @@ follow any other on a bar line. `src/audio/scoreSheet.ts` holds the chord of eve
 | `explore` | A minor, a light groove to tap to: a soft kick and rim, sixteenth hats and a shaker, a bass moving in eighths and a round horn singing a slow tune over a wide pad, then the motif itself sung out by a lead over the horn; speed, and a crew heard at work near by, open a plucked run and light high percussion | about -16 LUFS | Nothing else is happening |
 | `home` | C major, a walking groove: the motif sung out by brass and bells, warmer each time | about -14 | The hull, laden or not, within 1,000 units of a lit furnace's rim (until 1,500) after time away from one |
 | `work` | D minor over the full kit from the first hit: the motif's rhythm as a riff, sixteenth hats and a lead that answers it as the work gets going | about -13 | The pilot's own chips and breaks (4 bars after the last) and a towed smash nearby (4) |
-| `haul` | D minor, half time and heavy: a deep kick, a big snare on three, toms and a bass that leans; as the furnace comes near a second backbeat, a riff and open hats tighten it to full time | about -13 | Cargo on the pilot's line, for as long as it hangs there and 2 bars after |
+| `haul` | D minor, half time and heavy: a deep kick, a big snare on three, toms and a bass that leans; as the furnace comes near a second backbeat, a riff and open hats tighten it to full time | about -14 | Cargo on the pilot's line, for as long as it hangs there and 2 bars after |
 | `danger` | E against F, a flat second that never resolves: a kick on every beat, a galloping bass, brass stabs and a lead that keeps falling back to the note it started from | about -12, with 5 dB more low end than open space | A hull hit or spilled cargo (2.5 bars), and a `pushMusicThreat()` holder such as a hunting spider, until 2.5 bars after it lets go |
 
 **One motif ties the game together**: a leap up a fourth and a step back in a 3-3-2 rhythm. The title opens on it, open

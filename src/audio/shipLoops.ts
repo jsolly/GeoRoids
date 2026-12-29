@@ -1020,7 +1020,7 @@ function updateTowStrain(line: TowLine | null): void {
   // a load coming on, each answered at once and let go within half a second.
   // It is gone two thirds of a second before the cargo strikes, so the blow has that much more to rise out of.
   const level =
-    (0.04 + 0.12 * pull + 0.3 * stir) * (0.6 + 0.4 * heft) * Math.max(0, 1 - 1.6 * closing);
+    (0.04 + 0.1 * pull + 0.2 * stir) * (0.6 + 0.4 * heft) * Math.max(0, 1 - 1.6 * closing);
   if (strain && differs(level, strainLevel)) {
     // The line sings up most of an octave between slack and its limit, leans up through a swing
     // and sinks under a heavy load.

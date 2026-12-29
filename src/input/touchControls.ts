@@ -66,20 +66,28 @@ type TouchControlDiagnostics = {
   liveTouches: number | null;
 };
 /**
- * One finger steers the ship toward it. Lifted quickly where it landed, it is a tap: on the
- * pilot's own ship it uses the equipped tool, anywhere else it fires one shot. While Contour
- * Locked a flick hops lines. A second finger turns the press into a charge that fires the big
- * beam on release.
+ * One finger steers the ship toward it for as long as it is down (`steer`). Lifted quickly where it
+ * landed, it is a tap: on the pilot's own ship it uses the equipped tool, anywhere else it fires
+ * one shot. While Contour Locked a flick hops lines. A second finger turns the press into a charge
+ * that fires the big beam on release.
  */
 type Gesture = {
   id: number;
   x: number;
   y: number;
   at: number;
+  /** Where the finger is now, in client pixels. */
+  now: { x: number; y: number };
   lockVersion: number;
-  steeringEpoch: number;
-  /** A second finger joined, so lifting this one is neither a tap nor a flick. */
-  twoFinger: boolean;
+  /** A second finger, a menu or a wreck came in between: lifting this one is no tap or flick. */
+  steersOnly: boolean;
+  /**
+   * Where the finger was when cargo stopped the ship at a furnace, until the ship leaves: the turn
+   * it was still making must not take the ship off again (`heldAtDock`).
+   */
+  dockedAt: { x: number; y: number } | null;
+  /** Whether the ship was at a cargo stop when this finger was last asked. */
+  stopped: boolean;
   /** The finger landed on the pilot's own ship, so a tap uses the tool instead of firing. */
   onShip: boolean;
 };
@@ -92,8 +100,8 @@ const FLICK_MIN_PX = 24;
 const FLICK_MIN_PX_PER_MS = 0.25;
 /** Hold this long, without dragging, on the ship to open the tool picker. */
 const SHIP_LONG_PRESS_MS = 500;
-/** A finger that drifts farther than this from where it landed is steering, not holding. */
-const SHIP_LONG_PRESS_SLOP_PX = 10;
+/** A finger that drifts farther than this from where it was held is steering, not holding. */
+const HOLD_SLOP_PX = 10;
 /**
  * The press must land within the hull's steering rest zone, where a tap never steers, plus
  * this margin for a fingertip that lands just off the hull.
@@ -106,10 +114,13 @@ let scope: AbortController | null = null;
 let actionsScope: AbortController | null = null;
 let unsubscribe: (() => void) | null = null;
 let gesture: Gesture | null = null;
+/** A finger still down that is not steering, as after the phone turned: it steers once it moves. */
+let idleFinger: number | null = null;
 let firing: { id: number; press: FirePress } | null = null;
 const captures = new Map<number, HTMLElement>();
 let abilityPressed = false;
 let contourPressed = false;
+/** The fingers down on the playfield. */
 const live = new Set<number>();
 const notify = () => notifyActionState();
 const player = () => PlayerManager.getInstance().getLocalPlayer();
@@ -139,27 +150,39 @@ function cancelLongPress(): void {
     longPress = null;
   }
 }
-function reset(): void {
+/** Ends what the held fingers do; one that steers goes on steering once the ship may turn again. */
+function endHeldActions(): void {
   cancelLongPress();
   clearFire();
-  const captured = [...captures.entries()];
-  captures.clear();
   player()?.ship.finishWeaponCharge(false);
-  gesture = null;
   firing = null;
-  live.clear();
   abilityPressed = false;
   contourPressed = false;
+  if (gesture) {
+    gesture.steersOnly = true;
+  }
   resetControlSources();
-  for (const [id, element] of captured) {
-    if (element.hasPointerCapture?.(id)) {
-      element.releasePointerCapture(id);
+  for (const id of [...captures.keys()]) {
+    if (id !== gesture?.id) {
+      release(id);
     }
   }
   notify();
 }
-function setTouchHeading(p: Player, heading: number | null): void {
-  controlSources.pointerHeading = p.ship.contourLocked ? null : heading;
+/** The finger stops steering although it is still down. */
+function idleGesture(): void {
+  if (gesture) {
+    idleFinger = gesture.id;
+    gesture = null;
+  }
+}
+/** Lets go of everything: a finger may have been lifted unseen, so none steers until it moves. */
+function reset(): void {
+  idleGesture();
+  endHeldActions();
+}
+function stopSteering(p: Player): void {
+  controlSources.pointerHeading = null;
   reconcilePlayerInput(p);
 }
 function triggerTouchAbility(p: Player): boolean {
@@ -172,7 +195,7 @@ function triggerTouchAbility(p: Player): boolean {
 }
 export function tickTouchControls(p: Player): void {
   if (p.ship.health <= 0 || p.ship.exploding) {
-    reset();
+    endHeldActions();
     return;
   }
   if (host && !host.readInPlay()) {
@@ -180,7 +203,7 @@ export function tickTouchControls(p: Player): void {
   } else if (host && !host.readTouchMode() && (gesture || firing)) {
     reset();
   }
-  reconcilePlayerInput(p);
+  steer(p);
 }
 export function readTouchControlDiagnostics(): TouchControlDiagnostics {
   return {
@@ -273,22 +296,59 @@ export function readActionControls(p: Player | null): ActionControlsView {
       : '',
   };
 }
-function steerToward(p: Player, clientX: number, clientY: number): void {
+/** A client point as seen from the ship, in CSS pixels: the camera may frame the ship off-centre. */
+function fromShip({ x, y }: { x: number; y: number }): { x: number; y: number } | null {
   if (!host) {
-    return;
+    return null;
   }
   const rect = host.canvas.getBoundingClientRect();
-  // CSS pixels keep the resting zone the same physical size at every device DPR.
-  // The camera may frame the ship off-centre; steering is measured from the ship.
   const offset = canvasManager.shipScreenOffset();
-  const dx = clientX - rect.left - rect.width / 2 - offset.x;
-  const dy = clientY - rect.top - rect.height / 2 - offset.y;
-  setTouchHeading(p, pointerHeadingFromCenter(dx, dy, p.ship.r));
+  return {
+    x: x - rect.left - rect.width / 2 - offset.x,
+    y: y - rect.top - rect.height / 2 - offset.y,
+  };
+}
+/** The way a finger points the ship; null too close to the hull to tell. */
+function headingTo(p: Player, finger: { x: number; y: number }): number | null {
+  const point = fromShip(finger);
+  return point && pointerHeadingFromCenter(point.x, point.y, p.ship.r);
+}
+/**
+ * Every step the ship turns toward the finger that is down, moving or still, until it points there.
+ * A caught line or a cargo stop only holds that back: the same finger steers again after it.
+ */
+function steer(p: Player): void {
+  const g = gesture;
+  if (!g || !touchInputActive()) {
+    reconcilePlayerInput(p);
+    return;
+  }
+  // A ship the server moved can be stopped before its finger is asked.
+  noteCargoStop(p, g);
+  controlSources.pointerHeading = heldAtDock(g) ? null : headingTo(p, g.now);
+  reconcilePlayerInput(p);
+  noteCargoStop(p, g);
+}
+function noteCargoStop(p: Player, g: Gesture): void {
+  if (!p.ship.cargoHover) {
+    g.dockedAt = null;
+  } else if (!g.stopped) {
+    g.dockedAt = { ...g.now };
+  }
+  g.stopped = p.ship.cargoHover;
+}
+/**
+ * Whether a cargo stop still holds back the finger it caught: until the finger has moved. That is
+ * measured on the glass and not from the ship, because the camera swings back over a ship that stops
+ * and may bring it under a still finger.
+ */
+function heldAtDock({ dockedAt, now }: Gesture): boolean {
+  return dockedAt !== null && Math.hypot(now.x - dockedAt.x, now.y - dockedAt.y) <= HOLD_SLOP_PX;
 }
 /** A second finger on the playfield charges the beam; lifting either finger fires it. */
 function beginTwoFingerCharge(p: Player, g: Gesture, id: number): void {
   cancelLongPress();
-  g.twoFinger = true;
+  g.steersOnly = true;
   const charge: { id: number; press: FirePress } = {
     id,
     press: new FirePress(p, () => firing === charge && touchInputActive()),
@@ -300,47 +360,49 @@ function down(ev: PointerEvent): void {
     return;
   }
   const p = player();
-  if (!p || p.ship.health <= 0 || p.ship.exploding) {
+  if (!p) {
     return;
   }
+  // A finger put down on a wreck waits for the next ship, and does nothing else.
+  const wrecked = p.ship.health <= 0 || p.ship.exploding;
   takeControls();
   ev.preventDefault();
   live.add(ev.pointerId);
   capture(host.canvas, ev.pointerId);
   // Only the first finger steers; a second one charges, and any more are ignored.
   if (gesture) {
-    if (!firing) {
+    if (!firing && !wrecked) {
       beginTwoFingerCharge(p, gesture, ev.pointerId);
       notify();
     }
     return;
   }
-  gesture = {
+  gesture = { ...beginGesture(p, ev), steersOnly: wrecked };
+  steer(p);
+  if (!wrecked) {
+    armShipLongPress(p, ev);
+  }
+  notify();
+}
+function beginGesture(p: Player, ev: PointerEvent): Gesture {
+  idleFinger = null;
+  return {
     id: ev.pointerId,
     x: ev.clientX,
     y: ev.clientY,
     at: ev.timeStamp,
+    now: { x: ev.clientX, y: ev.clientY },
     lockVersion: p.ship.contourLockInputVersion,
-    steeringEpoch: controlSources.steeringEpoch,
-    twoFinger: false,
+    steersOnly: false,
+    dockedAt: null,
+    stopped: p.ship.cargoHover,
     onShip: onOwnShip(p, ev.clientX, ev.clientY),
   };
-  steerToward(p, ev.clientX, ev.clientY);
-  armShipLongPress(p, ev);
-  notify();
 }
-/** The local ship sits at the playfield's centre plus the camera's framing offset. */
 function onOwnShip(p: Player, clientX: number, clientY: number): boolean {
-  if (!host) {
-    return false;
-  }
-  const rect = host.canvas.getBoundingClientRect();
-  // The camera may frame the ship off-centre; steering is measured from the ship.
-  const offset = canvasManager.shipScreenOffset();
-  const dx = clientX - rect.left - rect.width / 2 - offset.x;
-  const dy = clientY - rect.top - rect.height / 2 - offset.y;
+  const point = fromShip({ x: clientX, y: clientY });
   const restZone = Math.max(STEERING.DEAD_ZONE_PX, p.ship.r * canvasManager.presentedWorldScale());
-  return Math.hypot(dx, dy) <= restZone + SHIP_LONG_PRESS_MARGIN_PX;
+  return point !== null && Math.hypot(point.x, point.y) <= restZone + SHIP_LONG_PRESS_MARGIN_PX;
 }
 function armShipLongPress(p: Player, ev: PointerEvent): void {
   cancelLongPress();
@@ -365,8 +427,8 @@ function armShipLongPress(p: Player, ev: PointerEvent): void {
         return;
       }
       // The hold becomes the picker, not a steer or a flick when the finger lifts.
-      gesture = null;
-      setTouchHeading(pilot, null);
+      idleGesture();
+      stopSteering(pilot);
       host?.onShipLongPress();
     }, SHIP_LONG_PRESS_MS),
   };
@@ -374,22 +436,28 @@ function armShipLongPress(p: Player, ev: PointerEvent): void {
 function move(ev: PointerEvent): void {
   if (
     longPress?.id === ev.pointerId &&
-    Math.hypot(ev.clientX - longPress.x, ev.clientY - longPress.y) > SHIP_LONG_PRESS_SLOP_PX
+    Math.hypot(ev.clientX - longPress.x, ev.clientY - longPress.y) > HOLD_SLOP_PX
   ) {
     cancelLongPress();
   }
   const p = player();
-  const g = gesture;
-  if (!p || !g || g.id !== ev.pointerId) {
+  if (!p) {
     return;
   }
-  // A Contour Lock toggle retires the finger's steering until it lifts.
-  if (g.steeringEpoch === controlSources.steeringEpoch) {
-    steerToward(p, ev.clientX, ev.clientY);
+  if (ev.pointerId === idleFinger && touchInputActive() && host) {
+    capture(host.canvas, ev.pointerId);
+    gesture = { ...beginGesture(p, ev), steersOnly: true };
+  }
+  if (gesture?.id === ev.pointerId) {
+    gesture.now = { x: ev.clientX, y: ev.clientY };
+    steer(p);
   }
 }
 function up(ev: PointerEvent): void {
   live.delete(ev.pointerId);
+  if (idleFinger === ev.pointerId) {
+    idleFinger = null;
+  }
   if (longPress?.id === ev.pointerId) {
     cancelLongPress();
   }
@@ -417,13 +485,15 @@ function up(ev: PointerEvent): void {
     return;
   }
   gesture = null;
+  // The finger that stays down of a two-finger press takes over the steering.
+  idleFinger = live.values().next().value ?? null;
   const p = player();
   if (!p) {
     return;
   }
   // Lifting the finger keeps the current heading; cruise carries on.
-  setTouchHeading(p, null);
-  if (ev.type !== 'pointerup' || !touchInputActive() || g.twoFinger) {
+  stopSteering(p);
+  if (ev.type !== 'pointerup' || !touchInputActive() || g.steersOnly) {
     notify();
     return;
   }
@@ -481,13 +551,12 @@ export function initializeTouchControls(input: TouchInputHost): void {
     (ev) => {
       if (ev.touches.length === 0) {
         cancelLongPress();
-        if (gesture) {
-          const p = player();
-          if (p) {
-            setTouchHeading(p, null);
-          }
+        const p = player();
+        if (gesture && p) {
+          stopSteering(p);
         }
         gesture = null;
+        idleFinger = null;
         live.clear();
         if (firing) {
           const id = firing.id;
@@ -518,7 +587,7 @@ export function initializeTouchControls(input: TouchInputHost): void {
   );
   unsubscribe = subscribeGameOverlay((overlay) => {
     if (overlay !== null) {
-      reset();
+      endHeldActions();
     }
   });
   notify();
@@ -531,6 +600,8 @@ export function disposeTouchControls(): void {
   if (host) {
     reset();
   }
+  idleFinger = null;
+  live.clear();
   setActionStateListener(null);
   host = null;
   scope = null;

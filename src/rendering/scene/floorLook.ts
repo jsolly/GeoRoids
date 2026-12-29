@@ -78,8 +78,8 @@ const GROUND_CEILING = { knee: 0.17, room: 0.2 } as const;
  */
 const RELIEF = {
   /** Basin, flank and ridge albedo of the terraces. */
-  deep: [0.07, 0.076, 0.31] as Rgb,
-  flank: [0.022, 0.12, 0.3] as Rgb,
+  deep: [0.19, 0.142, 0.58] as Rgb,
+  flank: [0.022, 0.135, 0.36] as Rgb,
   high: [0.03, 0.25, 0.335] as Rgb,
   /** Height at which the tint is ~76% of the way from the middle to an extreme. */
   elevationScale: 0.32,
@@ -123,7 +123,7 @@ const RELIEF = {
    * still holds whole bright-to-dark forms even where the terrain hardly climbs.
    */
   brow: 0.95,
-  foot: 0.62,
+  foot: 0.56,
   plateau: 2,
   /** Cavity: a sample this far (in height) under its neighbourhood's mean is fully occluded. */
   cavityScale: 0.08,
@@ -152,7 +152,7 @@ const RELIEF = {
   grainTile: 460,
   grainBroadTile: 1730,
   grainSwellTile: 6700,
-  grainRelief: 0.3,
+  grainRelief: 0.2,
   /**
    * The fine grain is roughest on the steep faces: flat ground keeps `grainFlat` of it under a
    * coat of dust, and a worn ridge gives up `grainWorn` of what it has.
@@ -162,8 +162,8 @@ const RELIEF = {
   /** That dust: a finer turn of the tile, thickest on the flats and in the basins, gone from the cliffs. */
   grainDustTile: 150,
   grainDustRelief: 0.17,
-  grainBroadRelief: 0.13,
-  grainSwellRelief: 0.42,
+  grainBroadRelief: 0.06,
+  grainSwellRelief: 0.34,
   grainMottle: 0.34,
   grainSwellMottle: 0.5,
   /** Bedding: strata per terrace on the steep faces, their contrast, and the slopes over which they show. */
@@ -202,10 +202,24 @@ const RELIEF = {
 } as const;
 
 /**
+ * The rock's own layers, cut into the terrace walls (GL only), which show only by light passing over
+ * them: `beds` ledges to a terrace, how far a ledge outshines and a seam falls below the wall's
+ * light, how much of each ledge its bright edge takes, and the slopes over which walls begin.
+ */
+const LIT_STRATA = {
+  beds: 5,
+  ledge: 1.2,
+  seam: 0.55,
+  edge: 0.34,
+  from: 0.00025,
+  to: 0.0011,
+} as const;
+
+/**
  * Loose stones on the ground (GL only) that show only while a light rakes over them, so close up the
  * ground is rock and in the dark it is calm: one in each `cell` world units of ground, in this `share`
  * of the cells, from `least` to `most` across its middle, and how much more of that light its near side
- * throws back.
+ * throws back. A `glint` share of the stones are crystal, and flash `flash` times as bright.
  */
 export const LIT_DETAIL = {
   cell: 15,
@@ -213,6 +227,8 @@ export const LIT_DETAIL = {
   least: 0.8,
   most: 3.4,
   gain: 0.75,
+  glint: 0.07,
+  flash: 6,
 } as const;
 
 /** Unit direction toward the key light in the floor plane. */
@@ -271,9 +287,13 @@ export const FLOOR_LIGHT = {
   /** Contour ink brightness with no light near it, as a share of its lit look. */
   ambient: 0.62,
   /** The most light can lift a line, as a share of its lit look. */
-  maxGain: 0.9,
-  /** How far a fully lit line turns toward the light's color. */
-  tint: 0.5,
+  maxGain: 0.82,
+  /**
+   * How far a line turns toward a light's color, and the light on it from which it begins to and by
+   * which it has. The turn is steep and `dim` of the ink's light goes on the way, so a line is
+   * its own blue or the light's color and never the pale pink or bone between the two.
+   */
+  tint: { most: 0.92, from: 0.1, to: 0.55, dim: 0.45 },
   /** Ground glow on the floor, per unit of light intensity, and how much tighter it falls off. */
   groundGlow: 0.22,
   /**
@@ -292,9 +312,9 @@ export const FLOOR_LIGHT = {
    * turns to its hue by up to `stain`, so firelight on blue ground is amber, not grey (GL only).
    */
   held: {
-    least: 0.04,
-    own: 0.9,
-    lip: 0.2,
+    least: 0.07,
+    own: 1.3,
+    lip: 0.26,
     lipShare: 0.3,
     deepen: 0.9,
     stain: 0.88,
@@ -371,11 +391,11 @@ export const FLOOR_LIGHT = {
   },
   /** Ice is the ground's own blue, so the ground behind it is pressed down twice as hard. */
   rock: {
-    reach: 62,
-    reachPerRadius: 3.1,
-    intensity: 0.45,
-    shade: { perRadius: 3.1, past: 14, depth: 0.48 },
-    iceDepth: 0.95,
+    reach: 90,
+    reachPerRadius: 3.4,
+    intensity: 1.15,
+    shade: { perRadius: 2.4, past: 10, depth: 0.44 },
+    iceDepth: 0.86,
   },
   hearth: { reach: 300, reachPerRadius: 2, intensity: 1.5 },
   /**
@@ -384,6 +404,39 @@ export const FLOOR_LIGHT = {
    */
   wake: { reach: 185, intensity: 1.5 },
 } as const;
+
+/** And of a partner's: their color, leaning to the ground's blue, so no line beside them turns pink. */
+const CREW_CAST: Readonly<Rgb> = [0.62, 0.72, 1];
+const crewFloor: Rgb = [0, 0, 0];
+/** The colour the floor takes from a partner's own `color`. */
+export function crewFloorColor(color: Readonly<Rgb>): Rgb {
+  for (const c of [0, 1, 2] as const) {
+    crewFloor[c] = color[c] * CREW_CAST[c];
+  }
+  return crewFloor;
+}
+
+const MINERAL_CAST = 0.9;
+const MINERAL_AMBER = 0.3;
+const MINERAL_LEAST = 0.62;
+const mineralFloor: Rgb = [0, 0, 0];
+/**
+ * The colour the floor takes from a rock whose light is `color`: its pastel with `MINERAL_CAST` of
+ * its white taken out, and a warm one leans to amber by `MINERAL_AMBER`, so gold turns the blue
+ * ground beside it amber, never tan or olive. Its green is at least `MINERAL_LEAST` of its red: a
+ * deeper orange over blue ground would draw the lines in the red that means danger.
+ */
+export function mineralFloorColor(color: Readonly<Rgb>): Rgb {
+  const top = Math.max(...color, 1e-4);
+  const white = (MINERAL_CAST * Math.min(...color)) / top;
+  for (const c of [0, 1, 2] as const) {
+    mineralFloor[c] = (color[c] / top - white) / (1 - white);
+  }
+  const [r, g, b] = mineralFloor;
+  const warm = Math.max(0, r - b);
+  mineralFloor[1] = Math.max(g * (1 - MINERAL_AMBER * warm * g), MINERAL_LEAST * warm);
+  return mineralFloor;
+}
 
 const localFloor: Rgb = [0, 0, 0];
 /** The colour the floor takes from the local pilot's own `color`. */
@@ -502,13 +555,15 @@ export function litInk(
 ): ContourInkStyle {
   const lift =
     Math.min(FLOOR_LIGHT.maxGain, FLOOR_LIGHT.ambient * keyShade + light.gain) * (1 - light.shade);
-  const turn = light.gain > 1e-4 ? Math.min(1, light.gain) * FLOOR_LIGHT.tint : 0;
+  const { most, from, to, dim } = FLOOR_LIGHT.tint;
+  const turned = smoothstep(from, to, light.gain);
+  const turn = turned * most;
   for (let c = 0; c < 3; c++) {
     const base = ink.color[c] as number;
     const toward = turn > 0 ? (light.tint[c] as number) / light.gain : base;
     out.color[c] = base + (toward - base) * turn;
   }
-  out.alpha = ink.alpha * lift;
+  out.alpha = ink.alpha * lift * (1 - dim * 4 * turned * (1 - turned));
   out.halfWidth = ink.halfWidth;
   out.glow = ink.glow;
   return out;
@@ -676,10 +731,9 @@ float litInkOn(highp uint near, vec2 world, vec3 n, inout vec3 color, inout floa
   float shade;
   inkLightOn(near, world, n, gain, tint, shade);
   float lift = min(${glslFloat(FLOOR_LIGHT.maxGain)}, ${glslFloat(FLOOR_LIGHT.ambient)} * inkKeyShade(n) + gain);
-  if (gain > 1e-4) {
-    color = mix(color, tint / gain, min(1.0, gain) * ${glslFloat(FLOOR_LIGHT.tint)});
-  }
-  alpha *= lift;
+  float turned = smoothstep(${glslFloat(FLOOR_LIGHT.tint.from)}, ${glslFloat(FLOOR_LIGHT.tint.to)}, gain);
+  color = mix(color, tint / max(gain, 1e-4), turned * ${glslFloat(FLOOR_LIGHT.tint.most)});
+  alpha *= lift * (1.0 - ${glslFloat(FLOOR_LIGHT.tint.dim * 4)} * turned * (1.0 - turned));
   return 1.0 - shade;
 }
 float litInk(vec2 world, inout vec3 color, inout float alpha) {
@@ -771,8 +825,13 @@ export const CONTOUR_LOCK_LOOK = {
   ahead: 420,
   behind: 260,
   rideAhead: 900,
+  /**
+   * Struck, the whole rail burns at full. The ride then takes it down to this much of that while its
+   * pulses come up (`flow`), so the line is a dark wire with light racing on it and never an even tube.
+   */
+  ridden: 0.46,
   /** The rail ahead of the ship burns this much hotter than the rail behind it, once riding. */
-  leadGain: 0.4,
+  leadGain: 0.3,
   /** How far the lit line turns to the pilot's color, and how opaque it gets. */
   colorMix: 1,
   opacity: 0.95,
@@ -837,23 +896,25 @@ export const CONTOUR_LOCK_LOOK = {
   struck: { reach: 90, seconds: 0.2 },
   pulseLight: { reach: 190, intensity: 1 },
   /**
-   * Riding: comets of white-hot light run ahead of the ship along the rail. World units between
-   * them and a second they gain on the ship, the length of each one's tail and of the soft edge
-   * at its head, and the light the brightest carries once the ride has charged.
+   * Riding: comets of white-hot light run up the rail from behind, pass under the hull and race on
+   * ahead. World units between them and a second they gain on the ship, the length of each one's
+   * tail and of the soft edge at its head, and the light the brightest carries once the ride has
+   * charged. Near the hull they keep `hull` of it, from `clear` world units off all of it, so none
+   * outshines the ship.
    */
-  flow: { spacing: 330, speed: 780, tail: 74, head: 24, gain: 0.85 },
+  flow: { spacing: 310, speed: 640, tail: 70, head: 96, gain: 1.9, hull: 0.35, clear: 120 },
   /**
    * A released lock drains out along its rail over this long: it goes dark from the ship outward,
    * the edge of the dark this soft (world units).
    */
-  releaseSeconds: 0.55,
+  releaseSeconds: 0.7,
   /**
    * And its light cracks off down the rail ahead like a whip: how far it runs (world units) and how
    * soon it is most of the way there, and its strength.
    */
-  whip: { reach: 1300, ease: 1.7, gain: 1.9 },
+  whip: { reach: 1700, ease: 2.1, gain: 2.7 },
   drainEdge: 220,
-  /** One that breaks under the ship stutters out in amber over this long. */
+  /** One that breaks under the ship stutters out in the danger color over this long. */
   breakSeconds: 0.5,
   /**
    * The lock's hit under the hull: sparks thrown both ways along the rail at this speed (world
@@ -866,7 +927,7 @@ export const CONTOUR_LOCK_LOOK = {
    * turn radius (world units) at which they start and at which they pour, how many a second
    * then, and how far ahead and behind the hull the bend is measured.
    */
-  grind: { from: 420, full: 110, rate: 46, span: 26, speed: 190 },
+  grind: { from: 460, full: 110, rate: 150, span: 26, speed: 300 },
 } as const;
 
 /** How far (world units) a let-go rail's light has run ahead at 0..1 `age` of its release. */
@@ -939,14 +1000,17 @@ export function railLight(focus: Readonly<ContourFocus>, along: number, out: Rai
   const lead = Math.min(1, forward / look.behind, back / look.behind);
   const riding = Math.max(0, (focus.ahead - look.ahead) / look.rideAhead);
   let ahead = near * (1 + look.leadGain * riding * lead) * focus.strength;
+  const rear = Math.exp(-((back / focus.behind) ** 2));
+  let behind = rear * focus.strength;
   if (focus.flowStrength > 0) {
-    const { spacing, tail, head } = look.flow;
-    const past = focus.flowAt - forward;
-    const behind = past - Math.floor(past / spacing) * spacing;
-    const comet = smoothstep(0, head, behind) * Math.exp(-behind / tail);
-    ahead += comet * near * focus.flowStrength * smoothstep(0, look.taper, back);
+    const { spacing, tail, head, hull, clear } = look.flow;
+    const run = focus.flowAt - s;
+    const past = run - Math.floor(run / spacing) * spacing;
+    const off = hull + (1 - hull) * smoothstep(0, clear, Math.abs(s));
+    const comet = smoothstep(0, head, past) * Math.exp(-past / tail) * off * focus.flowStrength;
+    ahead += s < 0 ? 0 : comet * near;
+    behind += s < 0 ? comet * rear : 0;
   }
-  const behind = Math.exp(-((back / focus.behind) ** 2)) * focus.strength;
   let kept = 1;
   out.danger = 0;
   if (focus.blocked > 0) {
@@ -1657,7 +1721,23 @@ float litGravel(vec2 world, vec2 from, float pixel) {
   float inside = 1.0 - smoothstep(1.0 - pixel / size, 1.0 + pixel / size, edge);
   float toward = dot(off, from);
   float thrown = max(0.0, 1.0 - abs(dot(off, vec2(-from.y, from.x)) / max(length(from), 1e-3))) * smoothstep(0.6, 1.0, -toward) * smoothstep(3.0, 1.0, -toward);
-  return seen * mix(-0.6 * thrown, toward * 1.8, inside);
+  float flash = shown < ${glslFloat(LIT_DETAIL.glint)} ? ${glslFloat(LIT_DETAIL.flash)} * length(from) : 0.0;
+  return seen * mix(-0.6 * thrown, max(toward * 1.8, flash), inside);
+}
+// The layers in the terrace walls, by the light on them ('LIT_STRATA'): above 0 on a ledge, below in a seam.
+float litStrata(vec4 relief, vec2 world, float footprint) {
+  float steep = length(relief.yz);
+  float wall = smoothstep(${glslFloat(LIT_STRATA.from)}, ${glslFloat(LIT_STRATA.to)}, steep);
+  wall *= smoothstep(2.0, 5.0, ${glslFloat(TERRAIN.CONTOUR_INTERVAL / LIT_STRATA.beds)} / max(steep, 1e-6) / footprint);
+  if (wall <= 0.0) { return 0.0; }
+  // Beds are uneven, and no two terraces are cut alike.
+  float bed = relief.x * ${glslFloat(LIT_STRATA.beds / TERRAIN.CONTOUR_INTERVAL)}
+    + textureLod(u_grain, world / 900.0, 3.0).r * 1.6;
+  float place = fract(bed);
+  float strength = 0.35 + 0.65 * cellHash(ivec2(int(floor(bed)), 3), 733u);
+  float edge = smoothstep(1.0 - ${glslFloat(LIT_STRATA.edge)}, 1.0, place) * smoothstep(1.0, 0.93, place);
+  float seam = 1.0 - smoothstep(0.0, ${glslFloat(LIT_STRATA.edge)}, place);
+  return wall * strength * (edge * ${glslFloat(LIT_STRATA.ledge)} - seam * ${glslFloat(LIT_STRATA.seam)});
 }
 // How bright the drifting sheen makes the ground: 1 on a slope.
 float floorSheen(vec4 relief, vec2 world, vec2 drift) {
@@ -1853,12 +1933,15 @@ float railLight(float along, vec4 focus, vec4 reach, vec4 pulse, vec4 ends, out 
   float lead = clamp(min(forward, back) / ${glslFloat(CONTOUR_LOCK_LOOK.behind)}, 0.0, 1.0);
   float riding = max(0.0, (reach.x - ${glslFloat(CONTOUR_LOCK_LOOK.ahead)}) / ${glslFloat(CONTOUR_LOCK_LOOK.rideAhead)});
   float ahead = near * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.leadGain)} * riding * lead) * focus.w;
+  float rear = exp(-b * b);
+  float behind = rear * focus.w;
   if (pulse.w > 0.0) {
-    float past = mod(pulse.z - forward, ${glslFloat(CONTOUR_LOCK_LOOK.flow.spacing)});
-    float comet = smoothstep(0.0, ${glslFloat(CONTOUR_LOCK_LOOK.flow.head)}, past) * exp(-past / ${glslFloat(CONTOUR_LOCK_LOOK.flow.tail)});
-    ahead += comet * near * pulse.w * smoothstep(0.0, ${glslFloat(CONTOUR_LOCK_LOOK.taper)}, back);
+    float past = mod(pulse.z - s, ${glslFloat(CONTOUR_LOCK_LOOK.flow.spacing)});
+    float off = mix(${glslFloat(CONTOUR_LOCK_LOOK.flow.hull)}, 1.0, smoothstep(0.0, ${glslFloat(CONTOUR_LOCK_LOOK.flow.clear)}, abs(s)));
+    float comet = smoothstep(0.0, ${glslFloat(CONTOUR_LOCK_LOOK.flow.head)}, past) * exp(-past / ${glslFloat(CONTOUR_LOCK_LOOK.flow.tail)}) * off * pulse.w;
+    ahead += s < 0.0 ? 0.0 : comet * near;
+    behind += s < 0.0 ? comet * rear : 0.0;
   }
-  float behind = exp(-b * b) * focus.w;
   float kept = 1.0;
   danger = 0.0;
   if (ends.x > 0.0) {

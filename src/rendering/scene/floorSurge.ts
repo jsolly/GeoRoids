@@ -16,7 +16,7 @@
  *   so plain cruising plays the terrain like strings.
  * - `RideSurge`: a contour lock sends a front down the whole rail both ways, wide enough to
  *   lift the lines beside it; the ride then charges the rail with a glow that flows ahead of
- *   the ship; a rail that breaks under the ship flares amber and shudders, where a chosen
+ *   the ship; a rail that breaks under the ship flares danger red and shudders, where a chosen
  *   release cracks off down the line like a whip. All of it shoves the ground too (`floorHeave.ts`).
  * - `FloorStrikes`: every blow rings the ground. A chip, a knock, a break and a lost hull each
  *   send one ring of swell and light out through the contours near it, sized by the blow, and so
@@ -35,7 +35,7 @@ import { emitHeaveRing, emitPluck, emitPress, emitWhip, ringShare } from './floo
 import { CONTOUR_LOCK_LOOK, FLOOR_LIGHT, whipReach } from './floorLook';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { pushSurge, type SceneFrame } from './sceneFrame';
-import { glslFloat, hexToRgb, type Rgb } from './shading';
+import { glslFloat, type Rgb } from './shading';
 
 export const FLOOR_SURGE = {
   /** The field is this many times smaller than the canvas along each side. */
@@ -57,10 +57,10 @@ export const FLOOR_SURGE = {
    * Light on the ground that faces it: a share that falls anywhere, and one that follows how lit
    * the relief is, so cracks and beds show through it.
    */
-  ground: 0.24,
+  ground: 0.4,
   relief: 1.2,
   /** How far the crest of a swell brightens the ground, in the ground's own color. */
-  wave: 0.75,
+  wave: 1.5,
   /**
    * The light comes in low from a source about this far off or farther (world units), and ridges
    * this near and this far toward it are looked for, which would stand in its way.
@@ -101,7 +101,7 @@ const PACE = {
   cruise: CRUISE,
   ride: contourLockSpeed(SHIP.MAX_VELOCITY) * GAME.FPS,
   /** The share of full strength a hull at cruise has. */
-  atCruise: 0.8,
+  atCruise: 0.62,
   /** Below cruise the floor answers this much more than in step: a drifting hull barely stirs it. */
   curve: 1.9,
 } as const;
@@ -168,13 +168,13 @@ const WAKE = {
   armOffset: 0.95,
   armSpread: 0.26,
   armRadius: 0.45,
-  armGrowth: 12,
+  armGrowth: 16,
   armHeight: 34,
-  armLight: 1.25,
+  armLight: 1.9,
   /** The lit furrow between them, straight behind the engines: its width, how fast that grows, its light. */
   washRadius: 0.4,
   washGrowth: 20,
-  washLight: 0.5,
+  washLight: 0.8,
   /**
    * Cross waves: one stands in the ground every this many world units flown, this wide against an
    * arm, so the lines it crosses lean over it in one long curve. None stands behind a ride: it would
@@ -399,8 +399,39 @@ const RIDE = {
   breakHeight: 34,
 } as const;
 
-/** The color a rail breaks in, whoever rode it. */
-export const RAIL_BREAK_COLOR: Readonly<Rgb> = hexToRgb('#FDBA74');
+/**
+ * The bow wave of a ride: crests that peel off the rail beside the hull and run out over the
+ * terraces to both sides, swept back like a ship's. It takes `seconds` of riding to build all of
+ * them; a crest is brightest `peak` of the way out and gone at the end, two or so lines from the rail.
+ * Lengths are world units.
+ */
+const BOW_WAVE = {
+  seconds: 4,
+  crests: 4,
+  /** How far off the rail a crest is born and dies, and how many leave a second. */
+  from: 22,
+  out: 170,
+  rate: 0.85,
+  peak: 0.3,
+  /** Where it begins ahead of the hull, how far behind it reaches (young, and full grown), and its sweep. */
+  ahead: 46,
+  behind: 150,
+  grown: 330,
+  sweep: 0.3,
+  step: 26,
+  radius: 15,
+  widen: 14,
+  height: 40,
+  light: 3.6,
+} as const;
+/**
+ * What the local pilot's ride throws on the terraces: an ice blue. Their own teal would turn blue
+ * ground green.
+ */
+export const RIDE_LIGHT: Readonly<Rgb> = [0.26, 0.66, 1];
+
+/** How a ride's length makes the letting go of it: under `quiet` seconds a nod, by `full` as loud as the lock. */
+const PAYOFF = { quiet: 0.5, full: 3.5, least: 0.12, from: 0.45 } as const;
 
 /** What one pilot's hold on a rail did this frame. */
 interface RideStep {
@@ -422,6 +453,8 @@ export class RideSurge {
   /** How far the ride had charged, and at what pace, as it ended. */
   private lastCharge = 0;
   private lastPace = 0;
+  /** 0..1: how hard the hull was let go: by how long it had ridden. */
+  payoff = 0;
   /** Where along the rail the hull struck it, and which way it drove the line (+1: to its left). */
   private struckAt = 0;
   private side = 1;
@@ -449,6 +482,10 @@ export class RideSurge {
       this.level = level;
     } else if (this.locked) {
       this.lastCharge = this.charge(time);
+      const ridden = time - this.ridingSince;
+      const { quiet, full, least, from } = PAYOFF;
+      this.payoff =
+        ridden < quiet ? least : from + (1 - from) * Math.min(1, (ridden - quiet) / (full - quiet));
       this.locked = false;
       this.broke = broken;
       this.endedAt = time;
@@ -470,6 +507,11 @@ export class RideSurge {
     }
     const ridden = Math.min(1, Math.max(0, (time - this.ridingSince) / RIDE.chargeSeconds));
     return ridden * (2 - ridden);
+  }
+
+  /** 0..1: how far the ride's bow wave has built. */
+  grown(time: number): number {
+    return this.locked ? Math.min(1, Math.max(0, (time - this.ridingSince) / BOW_WAVE.seconds)) : 0;
   }
 
   /** The light where the hull meets its line: the strike of a lock, cooling, over the ride's own. */
@@ -545,6 +587,9 @@ export class RideSurge {
       }
       const left = this.locked ? 1 : 1 - drained;
       this.glow(frame, rail, way, charge, ground, still, dark, left, blocked);
+      if (this.locked && !still) {
+        this.bowWave(frame, rail, way, pace, color);
+      }
       if (!this.locked && !still) {
         this.sling(frame, rail, way, drained, color);
       }
@@ -567,15 +612,62 @@ export class RideSurge {
       // A patch redrawn since counts from another end of the line: the blow is then where the hull is.
       const struck = Math.abs(ridden) < RIDE.struckWithin ? ridden : 0;
       emitPluck(frame, rail, struck, time - this.engagedAt, this.side, 1);
-      emitPress(frame, rail, way, pace * (0.45 + 0.55 * this.charge(time)));
+      emitPress(frame, rail, way, pace * (0.4 + 0.6 * this.charge(time)), this.grown(time));
       return;
     }
     const since = time - this.endedAt;
     if (this.broke) {
       emitPluck(frame, rail, 0, since, -this.side, 1);
     } else if (this.drained(time) < 1) {
-      const strength = 0.55 + 0.45 * this.lastPace;
+      const strength = 1.35 * this.payoff;
       emitWhip(frame, rail, way, since, this.drained(time), -this.side, strength);
+    }
+  }
+
+  /** The crests running out over the terraces to both sides, more of them the longer the ride. */
+  private bowWave(
+    frame: SceneFrame,
+    rail: LockedRail,
+    way: number,
+    pace: number,
+    light: Readonly<Rgb>
+  ): void {
+    const { point } = this;
+    const look = BOW_WAVE;
+    const grown = this.grown(frame.time) * look.crests;
+    const back = look.behind + look.grown * this.grown(frame.time);
+    const beat = frame.time * look.rate;
+    const turn = beat - Math.floor(beat);
+    for (let k = 0; k < look.crests; k++) {
+      // A crest moves out one place a beat, so the one behind it takes its place without a jump.
+      const out = (k + turn) / look.crests;
+      const built = Math.min(1, Math.max(0, grown + 0.6 - k - turn));
+      const swell =
+        built * (out < look.peak ? out / look.peak : ((1 - out) / (1 - look.peak)) ** 1.6) * pace;
+      if (swell < 0.02) {
+        continue;
+      }
+      for (let side = -1; side <= 1; side += 2) {
+        run.lift();
+        for (let s = 0; s <= look.ahead + back; s += look.step) {
+          if (!rail.pointAt((look.ahead - s) * way, point)) {
+            run.lift();
+            continue;
+          }
+          const along = s / (look.ahead + back);
+          const off = side * (look.from + look.out * out + look.sweep * s * (0.35 + 0.65 * out));
+          const share = swell * Math.min(1, s / look.ahead) * (1 - along) ** 0.9;
+          run.to(
+            frame,
+            point.x - point.ty * off,
+            point.y + point.tx * off,
+            look.radius + look.widen * (out + along),
+            look.height * share,
+            light,
+            look.light * share
+          );
+        }
+      }
     }
   }
 
@@ -677,7 +769,7 @@ export class RideSurge {
   ): void {
     const { point } = this;
     const reach = whipReach(age);
-    const left = (1 - age) ** 0.8 * (0.55 + 0.45 * this.lastPace);
+    const left = (1 - age) ** 0.8 * this.payoff;
     run.lift();
     const pieces = Math.floor(Math.min(reach, RIDE.slingTail) / RIDE.slingStep);
     for (let n = pieces; n >= 0; n--) {
@@ -693,7 +785,7 @@ export class RideSurge {
     }
   }
 
-  /** The rail snaps: an amber flare that shudders outward and dies. */
+  /** The rail snaps: a red flare that shudders outward and dies. */
   private shudder(frame: SceneFrame, rail: LockedRail, age: number): void {
     const { point } = this;
     const reach = RIDE.breakReach * Math.sqrt(age);
@@ -709,7 +801,7 @@ export class RideSurge {
           point.y,
           40 + 50 * age,
           RIDE.breakHeight * left * edge,
-          RAIL_BREAK_COLOR,
+          CONTOUR_LOCK_LOOK.block.color,
           RIDE.breakLight * left * flicker
         );
       }
@@ -955,8 +1047,8 @@ const STRIKE = {
   hit: { seconds: 0.36, reach: 105, width: 13, height: 8, light: 0.5, push: 0 },
   knock: { seconds: 0.42, reach: 150, width: 17, height: 13, light: 0.5, push: 4 },
   lock: { seconds: 0.5, reach: 400, width: 24, height: 30, light: 3.4, push: 10 },
-  /** The ground's one kick back behind a hull that lets its rail go: two thirds of the lock's. */
-  release: { seconds: 0.5, reach: 270, width: 24, height: 20, light: 2.2, push: 7 },
+  /** The wave of a rail let go after a long ride (`PAYOFF`): as strong as the lock's, and farther. */
+  release: { seconds: 0.62, reach: 470, width: 26, height: 34, light: 5.4, push: 14 },
   break: { seconds: 0.85, reach: 340, width: 32, height: 44, light: 3.8, push: 18 },
   blast: { seconds: 0.95, reach: 500, width: 36, height: 44, light: 2.4, push: 16 },
   land: { seconds: 0.95, reach: 430, width: 30, height: 38, light: 1.5, push: 11 },

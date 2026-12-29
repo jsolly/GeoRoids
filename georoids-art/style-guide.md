@@ -314,8 +314,8 @@ rings, rubble scatters.
   under the actors: away from any light they show about 60% of their lit ink.
   Beneath them the floor is lit rock, shaded per pixel from the same surface, so a
   ledge starts exactly on its line: terraces cut at the contour levels, like a
-  layered topographic model, tinted by height (indigo basins, navy flanks, a lifted
-  teal grey on ridges) and lit by the key light that casts the objects' drop
+  layered topographic model, tinted by height (violet-indigo basins, blue flanks, a lifted
+  teal on ridges, each a clear step from the next, Town Square's ground included) and lit by the key light that casts the objects' drop
   shadows. A step facing away from the light shadows the terrace below it, a
   step facing the light catches a thin lip of light, and every terrace runs from
   bright at its brow to dark at the foot of the next, on gentle ground as on
@@ -324,18 +324,21 @@ rings, rubble scatters.
   key warm a little while their far sides take a cool fill, hollows sit in
   soft occlusion, and violet-blue haze pools in the basins under a vignette.
   Rock grain catches the key and every floor light, rough on the steep faces,
-  worn smooth on ridges and dusted over on flat ground; strata band the steep
-  faces, and long worn swells, whole terraces wide, give the flattest basin a
+  worn smooth on ridges and dusted over on flat ground. The rock's own layers band the
+  terrace walls, and crystal glints lie on the flats, but only light passing over them shows either.
+  Long worn swells, whole terraces wide, give the flattest basin a
   form of its own while soft cloud light slides slowly over it. No line is ever drawn that is not a contour. No large area
   falls to flat black: basins stay a readable indigo.
   Line ink on a slope facing the key reads brighter than on its shadowed
-  side. Every ship, rock and hearth is a floor light: it lifts the lines
+  side. Red lines mean danger and nothing else: warm light turns a line amber or violet, dimming it on the
+  way between, never salmon, pink or tan. Each rock tints the ground round it in its
+  mineral with the white taken out: amber beside metal and rubble, violet beside crystal, cyan beside ice. Every ship, rock and hearth is a floor light: it lifts the lines
   within its reach (about 300 px round the local ship on desktop, half that
   on a phone) toward full in its own color (teal, sky blue, the mineral
   colors, gold), pools a ground glow that rakes across the relief (slopes
   facing the light catch it, their backs stay dark), and presses the ground and its lines
-  down round it in a wide, soft shade with no edge, twice as dark behind ice, which is the ground's
-  own blue. Flashes from blows have light slots of their own, so a hit never puts
+  down round it in a wide, soft shade with no edge, deepest behind ice, which is the ground's
+  own blue. A rock's shadow is dark and close where it stands and falls away from the key. Flashes from blows have light slots of their own, so a hit never puts
   out a rock's light elsewhere. Line widths are screen sized, so they stay crisp at every zoom.
   Lines brighten under a ship within one frame on contour lock: the ridden
   line turns the pilot's color at full brightness, sparks fly both ways
@@ -343,12 +346,13 @@ rings, rubble scatters.
   they pass, and the camera eases out a little. Never a disc or a color of
   its own: the rail itself is the effect. Whatever
   line is caught, the rail is the heaviest and hottest on screen: a core that
-  runs to white in a halo of the pilot's color. As the ride goes on the rail ahead
-  burns brighter and further, hard bends grind sparks and dust off the
-  terrace lip, and on release it drains away along the rail in half a second,
-  dark from the ship outward, while one hot streak and its sparks sling on ahead: a flare leaves the
-  nose, the line swings back like a plucked string and the ground kicks back once behind the hull, all
-  at two thirds of the lock's strength.
+  runs to white in a halo of the pilot's color. As the ride goes on the rail
+  settles to a leaner line that comets race along both ways, white needles faster than the ship, and
+  on a tight bend its core burns white and the outside of the corner throws sparks and dust.
+  **Letting go is the payoff.** The stored light snaps off as a slingshot: a crack of white runs out
+  along the rail, a wave as strong as the lock's crosses the terraces, needles of light fan toward
+  the exit, and the line swings back like a plucked string. All of it grows with how long the ride
+  lasted, full from three and a half seconds; a ride under half a second lets go quietly.
   A rock in the way shows before it is met: the rail, or the line a press would catch, turns danger red toward it,
   the ground there pulses red and the line breaks, while light runs off the hull and
   down the clear line beside it, the way out. The nose swings once, the short way, down
@@ -359,7 +363,9 @@ rings, rubble scatters.
   flown, and beyond them light that streams back down the contours themselves, opening
   outward line by line as the ride goes on, so none ever crosses a line: hot and narrow at the hull, fullest a moment later, then
   tapering and fading in a little over half a second; faster flight lays
-  longer, brighter ribbons, a drift hardly any, so a free hull's speed shows at its wingtips, and they briefly light the contours they pass.
+  longer, brighter ribbons, a drift hardly any, and they briefly light the contours they pass. Slow,
+  cruise and full thrust differ at a glance in a still: a stub at the wing, short curves on the nearest
+  lines, a wide fan of long ones; every other line is a thread.
   The rail behind a hull is as smooth a curve as the one ahead.
   They wear the callsign color at well under half the light of the engines' core, a few
   pixels wide, and none shows ahead of the hull's tail: the plume between them stays whole and
@@ -394,8 +400,8 @@ rings, rubble scatters.
   slope on the ground, never a disc over it, brief and local, and stays under
   every body; reduced motion keeps only light that stays put: the ridden rail's
   glow, the lit furrow and a short glow on each crossed line. A rail lost
-  (it ran out, or a blow threw the hull off) flares amber, stutters and
-  sparks; one let go cracks a short whip of light off along the line. A caught line flashes white
+  (it ran out, or a blow threw the hull off) flares danger red, stutters and
+  sparks. A caught line flashes white
   where the hull meets it, and its light runs out along the rail from there. A rail has no cut end:
   it narrows to the plain contour, rounded, or runs red up to the rock that blocks it. Overlapping floor lights never add up
   to white or grey: their sum has a ceiling, past which it only deepens the color and brightens the
@@ -406,7 +412,7 @@ rings, rubble scatters.
   **The ground takes force.** A lock plucks the ridden line: it and the lines beside it bow the way the
   hull flew and spring back within a quarter of a second while a bright ripple crosses the
   terraces and sparks burst at the hull. A ride presses the lines beside it aside in a moving bow
-  wave, a release swings the line to and fro, and a big break shoves the same ripple out through the
+  wave of ice-blue crests that grows, wider and higher, over its first four seconds, a release swings the line to and fro, and a big break shoves the same ripple out through the
   relief. Reduced motion keeps the light and moves nothing.
   **The ground is dark.** Level tops stay a deep, saturated blue well below the hulls and rocks
   over them; brows, lips and step shadows carry the form, so every view keeps one clear lit form and
@@ -431,7 +437,8 @@ rings, rubble scatters.
   and a tender with a teal cell lies moored between each two. The deck's soft shadow breaks at every
   terrace it falls down. All of it burns lower than the flame: orange-edged
   tongues that sway and never repeat, a gold body and a small white heart, never a white blob. Its
-  light turns the near terraces and their lips amber and warms hulls that pass.
+  light turns the near terraces and their lips amber, cools to violet on the ground farther out, never
+  brown or salmon, and warms hulls that pass.
 - **Hearths and the court.** A furnace's intake is ringed by a low kerb of worn stones, every
   fifth a steel post with a teal lamp; an unbuilt lot is the kerb alone, its lamps low. Ricochet
   Court's panels are mirror walls: a cyan blade of light between steel rails, a pylon at each end.

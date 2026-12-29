@@ -921,6 +921,7 @@ void main() {
   if (scene.a < 0.999) {
     vec3 lit = vec3(0.0);
     vec3 unshaded = floorColor;
+    float strata = 0.0;
     Terrace at = Terrace(vec2(0.0), 1e6, 1e6, 0.0, u_dustScale.x);
     if (u_floorMap.w > 0.0) {
       Swell swell = swellAt(v_uv);
@@ -935,6 +936,10 @@ void main() {
       floorColor /= 1.0 + glare * u_hush * ${glslFloat(CONTOUR_LOCK_LOOK.hush.press)};
       at = terraceRound(relief.x, relief.yz, u_dustScale.x);
       lit = surgeGround(swell, u_floor, u_floorMap, relief, ground, n, at, floorColor);
+      if (max(lit.r, max(lit.g, lit.b)) > 0.004) {
+        lit *= 1.0 + litGravel(ground, swell.low, u_dustScale.x) * ${glslFloat(LIT_DETAIL.gain)};
+      }
+      strata = litStrata(relief, ground, u_dustScale.x);
       unshaded = floorColor;
     }
     vec3 dust = starDust(world, u_world.xy, u_dustScale.x, u_dustScale.y);
@@ -947,6 +952,7 @@ void main() {
       floorColor *= 1.0 - shade;
       lit *= 1.0 - ${glslFloat(FLOOR_LIGHT.litShade)} * shade;
     }
+    lit *= 1.0 + strata;
     floorColor = groundUnderCeiling(litGround(lit, unshaded, floorColor, at)) + dust;
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;

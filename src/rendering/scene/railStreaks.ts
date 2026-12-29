@@ -26,27 +26,31 @@ const STREAK = {
   most: 270,
   /**
    * Speed shows in clear steps: none drifting, then under way, at cruise and on the current. Each is a streak
-   * longer (`seconds` of flight behind the hull), on lines farther out (world units) and brighter
+   * longer (world units behind the hull), on lines farther out (world units) and brighter
    * than the last; `from` is the share of full cruise a step begins at and has fully come in at.
    */
   steps: [
-    { from: [0.35, 0.6], seconds: 0.2, most: 80, alpha: 0.34 },
-    { from: [0.72, 0.98], seconds: 0.55, most: 190, alpha: 0.78 },
-    { from: null, seconds: 0.85, most: 270, alpha: 1.1 },
+    { from: [0.3, 0.55], length: 90, most: 70, alpha: 0.3 },
+    { from: [0.72, 0.98], length: 270, most: 170, alpha: 0.75 },
+    { from: null, length: 640, most: 290, alpha: 1.1 },
   ],
   /** The far lines' streaks have this share of the near ones' length; each is fullest this far down it. */
-  farShare: 0.45,
-  crest: 0.16,
-  step: 12,
+  farShare: 0.6,
+  crest: 0.3,
+  step: 14,
   /**
    * How fast the flow opens outward over the lines (world units per second), and how long a line
    * takes to light once it has reached it, so none shows first as a loose tick.
    */
   openSpeed: 240,
   lightSeconds: 0.85,
+  /** And how fast it runs back down each line from the hull until it is as long as it gets. */
+  runSpeed: 420,
   /** A streak shows from this many hull radii behind the hull's middle, and fully at `clear`. */
   behind: 0.6,
   clear: 1.6,
+  /** What a hairline's streak has of a contour's light: every other one stays a thread. */
+  hair: 0.4,
   /** Half width (world units), and how far off its line, toward the hull, it runs. */
   halfWidth: 1.5,
   inset: 2.5,
@@ -55,23 +59,23 @@ const STREAK = {
   gleamLength: 26,
   gleam: 0.3,
   /** A line must run this nearly along the flight (cosine) to carry one, and carries it fully at `fully`. */
-  along: 0.82,
-  fully: 0.97,
+  along: 0.42,
+  fully: 0.86,
 } as const;
 
 /** How long, how far out and how bright streaks run now. */
-const pace = { seconds: 0, most: 0, alpha: 0 };
+const pace = { length: 0, most: 0, alpha: 0 };
 
 /** Set `pace` for a hull at `cruise` of its cruise speed, 0..1 of a full ride on the current. */
 function setPace(cruise: number, riding: number): void {
-  pace.seconds = 0;
+  pace.length = 0;
   pace.most = 0;
   pace.alpha = 0;
-  for (const { from, seconds, most, alpha } of STREAK.steps) {
+  for (const { from, length, most, alpha } of STREAK.steps) {
     const in01 = from === null ? riding : (cruise - from[0]) / (from[1] - from[0]);
     const t = Math.min(1, Math.max(0, in01));
     const share = t * t * (3 - 2 * t);
-    pace.seconds += (seconds - pace.seconds) * share;
+    pace.length += (length - pace.length) * share;
     pace.most += (most - pace.most) * share;
     pace.alpha += (alpha - pace.alpha) * share;
   }
@@ -99,7 +103,7 @@ export class RailStreaks {
   ): void {
     const speed = Math.hypot(velocity.x, velocity.y);
     setPace(speed / CRUISE, 0);
-    const plain = pace.seconds;
+    const plain = pace.length;
     setPace(speed / CRUISE, riding);
     if (pace.alpha < 0.02 || speed < 1 || !frame.isVisible(x, y, STREAK.most)) {
       return;
@@ -116,15 +120,15 @@ export class RailStreaks {
       const heading = (velocity.x * tangent.tx + velocity.y * tangent.ty) / speed;
       // The flow opens outward as a ride goes on; what plain flight combs is there all along.
       const opened = ridden - away / STREAK.openSpeed;
-      const lit = Math.max(plain, Math.min(opened, pace.seconds));
+      const length = Math.max(plain, Math.min(opened * STREAK.runSpeed, pace.length));
       const combed = (Math.abs(heading) - STREAK.along) / (STREAK.fully - STREAK.along);
-      if (away < STREAK.least || away > pace.most || combed <= 0 || lit <= 0) {
+      if (away < STREAK.least || away > pace.most || combed <= 0 || length <= 0) {
         continue;
       }
       const near = 1 - away / pace.most;
-      const risen = Math.min(1, lit / Math.min(STREAK.lightSeconds, pace.seconds)) ** 2;
-      const peak = pace.alpha * Math.min(1, combed) * near * risen;
-      const length = speed * lit;
+      const risen = plain > 0 ? 1 : Math.min(1, opened / STREAK.lightSeconds) ** 2;
+      const heavy = Number.isInteger(level) ? 1 : STREAK.hair;
+      const peak = heavy * pace.alpha * Math.min(1, combed) * near * risen;
       const reach = length * (STREAK.farShare + (1 - STREAK.farShare) * near);
       this.streak(
         frame,

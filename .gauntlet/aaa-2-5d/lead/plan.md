@@ -2151,6 +2151,10 @@ Kept here as each last round reports, so that the joiner has them in one place.
   Pressing FIT still holds the page 0.2 to 0.75 s on a GitHub Mac, right on the swap beat: warm the previewed part
   while it is only being previewed. If that takes more than a small change, write it down as a known limit.
 - **Roly-poly (bc7a5696):** time 32 of them on a Mac with WebGL; nobody has.
+- **Left by the round 9 rules check:** `tests/game/tools.test.ts` near line 378 passes with the Release tap deleted;
+  cut the wait of that one `until` to 40 frames. `content/wiki/terrain.md` line 19 says violet streamlines; they wear
+  the pilot's callsign color. The slowest browser scenario takes up to 51 of its 60 s on GitHub ("A cruising pilot
+  whose page stops painting"), the small-phone bay doors 49 s: make them do less work, never raise the limit.
 - **Rocks (29fedab3):** time the joined game's `rock-field` against the round 9 join with more takes than usual. The
   rocks alone leaned worse there (42 against 45 frames a second, long tasks 126 against 79 ms a second) inside a
   wide spread, so first-use hitches from the relief may be real. The break sound now leads the burst by the 84 ms

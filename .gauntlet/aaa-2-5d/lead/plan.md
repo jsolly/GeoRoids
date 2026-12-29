@@ -1594,3 +1594,40 @@ Leave the hull plating, the cards' layout, the parts, the doors, zoom and the ph
 9. The gold Deep Array dish turns moss green in the title's light: fix the material, not the title.
 
 The stray "Search" text in the page is John's own site feature. Ignore it.
+
+## The HUD after its round 10 (2026-12-29)
+
+**13 of 13, wow 8.** No comparison is lost: from here only play counts. It needs 9. Keep the layout, the
+panel language, the radar ranks, the threat timers, the tow line and the payout.
+**Judge yourself in the open world with the crew split up**, not in staged scenes.
+
+1. **Edge markers never touch.** This is the gap. Each marker is one block: ring, distance, hull tag, with
+   its whole size reserved. Blocks slide along the edge until none overlap, in this order: living hurt
+   crew, living crew, wreck. Every marker always shows its distance, corners included. In phone
+   landscape a marker stays at the edge and slides past the buttons, never inward over the play.
+   - A wreck gets its own smaller mark (a broken hull, no initials). It goes when its pilot flies
+     again, or when it is further away than the radar shows.
+   - Prove it with three markers on one edge at 390x844, 375x667, 844x390, 360x640 and 1440x900.
+2. **HULL CRITICAL covers nothing.** The lead asked for full width and that hid rocks. Keep the bold type
+   and thin edge lines, drop the slab, and leave the middle clear. *Limit:* a rock behind it keeps at
+   least 80% of its contrast in every frame.
+3. **Fading panels.** Also the lead's request, and it made a muddle. While something passes behind, the
+   panel's plate goes to about half strength, but text and icons keep a dark backing of their own at
+   full strength. The ship or rock beneath shows as a clean outline. The radar never goes clear.
+4. **A cap at the ship.** At most three labels round a hull at once: threat timer, then loss, then
+   pickup. The rest wait or stay in the corner panel. "DODGED" never shows within a second of losing
+   hull. Damage, ring and chain text must not pile up in a dense fight.
+5. **Previews read as previews.** Drop the question mark. The number stands beside its bar, never on it,
+   and hatching alone means "may lose".
+6. **The ore meter says how full:** amount over capacity, a wider bar, and a clear FULL state.
+7. **The phone's tool key reads "Release"** while cargo hangs on the cable, as on desktop.
+8. **Radar crew discs:** within about 150 m a thin outline, not a black disc, so nothing beneath is lost.
+9. **The downed panel** joins the family: chamfered, lit edge, large count, one clear key. Its distance
+   and the roster's come from one number.
+10. **Payout sound:** ticks that rise with the count between the burst and the credits. Say in your report
+    what you changed, as the sound piece owns the mix.
+
+**One join duty:** the freeze work (f49cde8f) paints every kind of HUD mark once before the title goes,
+in `hudWarmUp.ts`. Merge `gauntlet/aaa-2-5d` first, which has it, and add each mark you paint with a new
+gradient, blend or clip, the strike band and the hatched preview included. Reduced motion is
+unjudged for a third round: record it.

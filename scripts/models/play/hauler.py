@@ -1,11 +1,12 @@
-"""The Hauler in play: two thick booms and a broad deck as one machine, a cream cab, two big bells, a claw.
+"""The Hauler in play: two thick booms and a broad deck as one machine, a cab on it, two big bells, a claw.
 
-The blocks sit where the hangar's Hauler has them. Each boom runs crew colour, cream, orange tip.
+The blocks sit where the hangar's Hauler has them. Deck, cab and booms wear the pilot's colour: the cab
+has a cream brow, each boom one orange band near its tip.
 """
 
 from __future__ import annotations
 
-from kit import CHINED, Mount, Part, Station, bell, body, clipped, disc, girdle, level, mark, number, pipe, rect, seam, slab, tube, vent
+from kit import CHINED, Mount, Part, Station, bell, body, clipped, disc, level, mark, number, pipe, rect, rivets, seam, slab, sloped, tube, vent
 
 #: How far out from the spine a boom's middle runs.
 BOOM = 0.61
@@ -13,26 +14,31 @@ BOOM = 0.61
 
 def core(p: Part) -> None:
     # One dark frame joins deck and booms, and carries on forward as a yoke that holds the cab between them.
-    slab(p, clipped(-0.64, -0.64, 0.42, 0.64, 0.08), -0.06, level(0.05), "works", 0.02)
+    slab(p, clipped(-0.64, -0.64, 0.42, 0.64, 0.08), -0.06, level(0.03), "works", 0.02)
     p.pair(_boom)
     p.pair(_joint)
     # One broad deck in the pilot's colour, from boom to boom and up to the cab.
     deck = level(0.2)
-    slab(p, clipped(-0.24, -0.385, 0.32, 0.385, 0.09), 0.0, deck, "crew", 0.05)
-    # Behind it the cargo hold, ribbed from side to side between two bare rails, filling with ore (`HAULER_DECK`).
-    slab(p, rect(-0.6, -0.385, -0.24, 0.385), 0.0, level(0.11), "works", 0.02)
-    p.pair(lambda s: slab(s, rect(-0.6, 0.27, -0.265, 0.345), 0.05, level(0.2), "gunmetal", 0.03))
+    slab(p, clipped(-0.24, -0.385, 0.32, 0.385, 0.09), 0.0, deck, "crew", 0.03)
+    # Behind it the cargo hold, ribbed from side to side between two painted rails, filling with ore (`HAULER_DECK`).
+    slab(p, rect(-0.6, -0.385, -0.24, 0.385), 0.0, level(0.09), "works", 0.02)
+    p.pair(lambda s: slab(s, clipped(-0.6, 0.262, -0.255, 0.378, 0.03), 0.05, level(0.185), "crew", 0.025))
     for k in range(4):
-        slab(p, rect(-0.565 + 0.075 * k, -0.235, -0.565 + 0.075 * k + 0.052, 0.235), 0.08, level(0.16), "slate", 0.02)
-    # On the deck: a cut each side of the middle, the ship's number, a hatch, a dab at each fore corner.
-    p.pair(lambda s: seam(s, [(-0.235, 0.215), (-0.05, 0.215), (0.03, 0.3), (0.235, 0.3)], deck, "crew"))
-    p.pair(lambda s: mark(s, [(0.2, 0.325), (0.262, 0.325), (0.225, 0.362), (0.2, 0.362)], deck, "dab"))
-    number(p, "24", (-0.13, 0), 0.17, deck, "white")
-    vent(p, (-0.02, 0.315, 0.13, 0.36), deck, 4)
-    # A cream cab over the deck's fore edge, with one big pane.
-    slab(p, clipped(0.05, -0.28, 0.5, 0.28, 0.1), 0.0, level(0.27), "cream", 0.05)
-    slab(p, clipped(0.105, -0.215, 0.455, 0.215, 0.07), 0.2, level(0.28), "gunmetal", 0.015)
-    slab(p, clipped(0.14, -0.18, 0.42, 0.18, 0.055), 0.2, level(0.32), "glass", 0.045)
+        slab(p, rect(-0.565 + 0.075 * k, -0.235, -0.565 + 0.075 * k + 0.052, 0.235), 0.06, level(0.155), "slate", 0.02)
+    # On the deck: a gap round each fore corner, one across, the ship's number, a hatch, a dab at each fore corner.
+    p.pair(lambda s: seam(s, [(-0.24, 0.2), (-0.06, 0.2), (0.02, 0.29), (0.32, 0.29)]))
+    seam(p, [(-0.06, -0.2), (-0.06, 0.2)])
+    p.pair(lambda s: mark(s, [(0.2, 0.31), (0.262, 0.31), (0.225, 0.35), (0.2, 0.35)], deck, "dab"))
+    p.pair(lambda s: rivets(s, (-0.2, 0.345), (-0.02, 0.345), 5))
+    p.pair(lambda s: seam(s, [(-0.6, 0.32), (-0.255, 0.32)], width=0.01))
+    number(p, "24", (-0.145, 0), 0.13, deck, "white")
+    vent(p, (0.05, 0.315, 0.17, 0.355), deck, 4)
+    # The cab over the deck's fore edge: crew paint, a cream brow, and one big pane in a dark frame.
+    slab(p, clipped(0.02, -0.28, 0.5, 0.28, 0.1), 0.0, level(0.27), "crew", 0.035)
+    slab(p, [(0.4, -0.275), (0.5, -0.18), (0.5, 0.18), (0.4, 0.275), (0.43, 0.17), (0.43, -0.17)], 0.1, level(0.283), "cream", 0.012)
+    p.pair(lambda s: seam(s, [(0.02, 0.2), (0.1, 0.235), (0.42, 0.235)], width=0.01))
+    slab(p, clipped(0.075, -0.2, 0.445, 0.2, 0.06), 0.2, level(0.3), "gunmetal", 0.022)
+    slab(p, clipped(0.12, -0.155, 0.4, 0.155, 0.045), 0.2, sloped(0.31, (0.26, 0), along=-0.05), "glass", 0.035)
 
 
 def _joint(p: Part) -> None:
@@ -49,18 +55,22 @@ def _boom(p: Part) -> None:
     def plate(x: float) -> Station:
         return Station(x, 0.15, 0.0, 0.25 - 0.012 * (x + 0.55), y)
 
-    # Dark collar at the bell, crew plate, dark joint, cream block, orange tip.
+    # Dark collar at the bell, one long crew plate, a dark joint, and the nose with its one orange band.
     body(p, [Station(-0.7, 0.12, 0.0, 0.2, y), Station(-0.54, 0.14, 0.0, 0.22, y)], CHINED, "gunmetal")
-    body(p, [plate(-0.55), plate(0.26)], CHINED, "crew", ends="works")
+    body(p, [plate(-0.56), plate(0.3)], CHINED, "crew", ends="works")
     for x in (-0.36, 0.1):
-        girdle(p, x, plate(x), CHINED, "crew")
+        seam(p, [(x, y - 0.17), (x, y + 0.17)])
+    for side in (-0.1, 0.1):
+        rivets(p, (-0.32, y + side), (0.06, y + side), 5)
     # Along its crown, an intake; and one dab by the joint.
     vent(p, (-0.27, y - 0.034, -0.04, y + 0.034), level(0.25), 5)
-    mark(p, rect(0.15, y - 0.03, 0.21, y + 0.03), level(0.243), "dab")
-    body(p, [Station(0.24, 0.13, 0.0, 0.19, y), Station(0.34, 0.13, 0.0, 0.19, y)], CHINED, "works")
-    body(p, [Station(0.3, 0.148, 0.0, 0.235, y), Station(0.52, 0.135, 0.0, 0.215, y)], CHINED, "cream", ends="works")
-    body(p, [Station(0.51, 0.115, 0.0, 0.18, y), Station(0.56, 0.115, 0.0, 0.18, y)], CHINED, "works")
-    body(p, [Station(0.55, 0.13, 0.0, 0.21, y), Station(0.76, 0.09, 0.02, 0.14, y)], CHINED, "amber", ends="works")
+    mark(p, rect(0.16, y - 0.03, 0.22, y + 0.03), level(0.243), "dab")
+    body(p, [Station(0.28, 0.125, 0.0, 0.185, y), Station(0.36, 0.125, 0.0, 0.185, y)], CHINED, "works")
+    body(p, [Station(0.335, 0.148, 0.0, 0.235, y), Station(0.55, 0.135, 0.0, 0.215, y)], CHINED, "crew", ends="works")
+    body(p, [Station(0.55, 0.136, 0.0, 0.217, y), Station(0.63, 0.12, 0.0, 0.195, y)], CHINED, "amber")
+    body(p, [Station(0.63, 0.119, 0.0, 0.193, y), Station(0.76, 0.085, 0.02, 0.14, y)], CHINED, "crew", ends="works")
+    seam(p, [(0.55, y - 0.15), (0.55, y + 0.15)], None, 0.012)
+    seam(p, [(0.63, y - 0.15), (0.63, y + 0.15)], None, 0.012)
 
 
 def survey(p: Part) -> None:

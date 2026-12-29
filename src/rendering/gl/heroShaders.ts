@@ -142,6 +142,9 @@ void main() {
   outColor = vec4(light * FIRE_LIGHT, shadeUnderFire(own, fire));
 }`;
 
+/** Strength of the glow along the outline of a hull that lies over another. */
+const CROSSING_GLOW = 0.5;
+
 /** Lay the finished tiles over the composited world, supersampled down, the local hull last. */
 export const HULL_QUAD_VERTEX = `${HEADER}
 uniform vec4 u_rect;  // clip x, y of the lower-left corner, clip width, height
@@ -161,7 +164,7 @@ in vec2 v_uv;
 in vec2 v_screen;
 uniform float u_span;
 uniform float u_dim;  // how much of its light it has lost under another
-uniform vec4 u_rim; // over another hull: a line round it in its pilot's colour, and its width in canvas pixels
+uniform vec4 u_rim; // over another hull: a glow along its outline in its pilot's colour, and its reach in canvas pixels
 uniform sampler2D u_hull;
 uniform sampler2D u_bloom;
 uniform float u_bloomGain;
@@ -179,20 +182,28 @@ void main() {
     vec2 o = vec2(float(i % 3), float(i / 3)) - 1.0;
     h += tile(v_uv + (dx * o.x + dy * o.y) * 0.4) * (2.0 - abs(o.x)) * (2.0 - abs(o.y)) / 16.0;
   }
-  if (h.a <= 0.0) { discard; }
   vec3 c = h.rgb;
+  float near = 0.0;
   if (u_rim.w > 0.0) {
-    float inside = 1.0;
-    for (int i = 0; i < 8; i++) {
-      float turn = float(i) * 0.7853982;
-      inside = min(inside, tile(v_uv + (dx * cos(turn) + dy * sin(turn)) * u_rim.w).a);
+    // How much of the hull lies round here, nearer places counting for more: smooth across its edge.
+    float weighed = 0.0;
+    for (int i = 0; i < 24; i++) {
+      float turn = float(i) * 2.3999632;
+      float far = sqrt((float(i) + 0.5) / 24.0);
+      float weight = 1.25 - far;
+      near += tile(v_uv + (dx * cos(turn) + dy * sin(turn)) * far * u_rim.w).a * weight;
+      weighed += weight;
     }
-    c = mix(c, u_rim.rgb * h.a, (1.0 - inside) * 0.9);
+    near /= weighed;
+    c += u_rim.rgb * h.a * smoothstep(0.95, 0.45, near) * ${glslFloat(CROSSING_GLOW)};
   }
+  if (max(h.a, near) <= 0.0) { discard; }
   // Glare over the hull brightens it mostly in its own hue: a furnace's amber turns no teal lime.
   vec3 glare = texture(u_bloom, v_screen).rgb;
   float strongest = max(glare.r, max(glare.g, glare.b));
   c += mix(glare, strongest * h.rgb / max(max(h.r, max(h.g, h.b)), 0.02), 0.7) * u_bloomGain * 0.35 * h.a;
   c = screenFinish(c * (1.0 - u_dim), v_screen, u_aspect, 1.0);
-  outColor = vec4(c, h.a);
+  // Past the edge the same glow falls off over whatever lies below.
+  float halo = smoothstep(0.0, 0.6, near) * (1.0 - h.a) * ${glslFloat(CROSSING_GLOW)};
+  outColor = vec4(c + u_rim.rgb * halo * 0.6, max(h.a, halo * 0.6));
 }`;

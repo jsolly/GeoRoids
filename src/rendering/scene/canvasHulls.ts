@@ -26,10 +26,10 @@ const LARGEST = 144;
 const SHADOW_SIDE = 64;
 /** How it falls from a level hull, model units, its strength, and how far a full bank slides it. */
 const SHADOW = { offset: 0.3, alpha: 0.75, bankSlide: 0.72 } as const;
-/** The closer shadow a hull lays on another it flies over; a line round it in its pilot's colour parts the two. */
+/** The closer shadow a hull lays on another it flies over; a glow along its outline in its pilot's colour parts the two. */
 const CONTACT = { offset: 0.1, alpha: 0.9 } as const;
-/** How far in from its outline that line reaches, in pixels of the hull's picture, and its strength. */
-const CROSSING_RIM = { width: 1, alpha: 0.9 } as const;
+/** How far in from its outline that glow reaches, in pixels of the hull's picture, and its strength. */
+const CROSSING_RIM = { width: 2, alpha: 0.5 } as const;
 /** Pixels across the shade round a ship; it is smooth enough to be stretched from few. */
 const POOL_SIDE = 40;
 /** Pieces a side a deploying hull's picture is cut into. */
@@ -73,27 +73,23 @@ function stateOf(row: HullRow, frame: SceneFrame, side: number): string {
   ].join('|');
 }
 
-/** Draw a line in `tint` just inside the outline of what `image` holds. */
+/** Lay a glow of `tint` inside the outline of what `image` holds, brightest at the edge. */
 function ring({ data, width: side }: ImageData, tint: Readonly<Rgb>): void {
   const cover = Uint8Array.from({ length: side * side }, (_, o) => data[o * 4 + 3] as number);
   const reach = CROSSING_RIM.width;
   for (let o = 0; o < cover.length; o++) {
     const [x, y] = [o % side, Math.floor(o / side)];
-    let inside = 255;
-    for (const [dx, dy] of [
-      [reach, 0],
-      [-reach, 0],
-      [0, reach],
-      [0, -reach],
-    ] as const) {
-      const [u, v] = [x + dx, y + dy];
-      const held = u >= 0 && v >= 0 && u < side && v < side ? cover[v * side + u] : 0;
-      inside = Math.min(inside, held as number);
+    let near = 0;
+    for (let v = y - reach; v <= y + reach; v++) {
+      for (let u = x - reach; u <= x + reach; u++) {
+        near += u >= 0 && v >= 0 && u < side && v < side ? (cover[v * side + u] as number) : 0;
+      }
     }
-    const share = (1 - inside / 255) * CROSSING_RIM.alpha;
+    const open = 1 - near / (255 * (2 * reach + 1) ** 2);
+    const share = Math.min(1, 2 * open) * CROSSING_RIM.alpha;
     for (const c of [0, 1, 2] as const) {
       const at = o * 4 + c;
-      data[at] = (data[at] as number) + (tint[c] * 255 - (data[at] as number)) * share;
+      data[at] = (data[at] as number) + tint[c] * 255 * share;
     }
   }
 }

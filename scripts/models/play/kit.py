@@ -2,9 +2,10 @@
 
 Axes are the screen's with the ship heading right: x forward, y to starboard (down), z up, and a hull
 reaches about 1 from its middle. In play that is 60 to 140 pixels. There are two tiers. The blocks:
-nothing under `FINEST`. The marks on them, two to four pixels wide: a hull has at most eight seams,
-four vents or hatches, four dabs and two pipe runs, and none on its canopy. More than that and the
-blocks dissolve into speckle; none, and the hull is a toy.
+nothing under `FINEST`. The marks on them, two to four pixels wide: a hull has at most a dozen panel
+gaps, four vents or hatches, four dabs and two pipe runs, and none on its canopy. More than that and the
+blocks dissolve into speckle; none, and the hull is a toy. What the planes are like close to, their
+rounded edges, gaps, rivets and wear, `sculpt.py` adds from the cuts and rivets a part lists.
 """
 
 from __future__ import annotations
@@ -20,9 +21,8 @@ Ring = Sequence[P2]
 Plane = Callable[[float, float], float]
 
 FINEST = 0.055
-#: Width of a seam between two plates, and of the turned-over lip on either side of it.
-SEAM = 0.022
-LIP = 0.012
+#: Width of the gap between two panels.
+SEAM = 0.015
 
 
 @dataclass
@@ -36,10 +36,24 @@ class Mount:
 
 
 @dataclass
+class Cut:
+    """A gap between two panels along `path`, cut only into plates of `coat`, or into all of them."""
+
+    path: list[P2]
+    width: float
+    coat: str | None
+
+
+@dataclass
 class Part:
-    """One fitted part: its triangles, each corner with its own normal, and the coat of each."""
+    """
+    One fitted part: its triangles, each corner with its own normal, and the coat of each. What is cut
+    or driven into them, `cuts` and `rivets` (x, y, radius), is for `sculpt.py` alone.
+    """
 
     corners: list[tuple[P3, P3, str]] = field(default_factory=list)
+    cuts: list[Cut] = field(default_factory=list)
+    rivets: list[tuple[float, float, float]] = field(default_factory=list)
     bells: list[Mount] = field(default_factory=list)
     guns: list[Mount] = field(default_factory=list)
 
@@ -65,6 +79,8 @@ class Part:
         for i in range(0, len(side.corners), 3):
             for (x, y, z), (nx, ny, nz), coat in reversed(side.corners[i : i + 3]):
                 self.corners.append(((x, -y, z), (nx, -ny, nz), coat))
+        self.cuts += [Cut([(x, -y) for x, y in c.path], c.width, c.coat) for c in side.cuts] + side.cuts
+        self.rivets += [(x, -y, r) for x, y, r in side.rivets] + side.rivets
         for mounts, made in ((self.bells, side.bells), (self.guns, side.guns)):
             mounts += [Mount(m.x, -m.y, m.z, m.radius) for m in made] + made
 
@@ -155,44 +171,19 @@ def mark(part: Part, ring: Ring, top: Plane, coat: str) -> None:
     """Paint on a plate: `ring` laid a hair over it."""
     ring = list(ring) if area(ring) > 0 else list(reversed(ring))
     for a, b, c in cut(ring):
-        part.triangle(*((x, y, top(x, y) + 0.004) for x, y in (ring[a], ring[b], ring[c])), coat)
+        part.triangle(*((x, y, top(x, y) + 0.0015) for x, y in (ring[a], ring[b], ring[c])), coat)
 
 
-def seam(part: Part, path: Ring, top: Plane, coat: str) -> None:
-    """A cut between two plates of `coat` along `path`: a dark line, and a lip turned over into it either side."""
-    for (ax, ay), (bx, by) in zip(path, path[1:], strict=False):
-        u = unit((bx - ax, by - ay, 0))
-        nx, ny = -u[1], u[0]
-        half = SEAM / 2
-        # Run a hair past each corner, so two legs meet.
-        ax, ay, bx, by = ax - u[0] * half, ay - u[1] * half, bx + u[0] * half, by + u[1] * half
-
-        def at(x: float, y: float, off: float, over: float) -> P3:
-            px, py = x + nx * off, y + ny * off
-            return (px, py, top(px, py) + over)
-
-        part.quad(at(ax, ay, -half, 0.006), at(bx, by, -half, 0.006), at(bx, by, half, 0.006), at(ax, ay, half, 0.006), "seam")
-        for side in (1, -1):
-            lean = unit((-nx * side * 0.9, -ny * side * 0.9, 1))
-            inner, outer = half * side, (half + LIP) * side
-            part.quad(at(ax, ay, inner, 0.005), at(bx, by, inner, 0.005), at(bx, by, outer, 0.005), at(ax, ay, outer, 0.005), coat, [lean] * 4)
+def seam(part: Part, path: Ring, coat: str | None = "crew", width: float = SEAM) -> None:
+    """A gap between two panels along `path`."""
+    part.cuts.append(Cut(list(path), width, coat))
 
 
-def girdle(part: Part, x: float, station: Station, shape: Ring, coat: str) -> None:
-    """A seam right round a long body at `x`; `station` is the body's cut there."""
-
-    def cut_at(at: float, over: float) -> Station:
-        return Station(at, station.half + over, station.foot, station.crown + over, station.y)
-
-    half = SEAM / 2
-    body(part, [cut_at(x - half, 0.006), cut_at(x + half, 0.006)], shape, "seam")
-    for side in (1, -1):
-        rim, lip = x + side * half, x + side * (half + LIP)
-        rows = [[(s.x, s.y + u * s.half, s.foot + v * (s.crown - s.foot)) for u, v in shape] for s in (cut_at(rim, 0.005), cut_at(lip, 0.005))]
-        for k in range(len(shape) - 1):
-            a, b, c, d = rows[0][k], rows[1][k], rows[1][k + 1], rows[0][k + 1]
-            flat = facing(a, b, c)
-            part.quad(a, b, c, d, coat, [unit((flat[0] - side * 0.9, flat[1], flat[2]))] * 4)
+def rivets(part: Part, start: P2, end: P2, count: int, radius: float = 0.0085) -> None:
+    """A row of `count` rivet heads from `start` to `end`."""
+    for k in range(count):
+        t = k / max(1, count - 1)
+        part.rivets.append((start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t, radius))
 
 
 def vent(part: Part, box: tuple[float, float, float, float], top: Plane, slats: int, along: bool = False) -> None:

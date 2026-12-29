@@ -36,10 +36,10 @@ export function advanceCruiseVelocity(
 
 /** Actual terrain speed, excluding collision impulses. */
 export function contourSpeedStrength(
-  ship: Pick<Ship, 'velocity' | 'knockbackVelocityLimit' | 'kitId' | 'loadout'>
+  ship: Pick<Ship, 'velocity' | 'throwSpeed' | 'kitId' | 'loadout'>
 ): number {
   const baseline = loadoutCruise(ship);
-  if (ship.knockbackVelocityLimit > baseline) {
+  if (ship.throwSpeed > baseline) {
     return 0;
   }
   return Math.max(

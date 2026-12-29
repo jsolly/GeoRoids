@@ -1,6 +1,6 @@
 import { PALETTE } from '../../constants';
 import { hexToRgba } from '../../utils/colorUtils';
-import { formatRange, HUD_INK, labelFont } from './hudStyle';
+import { formatRange, glassAlpha, HUD_INK, labelFont } from './hudStyle';
 
 /** One sweep of the radar arm takes this long. */
 const SWEEP_MS = 3200;
@@ -23,11 +23,15 @@ export function drawRadarHousing(
   cx: number,
   cy: number,
   radius: number,
-  rim: string
+  rim: string,
+  /** 0..1 how clear the glass is for a danger or a goal behind it. */
+  clear: number
 ): void {
   const bezel = radarBezelWidth(radius * 2);
   const outer = radius + bezel;
   ctx.save();
+  const presence = ctx.globalAlpha;
+  ctx.globalAlpha = presence * glassAlpha(clear);
   ctx.beginPath();
   ctx.arc(cx + 3, cy + 4, outer, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(0, 0, 6, 0.45)';
@@ -50,6 +54,7 @@ export function drawRadarHousing(
     ctx.fill();
   }
   // Rim light on the lower-right arc, in the pilot's crew color.
+  ctx.globalAlpha = presence;
   ctx.beginPath();
   ctx.arc(cx, cy, outer - 0.75, -0.15 * Math.PI, 0.75 * Math.PI);
   ctx.strokeStyle = hexToRgba(rim, 0.75);
@@ -74,8 +79,8 @@ export function drawRadarHousing(
     ctx.stroke();
   }
 
-  // Glass disc, opaque so nothing on the playfield shows through, lit from the upper left and
-  // falling to the void at its rim so the marks sit in a clean, deep bowl.
+  // Glass disc, lit from the upper left and falling to the void at its rim, so the marks sit in a
+  // clean, deep bowl.
   const glass = ctx.createRadialGradient(
     cx - radius * 0.25,
     cy - radius * 0.3,
@@ -87,6 +92,7 @@ export function drawRadarHousing(
   glass.addColorStop(0, '#16304B');
   glass.addColorStop(0.55, '#0C1A2E');
   glass.addColorStop(1, PALETTE.BG);
+  ctx.globalAlpha = presence * glassAlpha(clear);
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.fillStyle = glass;
@@ -157,7 +163,9 @@ export function drawRadarLegend(
   cx: number,
   cy: number,
   radius: number,
-  worldRadius: number
+  /** The range printed at the dial's foot, and 0..1 how freshly it changed. */
+  range: number,
+  fresh: number
 ): void {
   const px = 12;
   ctx.save();
@@ -165,7 +173,7 @@ export function drawRadarLegend(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   bezelTab(ctx, 'N', cx, cy, radius, -1, px, HUD_INK.text);
-  bezelTab(ctx, formatRange(worldRadius), cx, cy, radius, 1, px, '#D5E0EE');
+  bezelTab(ctx, formatRange(range), cx, cy, radius, 1, px, fresh > 0 ? HUD_INK.local : '#D5E0EE');
   ctx.restore();
 }
 

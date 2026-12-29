@@ -84,7 +84,6 @@ import { extractIsoContours } from '../src/physics/terrain/contours';
 import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
 import type { DrawingContext } from '../src/rendering/drawingContext';
-
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
 import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
@@ -168,7 +167,7 @@ function createWorldFrame(): SceneFrame {
     rocks: 256,
     floorLines: 4096,
     lines: 4096,
-    ribbonSegments: 2048,
+    ribbonSegments: 4096,
     surges: 1024,
     particles: 2000,
   });
@@ -1595,7 +1594,7 @@ function makeSurgeDemo(): Demo {
         };
         member.actor.velocity = { ...velocity };
         member.ship.velocity = { ...velocity };
-        member.ship.knockbackVelocityLimit = Math.hypot(velocity.x, velocity.y);
+        member.ship.placeThrown(true);
         pushes.set(actorId, (pushes.get(actorId) ?? 0) + 1);
       },
     },

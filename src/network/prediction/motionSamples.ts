@@ -1,5 +1,10 @@
-/** Snapshots kept per body: 270 ms at 30 Hz, enough to straddle the interpolation delay. */
-const CAPACITY = 8;
+import { DRAWN_BEHIND_TICKS } from './netClock';
+
+/**
+ * Snapshots kept per body: one for every tick back to the furthest one drawn, and one past it, so
+ * a body is always drawn between two real samples however closely the snapshots came.
+ */
+const CAPACITY = DRAWN_BEHIND_TICKS + 2;
 /** A stalled ship coasts on its last velocity at most this long (200 ms), then holds. */
 export const MAX_EXTRAPOLATION_TICKS = 12;
 
@@ -22,9 +27,9 @@ function wrapAngle(angle: number): number {
 }
 
 /**
- * The last few authoritative poses of one body, stamped with their server
- * ticks, and the pose between them at any tick. Between two samples the path
- * is a cubic Hermite through both positions with both velocities, so a curve
+ * The authoritative poses of one body as far back as it may be drawn,
+ * stamped with their server ticks, and the pose between them at any tick.
+ * Between two samples the path is a cubic Hermite through both positions with both velocities, so a curve
  * stays a curve; past the newest it coasts on the last velocity for at most
  * `coastTicks`, then holds.
  */

@@ -8,6 +8,7 @@
  * and the later in the ride it lights, so the flow opens outward from the hull.
  */
 
+import { GAME, SHIP } from '../../../shared/constants/gameplay';
 import { sampleSurface } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
@@ -16,6 +17,9 @@ import { LockedRail, type RailPoint } from './lockedRail';
 import { pushRibbonCurve, type RibbonKnot, ribbonKnot, type SceneFrame } from './sceneFrame';
 import type { Rgb } from './shading';
 
+/** World units per second at full cruise. */
+const CRUISE = SHIP.MAX_VELOCITY * GAME.FPS;
+
 const STREAK = {
   /** The lines that carry one, in levels from the hull's own: hairlines lie at the halves. */
   lines: [-3, -2.5, -2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2, 2.5, 3],
@@ -23,10 +27,16 @@ const STREAK = {
   least: 14,
   most: 270,
   /**
-   * How long a streak lives behind the hull (seconds), longer the nearer its line lies: the far
-   * ones have this share of it. It is fullest this far down its length.
+   * Speed shows in three clear steps: drifting, at cruise and on the current. Each is a streak
+   * longer (`seconds` of flight behind the hull), on lines farther out (world units) and brighter
+   * than the last; `from` is the share of full cruise a step begins at and has fully come in at.
    */
-  seconds: 0.6,
+  steps: [
+    { from: [0.12, 0.3], seconds: 0.2, most: 75, alpha: 0.12 },
+    { from: [0.62, 0.88], seconds: 0.5, most: 165, alpha: 0.26 },
+    { from: null, seconds: 0.85, most: 270, alpha: 0.42 },
+  ],
+  /** The far lines' streaks have this share of the near ones' length; each is fullest this far down it. */
   farShare: 0.45,
   crest: 0.16,
   step: 12,
@@ -39,8 +49,7 @@ const STREAK = {
   /** A streak shows from this many hull radii behind the hull's middle, and fully at `clear`. */
   behind: 0.6,
   clear: 1.6,
-  /** Peak brightness, half width (world units), and how far off its line, toward the hull, it runs. */
-  alpha: 0.42,
+  /** Half width (world units), and how far off its line, toward the hull, it runs. */
   halfWidth: 1.5,
   inset: 2.5,
   /** Gleams run back along it, one this often (seconds), this long (world units) and this much brighter. */
@@ -52,6 +61,24 @@ const STREAK = {
   fully: 0.97,
 } as const;
 
+/** How long, how far out and how bright streaks run now. */
+const pace = { seconds: 0, most: 0, alpha: 0 };
+
+/** Set `pace` for a hull at `cruise` of its cruise speed, 0..1 of a full ride on the current. */
+function setPace(cruise: number, riding: number): void {
+  pace.seconds = 0;
+  pace.most = 0;
+  pace.alpha = 0;
+  for (const { from, seconds, most, alpha } of STREAK.steps) {
+    const in01 = from === null ? riding : (cruise - from[0]) / (from[1] - from[0]);
+    const t = Math.min(1, Math.max(0, in01));
+    const share = t * t * (3 - 2 * t);
+    pace.seconds += (seconds - pace.seconds) * share;
+    pace.most += (most - pace.most) * share;
+    pace.alpha += (alpha - pace.alpha) * share;
+  }
+}
+
 const knots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
 
 export class RailStreaks {
@@ -60,7 +87,7 @@ export class RailStreaks {
   private readonly surface = { height: 0, slopeX: 0, slopeY: 0 };
 
   /**
-   * Add the streaks round a hull of `radius` at `velocity` (world units per second), `strength` 0..1 of a full
+   * Add the streaks round a hull of `radius` at `velocity` (world units per second), `riding` 0..1 of a full
    * ride that has lasted `ridden` seconds, flown by the pilot of `color`.
    */
   emit(
@@ -68,12 +95,15 @@ export class RailStreaks {
     { x, y }: Position,
     radius: number,
     velocity: Velocity,
-    strength: number,
+    riding: number,
     ridden: number,
     color: Readonly<Rgb>
   ): void {
     const speed = Math.hypot(velocity.x, velocity.y);
-    if (strength < 0.05 || speed < 1 || !frame.isVisible(x, y, STREAK.most)) {
+    setPace(speed / CRUISE, 0);
+    const plain = pace.seconds;
+    setPace(speed / CRUISE, riding);
+    if (pace.alpha < 0.02 || speed < 1 || !frame.isVisible(x, y, STREAK.most)) {
       return;
     }
     const { height } = sampleSurface(getTerrainField(), x, y, this.surface);
@@ -86,20 +116,34 @@ export class RailStreaks {
       const { tangent } = this.rail;
       const away = Math.hypot(tangent.x - x, tangent.y - y);
       const heading = (velocity.x * tangent.tx + velocity.y * tangent.ty) / speed;
-      const lit = ridden - away / STREAK.openSpeed;
+      // The flow opens outward as a ride goes on; what plain flight combs is there all along.
+      const opened = ridden - away / STREAK.openSpeed;
+      const lit = Math.max(plain, Math.min(opened, pace.seconds));
       const combed = (Math.abs(heading) - STREAK.along) / (STREAK.fully - STREAK.along);
-      if (away < STREAK.least || away > STREAK.most || combed <= 0 || lit <= 0) {
+      if (away < STREAK.least || away > pace.most || combed <= 0 || lit <= 0) {
         continue;
       }
-      const near = 1 - away / STREAK.most;
-      const risen = Math.min(1, lit / STREAK.lightSeconds) ** 2;
-      const peak = STREAK.alpha * strength * Math.min(1, combed) * near * risen;
-      const length = speed * Math.min(lit, STREAK.seconds);
+      const near = 1 - away / pace.most;
+      const risen = Math.min(1, lit / Math.min(STREAK.lightSeconds, pace.seconds)) ** 2;
+      const peak = pace.alpha * Math.min(1, combed) * near * risen;
+      const length = speed * lit;
       const reach = length * (STREAK.farShare + (1 - STREAK.farShare) * near);
-      this.streak(frame, x, y, level, heading < 0 ? -1 : 1, reach, peak, near, color, (point) => {
-        const aft = ((x - point.x) * velocity.x + (y - point.y) * velocity.y) / (speed * radius);
-        return Math.min(1, Math.max(0, (aft - STREAK.behind) / (STREAK.clear - STREAK.behind)));
-      });
+      this.streak(
+        frame,
+        x,
+        y,
+        level,
+        heading < 0 ? -1 : 1,
+        reach,
+        peak,
+        near,
+        speed,
+        color,
+        (at) => {
+          const aft = ((x - at.x) * velocity.x + (y - at.y) * velocity.y) / (speed * radius);
+          return Math.min(1, Math.max(0, (aft - STREAK.behind) / (STREAK.clear - STREAK.behind)));
+        }
+      );
     }
   }
 
@@ -113,6 +157,7 @@ export class RailStreaks {
     length: number,
     peak: number,
     near: number,
+    speed: number,
     color: Readonly<Rgb>,
     clearOf: (point: Position) => number
   ): void {
@@ -125,7 +170,7 @@ export class RailStreaks {
     // The hull's side of the line, which stays the same all along it.
     const side = (x - tangent.x) * -tangent.ty + (y - tangent.y) * tangent.tx < 0 ? -1 : 1;
     // Each line's gleams keep their own beat, so they never march in step.
-    const spacing = (length / STREAK.seconds) * STREAK.gleamSeconds;
+    const spacing = speed * STREAK.gleamSeconds;
     const beat = frame.time / STREAK.gleamSeconds + level * 0.37;
     const run = (beat - Math.floor(beat)) * spacing;
     let [from, to] = knots;

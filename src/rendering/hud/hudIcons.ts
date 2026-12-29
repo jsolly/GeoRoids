@@ -179,63 +179,10 @@ export function kitGlyph(
   ctx.restore();
 }
 
-/** A faceted hexagonal badge, lit from the upper left, framing a kit glyph. */
-export function kitBadge(
-  ctx: CanvasRenderingContext2D,
-  kitId: ShipKitId,
-  cx: number,
-  cy: number,
-  r: number,
-  ink: string,
-  alert = 0
-): void {
-  ctx.save();
-  const corners: Array<[number, number]> = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i * Math.PI) / 3 - Math.PI / 2;
-    corners.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
-  }
-  // Six facets shaded by how much each faces the upper-left key light.
-  for (let i = 0; i < 6; i++) {
-    const [ax, ay] = corners[i] ?? [cx, cy];
-    const [bx, by] = corners[(i + 1) % 6] ?? [cx, cy];
-    const mx = (ax + bx) / 2 - cx;
-    const my = (ay + by) / 2 - cy;
-    const facing = (-0.55 * mx - 0.62 * my) / Math.max(1e-6, Math.hypot(mx, my));
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(ax, ay);
-    ctx.lineTo(bx, by);
-    ctx.closePath();
-    const light = 0.5 + 0.5 * facing;
-    ctx.fillStyle = `rgba(${Math.round(18 + light * 30)}, ${Math.round(28 + light * 40)}, ${Math.round(48 + light * 52)}, 0.95)`;
-    ctx.fill();
-  }
-  ctx.beginPath();
-  corners.forEach(([x, y], index) => {
-    if (index === 0) {
-      ctx.moveTo(x, y);
-    } else {
-      ctx.lineTo(x, y);
-    }
-  });
-  ctx.closePath();
-  ctx.strokeStyle = hexToRgba(alert > 0.05 ? HUD_INK.danger : ink, 0.85);
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  // Inner glow disc behind the glyph.
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
-  ctx.fillStyle = hexToRgba(ink, 0.1);
-  ctx.fill();
-  ctx.restore();
-  kitGlyph(ctx, kitId, cx, cy + r * 0.04, r * 0.56, ink);
-}
-
-/** Small event icons for the event line. */
+/** The world event's mark on its chip. */
 export function eventIcon(
   ctx: CanvasRenderingContext2D,
-  icon: HudEvent['icon'] | 'hull',
+  icon: HudEvent['icon'],
   cx: number,
   cy: number,
   s: number,
@@ -260,7 +207,7 @@ export function eventIcon(
     ctx.moveTo(cx + s * 0.15, cy + s * 0.35);
     ctx.lineTo(cx + s, cy - s * 0.35);
     ctx.stroke();
-  } else if (icon === 'swarm') {
+  } else {
     // A spider: body and four leg pairs.
     ctx.beginPath();
     ctx.ellipse(cx, cy, s * 0.32, s * 0.42, 0, 0, Math.PI * 2);
@@ -278,21 +225,6 @@ export function eventIcon(
       }
     }
     ctx.stroke();
-  } else {
-    // Hull: a warning triangle with a bang.
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - s);
-    ctx.lineTo(cx + s, cy + s * 0.8);
-    ctx.lineTo(cx - s, cy + s * 0.8);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - s * 0.35);
-    ctx.lineTo(cx, cy + s * 0.22);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy + s * 0.52, s * 0.09, 0, Math.PI * 2);
-    ctx.fill();
   }
   ctx.restore();
 }

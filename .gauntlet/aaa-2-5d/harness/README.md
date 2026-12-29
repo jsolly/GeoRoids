@@ -199,12 +199,15 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `contour-lock` | Scout | 3 | crew only, on a band of long rails at (2380, 1000), flying east | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
 | `mine` | Scout | 3 | metal r30 ahead; each wingman its own metal rock | `approach`, `hit`, `break`, `debris` |
 | `mine-damage` | Scout | 3 | metal r40, health 300, likewise | `approach`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
+| `break-minerals` | Scout | 1 | ice, crystal, rubble and metal r40 on four sides, each mined in turn | `<mineral>`, `<mineral>-break`, `<mineral>-debris` for each |
 | `rock-field` | Scout | 3 | about 20 rocks of every mineral and size, spinning, the metal ones damaged, one pair drifting into a knock; colossal ice r90 ahead, health 400 | `field`, `field-knock`, `field-late`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
 | `tow` | Hauler | 1 | ice r34 behind, 110 from the hull | `aim`, `attach`, `drag-a`, `drag-b` |
+| `tow-fire` | Hauler | 1 | as `tow`; three bolts are in flight when the cable goes out | `aim`, `attach` |
 | `deliver` | Hauler | 1 | ore-bearing rubble r34 behind, hearth 620 ahead | `attach`, `approach-furnace`, `delivered`, `reward` |
 | `hud-haul` | Hauler | 3 | ore-bearing crystal r34 behind, scanned by both wingmen, who fly along; hearth 620 ahead | `attach`, `approach-furnace`, `burst`, `pour`, `landed` |
 | `smash` | Hauler | 1 | ice r56 behind; metal r50 700 ahead, just off the line | `attach`, `swing`, `impact`, `debris` |
 | `take-damage` | Scout | 1 | rubble r40 420 ahead | `impact`, `after` |
+| `heavy-damage` | Scout | 1 | a hull at 45; rubble r40 420 ahead | `half`, `impact`, `quarter`, `limping-a`, `limping-b` |
 | `hud-crew` | Scout | 3 | ring at 640 | `together`, `split-a`, `split-b` |
 | `hud-distress` | Scout | 3 | ring at 640, one wingman at 4% hull, healing | `beside`, `away`, `back` |
 | `town-square` | Scout | 3 | crew 900 short of the hearth | `arrive`, `lap-a`, `lap-b`, `menu` |
@@ -870,12 +873,26 @@ flies into its staged wall.
 
 ## Known limitations
 
+- The sync run judges only a machine that keeps up. A run in which any pilot's page drew
+  fewer than 10 frames a second over its slowest 3 s ends as `machine too slow` (exit 4),
+  whatever its rocks did. Exit 0 is `in step`, 2 `out of step`, 3 `plan not run` and 1
+  `not measured`. Run it on GitHub's Macs: `remote.mjs play --runner mac
+  "--stack-args=--netem --delay 75 --loss 0.02"` with `sync.mjs --world-renderer webgl2`.
+  Those Macs are shared and now and then stall for some seconds, which refuses about four
+  runs in ten: `slowestStretches` in `sync.json` then names the same moment for every page. Run
+  it again.
+- The hull measurement (`bounds.mjs`) needs a machine that draws fast as well, or it runs out
+  of time before it has met every heading and bank, and fails. Run it on GitHub's Macs:
+  `remote.mjs play --runner mac "--stack-args=--mode dev"`.
 - The sync run judges a rock only once every pilot has heard of its last
   contact. Ticks still in flight are reported beside the verdict with their own
   worst spread (tens of px at 150 ms one way) and never fail the run: nobody
   can draw a crewmate's ram before the news of it arrives. The bound on that
   spread is in the 3-pilot scenario of
   `tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`.
+- A sync run whose page drew from a snapshot over a second staler than usual exits
+  4 with no verdict, whatever it measured: netem never holds a message that long,
+  so the machine starved the page. Run it again on a faster one.
 - The sync run holds the asteroid field (`holdField`), so it says nothing about
   rocks waking or regrowing. What once showed there as a 34.8 px spread on a
   drifting deposit was the coast past the newest snapshot giving up after half

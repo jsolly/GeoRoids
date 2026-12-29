@@ -2062,6 +2062,16 @@ progress on 2026-12-29 is each piece's last: floor 13, ships 16, rocks 14, HUD 1
 The hangar gets round 11 only for faults named after its round 10. Ride waves and the quick title keep
 their own limits. Each piece's last score and open faults go in the known-limits list.
 
+John's two card answers (2026-12-29):
+
+1. **Scope:** the seven pieces plus the green roly-poly redrawn as a lit creature. The parts that never had
+   rounds of their own (mining hits, big explosions, weapons, tow cable, furnace and delivery, Town Square and
+   conduits, satellites and loot, spiders, ship damage, camera feel, phone layout) go on the known-limits list
+   and into Todoist (`jsolly/georoids`).
+2. **Final merge: "Merge once green".** The lead merges to `main` without another yes, once every check, the
+   final join's review and its preview play are green. The merge puts the game live and wipes the saved
+   world (approved). Then tell John at once, with the link and the known limits.
+
 ## The floor after its round 13
 
 STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,

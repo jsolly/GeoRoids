@@ -410,7 +410,7 @@ def levels(plane: Field) -> npt.NDArray[np.uint8]:
 def main() -> None:
     options = argparse.ArgumentParser(description=__doc__)
     options.add_argument("--cells", type=int, default=224, help="cells across the tank; fewer are a quicker draft")
-    options.add_argument("--quality", type=int, default=50)
+    options.add_argument("--quality", type=int, default=58)
     options.add_argument("--out", type=Path, default=Path(__file__).parents[2] / "src/rendering/scene/fireballs")
     options.add_argument("--shots", type=Path, help="keep the raw frames here, or pack the ones already there")
     asked = options.parse_args()

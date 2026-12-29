@@ -686,10 +686,10 @@ export class GlStageRenderer {
    * beside the page, but every question about one waits in the graphics card's queue, behind other
    * tabs too: they are asked once they are done.
    */
-  *firstPicture(draw: () => void, stands: () => boolean): Generator<void, void> {
+  *firstPicture(draw: () => void, stands: () => boolean): Generator<false, void> {
     const { gl } = this;
     while (!programsLinked(gl)) {
-      yield;
+      yield false;
     }
     yield* caughtUp(gl);
     const { pass, ...own } = this.programs;

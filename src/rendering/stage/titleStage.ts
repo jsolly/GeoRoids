@@ -138,7 +138,7 @@ interface StageBackend {
    */
   readonly still: boolean;
   /** Has `draw` paint a first picture that `stands`, a step at each `next`; done, it can be shown. */
-  firstPicture(draw: () => void, stands: () => boolean): Iterator<void, void>;
+  firstPicture(draw: () => void, stands: () => boolean): Iterator<false, void>;
   draw(frame: StageFrame, dpr: number): void;
   setShips(ships: StageShips): void;
   dispose(): void;

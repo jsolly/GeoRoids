@@ -72,7 +72,9 @@ export class GpuResources {
         break;
       }
     }
-    yield* byTurns(this.programs, ({ program }) => gl.useProgram(program));
+    for (const _ of byTurns(this.programs, ({ program }) => gl.useProgram(program))) {
+      yield;
+    }
   }
 
   buffer(): WebGLBuffer {

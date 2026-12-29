@@ -1519,3 +1519,41 @@ the same size and enlarged the same way. Three differences explain the word "pla
 
 Not yours: engine sound (the sound piece has it), the floor's own light and the title's landing.
 Judge stills at 100% size on the phone, next to the gold rock. The ship should look the dearer thing.
+
+## Rocks after their round 11 (2026-12-29)
+
+7 of 12, wow 7.5 (7.9 before). The bodies, the hits, the ice break and both hit clips win: **leave them.**
+Three of the five losses are fire, sparks and crystal; one is the whole field at play size. Fire has
+now lost in three rounds, with more puffs each time. Open `harness-out/rocks-r12/lead-fire.jpg`: CYGNI
+shows one body of fire that boils and cools into smoke; ours is a carpet of equal blobs with loose
+puffs round it. More tuning of the puffs will not close that. **Change the method.**
+
+1. **Simulated fire, played back.** Make the metal and rubble blast the way big games do:
+   - Simulate two or three fireballs offline, seen from straight above (headless Blender smoke and fire,
+     or a small solver of your own in Python). Put the script beside the other asset scripts.
+   - Render each to a sheet of frames that holds *data, not color*: heat, thickness, and light from the
+     top left. The shader colors it: white for the first 3 to 5 frames, then yellow, deep red, charcoal.
+     It cools from the outside in, the top left is lit, the underside is dark.
+   - Blend between frames so about 32 to 48 frames give a smooth 1.6 to 2.2 s. Turn and mirror each
+     blast, so no two look alike. Smoke outlasts flame by about a second and drifts with the slabs.
+   - The slabs of the parent rock tumble **over** it, as now. That part already wins.
+   - *Limits:* at most 400 KB for all sheets together, one drawing call, the Canvas twin plays the same
+     sheets, and the sheet is on the graphics card before the title goes, so the first break never
+     freezes. Delete the old fire puffs from these breaks in the same change. Dust may keep its own.
+   - *Fallback:* if the first sheet does not beat today's fire side by side within the first third of the
+     round, stop and tell the lead in the report, with both pictures.
+2. **The blast lights the scene:** moving orange light on the slabs, neighbors, ships and floor, inside the
+   cap of 8 lights, that fades with the flame. Never white over the pilot's ship for over 0.1 s.
+3. **An ordinary gold rock gets a real break too:** the same sheet, smaller and shorter (about 0.8 s).
+4. **Sparks:** a fan of equal white lines today. Vary length, width and brightness, start white and cool
+   to the mineral's color, bend with drag. At most 24 for a hit.
+5. **Crystal:** the weakest mineral, "folded plastic". Light at the foot of the spires, a dark core, white
+   tip glints that travel as it turns, a stronger rim. A crack in crystal glows, or a spire breaks off.
+6. **Play size, 30 to 60 px on desktop:** gold and rubble turn to crumpled foil. Below 60 px use fewer and
+   larger planes: one lit, one middle, one dark; fine creases only on big rocks. Blur gold by 3 px in grey:
+   the three planes must still be there. Soften gold's glints that break into steps.
+7. **Damage on ordinary gold:** by half health a chunk is gone from the outline. A pilot can tell 70% from
+   20% with the bar hidden, at play size. The lead saw the same fault.
+8. **Ore pieces** wear a dark ring and pale outline like a sticker. Use the rocks' own rim and a soft glow.
+
+Not yours: text piling up on the ship and panels over rocks (the HUD), bright contour bands (the floor).

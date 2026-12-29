@@ -2146,3 +2146,7 @@ Kept here as each last round reports, so that the joiner has them in one place.
   the join, find the cause; do not raise its limit.
 - **Roly-poly:** the Canvas twin's mesh row fix (0375b17c) matters to every floor-standing mesh.
 - **Wiki pictures:** regenerate once, last, after everything is joined. The ships' set is already stale by then.
+- **Rocks (29fedab3):** time the joined game's `rock-field` against the round 9 join with more takes than usual. The
+  rocks alone leaned worse there (42 against 45 frames a second, long tasks 126 against 79 ms a second) inside a
+  wide spread, so first-use hitches from the relief may be real. The break sound now leads the burst by the 84 ms
+  the last crack holds: start it with the burst. `fireballFilm.ts` is deleted; joining no longer waits for it.

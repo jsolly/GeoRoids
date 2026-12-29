@@ -1115,10 +1115,10 @@ const WHIPS_BY = {
 } as const;
 /**
  * The landed hull gives way to play's own, on the same spot, over this many seconds, inside a flash
- * that lies over them both: its size in hull radii, its strength, and how long it takes to come and go.
+ * that lies over them both: its size and height in hull radii, its strength, and how long it takes to come and go.
  */
 const DISSOLVE_SECONDS = 0.1;
-const TOUCHDOWN = { radius: 1.5, strength: 1.5, comes: 0.055, goes: 0.13 } as const;
+const TOUCHDOWN = { radius: 1.6, over: 0.4, strength: 0.72, comes: 0.055, goes: 0.12 } as const;
 /** Launch seconds after which play must be painting under the stage. */
 export const REVEAL_AT = LAUNCH.hit + LAUNCH.hold + LAUNCH.dive * REVEAL.from;
 /** How far the ship flies from its pad to where play puts it, in world units. */
@@ -2959,17 +2959,18 @@ export class TitleStageScene {
     // The touchdown flashes over the hull too, and play's own is under it when it clears.
     const flash = Math.exp(-((settled / (settled < 0 ? TOUCHDOWN.comes : TOUCHDOWN.goes)) ** 2));
     if (flash > 0.01) {
+      const above = toStage(place, ship, [0, 0, TOUCHDOWN.over]);
       wake.push(
         {
-          a: centre,
-          b: centre,
+          a: above,
+          b: above,
           radius: TOUCHDOWN.radius * scale,
           color: LOOKS.ignition,
           intensity: TOUCHDOWN.strength * flash,
         },
         {
-          a: centre,
-          b: centre,
+          a: above,
+          b: above,
           radius: TOUCHDOWN.radius * 0.55 * scale,
           color: LOOKS.ignition,
           intensity: TOUCHDOWN.strength * flash,
@@ -3000,9 +3001,9 @@ export class TitleStageScene {
         radius: (0.3 + (0.42 + (i % 4) * 0.16) * spread) * scale,
         seed: i * 0.77,
         time: braking * 2,
-        cover: 0.24 * fade * fade,
-        // The dust keeps the light it was thrown up in while it thins.
-        lit: [0.95 + 0.45 * thrust, 1.3 + 0.4 * thrust, 1.45 + 0.4 * thrust],
+        cover: 0.13 * fade * fade,
+        // Thin and bright: it keeps the light it was thrown up in, and never lies darker than the floor.
+        lit: [1.9 + 0.8 * thrust, 2.6 + 0.8 * thrust, 2.9 + 0.8 * thrust],
         from: centre,
         ground: centre[2] - 10 * scale,
       });

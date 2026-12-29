@@ -79,7 +79,7 @@ export const GIMBAL: Readonly<
 > = { scout: [-0.64, 0, 0.29], hauler: [-0.7, 0.42, 0.82] };
 export const GIMBAL_LENGTH = 0.25;
 /** The farthest across a nozzle's lip swings, in model units. */
-export const GIMBAL_MOST = 0.04;
+export const GIMBAL_MOST = 0.03;
 /** How far across the nozzle at (x, y) of a kit has swung. */
 export function gimbalAt(kitId: ShipKitId, gimbal: number, x: number, y: number): number {
   const [hinge, inner, outer] = GIMBAL[kitId];

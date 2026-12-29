@@ -151,7 +151,8 @@ void main() {
   v_idle = 0.0;
   if (u_floorLit > 0.5) {
     v_idle = idleLight(world, levelRail.x);
-    v_near = floorLightsNear((a + b) * 0.5, len * 0.5 + past + reach + ${glslFloat(FLOOR_SURGE.bowMost + FLOOR_HEAVE.most)});
+    v_near = floorLightsNear((a + b) * 0.5, t, vec2(len * 0.5 + past, reach) + ${glslFloat(FLOOR_SURGE.bowMost)}
+      + (u_heaving ? ${glslFloat(FLOOR_HEAVE.most)} : 0.0), 1.0);
     // The ink bows with the ground under it, column by column along the strip.
     world += movedBy(surgeUv(a + t * clamp(along, 0.0, len)));
   }
@@ -207,6 +208,7 @@ void main() {
       n = reliefSampleNormal(relief);
       // Crowded lines step back; a rail the lock lights starts from its whole ink.
       alpha *= mix(keptInk(v_level, ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / max(length(relief.yz), 1e-6) / u_widthScale), 1.0, v_focused);
+      if (alpha <= 0.0) { outColor = vec4(0.0); return; }
     }
     pocket = litInkOn(v_near, v_world, n, color, alpha);
     swell = texture(u_surge, surgeUv(v_world)).rgb;
@@ -836,7 +838,9 @@ void main() {
 }`;
 
 /** The composite covers the screen in this many tiles, each lit only by the floor lights that reach it. */
-export const COMPOSITE_TILES = { across: 20, down: 12 } as const;
+export const COMPOSITE_TILES = { across: 24, down: 24 } as const;
+/** Past this share of its reach a floor light adds less to the ground than a screen can show. */
+const GROUND_LIGHT_SEEN = 0.92;
 
 export const COMPOSITE_VERTEX = `${HEADER}
 uniform vec4 u_world;    // view center x, y, visible world width, height
@@ -850,7 +854,7 @@ void main() {
   vec2 tile = vec2(float(gl_InstanceID % ${COMPOSITE_TILES.across}), float(gl_InstanceID / ${COMPOSITE_TILES.across}));
   v_uv = (tile + vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1))) / tiles;
   vec2 middle = u_world.xy + ((tile + 0.5) / tiles - 0.5) * vec2(u_world.z, -u_world.w);
-  v_near = floorLightsNear(middle, length(u_world.zw / tiles) * 0.5);
+  v_near = floorLightsNear(middle, vec2(1.0, 0.0), u_world.zw / tiles * 0.5, ${glslFloat(GROUND_LIGHT_SEEN)});
   v_clouds = hazeNoise(u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w));
   gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);
 }`;

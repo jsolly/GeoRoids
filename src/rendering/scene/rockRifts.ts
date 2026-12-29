@@ -263,7 +263,10 @@ RockRift rockRift(vec3 at, uint seed, float damage, float failing, vec3 struck) 
   float wide = mix(${f(RIFT.least)}, ${f(RIFT.most)}, min(1.0, damage / 0.9)) * (1.0 + ${f(RIFT.gape)} * failing);
   bool first = false;
   bool before = false;
+  // Which slab a point lies on shows only once they lean.
+  bool leaning = damage > ${f(RIFT.tiltFrom)};
   for (int k = 0; k < ${COUNT}; k++) {
+    if (!leaning && damage <= FROM[k]) { continue; }
     float way = 6.28318530718 * (WAYS[k] + ${f(RIFT.stray * 2)} * (rockHash(seed, uint(${SALT.way} + k)) - 0.5));
     vec2 d = vec2(cos(way), sin(way));
     vec2 across = vec2(-d.y, d.x);

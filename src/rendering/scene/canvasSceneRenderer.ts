@@ -805,7 +805,7 @@ export class CanvasSceneRenderer {
     // Painter's order by draw height, like the GL depth test: lower bodies first.
     for (let i = 0; i < frame.meshCount; i++) {
       const o = i * MESH_ROW;
-      if ((d[o + 16] as number) < 0 !== grounded) {
+      if ((d[o + 7] as number) < 0 !== grounded) {
         continue;
       }
       const x = d[o] as number;

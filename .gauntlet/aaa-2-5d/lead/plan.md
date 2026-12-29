@@ -2012,3 +2012,45 @@ scratchpad, third picture: the island above the ship has a torn blue edge that i
 *Add a scene* with slow, cruise and full speed one after the other, so that a judge can see point 4 of your
 last round. **Not yours:** short rides among rocks (the rides job) and the green striped creature (creatures
 wave).
+
+## Rocks after their round 13 (2026-12-29)
+
+9 wins of 12, wow 7.6 (10 and 8.3 before). Ice, crystal, the hit, the smash and the crew's mining all win: **keep
+them.** What lost: gold and rubble close up, and the fire. Look at `lead-look/r13-all.jpg` in the lead's scratchpad,
+first and second row: your gold beside theirs. Yours is a few big smooth planes; one of them is a blank yellow
+sheet across a third of the rock. **First merge `gauntlet/aaa-2-5d`.**
+
+1. **Give stone and metal a real surface.** This is the gap. Facets alone cannot carry a big rock: there is nothing
+   on them for the light to find. The ships' round 15 solved the same thing with a baked relief
+   (`scripts/models/play/sculpt.py` on `gauntlet/aaa-2-5d-p2-ships`); do likewise, offline, for gold and rubble.
+   - *Relief:* broken ledges, chips along every edge, pits, fine fractures. Three sizes of detail, so that a rock
+     has something to show at 60, 150 and 400 px. No flat patch wider than an eighth of the rock.
+   - *Gold:* hammered and torn nugget, not cut gem. Its brightest tenth stays under 0.85 luminance, so detail
+     survives, with small sharp glints on ledges only.
+   - *Rubble:* dark charcoal stone, warm only at the lit edges, with molten seams set **into** it: a hot core, a glow
+     on the seam's own walls, wider where cracks meet. Its lit face is no longer flat orange.
+   - *Dark side:* a cool blue bounce from the floor. At least three values of facet stay readable there.
+   - *Limits:* 300 KB for the relief, one more texture at most, both renderers, frame time within 0.3 ms on the
+     Mac bench. Orange rubble and yellow gold stay told apart at 20 px.
+2. **Metal that fails looks like it.** Gold on gold cannot be read. Its splits are near-black with a white-hot to
+   orange core, wider at each state, and cut the outline. At a third of health it looks ready to burst with the bar
+   hidden. The big ice crack tapers, branches, goes deep and notches both edges; today it is a pipe with beads.
+3. **Fire always arrives.** On the judge's phone the sheet hit its 12 s limit, and gold and rubble broke with no fire for
+   the whole session. Never give up: the game starts without it, the download goes on and is tried again after a
+   real failure, which is logged as an error. Until it is there, a break shows its embers, light, slabs and a plain hot
+   burst made without the sheet. A scenario holds the sheet back, breaks a rock, then lets it through.
+4. **Fire that is not lava.** The dark-orange cell pattern comes in too early and too hard. Keep the flame bright and
+   soft for the first 0.5 s; then smoke covers it from outside in, lit from within, with cells no sharper than the smoke.
+   Trails of smoke and embers on the four to eight largest slabs. Its light tints rocks and hulls near it.
+5. **Rock on rock is a real blow.** Two brown puffs today. A flash on both touching faces, sparks and dust in each rock's
+   own color, a few chips, and recoil and spin scaled to closing speed. Recoil is in the shared physics already;
+   show it. If the spin there is too small to see, tell the lead, and do not change it.
+6. **A big rock takes the hit.** Last round took out the squash, and now it looks bolted down. **No squash returns.** A shove of
+   3 to 5% of its radius along the shot and a slow lean back within 0.25 s, more as its health falls.
+7. **Smooth inside edges.** Facet and shadow edges inside a rock are stepped, on phones as well. Soften them over one
+   screen pixel.
+8. **No sliced side:** one turn of the colossal ice shows a long straight cut on its left. Rework that form.
+9. **Hold the last crack** for 80 to 120 ms before the burst, in the picture only: the server's moment does not move.
+
+Not yours: controls covering a rock on phones (the lead gives it to the HUD). This is the last round of the present script; a
+follow-on starts by itself from the lead, so leave honest notes on what is not finished.

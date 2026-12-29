@@ -1,14 +1,12 @@
 import { isCombatantImmune } from '../../../shared/combat';
 import { emptyContactBody, shipBodyInto } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
-import { shoulderedRockBreaks } from '../../../shared/physics/impact';
 import {
   contactStrikes,
   FLOWN_HULL_SEPARATION,
   hullRams,
-  hullShoulders,
   IMPULSE_ONLY,
-  massShare,
+  ramOutcome,
   rockTakesRam,
   shoulderedSpeed,
 } from '../../../shared/physics/shipContact';
@@ -60,7 +58,7 @@ export function localHullRams(ship: Ship, spawnProtectionFrames: number): boolea
  * rail its pose claims, which the server refuses. The bounce is the ship's
  * own motion, flown until it fades as a server knockback is (`Ship.takeBlow`),
  * and a rail ride ends on it. A rider shoulders a light rock aside instead
- * (`hullShoulders`): the rock takes the same blow and the ride goes on, slower, and a
+ * (`ramOutcome`): the rock takes the same blow and the ride goes on, slower, and a
  * rock the blow shatters is out of the rider's way at once (`RockMotion.breakRock`).
  * Returns the rocks it shattered.
  */
@@ -91,15 +89,15 @@ export function resolveLocalShipContacts(
     }
     shipBodyInto(hull, ship, ship.kitId, radius);
     predicted.contactBodyInto(rock);
-    const shoulders = ship.contourLock !== null && hullShoulders(hull, rock);
     const separation = ship.contourLock ? IMPULSE_ONLY : FLOWN_HULL_SEPARATION;
     if (!resolveContact(hull, rock, separation, contact) || !contactStrikes(contact)) {
       continue;
     }
     body.angularVelocity = rock.spin;
-    if (shoulders) {
+    const ram = ramOutcome(hull, rock, roid, ship.contourLock !== null, contact);
+    if (ram.shouldered) {
       shouldered = true;
-      if (shoulderedRockBreaks(roid, contact.deltaB, massShare(hull, rock))) {
+      if (ram.breaks) {
         rocks.breakRock(roid);
         shattered.push(roid);
       }

@@ -63,20 +63,6 @@ export function rockBreaksOnImpact(
   return speedChange >= IMPACT.ROCK_BREAK[rock.material ?? 'rubble'];
 }
 
-/** Hull damage for a blow a rail rider shouldered aside (`hullShoulders`). */
-export function shoulderedDamage(speedChange: number): number {
-  return hullImpactDamage(speedChange) * IMPACT.SHOULDER_HARM;
-}
-
-/** Whether a rock a rail rider shouldered aside shatters, when it weighs `share` of the hull. */
-export function shoulderedRockBreaks(
-  rock: { material?: AsteroidMaterial },
-  speedChange: number,
-  share: number
-): boolean {
-  return rockBreaksOnImpact(rock, speedChange / Math.max(1, IMPACT.SHOULDER_GIVE * share));
-}
-
 /** The event a resolved contact reports, or undefined when it is too gentle to see. */
 export function impactEvent(
   contact: ContactResult,

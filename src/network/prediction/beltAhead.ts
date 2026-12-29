@@ -6,6 +6,7 @@ import {
   shipBodyInto,
 } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
+import type { DriftingRock } from '../../../shared/physics/rockStep';
 import { hullShoulders, rockIsAnchored, rockTakesRam } from '../../../shared/physics/shipContact';
 import { RIDE_WAVE, type RideCourse, waveShove } from '../../../shared/rideWave';
 import { hullRadiusForKit } from '../../../shared/shipKits';
@@ -168,10 +169,17 @@ function meetingOf(a: PassingRock, b: PassingRock, tick: number, ticks: number):
   return part === null ? Infinity : tick + Math.max(1, Math.ceil(part * left));
 }
 
+/** The blow that ends a ride: the rock that strikes the hull, as it comes on the tick of the ride it does. */
+export interface RailBlow {
+  readonly tick: number;
+  readonly roid: Roid;
+  readonly body: Pick<DriftingRock, 'position' | 'velocity' | 'angularVelocity'>;
+}
+
 /** What the rocks of the belt do to each other, and to a hull that rides `course` through them. */
 class BeltAhead {
   /** The first blow found that ends the ride. */
-  blow: { tick: number; roid: Roid } | null = null;
+  blow: RailBlow | null = null;
   private readonly ticks: number;
 
   constructor(
@@ -242,7 +250,17 @@ class BeltAhead {
     if (rock.heavy) {
       const struck = this.strikesHull(body, at, Math.min(tick, this.blow?.tick ?? tick));
       if (struck !== null && this.there(rock.roid, struck)) {
-        this.blow = { tick: struck, roid: rock.roid };
+        const { position, velocity, spin } = body;
+        const on = struck - at;
+        this.blow = {
+          tick: struck,
+          roid: rock.roid,
+          body: {
+            position: { x: position.x + velocity.x * on, y: position.y + velocity.y * on },
+            velocity: { x: velocity.x, y: velocity.y },
+            angularVelocity: spin,
+          },
+        };
       }
     }
     body.position.x += body.velocity.x * (tick - at);
@@ -314,8 +332,8 @@ class BeltAhead {
 }
 
 /**
- * The first rock too heavy to shoulder that strikes the hull on a ride of `course` begun `after`
- * frames from now, and the tick it does. The ride is flown against the rocks where their drift, the
+ * The blow of the first rock too heavy to shoulder that strikes the hull on a ride of `course` begun
+ * `after` frames from now. The ride is flown against the rocks where their drift, the
  * beats of its own wave (the first of them `next`) and the rocks they run into will have them by
  * then.
  */
@@ -325,7 +343,7 @@ export function rockInTheWay(
   next: { beat: number; wait: number },
   after: number,
   rocks: RockMotion
-): { tick: number; roid: Roid } | null {
+): RailBlow | null {
   const belt = new BeltAhead(
     course,
     hullRadiusForKit(ship.kitId),

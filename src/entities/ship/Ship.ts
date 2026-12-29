@@ -771,9 +771,11 @@ class Ship {
    * Where this ship flies over its next `frames` steps if its pilot changes nothing and no blow
    * lands: the same steps `update` will take, on a copy. A turn under way carries on for
    * `TURN_ON_FRAMES`, since the nose stops where the pilot points. Each pose is a step's end; the
-   * first is where the ship is now.
+   * first is where the ship is now. `contourLock` is the rail a step was flown on, if any.
    */
-  flightAhead(frames: number): { position: Position; velocity: Velocity }[] {
+  flightAhead(
+    frames: number
+  ): { position: Position; velocity: Velocity; contourLock: ContourLockState | null }[] {
     const hull: FreeHull = {
       position: { ...this.position },
       velocity: { ...this.velocity },
@@ -784,11 +786,14 @@ class Ship {
       kitId: this.kitId,
       loadout: this.loadout,
     };
-    const poses = [{ position: hull.position, velocity: { ...hull.velocity } }];
     const held = this.cargoHover || this.movementLocked;
-    let rail = this.throwSpeed > loadoutCruise(this) ? null : this.contourLock;
+    let rail = held || this.throwSpeed > loadoutCruise(this) ? null : this.contourLock;
+    const poses = [
+      { position: hull.position, velocity: { ...hull.velocity }, contourLock: rail && { ...rail } },
+    ];
     for (let frame = 1; frame <= frames; frame++) {
-      const step = rail ? this.railStep(rail, hull) : null;
+      const speed = frame === 1 ? this.shoulderedTo : null;
+      const step = rail && this.railFlight(rail, hull, speed ?? undefined);
       if (held) {
         hull.velocity = { x: 0, y: 0 };
       } else if (step) {
@@ -805,7 +810,7 @@ class Ship {
           this.towPull.y
         );
       }
-      poses.push({ position: hull.position, velocity: { ...hull.velocity } });
+      poses.push({ position: hull.position, velocity: { ...hull.velocity }, contourLock: rail });
     }
     return poses;
   }
@@ -847,10 +852,7 @@ class Ship {
    * the hull goes, the rail decides where, as the server checks it.
    */
   private railVelocity(rail: ContourLockState, pullX: number, pullY: number): Velocity | null {
-    const speed = this.shoulderedTo ?? Math.hypot(this.velocity.x, this.velocity.y);
-    const target = this.thrusting
-      ? this.railStep(rail, this, speed)
-      : brakedContourVelocity(this.position, rail, rideEngine(this).cruise, speed);
+    const target = this.railFlight(rail, this, this.shoulderedTo ?? undefined);
     this.shoulderedTo = null;
     if (!target) {
       return null;
@@ -878,6 +880,17 @@ class Ship {
       const left = wrapAngle(Math.atan2(-dy, dx) - this.angle);
       this.angle = wrapAngle(this.angle + left * RIDE_HEADING.turn);
     }
+  }
+
+  /** One tick along `rail` from `pose` and `speed`: under this ship's engine, or its brake while that is held. */
+  private railFlight(
+    rail: ContourLockState,
+    pose: { position: Position; velocity: Velocity },
+    speed = Math.hypot(pose.velocity.x, pose.velocity.y)
+  ): Velocity | null {
+    return this.thrusting
+      ? this.railStep(rail, pose, speed)
+      : brakedContourVelocity(pose.position, rail, rideEngine(this).cruise, speed);
   }
 
   /** One tick along `rail` from `pose`, at the speed this ship's engine brings `speed` to. */

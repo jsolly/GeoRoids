@@ -3,7 +3,7 @@ import { hullRadiusForKit } from '../../../shared/shipKits';
 import type { ContourLockState, Position, Velocity } from '../../../shared-types';
 import type { Ship } from '../../entities/ship/Ship';
 import type { RideEnd } from '../../entities/ship/shipCombatNetwork';
-import { rockInTheWay, strikesAt } from './beltAhead';
+import { type RailBlow, rockInTheWay, strikesAt } from './beltAhead';
 import type { CrewHull, RockMotion } from './rockMotion';
 
 /** How far a pilot looks down a rail, in frames of the ride: five seconds. */
@@ -76,23 +76,53 @@ function flownBy({ ticks, places }: RideCourse, frame: number): number {
   return distance;
 }
 
+/** A pose a ride begins from. */
+interface RidePose {
+  position: Position;
+  velocity: Velocity;
+}
+
 /**
- * Where a ride of `rail` ends if its pilot never steers: the ride is flown ahead from `pose`, `after`
- * frames from now, with the rail's own guidance and the ship's own engine, against every rock where
- * the belt will have it by then (`rockInTheWay`), and every crewmate on a rail where their own ride
+ * The first `frames` frames of a ride of `rail` from `pose`, `after` frames from now, with the rail's
+ * own guidance and the ship's own engine, and the rock that ends it on the way, if one does.
+ */
+function rideThrough(
+  ship: Ship,
+  rail: ContourLockState,
+  pose: RidePose,
+  after: number,
+  frames: number,
+  rocks: RockMotion
+): { course: RideCourse; struck: RailBlow | null } {
+  const next = rocks.nextBeat(after);
+  const course = rideCourse(rail, pose, rideEngine(ship), frames, next.wait);
+  return { course, struck: rockInTheWay(ship, course, next, after, rocks) };
+}
+
+/** The rock that ends the ride `ship` is on within `frames` frames if its pilot never steers. */
+export function railBlowAhead(
+  ship: Ship,
+  rail: ContourLockState,
+  frames: number,
+  rocks: RockMotion
+): RailBlow | null {
+  return rideThrough(ship, rail, ship, 0, frames, rocks).struck;
+}
+
+/**
+ * Where a ride of `rail` ends if its pilot never steers: the ride is flown ahead (`rideThrough`)
+ * against every rock where the belt will have it by then (`rockInTheWay`), and every crewmate on a rail where their own ride
  * will. Rocks the hull will shoulder aside, or that will be clear of the line, end nothing. Null
  * while the ride runs on as far as a pilot looks.
  */
 export function rideAhead(
   ship: Ship,
   rail: ContourLockState,
-  pose: { position: Position; velocity: Velocity },
+  pose: RidePose,
   after: number,
   rocks: RockMotion
 ): RideEnd | null {
-  const next = rocks.nextBeat(after);
-  const course = rideCourse(rail, pose, rideEngine(ship), LOOK_AHEAD_FRAMES, next.wait);
-  const struck = rockInTheWay(ship, course, next, after, rocks);
+  const { course, struck } = rideThrough(ship, rail, pose, after, LOOK_AHEAD_FRAMES, rocks);
   const runsOut = course.runsOut ? (course.ticks.at(-1) ?? 0) : Number.POSITIVE_INFINITY;
   let frames = struck?.tick ?? runsOut;
   let blocker: RideEnd['blocker'] = struck?.roid ?? null;

@@ -1,5 +1,6 @@
 /* @vitest-environment node */
 import { expect, it as test } from 'vitest';
+import { rockMiningHealth } from '../../shared/asteroidScale';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { CONTOUR_LOCK, contourLockSpeed } from '../../shared/contourLock';
 import { hullImpactDamage, IMPACT } from '../../shared/physics/impact';
@@ -82,7 +83,10 @@ test('A rider’s wave parts the belt ahead: light rocks fly, middling ones slid
   expect(speedOf(client.ship)).toBeCloseTo(RIDE_SPEED, 6);
   const own = actor(frame, client.pilot.id);
   expect([own.health, own.score, own.cargo, frame.state.loot]).toEqual([health, score, cargo, []]);
-  expect(rockIn(frame, 'light').health).toBe(rockIn(frame, 'middling').health);
+  for (const id of ['light', 'middling']) {
+    const rock = rockIn(frame, id);
+    expect(rock.health, id).toBe(rockMiningHealth(rock));
+  }
   expect(client.epochs.size).toBe(1);
   for (const id of ['light', 'middling', 'heaviest']) {
     expect(rockSpread([client, partner], id), id).toBeLessThan(2);

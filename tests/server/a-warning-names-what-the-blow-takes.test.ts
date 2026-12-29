@@ -1,10 +1,16 @@
 /* @vitest-environment node */
 import { expect, it as test } from 'vitest';
+import { GAME } from '../../shared/constants/gameplay';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import {
   actor,
+  besideRail,
+  cruise,
+  flyTogether,
   latestFrame,
   PredictingClient,
+  RIDE_SCENE,
+  riding,
   tellRams,
   testWorld,
   thrustX,
@@ -69,3 +75,37 @@ for (const { ram, gap, drift, costs } of RAMS) {
     }
   });
 }
+
+test('A rail rider is warned of exactly what the boulder that ends the ride then takes, and never of the rocks the hull shoulders aside or the wave clears', async () => {
+  // A beat of the ride's wave has just gone out on both ends, and none is due for most of a second.
+  const { world, client, rail } = await riding('scout', {
+    frames: GAME.FPS + RIDE_SCENE.oneWayFrames + 3,
+  });
+  const { position } = client.ship;
+  for (const [id, material, size, distance, aside] of [
+    ['shouldered', 'rubble', 13, 165, 3],
+    ['cleared', 'rubble', 34, 420, 4],
+    ['boulder', 'metal', 84, 900, 4],
+  ] as const) {
+    world.addRock({ id, material, size, at: besideRail(position, rail, distance, aside) });
+  }
+  const warned = new Map<string, { ore: number; hull: number }>();
+  const shoulders: number[] = [];
+  let health = 0;
+  for (let frame = 0; frame < 6 * GAME.FPS && client.ship.contourLock; frame++) {
+    health = actor(latestFrame(client.pilot), client.pilot.id).health;
+    await flyTogether(world, [client], 1, () => cruise(Math.PI));
+    shoulders.push(client.diagnostics.report().localContacts);
+    for (const { id, stakes } of client.forecast.threats()) {
+      warned.set(id, { ore: stakes.ore, hull: Math.round(stakes.hull) });
+    }
+  }
+  await flyTogether(world, [client], 2 * RIDE_SCENE.oneWayFrames, () => cruise(Math.PI));
+  const lost = Math.round(health - actor(latestFrame(client.pilot), client.pilot.id).health);
+
+  // The ride shouldered one rock on its way, went by the second and ended on the third.
+  expect(shoulders[GAME.FPS]).toBe(1);
+  expect(client.ship.contourLock).toBeNull();
+  expect(lost).toBeGreaterThan(0);
+  expect([...warned]).toEqual([['boulder', { ore: 0, hull: lost }]]);
+});

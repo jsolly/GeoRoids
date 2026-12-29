@@ -12,20 +12,13 @@ import {
 } from '../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../shared/physics/contact';
 import { rockThereAt } from '../../shared/physics/fragments';
-import {
-  hullImpactDamage,
-  IMPACT,
-  rockBreaksOnImpact,
-  shoulderedDamage,
-  shoulderedRockBreaks,
-} from '../../shared/physics/impact';
+import { IMPACT } from '../../shared/physics/impact';
 import { carryBlow, restingRock } from '../../shared/physics/rockStep';
 import {
   contactStrikes,
   hullRams,
-  hullShoulders,
   IMPULSE_ONLY,
-  massShare,
+  ramOutcome,
   resolvePoseContact,
   rockIsAnchored,
   rockTakesRam,
@@ -284,7 +277,7 @@ export class ContactCombat {
       const fresh = !meeting.rammed;
       meeting.rammed = true;
       const riding = actor.contourLock !== null;
-      const shouldered = riding && hullShoulders(hull, body);
+      const { shouldered, damage, breaks } = ramOutcome(hull, body, rock, riding, contact);
       // A contact the browser missed left no bounce in the pose: the hull's
       // share, the change this rock made to the velocity it came with,
       // reaches it as a kick instead, which ends a rail ride too
@@ -312,10 +305,8 @@ export class ContactCombat {
       this.pendingRams.push({
         shipId: actor.id,
         asteroidId: rock.id,
-        damage: (shouldered ? shoulderedDamage : hullImpactDamage)(contact.deltaA),
-        breaks: shouldered
-          ? shoulderedRockBreaks(rock, contact.deltaB, massShare(hull, body))
-          : rockBreaksOnImpact(rock, contact.deltaB),
+        damage,
+        breaks,
         shouldered,
       });
     }
@@ -488,20 +479,20 @@ export class ContactCombat {
       }
       this.inputs.impacts.record(contact, 'ship', 'rock');
       const riding = ship.contourLock !== null || Boolean(ship.contourTransit);
-      const shouldered = riding && hullShoulders(this.first, this.second);
+      const {
+        shouldered,
+        damage,
+        breaks: shatters,
+      } = ramOutcome(this.first, this.second, rock, riding, contact);
       if (contactStrikes(contact) && !shouldered) {
         this.inputs.motion.releaseContourLock(ship.id, now);
       }
-      const damage = (shouldered ? shoulderedDamage : hullImpactDamage)(contact.deltaA);
       if (damage > 0) {
         const result = this.directedHit(ship.id, 'asteroid', damage, shouldered);
         if (result) {
           results.push(result);
         }
       }
-      const shatters = shouldered
-        ? shoulderedRockBreaks(rock, contact.deltaB, massShare(this.first, this.second))
-        : rockBreaksOnImpact(rock, contact.deltaB);
       if (!destroyed.has(rock.id) && shatters) {
         this.breakRock(rock.id, ship.id, breaks, destroyed, shouldered ? 'shoulder' : 'collision');
       }

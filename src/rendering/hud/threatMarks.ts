@@ -37,6 +37,8 @@ const STRIDE = 6;
 /** A mark closes on its place over this long, so a change of course is a slide and never a jump. */
 const EASE_MS = 45;
 const DODGE_MS = 800;
+/** A blow this near a near miss, before it or after, and the miss is no news. */
+const HURT_MS = 1000;
 /** A new mark lands with a swell this long, so the eye goes to it wherever it opens. */
 const OPEN_MS = 260;
 
@@ -90,7 +92,9 @@ export class ThreatMarks {
   ): void {
     if (dodgedAt > this.clearedAt) {
       this.clearedAt = dodgedAt;
-      playCue('threat-clear');
+      if (dodgedAt - localHit.at() >= HURT_MS) {
+        playCue('threat-clear');
+      }
     }
     if (threat === undefined || threat.level < 0.5) {
       return;
@@ -210,6 +214,7 @@ export class ThreatMarks {
       this.shown.push(threat);
       const across = (r + CLEAR) * 2;
       labels.reserveThreat(mark.x, mark.y, across, across);
+      labels.count(mark.x, mark.y, r * 2, r * 2);
       holdEdge(mark.x, mark.y, r);
     }
     for (const [id, mark] of this.marks) {
@@ -305,7 +310,7 @@ export class ThreatMarks {
     this.dodge(ctx, labels, compact, ownRing, now);
   }
 
-  /** The meteor went by: one small word at the ship, in the crew's teal. */
+  /** The meteor went by: one small word at the ship, in the crew's teal, unless something else hit. */
   private dodge(
     ctx: CanvasRenderingContext2D,
     labels: HudLabels,
@@ -314,7 +319,7 @@ export class ThreatMarks {
     now: number
   ): void {
     const t = (now - this.clearedAt) / DODGE_MS;
-    if (!(t >= 0 && t < 1) || localHit.at() > this.clearedAt - DODGE_MS) {
+    if (!(t >= 0 && t < 1) || localHit.at() > this.clearedAt - HURT_MS) {
       return;
     }
     const px = compact ? 16 : 19;

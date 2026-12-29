@@ -14,6 +14,8 @@
     view: CrewRescueView;
     act: (action: CrewAction) => void;
   } = $props();
+  /** The rescue window as cells, like every gauge of the HUD: one goes out every tenth of it. */
+  const WINDOW_CELLS = Array.from({ length: 10 }, (_, cell) => cell);
   let requestedTarget = $state<string | null>(null);
   let pointerHeld = false;
   const active = $derived(view.reviveSeconds !== null);
@@ -96,12 +98,12 @@
     class={['rescue-panel hud-slab', { 'is-reviving': view.rescuer?.state === 'reviving' }]}
     aria-label="Hull down"
   >
-    <svg class="rescue-ring" viewBox="0 0 76 76" aria-hidden="true">
-      <circle cx="38" cy="38" r="34.75" />
-      <circle cx="38" cy="38" r="34.75" pathLength="1" stroke-dasharray="{view.downedLeft} 1" />
-    </svg>
     <span class="rescue-clock" role="timer" aria-label="Seconds left for a rescue">
       {view.downedSeconds}
+    </span>
+    <span class="rescue-window" aria-hidden="true">
+      {#each WINDOW_CELLS as cell (cell)}<i class={{ 'is-left': view.downedLeft * 10 > cell }}
+        ></i>{/each}
     </span>
     <h2>Hull down</h2>
     <p class="rescue-hope">
@@ -115,7 +117,7 @@
     </p>
     <Button
       variant="outline"
-      class={['hud-key', { 'is-only-hope': !view.rescuer }]}
+      class={['rescue-key', { 'is-only-hope': !view.rescuer }]}
       onclick={() => act({ kind: 'give-up' })}
     >
       {view.rescuer ? 'Give up and respawn' : 'Respawn now'}
@@ -156,97 +158,110 @@
   /*
    * Your own hull is down: the rescue panel stands centred at the foot of the screen, low enough
    * that the crew closing in on the wreck stay in sight. `rescueRect` in
-   * `src/rendering/hud/hudLayout.ts` keeps the HUD's words and marks off it. The ring drains with the
-   * rescue window round the seconds left, and the line beside it says which crewmate is coming; it turns green while they revive you.
+   * `src/rendering/hud/hudLayout.ts` keeps the HUD's words and marks off it. It is cut and
+   * lit like the HUD's own slabs: the seconds left are its largest word, over the rescue window as a
+   * row of cells, and beside them who is coming and the one key. It turns green while they revive you.
    */
   .rescue-panel {
-    --hud-rim: rgb(251 191 36 / 90%);
+    --hud-cut: 16px;
+    --hud-rim: rgb(251 191 36 / 95%);
     --rescue-ink: #fbbf24;
     position: absolute;
     bottom: max(16px, env(safe-area-inset-bottom, 0px));
     left: 50%;
     z-index: 25;
     display: grid;
-    grid-template-columns: 76px auto;
-    column-gap: 16px;
+    grid-template: auto auto 1fr / 92px auto;
+    column-gap: 18px;
     align-items: center;
     width: min(340px, calc(100% - 24px));
-    padding: 14px 18px;
+    padding: 14px 18px 14px 20px;
     transform: translateX(-50%);
     font-family: var(--font-display);
   }
   .rescue-panel.is-reviving {
-    --hud-rim: rgb(74 222 128 / 90%);
+    --hud-rim: rgb(74 222 128 / 95%);
     --rescue-ink: #4ade80;
   }
-  .rescue-ring,
   .rescue-clock {
-    grid-column: 1;
-    grid-row: 1 / span 3;
-  }
-  /* Strokes, not a conic gradient: that is a shader of its own, and it held play for 0.4 s. */
-  .rescue-ring {
-    width: 76px;
-    height: 76px;
-    transform: rotate(-90deg);
-    fill: none;
-    stroke: rgb(148 163 184 / 22%);
-    stroke-width: 6.5px;
-  }
-  .rescue-ring circle + circle {
-    stroke: var(--rescue-ink);
-  }
-  .rescue-clock {
+    grid-area: 1 / 1 / 3 / 2;
     justify-self: center;
     color: #fff7e6;
-    font-size: 34px;
+    font-size: 62px;
     font-variant-numeric: tabular-nums;
     font-weight: 800;
-    line-height: 1;
+    letter-spacing: -0.02em;
+    line-height: 0.95;
+  }
+  .rescue-window {
+    grid-area: 3 / 1;
+    display: flex;
+    gap: 2px;
+    height: 9px;
+  }
+  .rescue-window i {
+    flex: 1;
+    background: rgb(148 163 184 / 22%);
+  }
+  .rescue-window i.is-left {
+    background: var(--rescue-ink);
   }
   .rescue-panel h2 {
-    grid-column: 2;
+    grid-area: 1 / 2;
     margin: 0;
     color: var(--rescue-ink);
-    font-size: 17px;
+    font-size: 19px;
     font-weight: 800;
-    letter-spacing: 0.08em;
-    line-height: 1.2;
+    letter-spacing: 0.1em;
+    line-height: 1.15;
     text-transform: uppercase;
   }
   .rescue-panel .rescue-hope {
-    grid-column: 2;
+    grid-area: 2 / 2;
     display: flex;
     flex-wrap: wrap;
     gap: 0 8px;
     margin: 3px 0 9px;
     color: #e2e8f0;
-    font-size: 14px;
+    font-size: 14.5px;
     letter-spacing: 0;
+    line-height: 1.3;
     text-align: left;
   }
   .rescue-range {
     color: #fff7e6;
+    font-size: 1.12em;
+    line-height: 1.16;
     font-variant-numeric: tabular-nums;
     font-weight: 800;
   }
-  .rescue-panel :global(.hud-key) {
-    grid-column: 2;
-    justify-self: start;
-    font-size: 13px;
+  /* Cut at the same corners as the slab it is set into. */
+  .rescue-panel :global(.rescue-key) {
+    grid-area: 3 / 2;
+    width: 100%;
+    height: 40px;
+    border: 0;
+    border-radius: 0;
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    background: #2b3c58;
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 30%),
+      inset -1.5px -1.5px 0 rgb(251 191 36 / 70%);
+    color: #fff7e6;
+    font-size: 14.5px;
+    font-weight: 700;
+  }
+  .rescue-panel :global(.rescue-key:hover:not(:disabled)) {
+    background: #3a5075;
   }
   /* Nobody left to wait for: the way back into the fight is the thing to press. */
   .rescue-panel :global(.is-only-hope) {
-    border-color: #fde68a;
-    /* Under a solid round border the browser cuts a gradient to shape with a shader of its own, which
-       held the page for 0.4 s as a pilot went down alone. Kept inside the border, it needs none. */
-    background: linear-gradient(180deg, #fbbf24, #b45309) padding-box;
+    background: #fbbf24;
     color: #1c0f02;
     font-weight: 800;
   }
   .rescue-panel :global(.is-only-hope:hover:not(:disabled)) {
-    background: linear-gradient(180deg, #fcd34d, #c2640c) padding-box;
-    color: #1c0f02;
+    background: #fcd34d;
   }
   @media (max-width: 600px) {
     .rescue-panel {
@@ -261,10 +276,23 @@
       bottom: auto;
       left: calc(50% + 70px);
       width: min(320px, calc(100% - 404px));
-      padding: 8px 14px;
+      grid-template-columns: 70px auto;
+      column-gap: 14px;
+      padding: 9px 14px;
+    }
+    .rescue-clock {
+      font-size: 48px;
+    }
+    .rescue-panel h2 {
+      font-size: 16px;
     }
     .rescue-panel .rescue-hope {
-      margin-bottom: 4px;
+      margin: 1px 0 5px;
+      font-size: 13px;
+    }
+    .rescue-panel :global(.rescue-key) {
+      height: 36px;
+      font-size: 13px;
     }
   }
   /*

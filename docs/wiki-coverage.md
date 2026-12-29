@@ -169,7 +169,8 @@ while the surviving deterministic cases define the automated proof.
 - Damaged ships show a round hull arc, a partner's only while they are hurt. A meteor or heavy rock on course is called before it lands. The top-left HUD carries
   hull, cargo, bank and the tow over a one-line build order that opens on a crew
   delivery; the roster lists partners only. Four equal tiles (Hangar, Lock,
-  Brake, tool with its charge) stand in the corner opposite the radar on every device.
+  Brake, tool with its charge) stand in the corner opposite the radar on every device; the tool's
+  reads Release while cargo hangs on the cable, and does it. Crew markers at the screen's edge never overlap.
 - A laser detonation of a shard, Tap canister, or silk drop removes the drop and leaves every nearby
   crew hull unharmed. It pushes only rocks of size 24 or smaller. Satellite
   pickups take damage from asteroid impacts and ricochets while deployed;

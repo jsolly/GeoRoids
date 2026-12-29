@@ -76,7 +76,7 @@ type NotAPanel =
  * the playfield keeps clear of all of them, so a panel added to the layout does not compile until
  * the HUD says here where it is.
  */
-export type HudPanels = Record<Exclude<keyof HudLayout, NotAPanel>, HudRect | null>;
+export type HudPanels = Record<Exclude<keyof HudLayout, NotAPanel> | 'tip', HudRect | null>;
 
 const ZERO_SAFE: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -100,7 +100,7 @@ const DESKTOP_EDGE = VISUAL.HUD_INSET;
  */
 const DESKTOP = {
   pilotWidth: 202,
-  pilotHeight: 126,
+  pilotHeight: 131,
   objectiveHeight: 46,
   rosterWidth: 202,
   rosterRow: 41,
@@ -131,7 +131,7 @@ const PHONE = {
   halfTopLane: 47,
   columnSnug: 132,
   columnMax: 172,
-  pilotHeight: 90,
+  pilotHeight: 97,
   objectiveHeight: 31,
   rosterRow: 30,
   rosterRows: 2,
@@ -162,7 +162,7 @@ const PHONE_PROMPT_GAP = 24;
  * The rescue panel (`.rescue-panel` in `CrewControls.svelte`), in CSS pixels: centred with its foot
  * over the bottom controls, or on a short screen between the pads and the radar.
  */
-const RESCUE_PANEL = { width: 340, height: 124, desktopFoot: 16, phoneFoot: 142 } as const;
+const RESCUE_PANEL = { width: 340, height: 118, desktopFoot: 16, phoneFoot: 142 } as const;
 const SHORT_RESCUE_PANEL = { width: 320, height: 108, drop: 40, shift: 70, sides: 404 } as const;
 
 function rescueRect(viewport: PlayfieldSize, safeBottom: number, scale: number): HudRect {

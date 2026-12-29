@@ -2,17 +2,20 @@ import type { CrewReturn } from '../crewLosses';
 import type { HudLayout } from './hudLayout';
 import { crewHullInk, HULL_FAILING, HULL_WORN, type HudCrewMember } from './hudModel';
 import {
+  backIcon,
   chevron,
   drawValue,
   fitText,
   formatClock,
   formatRange,
+  type Glass,
   HUD_INK,
   type HudRect,
   paintPanel,
   RESCUE_INK,
   segmentedBar,
   valueFont,
+  writeOn,
 } from './hudStyle';
 
 /** A partner who drops off the server keeps their row this long: most are back within seconds. */
@@ -117,7 +120,7 @@ export function drawCrewRoster(
   layout: HudLayout,
   rows: readonly HudCrewMember[],
   now: number,
-  clear: number
+  glass: Glass
 ): void {
   const { roster, compact } = layout;
   if (rows.length === 0) {
@@ -134,12 +137,14 @@ export function drawCrewRoster(
         ? HUD_INK.danger
         : HUD_INK.teammate,
     now,
-    clear,
+    glass,
     cut: compact ? 10 : CUT,
   });
-  visible.forEach((member, index) => {
-    const y = rect.y + 2 + index * roster.rowHeight;
-    drawRow(ctx, member, rect, y, roster.rowHeight, compact ? ROW.phone : ROW.desktop, now);
+  writeOn(glass, () => {
+    visible.forEach((member, index) => {
+      const y = rect.y + 2 + index * roster.rowHeight;
+      drawRow(ctx, member, rect, y, roster.rowHeight, compact ? ROW.phone : ROW.desktop, now);
+    });
   });
   ctx.restore();
 }
@@ -227,6 +232,7 @@ function drawRow(
     // The medic's cross of the beacon over their wreck.
     const arm = look.name * 0.36;
     const cx = left + arm;
+    backIcon(ctx, cx, lineY, arm * 1.4);
     ctx.fillStyle = rescue.revive === null ? RESCUE_INK : HUD_INK.health;
     ctx.fillRect(cx - arm, lineY - arm * 0.36, arm * 2, arm * 0.72);
     ctx.fillRect(cx - arm * 0.36, lineY - arm, arm * 0.72, arm * 2);

@@ -2,12 +2,12 @@ import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
 import { drawFurnaceMapMark } from './furnaceMapMark';
 import { HUD_INK, RESCUE_INK } from './hudStyle';
-import { drawFallenMark, drawPilotMark, drawRescueMark, drawThreatMark } from './mapGlyphs';
+import { drawHullWreck, drawPilotMark, drawRescueMark, drawThreatMark } from './mapGlyphs';
 
 /**
  * The radar's first tier: the crew, where one of them was just lost, the one place to go and the
- * nearest dangers. These marks are large, each stands in a dark clearing no rock's dot enters, they
- * never overlap each other or the pilot's own arrow, and they ride the bezel in the right direction
+ * nearest dangers. These marks are large, each stands in a dark clearing no rock's dot enters, except
+ * a crewmate at your side, who wears a thin ring the rocks round them show through. They never overlap each other or the pilot's own arrow, and they ride the bezel in the right direction
  * when their target is out of range.
  */
 export interface PriorityMark {
@@ -21,6 +21,8 @@ export interface PriorityMark {
   heading: number;
   /** A partner in trouble, a furnace a load is bound for, or a body on course for you: it breathes. */
   urgent: boolean;
+  /** So close that a clearing would blot out what is round you both: a thin ring in its place. */
+  open?: boolean;
   /** A partner whose hull is out: the medic's cross stands in for their arrow. */
   downed?: boolean;
   /** The rocks a danger mark stands for, which then need no dot of their own. */
@@ -153,7 +155,10 @@ export function drawPriorityMarks(
   now: number
 ): void {
   ctx.beginPath();
-  for (const { x, y, ground } of placed) {
+  for (const { x, y, ground, open } of placed) {
+    if (open === true) {
+      continue;
+    }
     ctx.moveTo(x + ground, y);
     ctx.arc(x, y, ground, 0, Math.PI * 2);
   }
@@ -167,17 +172,26 @@ export function drawPriorityMarks(
     }
     const breath = mark.urgent ? 0.5 + 0.5 * Math.sin(now / 190) : 0;
     if (mark.kind === 'partner') {
+      if (mark.open === true) {
+        ctx.beginPath();
+        ctx.arc(mark.x, mark.y, mark.ground, 0, Math.PI * 2);
+        ctx.strokeStyle = hexToRgba(mark.urgent ? HUD_INK.danger : mark.ink, 0.8);
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+      }
       if (mark.downed === true) {
         drawBreath(ctx, mark, RESCUE_INK, breath);
         drawRescueMark(ctx, mark.x, mark.y, mark.size, RESCUE_INK);
       } else {
-        if (mark.urgent) {
+        if (mark.urgent && mark.open === true) {
+          drawBreath(ctx, mark, HUD_INK.danger, breath);
+        } else if (mark.urgent) {
           drawDistress(ctx, mark, breath);
         }
         drawPilotMark(ctx, mark.x, mark.y, mark.size, mark.heading, mark.ink, false);
       }
     } else if (mark.kind === 'fallen') {
-      drawFallenMark(ctx, mark.x, mark.y, mark.size, mark.ink);
+      drawHullWreck(ctx, mark.x, mark.y, mark.size, mark.ink);
     } else if (mark.kind === 'objective') {
       drawObjective(ctx, mark, breath);
     } else {

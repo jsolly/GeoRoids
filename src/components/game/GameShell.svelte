@@ -14,6 +14,7 @@
   import { closeGameOverlay, openGameOverlay } from '../../runtime/overlayState';
   import { mountRuntime, type RuntimeMountState } from '../../runtime/runtimeMount';
   import type { GamePreference, GamePresentation } from '../../runtime/uiTypes';
+  import { setRadarTip } from '../../ui/radarTip';
   import UpdateNotice from '../UpdateNotice.svelte';
   import Button from '../ui/button/button.svelte';
   import ActionControls from './ActionControls.svelte';
@@ -303,6 +304,11 @@
       radarHintVisible = false;
     };
   });
+  const radarTipShown = $derived(radarHintVisible && view.overlay === null);
+  $effect(() => {
+    setRadarTip(radarTipShown);
+    return () => setRadarTip(false);
+  });
   let returnToFlight = false;
   let canvas: HTMLCanvasElement;
   let worldCanvas: HTMLCanvasElement;
@@ -522,11 +528,7 @@
         {#if radarLit}<span class="radar-map-label hud-slab">Open map</span>{/if}
       </button>
       <!-- The hint draws above the performance collector, so it steps aside for any overlay. -->
-      <p
-        class="radar-map-hint hud-slab"
-        class:is-visible={radarHintVisible && view.overlay === null}
-        aria-hidden="true"
-      >
+      <p class="radar-map-hint hud-slab" class:is-visible={radarTipShown} aria-hidden="true">
         {touchControls
           ? 'Press and hold the radar to open the map'
           : 'Click the radar to open the map'}

@@ -1,16 +1,22 @@
 import { logger } from '../../utils/Logger';
-import { drawFurnaceMapMark } from './furnaceMapMark';
-import { paintBand, paintWords, partBand } from './hudStrike';
+import { drawStrikeLines, paintWords } from './hudStrike';
 import {
+  backIcon,
   chevron,
+  drawBehind,
+  drawHullPlate,
   drawKeylined,
   drawLabel,
   drawValue,
+  type Glass,
   HUD_INK,
   paintPanel,
   ringGauge,
+  SOLID,
   segmentedBar,
+  writeOn,
 } from './hudStyle';
+import { drawHullWreck } from './mapGlyphs';
 import { drawRadarGrid, drawRadarHousing, drawRadarSweep } from './radarBezel';
 
 /**
@@ -60,37 +66,34 @@ function warmRareMarks(ctx: CanvasRenderingContext2D, metal: CanvasGradient): vo
 }
 
 /**
- * The two loudest calls (`HudStrike`): the hull's band and a crewmate's, whole and with a gap round a
- * ship, their words as they land and as they stand, and the hatched share a coming blow would take.
+ * The loud calls, whole and part faded, their lines on whole pixels and off them; what a hit bites
+ * out of a bar; and the map's field of rocks, one path of dots too wide and too many for the
+ * browser to fill the way it fills an icon.
  */
 function warmAlarms(ctx: CanvasRenderingContext2D): void {
-  const viewport = { width: 420, height: 120 };
-  for (const kind of ['hull', 'crew'] as const) {
-    const words = [{ text: 'HULL CRITICAL', ink: '#FFFFFF' }];
-    // On whole pixels and off them, where a phone's band lies.
-    for (const [gaps, alpha, age, y] of [
-      [[], 1, 300, 60],
-      [[{ x: 120, y: 60 }], 0.5, 90, 60],
-      [[], 1, 300, 60.3],
-      [[], 0.5, 90, 60.3],
-    ] as const) {
+  const words = [{ text: 'HULL CRITICAL', ink: '#FFFFFF' }];
+  for (const alpha of [1, 0.5]) {
+    for (const off of [0, 0.13, 0.3, 0.45]) {
       ctx.save();
-      partBand(ctx, gaps, viewport, y, 34, 70);
-      paintBand(ctx, kind, viewport.width, y, 70, 1, alpha, age);
-      paintWords(
-        ctx,
-        kind,
-        { words, x: 210, y, wide: 400, fit: 0.9, size: 52 },
-        null,
-        age,
-        1 - alpha
-      );
+      ctx.globalAlpha = alpha;
+      drawStrikeLines(ctx, 180 + off, 60 + off, 150 + off, 46, 2.5);
       ctx.restore();
     }
+    const line = { words, x: 180, y: 60, wide: 400, fit: 0.8, size: 52 };
+    paintWords(ctx, 'hull', line, null, 300, 1 - alpha);
   }
   const bite = { share: 0.24, phase: 0.5 };
   segmentedBar(ctx, 28, 140, 180, 12, 0.6, HUD_INK.health, { segments: 10, bite });
   segmentedBar(ctx, 28.4, 160.3, 180, 8, 0.6, HUD_INK.warning, { segments: 10, bite });
+  ctx.fillStyle = HUD_INK.shade;
+  ctx.beginPath();
+  for (let dot = 0; dot < 100; dot++) {
+    const x = 12 + (dot % 10) * 36;
+    const y = 12 + Math.floor(dot / 10) * 36;
+    ctx.moveTo(x + 2, y);
+    ctx.arc(x, y, 2, 0, Math.PI * 2);
+  }
+  ctx.fill();
 }
 
 /**
@@ -102,11 +105,45 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   const { canvas } = ctx;
   const slab = { x: 16, y: 16, width: 220, height: 96 };
   ctx.save();
-  // The glass goes part clear for a danger or a goal behind it, so each pane is met both ways.
-  for (const clear of [0.5, 0]) {
-    paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900, clear });
-    drawRadarHousing(ctx, 90, 210, 70, HUD_INK.health, clear);
+  // The glass goes part clear for what passes behind it, and shows its outline cut to the pane's
+  // shape: each pane is met both ways, with everything that is written on one over its own ground.
+  const passing: Glass = {
+    clear: 0.5,
+    behind: [
+      { ink: HUD_INK.danger, trace: (target) => target.arc(120, 100, 40, 0, Math.PI * 2) },
+      {
+        ink: HUD_INK.teammate,
+        trace: (target) => {
+          // A ship's outline is some hundreds of loose steps, not one line.
+          for (let step = 0; step < 300; step++) {
+            const from = (step / 150) * Math.PI;
+            const to = ((step + 1) / 150) * Math.PI;
+            target.moveTo(85 + 25 * Math.cos(from), 70 + 30 * Math.sin(from));
+            target.lineTo(85 + 25 * Math.cos(to), 70 + 30 * Math.sin(to));
+          }
+        },
+      },
+    ],
+  };
+  for (const glass of [passing, SOLID]) {
+    paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900, glass });
+    drawRadarHousing(ctx, 90, 210, 70, HUD_INK.health, glass);
   }
+  drawBehind(ctx, passing);
+  writeOn(passing, () => {
+    backIcon(ctx, 24, 40, 8);
+    drawLabel(ctx, 'Hull', 34, 40, 11);
+    drawValue(ctx, '100', 180, 40, 18);
+    chevron(ctx, 60, 90, 8, 0.4, HUD_INK.health);
+    segmentedBar(ctx, 28, 60, 90, 8, 0.6, HUD_INK.health, { segments: 5 });
+  });
+  // What a blow on its way may take: slashes cut to the end of a bar, and the figure beside it.
+  segmentedBar(ctx, 28.4, 74.6, 90, 8, 0.6, HUD_INK.cargo, {
+    segments: 5,
+    bite: { share: 0.3, phase: 0.5 },
+  });
+  drawHullPlate(ctx, 200, 60, 40, 24, '12', 20);
+  drawHullWreck(ctx, 150, 60, 9, HUD_INK.teammate);
   segmentedBar(ctx, 28, 60, 180, 8, 0.6, HUD_INK.health, { segments: 10, trail: 0.8, flash: 0.5 });
   drawLabel(ctx, 'Hull', 28, 40, 11);
   drawValue(ctx, '100', 180, 40, 18);
@@ -124,8 +161,6 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.stroke();
-  // A flame as large as the universe map draws it on a sharp phone. A small one is filled another way.
-  drawFurnaceMapMark(ctx, 270, 180, 32);
   drawRadarGrid(ctx, 90, 210, 70);
   // The radar's marks are cut to its dial, and a payout's bloom adds its light.
   ctx.beginPath();

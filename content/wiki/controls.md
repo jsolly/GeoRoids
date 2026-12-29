@@ -34,7 +34,7 @@ Hold or drag one finger anywhere on the playfield to steer toward it; lift to ke
 
 Tap the playfield for one shot, or tap your own ship to use your equipped tool. For a charged beam, hold two fingers down and lift either one to fire.
 
-Tap the tool pad beside Brake to switch to your next owned tool. Hold a finger still on your own ship for half a second to open the tool picker, which also shows where to find locked tools.
+Tap the tool pad beside Brake to switch to your next owned tool; while a rock hangs on your cable it reads **Release** and a tap lets it go. Hold a finger still on your own ship for half a second to open the tool picker, which also shows where to find locked tools.
 
 ## Contour Lock
 

@@ -29,11 +29,13 @@ const GATHER_RUN_UP_MAX_MS = 6500;
 /** The figure's pop-in at the source, and the punch each later installment gives it. */
 const POP_MS = 260;
 const BUMP_MS = 200;
-/** A delivered rock's figure counts up from nothing over this long, while it pops, and is stamped as it arrives. */
+/**
+ * A delivered rock's figure counts up from nothing over this share of its hold, and never faster
+ * than this. The word over a rich haul slams down as the full amount stands.
+ */
+const COUNT_UP_SHARE = 0.6;
 const COUNT_UP_MS = 340;
-/** The word over a rich haul slams down over this long, and lands with the full amount. */
 const STAMP_MS = 150;
-const STAMP_AT_MS = COUNT_UP_MS - STAMP_MS;
 /** Steps the figure is heard counting up in. */
 const COUNT_STEPS = 7;
 /** What each crewmate earned stays over their ship this long. */
@@ -274,9 +276,14 @@ function payoutCaption(beat: Payout): string {
   return words.toUpperCase();
 }
 
-/** The share of its amount a furnace's figure shows `age` ms after it burst. */
-function countedShare(age: number): number {
-  return 1 - (1 - Math.min(1, age / COUNT_UP_MS)) ** 2;
+/** How long a furnace's figure takes to count up to `amount`. */
+function countFor(amount: number): number {
+  return Math.max(COUNT_UP_MS, rewardTier(amount).hold * COUNT_UP_SHARE);
+}
+
+/** The share of its amount a furnace's figure shows by now. */
+function countedShare(beat: Payout, now: number): number {
+  return 1 - (1 - Math.min(1, (now - beat.born) / countFor(beat.amount))) ** 2;
 }
 
 function captionPx(tier: Tier, compact: boolean): number {
@@ -466,7 +473,7 @@ export class HudFx {
 
   /** A coin for every step the figure climbs, and the stamp on the frame it shows the whole amount. */
   private voiceCount(beat: Payout, now: number): void {
-    const step = Math.floor(countedShare(now - beat.born) * COUNT_STEPS);
+    const step = Math.floor(countedShare(beat, now) * COUNT_STEPS);
     if (step <= beat.counted) {
       return;
     }
@@ -662,6 +669,7 @@ export class HudFx {
       }
       this.drawGathering(ctx, project, this.gathering, hulls, safe, big, compact, now);
       labels.reserve(p0.x, p0.y + big * 0.15, big * 3, big * 1.6);
+      labels.count(p0.x, p0.y, big * 2, big);
     }
     for (const flyer of this.flying) {
       const big = full * rewardTier(flyer.amount).size;
@@ -767,7 +775,7 @@ export class HudFx {
       this.burst(ctx, p0.x, p0.y, big * 0.8, 1 - bumpAge / BUMP_MS, ink);
     }
     // Counted out as it bursts; an installment that joins later shows at once, with its punch.
-    const counted = beat.furnace ? countedShare(age) : 1;
+    const counted = beat.furnace ? countedShare(beat, now) : 1;
     const shown = Math.max(1, Math.round(beat.amount * counted));
     this.figure(ctx, `+${formatPoints(shown)}`, p0.x, p0.y, big * (pop + bump), 1);
     if (beat.furnace) {
@@ -777,7 +785,7 @@ export class HudFx {
       const capY = p0.y + big * 0.5 + capPx * 0.75;
       drawKeylined(ctx, payoutCaption(beat), p0.x, capY, capPx, '#FFF8E1');
       ctx.globalAlpha = 1;
-      const stamp = (age - STAMP_AT_MS) / STAMP_MS;
+      const stamp = (age - countFor(beat.amount)) / STAMP_MS + 1;
       if (tier.word !== null && stamp > 0) {
         // Slammed down onto the figure from twice its size, and a flash where it lands.
         const landed = Math.min(1, stamp);

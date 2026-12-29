@@ -113,40 +113,6 @@ export function drawRescueMark(
   ctx.restore();
 }
 
-/** Where a pilot's ship was destroyed: a heavy red cross in a broken ring of their color, `size` to the ring. */
-export function drawFallenMark(
-  ctx: DrawingContext,
-  x: number,
-  y: number,
-  size: number,
-  ink: string
-): void {
-  ctx.save();
-  ctx.beginPath();
-  for (let quarter = 0; quarter < 4; quarter += 1) {
-    const from = quarter * (Math.PI / 2) + 0.28;
-    ctx.moveTo(x + Math.cos(from) * size, y + Math.sin(from) * size);
-    ctx.arc(x, y, size, from, from + Math.PI / 2 - 0.56);
-  }
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = Math.max(1.75, size * 0.16);
-  ctx.stroke();
-  const arm = size * 0.5;
-  ctx.beginPath();
-  ctx.moveTo(x - arm, y - arm);
-  ctx.lineTo(x + arm, y + arm);
-  ctx.moveTo(x + arm, y - arm);
-  ctx.lineTo(x - arm, y + arm);
-  ctx.lineCap = 'butt';
-  ctx.strokeStyle = MAP_KEYLINE;
-  ctx.lineWidth = size * 0.52;
-  ctx.stroke();
-  ctx.strokeStyle = HUD_INK.danger;
-  ctx.lineWidth = size * 0.34;
-  ctx.stroke();
-  ctx.restore();
-}
-
 /** Corners of the cut gem, clockwise from the top: a tall hexagon with a flat table. */
 const GEM = [
   [-0.55, -0.85],
@@ -269,19 +235,48 @@ export function drawSatelliteMark(ctx: DrawingContext, x: number, y: number, siz
   ctx.restore();
 }
 
-/** Remains worth nothing: two grey halves of a hull that has come apart. */
-export function drawRemainsGlyph(ctx: DrawingContext, x: number, y: number, size: number): void {
+/** A hull snapped in two along a ragged crack, its halves already apart; the nose is up. */
+const WRECK_HALVES = [
+  [
+    [-0.2, -0.95],
+    [-1, 0.7],
+    [-0.42, 0.52],
+    [-0.12, 0.12],
+    [-0.4, -0.12],
+  ],
+  [
+    [0.22, -0.68],
+    [0.04, -0.16],
+    [0.32, 0.08],
+    [0.1, 0.58],
+    [1, 0.95],
+  ],
+] as const;
+
+/**
+ * A wreck, `size` to the farther half's wing: in the pilot's color where a crewmate was just
+ * destroyed, in grey for remains worth nothing.
+ */
+export function drawHullWreck(
+  ctx: DrawingContext,
+  x: number,
+  y: number,
+  size: number,
+  ink = '#8EA0B8'
+): void {
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(x - size * 0.9, y + size * 0.7);
-  ctx.lineTo(x - size * 0.35, y - size * 0.6);
-  ctx.lineTo(x - size * 0.05, y + size * 0.4);
-  ctx.closePath();
-  ctx.moveTo(x + size * 0.15, y - size * 0.75);
-  ctx.lineTo(x + size * 0.95, y + size * 0.1);
-  ctx.lineTo(x + size * 0.25, y + size * 0.6);
-  ctx.closePath();
-  fillCut(ctx, '#8EA0B8');
+  for (const half of WRECK_HALVES) {
+    for (const [index, [hx, hy]] of half.entries()) {
+      if (index === 0) {
+        ctx.moveTo(x + hx * size, y + hy * size);
+      } else {
+        ctx.lineTo(x + hx * size, y + hy * size);
+      }
+    }
+    ctx.closePath();
+  }
+  fillCut(ctx, ink);
   ctx.restore();
 }
 

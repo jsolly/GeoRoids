@@ -1,6 +1,6 @@
 import { PALETTE } from '../../constants';
 import { hexToRgba } from '../../utils/colorUtils';
-import { formatRange, glassAlpha, HUD_INK, labelFont } from './hudStyle';
+import { drawBehind, formatRange, type Glass, HUD_INK, labelFont } from './hudStyle';
 
 /** One sweep of the radar arm takes this long. */
 const SWEEP_MS = 3200;
@@ -16,7 +16,8 @@ export function radarBezelWidth(size: number): number {
 /**
  * The radar's housing, drawn under the marks: a drop shadow, a faceted bezel ring lit from the
  * upper left with a crew-teal rim on its lower right, then the glass disc with faint range rings
- * and a crosshair.
+ * and a crosshair. The dial never goes clear, whatever passes behind it: a danger there is drawn over
+ * the glass as an outline.
  */
 export function drawRadarHousing(
   ctx: CanvasRenderingContext2D,
@@ -24,14 +25,11 @@ export function drawRadarHousing(
   cy: number,
   radius: number,
   rim: string,
-  /** 0..1 how clear the glass is for a danger or a goal behind it. */
-  clear: number
+  behind: Glass
 ): void {
   const bezel = radarBezelWidth(radius * 2);
   const outer = radius + bezel;
   ctx.save();
-  const presence = ctx.globalAlpha;
-  ctx.globalAlpha = presence * glassAlpha(clear);
   ctx.beginPath();
   ctx.arc(cx + 3, cy + 4, outer, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(0, 0, 6, 0.45)';
@@ -54,7 +52,6 @@ export function drawRadarHousing(
     ctx.fill();
   }
   // Rim light on the lower-right arc, in the pilot's crew color.
-  ctx.globalAlpha = presence;
   ctx.beginPath();
   ctx.arc(cx, cy, outer - 0.75, -0.15 * Math.PI, 0.75 * Math.PI);
   ctx.strokeStyle = hexToRgba(rim, 0.75);
@@ -92,11 +89,12 @@ export function drawRadarHousing(
   glass.addColorStop(0, '#16304B');
   glass.addColorStop(0.55, '#0C1A2E');
   glass.addColorStop(1, PALETTE.BG);
-  ctx.globalAlpha = presence * glassAlpha(clear);
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.fillStyle = glass;
   ctx.fill();
+  ctx.clip();
+  drawBehind(ctx, behind);
   ctx.restore();
 }
 

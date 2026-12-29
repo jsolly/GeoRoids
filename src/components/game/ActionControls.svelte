@@ -85,11 +85,22 @@
     }
   }
   /**
-   * A browser makes no click of a tap while another finger is down, and in flight one usually is:
-   * it steers. So the hangar pad opens as its own finger lifts, and swallows the click a lone tap
-   * would send after it, which would land on the hangar.
+   * The phone's tool pad does what it says: what the tool does for now, such as letting go of the rock
+   * on the cable, or with nothing in hand the switch to the next tool.
    */
-  function tapHangar(event: TouchEvent & { currentTarget: HTMLElement }): void {
+  function pressToolPad(): void {
+    if (view.ability.contextual) {
+      ability?.click();
+    } else {
+      cycleTool();
+    }
+  }
+  /**
+   * A browser makes no click of a tap while another finger is down, and in flight one usually is:
+   * it steers. So these pads act as their own finger lifts, and swallow the click a lone tap would
+   * send after it, which over the hangar's pad would land on the hangar.
+   */
+  function tapPad(event: TouchEvent & { currentTarget: HTMLElement }, act: () => void): void {
     event.preventDefault();
     const pad = event.currentTarget.getBoundingClientRect();
     const over = Array.from(event.changedTouches).some(
@@ -97,7 +108,7 @@
         x >= pad.left && x <= pad.right && y >= pad.top && y <= pad.bottom
     );
     if (over && !view.ability.unavailable) {
-      onhangar();
+      act();
     }
   }
 </script>
@@ -180,8 +191,7 @@
       <LockStateIcon aria-hidden="true" /><span class="pad-label">Lock</span>{@render key('Shift')}
     </Button>
     {#if view.touchMode && equipped}
-      {@const pad = TOOL_PADS[equipped.id]}
-      <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this pad shows the tool and its charge, and a tap switches to the next owned one. -->
+      <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this pad shows the tool and its charge, and a tap switches to the next owned one. While the tool has something in hand it says what comes next, as the desktop key does, and does it. -->
       <Button
         id="equipment-chip"
         variant="outline"
@@ -194,15 +204,21 @@
           },
         ]}
         style={`--action-energy: ${view.ability.energy}`}
-        onclick={cycleTool}
-        disabled={view.ability.unavailable || nextTool === null}
-        aria-label={nextTool
-          ? `Equipment: ${equipped.name}. Tap to switch to ${nextTool.name}.`
-          : `Equipment: ${equipped.name}.`}
+        onclick={pressToolPad}
+        ontouchend={(event) => tapPad(event, pressToolPad)}
+        disabled={view.ability.unavailable || !(view.ability.contextual || nextTool)}
+        aria-label={view.ability.contextual
+          ? view.ability.name
+          : nextTool
+            ? `Equipment: ${equipped.name}. Tap to switch to ${nextTool.name}.`
+            : `Equipment: ${equipped.name}.`}
       >
-        <pad.icon aria-hidden="true" />
+        <AbilityIcon aria-hidden="true" />
         <span class="pad-label">
-          {pad.label}{#if nextTool}<ChevronsRightIcon class="pad-cycle" aria-hidden="true" />{/if}
+          {abilityWord}{#if nextTool && !view.ability.contextual}<ChevronsRightIcon
+              class="pad-cycle"
+              aria-hidden="true"
+            />{/if}
         </span>
         <span class="pad-charge" aria-hidden="true"></span>
       </Button>
@@ -212,7 +228,7 @@
       variant="outline"
       class={['hud-slab hangar-key', { 'is-idle': view.ability.unavailable }]}
       onclick={onhangar}
-      ontouchend={view.touchMode ? tapHangar : undefined}
+      ontouchend={view.touchMode ? (event) => tapPad(event, onhangar) : undefined}
       disabled={view.ability.unavailable}
       aria-label={view.touchMode ? `Hangar. Flying with ${view.fitted}.` : 'Hangar'}
       aria-keyshortcuts={view.touchMode ? undefined : 'H'}
@@ -294,9 +310,37 @@
     height: calc(58 * var(--unit));
     padding: 0 calc(10 * var(--unit)) calc(4 * var(--unit)) calc(12 * var(--unit));
   }
-  /* A danger or a goal is behind the keys: their glass clears, what is on it stays. */
+  /*
+   * A danger, a goal or a crewmate is behind the keys: their glass goes to half strength, and the
+   * picture and the word on each keep a dark ground of their own, cut close to them as the canvas
+   * panels cut theirs (`writeOn`). No blur: see the lit key below.
+   */
   .action-dock.is-seen-through > :global(button) {
-    background: rgb(6 10 22 / 22%);
+    --ground: rgb(4 8 20 / 94%);
+    background: rgb(6 10 22 / 50%);
+  }
+  .action-dock.is-seen-through > :global(button > svg) {
+    border-radius: 50%;
+    background: var(--ground);
+    box-shadow: 0 0 0 3px var(--ground);
+  }
+  .action-dock.is-seen-through .pad-label {
+    text-shadow:
+      0 -1.5px var(--ground),
+      0 1.5px var(--ground),
+      -1.5px 0 var(--ground),
+      1.5px 0 var(--ground),
+      0 -3px var(--ground),
+      2.1px -2.1px var(--ground),
+      3px 0 var(--ground),
+      2.1px 2.1px var(--ground),
+      0 3px var(--ground),
+      -2.1px 2.1px var(--ground),
+      -3px 0 var(--ground),
+      -2.1px -2.1px var(--ground);
+  }
+  .action-dock.is-seen-through .dock-kbd {
+    background: var(--ground);
   }
   /* Refits happen between flights, so the hangar takes the far corner over the brake. */
   .action-dock > :global(button.hangar-key) {

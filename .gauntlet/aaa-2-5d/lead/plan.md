@@ -1409,3 +1409,151 @@ them. Two losses are against our own mockup, one against CYGNI's explosion. The 
 7. **Ice on bright ground:** a darker outer edge and near-white key rim. The floor's round 10 is
    darker (402734d8): merge `gauntlet/aaa-2-5d-p1-floor` into a throwaway to judge there.
 8. **Freezes:** the rocks' line in "Freezes handed to each piece" above.
+
+## The floor after its round 10 (2026-12-25)
+
+12 of 12 again, 8.0 (8.5 before, by a different judge who flew the real belt). The bend, the lock, the dimming,
+the danger red and Town Square are praised. The ground is right when empty and too loud when full.
+Look at `lead-look/f10/leg.jpg` in the lead's scratchpad: the left half is zebra stripes as bright as
+the rocks. **Judge yourself in the real belt with three pilots and ten or more rocks in view.**
+
+1. **Three steps of brightness, always.** Peak of an ordinary line or lit band: 55 to 60% of the peak of the
+   rocks and hulls on screen. Near-white belongs only to the locked rail and the line under each ship.
+   - Where contours bunch, fade every second and third minor line and compress the contrast between
+     bands, so a steep slope reads as one shaded slope and not as stripes. Zoomed out, more of them go.
+   - Keep the depth: this is about the *lines and lit bands in crowds*. Do not darken the fill again,
+     and keep one lit form and one deep basin in each frame. Overall figures stay at round 10's.
+   - *Check:* in the belt frame, 99th percentile of the ground under 140 of 255 with rocks near 220.
+2. **Rocks and ships press the ground down.** A wider, softer contact shade that also dims the lines
+   round their outline, twice as strong behind ice. Same rule as the ships' pool: no visible edge, and
+   take the darker where two meet.
+3. **The release pays off.** The line whips back like a plucked string, a flare leaves the nose and the
+   ground recoils once behind the ship: about two thirds of the lock's strength, never more.
+4. **The rail behind the ship is one smooth curve.** It kinks like a coarse polyline, worst on a phone.
+5. **Speed without a lock:** the wake's streamlines grow with speed, so slow and fast differ.
+6. **Faults:** teal rail light lands on Town Square's panels as hard patches: hide it under the deck. Soft
+   black smudges on plateaus look like burns: give them a lit rim, or delete them. At critical hull
+   the red edge flattens the outer ground: agree with the HUD's owner, and tint only the outer tenth.
+7. **Close up the ground is thin.** Sparse, quiet detail that shows only where a ship's or furnace's light
+   passes over it. If it is visible in unlit ground, it is too strong.
+8. **Say why a lock is refused.** Light the line that would be caught, faintly, before the press. On a
+   refusal that line flickers once in red. (The rule itself does not change here.)
+
+**For the gameplay wave, not this piece:** eight of nine rides in the belt ended within 1.1 to 2.6 s, mostly
+by hitting a rock, and a lock took up to seven tries. The signature move has to pay: a riding ship
+shoulders small rocks aside, the ride takes the clearer direction, and the warning comes earlier.
+
+## Sound after its round 12 (2026-12-25)
+
+Round 12 won 7 of 11 and scored 7 (10 and 7.5 before). The hull blow, the smash, the launch, the
+delivery and the crew's mining win outright: **keep their sounds**. All four losses (cruise, tow on both
+sizes, the phone's mining run) have one cause: a reference with a beat beat a pad. It is the fourth
+round that names the score, so change how it is made, not its levels.
+
+1. **A real rhythm section, in code, from recorded drums.** Synthesised kicks and hats have not carried it.
+   Take single CC0 or CC-BY hits (Freesound, or ElevenLabs within the cap): two kicks, two snares or
+   claps, closed and open hats, a shaker, toms, a crash, and at most one bass note. The *score* stays
+   in code (John's ruling): `score.ts` places every hit, with velocity and small timing changes. Log
+   source, licence and spend. The build must still give the same bytes on every machine.
+   - 120 BPM as now. Kick 90 to 150 Hz with a 2 to 4 kHz click; sixteenth hats; a moving bass line at
+     150 to 600 Hz that a phone speaker plays; 20 to 60 Hz pads down 4 to 6 dB.
+   - `explore`: a light groove that you can tap to, not half-time pads. `work`: the full kit from the
+     first hit, a layer more with each break in a chain. Tow: heavy half-time drums that tighten as the
+     furnace nears (the strain step-back takes the pads and lead, no longer the kit). `danger` keeps its drive.
+   - *Limits:* total loudness of each section stays as it is; it gets its room from the pads. Every
+     section keeps one breather of 8 bars without a kit in each pass, so ten minutes do not tire.
+     Hits, breaks and the hull blow stay at least as far above the bed as in round 12.
+   - *Check:* high-band pulse at least 0.6 in cruise, mining and tow (now 0.28 to 0.38; the references have
+     0.58 to 0.74), five or more onsets a second in action, measured on a natural session.
+2. **A ladder of impacts.** Ordinary break, hull blow and smash all sit at -5 to -7 dB for 300 to 500 ms.
+   Ordinary breaks come down 4 dB and shorter; the ceiling is for the smash and the colossal rocks. Each
+   big hit has a 10 to 30 ms front 4 to 6 dB over its body, then falls: no 500 ms slab.
+3. **Ice and crystal breaks** stand +12 dB or more over the bed, as metal does: a glassy 3 to 10 kHz burst, a
+   pitched ring, a low thump.
+4. **The hole before a hit** is 150 to 250 ms, only for smashes, colossal breaks and blows that will cost
+   hull, and closes softly if the predicted contact misses. Wingmen are silent inside it.
+5. **Wingmen** fall back with distance and vary their pattern: no metronome under your tow.
+6. **Phone:** harmonics at 300 to 900 Hz on bass, engine and strain. Master true peak at most -1.5 dB (the phone's
+   smash reads +0.7). Debris and tails open to the sides in big hits.
+
+Out of scope: new mechanics. If time is short, 1 and 2 decide the round.
+
+## Ships after their round 13 (2026-12-25)
+
+5 wins and a tie of 12, wow 7: all four clips won, one of eight stills won, one tied. The big shapes
+are right now: canopy, body, wings or booms and engines read at a glance. **Keep the play models,
+their masses, the roll, the wingtip threads and the crew rim.** What is missing is the second tier.
+Open `harness-out/ships-r14/lead-zoom.jpg`: our Hauler and Scout beside the mockup's two haulers, at
+the same size and enlarged the same way. Three differences explain the word "plastic".
+
+1. **The paint is too bright and too even.** Our teal is near full strength and one tone across a
+   plane; the mockup's is a middle tone, darker at the edges, with one soft highlight.
+   - Take the crew paint down to a middle value, and keep the hue. The brightest things on a ship are
+     its canopy, a tight highlight and its engines, in that order at rest and engines first at thrust.
+   - Each big plane carries a soft gradient, a slightly lighter worn edge and a darker seam round it.
+   - *Limit:* inside one plane the tones stay within about 20% of each other. The blur sheet must
+     still beat the mockup's contrast figure (.140), so masses never dissolve again.
+2. **The gaps are black holes.** Between our blocks you see nothing; in the mockup you see machinery.
+   Fill every gap with dark metal that takes light: pipes, ribs and brackets with a cool top edge.
+   Nothing between two blocks of one hull is darker than the floor's pool.
+3. **No middle scale.** Add it as marks 2 to 4 px wide at play size, and let the count be the limit:
+   for each ship at most eight dark panel seams, four vents or hatches, four small yellow or cream
+   dabs and two pipe runs. Put them on the body and wings or booms, none on the canopy.
+4. **Four materials that answer light differently:** painted plate (soft, broad highlight), bare metal
+   (tight, bright; nozzles, pipes, claw), dark machinery (thin cool edge only) and glass (one hard
+   glint that slides with the roll). Cream and orange parts are paint too: tone them down with it.
+5. **Measure both tiers.** Beside the blur figure report the fine figure: the contrast that the blur
+   removes, for both ships and the mockup, on the same crops. Land within 15% of the mockup's, and
+   not above it: rounds 9 to 12 failed by having more than the eye can use.
+   Points 6 to 9 are smaller, from the live flight and clips.
+6. **Contour lock and high speed:** fat white and lavender blades bury the plume. Find what draws them
+   (wake, streak or floor crest) before changing anything. Crew tint, thinner, at most half the
+   brightness of the engine core, and none ahead of the hull.
+7. **Grounding:** keep the dark pool, and lay two things on it: a soft hull shadow that shifts with the
+   roll, and a crew-colored engine glow on the floor behind the nozzles that rises with thrust. The
+   glow must be seen in a straight cruise.
+8. **Muzzle:** flash at the visible barrels and light the hull beside them. The bolt keeps the path the
+   server gives it. If the two do not meet, move the drawn barrels, not the shot.
+9. **Small motion:** nozzles lean into the turn, the claw lags a little, and the Hauler rolls in and
+   settles more slowly than the Scout. Drawing only: no change to how a ship flies.
+
+Not yours: engine sound (the sound piece has it), the floor's own light and the title's landing.
+Judge stills at 100% size on the phone, next to the gold rock. The ship should look the dearer thing.
+
+## Rocks after their round 11 (2026-12-29)
+
+7 of 12, wow 7.5 (7.9 before). The bodies, the hits, the ice break and both hit clips win: **leave them.**
+Three of the five losses are fire, sparks and crystal; one is the whole field at play size. Fire has
+now lost in three rounds, with more puffs each time. Open `harness-out/rocks-r12/lead-fire.jpg`: CYGNI
+shows one body of fire that boils and cools into smoke; ours is a carpet of equal blobs with loose
+puffs round it. More tuning of the puffs will not close that. **Change the method.**
+
+1. **Simulated fire, played back.** Make the metal and rubble blast the way big games do:
+   - Simulate two or three fireballs offline, seen from straight above (headless Blender smoke and fire,
+     or a small solver of your own in Python). Put the script beside the other asset scripts.
+   - Render each to a sheet of frames that holds *data, not color*: heat, thickness, and light from the
+     top left. The shader colors it: white for the first 3 to 5 frames, then yellow, deep red, charcoal.
+     It cools from the outside in, the top left is lit, the underside is dark.
+   - Blend between frames so about 32 to 48 frames give a smooth 1.6 to 2.2 s. Turn and mirror each
+     blast, so no two look alike. Smoke outlasts flame by about a second and drifts with the slabs.
+   - The slabs of the parent rock tumble **over** it, as now. That part already wins.
+   - *Limits:* at most 400 KB for all sheets together, one drawing call, the Canvas twin plays the same
+     sheets, and the sheet is on the graphics card before the title goes, so the first break never
+     freezes. Delete the old fire puffs from these breaks in the same change. Dust may keep its own.
+   - *Fallback:* if the first sheet does not beat today's fire side by side within the first third of the
+     round, stop and tell the lead in the report, with both pictures.
+2. **The blast lights the scene:** moving orange light on the slabs, neighbors, ships and floor, inside the
+   cap of 8 lights, that fades with the flame. Never white over the pilot's ship for over 0.1 s.
+3. **An ordinary gold rock gets a real break too:** the same sheet, smaller and shorter (about 0.8 s).
+4. **Sparks:** a fan of equal white lines today. Vary length, width and brightness, start white and cool
+   to the mineral's color, bend with drag. At most 24 for a hit.
+5. **Crystal:** the weakest mineral, "folded plastic". Light at the foot of the spires, a dark core, white
+   tip glints that travel as it turns, a stronger rim. A crack in crystal glows, or a spire breaks off.
+6. **Play size, 30 to 60 px on desktop:** gold and rubble turn to crumpled foil. Below 60 px use fewer and
+   larger planes: one lit, one middle, one dark; fine creases only on big rocks. Blur gold by 3 px in grey:
+   the three planes must still be there. Soften gold's glints that break into steps.
+7. **Damage on ordinary gold:** by half health a chunk is gone from the outline. A pilot can tell 70% from
+   20% with the bar hidden, at play size. The lead saw the same fault.
+8. **Ore pieces** wear a dark ring and pale outline like a sticker. Use the rocks' own rim and a soft glow.
+
+Not yours: text piling up on the ship and panels over rocks (the HUD), bright contour bands (the floor).

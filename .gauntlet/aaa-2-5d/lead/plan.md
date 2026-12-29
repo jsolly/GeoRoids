@@ -1727,7 +1727,7 @@ Not yours: engine sound under the music (the sound piece has it).
 
 ## Contour rides after the first build (2026-12-29)
 
-Shouldering, the clearer way, the warning and the held press work (c20dbb90, in review). The median
+Shouldering, the clearer way, the warning and the held press work (c20dbb90, approved). The median
 unsteered ride in the belt went from 0.99 s to 1.68 s; the target was 5 s. The builder measured why:
 about 96 rocks lie within 1000 px, and no choice of line gets past 2.8 s. Thinning the rocks along the
 lines was offered. **Not chosen:** rocks drift, so clear lanes do not last, and the belt gets poorer for miners.
@@ -1749,6 +1749,20 @@ lines was offered. **Not chosen:** rocks drift, so clear lanes do not last, and 
    slows the ride smoothly to a crawl and the ship stays locked; letting go builds the speed up again. A tap
    on S still reverses. Sparks and sound belong to the floor and sound pieces.
 7. **A Scout's shouldered blow** costs 25 to 50 of 100 hull: halve it, for both kits.
+
+Added after the first review, which played 60 live rides and approved the build:
+
+1. **No ride that is dead at birth.** Half the unsteered belt rides ended in about half a second on a heavy
+   rock already at the hull. A press whose best ride, pushes counted, would last under about 1 s takes the
+   next clearer way in reach, and with none it is refused and says why.
+2. **Backwards needs a real gain.** With the nose square to the line, 0.25 s of extra ride is enough to send
+   a ship backwards today. Ask at least 1.5 s more for a turn of over 90 degrees; keep 0.25 s otherwise.
+   Give the number a scenario that fails without it.
+3. **Some shouldered rocks live.** Nearly all shatter now, so the rock flying off is never seen. A rock
+   the hull barely outweighs should usually survive and tumble clear.
+4. **A crewmate coming the other way** on the same line turns it red as a heavy rock does.
+5. **No dead rock at the rider's nose.** At 150 to 300 ms the page bumps a rock it already broke for up to
+   30 frames. Stop it. A Hauler can also push one rock along the rail for 2 s: let it slide off within 0.5 s.
 
 *Target on the same 190 rides:* median at least 5 s for both kits, half as many rides under 1 s, and still at
 least a third of rides ended by a heavy rock within 20 s. The frame rule holds: only rocks near a
@@ -1794,3 +1808,79 @@ Three things stand between this and a pass. **First merge `gauntlet/aaa-2-5d`.**
 
 *Check:* step through the first hit on the colossal ice frame by frame, and the two fire clips side by side.
 Timing on a Mac with three pilots and many breaks at once is being done by the join.
+
+## The title after its round 11 (2026-12-29)
+
+Wow 8 (was 7.6); won 10 of 12. Every still but the cockpit won, and the arrival won. The two losses are the
+**pilot** and the **ignition clip**, both to CYGNI. The ship, the pads, the picker and the logo are done:
+leave them alone apart from the small list at the end.
+
+1. **Let us see the engine light. This is the round.** Today the cut lands on bells at full burn and the first
+   frame is the peak. In order, on the same cut:
+   - 0 to 0.25 s: dark bells, in the silence the sound already leaves. Hull lit only by the deck and forge.
+   - 0.25 s: a coal-red glow catches deep in the main bell; the side bells follow a tenth later.
+   - about 0.4 s: it snaps white-hot. Light floods hull, deck and partner; the existing sound hit lands here.
+   - then a fat, turbulent plume, at least the bell's own width, slams the pad and rolls smoke out past the lens.
+   - The camera takes one hard shove. From here the ship **shrinks every frame**: no hover, no hang.
+   *Limits:* white fills at most a sixth of the frame; teal stays teal away from the bells; the whole launch
+   grows by at most 0.3 s. The Hauler and the phone get the same beats.
+2. **A person in the cockpit.** Round 10's painted faces read as dolls and round 11's mirror reads as blank.
+   Go between them: a smoked visor with the panel's reflection on its lower half, and behind the upper half a
+   modelled brow, nose and eyes, mostly in shade, lit from below by the panel. One clear act drives the cut:
+   the hand shoves the throttle and **that** lights the engine. *Limit:* if the face looks like a doll at
+   1600 px wide, keep the mirror, turn the head farther and let the act carry it. Show which you chose and why.
+3. **The cloud must feel like the fastest part.** Three layers of bank with lit edges; wisps that streak past
+   the lens in front of the ship; the engine lights the cloud from inside; a rock whips past the lens once,
+   blurred. The sound piece has been asked for a wind bed with a rising line there.
+4. **Touch down as the same ship.** Between 8.15 and 8.6 s the worn, lit hull fades to a paler, flatter one. The
+   ships' round 15 (fedbe8a3) gives play a sculpted, worn hull: merge it, then match light side, value and size
+   on the swap frame, and hide the swap inside the landing flash.
+5. **The dust becomes a black hole.** At 8.8 s a soft black disc covers the floor round the ship. Find what draws
+   it (dust, contact shade or the floor's own dimming) and fix the cause: dust is lit, thins out, and is never
+   darker than the ground under it.
+6. **Small list:** no empty beat in a ship swap, a visible thud on the pad, the arriving ship clear of the
+   "Drag to turn" chip; on phones the partner stands smaller and farther back, and the dark box behind the
+   tagline goes; the Hauler's connector boxes get a second level of detail and some bounce light.
+7. **Reduced motion:** with the system setting on, "Launching..." sat dimmed for over 5 s with ghosted cards.
+   The machine was crowded, so measure it alone first. If it is ours, enter play at once.
+
+*Not yours:* the title-start branch (f19bb860, in review) changes when the stage and cards are built. If it is
+approved before you finish, merge it by the notes in its report; its launch waits up to 4 s for the stage.
+
+Keep: 29 bytes over 3 MiB of meshes is the ceiling. Make room before you add the face.
+
+## Sound after its round 13 (2026-12-29)
+
+Wow 7.8 (was 7); won 7, tied 1, lost 1 of 9. The recorded kit, the impact ladder, the hull blow, the smash and
+the delivery work: **keep them**. The loss is the tow; the tie is the cruise.
+
+1. **The cable's creak steals the show. This decides the round.** It fires as a ratchet of about 28 clicks a
+   second, pinned at -3 dB peak for 0.75 s and cut dead, within 0 to 3 dB of the smash.
+   - The creak stack comes down 8 to 10 dB; its clicks are soft enough never to touch the limiter; it lets go
+     over 150 to 250 ms.
+   - Level and pitch follow the cable's real strain: a straight, steady tow only murmurs.
+   - Thin strain, drag and engine beds below 200 Hz while towing, so that kick and bass lead.
+   - **The top 6 dB belong to smash, break, hull blow and delivery.** Assert this in the simulator for every sound.
+2. **A tune to hum.** Cruise ties because nothing leads. Write one GeoRoids theme of 4 to 8 notes and use it in the
+   title (whole), in cruise (sparse, on a lead voice at 600 Hz to 3 kHz), in work (cut up, on the beat) and
+   for the homecoming (whole, warm). Two other phrases for each state, so a loop comes back after 50 s or
+   more, not 18. *Limits:* it rests at least half the time in cruise; it steps back 4 dB for any hit; no
+   section gets louder. A little more air above 4 kHz in cruise (5% of the energy now; aim at 8 to 12%).
+3. **Three missing moments,** asked for by the pieces that draw them:
+   - *Launch cloud:* a wind and engine bed with a rising line from about 1.4 s after ignition to the
+     landing at about 3.0 s, at -14 to -16 dB, swelling into the landing. It sags to -23 dB today. The title's
+     round 12 moves the ignition's white flash about 0.4 s after the cut: key the hit to its cue, not a time.
+   - *Letting go of a contour line:* a bright crack with a tail on the release frame. Almost nothing for a ride
+     under 0.5 s, full from 3.5 s.
+   - *Thrust:* you can hardly hear it go on and off. Each hull has its own engine voice, and the score's low end
+     dips 3 dB for 200 ms as thrust starts.
+4. **Every big hit slides from 200 to 40 Hz.** Give three of them a low end of their own: the cable latch a
+   short dry clamp, the hull blow a flat plate thud, the delivery a swallow that rises. Smash and break keep
+   the slide. Aim: under 0.5 alike in the first half second (0.7 now).
+5. **The hush** ran 0.4 s in a live hull blow and read as a dropout. At most 150 ms for a hull blow and 200 ms for a
+   smash; a filtered tail of the score stays under it; none for a knock of 25 hull or less.
+6. **Smash:** a dry crack on the first frame, boom and sub on the burst frame. Picture and sound peak together.
+7. **A crew at work** should sound like more than one ship: distant, panned weight from wingmen's breaks. *Limit:* at
+   least 8 dB under your own.
+
+If time is short, 1, 2 and 3 decide the round. Merge the lead branch first.

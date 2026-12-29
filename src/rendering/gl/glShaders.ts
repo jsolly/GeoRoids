@@ -911,6 +911,8 @@ vec4 smoothed(vec2 uv, vec4 middle) {
   return (texture(u_scene, uv + way * 0.1667) + texture(u_scene, uv - way * 0.1667)) * 0.3
     + (texture(u_scene, uv + way * 0.5) + texture(u_scene, uv - way * 0.5)) * 0.2;
 }
+// Too little light to show the stones and layers that only light brings out.
+bool faint(vec3 light) { return max(light.r, max(light.g, light.b)) <= 0.004; }
 void main() {
   vec2 seen = sceneUv(v_uv * u_sceneRect.xy);
   vec4 scene = texture(u_scene, seen);
@@ -921,12 +923,13 @@ void main() {
   if (scene.a < 0.999) {
     vec3 lit = vec3(0.0);
     vec3 unshaded = floorColor;
-    float strata = 0.0;
+    vec2 ground = world;
+    vec4 relief = vec4(0.0);
     Terrace at = Terrace(vec2(0.0), 1e6, 1e6, 0.0, u_dustScale.x);
     if (u_floorMap.w > 0.0) {
       Swell swell = swellAt(v_uv);
-      vec2 ground = groundUnder(swell, world, v_uv, u_world.zw);
-      vec4 relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
+      ground = groundUnder(swell, world, v_uv, u_world.zw);
+      relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
       n = swellNormal(swell, reliefSampleNormal(relief));
       floorColor = shadeRelief(relief, ground, v_clouds, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, ground, u_sheenDrift);
       float glare = max(0.0, max(floorColor.r, max(floorColor.g, floorColor.b)) - ${glslFloat(CONTOUR_LOCK_LOOK.hush.from)});
@@ -936,10 +939,9 @@ void main() {
       floorColor /= 1.0 + glare * u_hush * ${glslFloat(CONTOUR_LOCK_LOOK.hush.press)};
       at = terraceRound(relief.x, relief.yz, u_dustScale.x);
       lit = surgeGround(swell, u_floor, u_floorMap, relief, ground, n, at, floorColor);
-      if (max(lit.r, max(lit.g, lit.b)) > 0.004) {
+      if (!faint(lit)) {
         lit *= 1.0 + litGravel(ground, swell.low, u_dustScale.x) * ${glslFloat(LIT_DETAIL.gain)};
       }
-      strata = litStrata(relief, ground, u_dustScale.x);
       unshaded = floorColor;
     }
     vec3 dust = starDust(world, u_world.xy, u_dustScale.x, u_dustScale.y);
@@ -948,11 +950,16 @@ void main() {
       float shade;
       vec2 from;
       vec3 pools = groundLight(v_near, world, n, at, floorColor, shade, from);
-      lit += pools * (1.0 + litGravel(world, from, u_dustScale.x) * ${glslFloat(LIT_DETAIL.gain)});
+      if (!faint(pools)) {
+        pools *= 1.0 + litGravel(world, from, u_dustScale.x) * ${glslFloat(LIT_DETAIL.gain)};
+      }
+      lit += pools;
       floorColor *= 1.0 - shade;
       lit *= 1.0 - ${glslFloat(FLOOR_LIGHT.litShade)} * shade;
     }
-    lit *= 1.0 + strata;
+    if (u_floorMap.w > 0.0 && !faint(lit)) {
+      lit *= 1.0 + litStrata(relief, ground, u_dustScale.x);
+    }
     floorColor = groundUnderCeiling(litGround(lit, unshaded, floorColor, at)) + dust;
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;

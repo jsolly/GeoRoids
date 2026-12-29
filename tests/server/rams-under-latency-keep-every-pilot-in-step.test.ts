@@ -829,6 +829,58 @@ test('Two crewmates see a rammed rock glide off as soon as word of the ram can r
   }
 });
 
+test('A pilot whose machine paints three times a second never sees the rock they shove fly off faster than the shove sends it', async () => {
+  const world = await testWorld({
+    seed: 47,
+    scene: {
+      pilots: [{ name: 'Vega', kit: 'hauler', at: FIELD }],
+      rocks: [
+        {
+          id: 'boulder',
+          material: 'metal',
+          size: 30,
+          at: { x: FIELD.x + 150 + hullRadiusForKit('hauler') + 30, y: FIELD.y + 6 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const pilot = world.pilot('Vega');
+  const client = new PredictingClient(pilot, await pilot.frame(), ONE_WAY_FRAMES);
+  const drawn = new DrawnRock(client, 'boulder');
+  // The page sends its poses twenty at a time, so the server reads each shove up to twenty ticks
+  // after it was flown, and every frame it sends is behind some the page has flown since.
+  const PAINT_FRAMES = 20;
+  const SHOVE_FRAMES = 20;
+  let rammed = 0;
+  let sent = 0;
+  await flyTogether(
+    world,
+    [client],
+    330,
+    (_, frame) => {
+      if (frame === 60) {
+        client.labour(PAINT_FRAMES, PAINT_FRAMES);
+      }
+      if (frame < 60) {
+        return hold;
+      }
+      return rammed === 0 || frame < rammed + SHOVE_FRAMES ? thrustX(1) : closeTo(FIELD);
+    },
+    (frame) => {
+      drawn.record(frame);
+      rammed ||= client.diagnostics.report().localContacts > 0 ? frame : 0;
+      const { x, y } = rockIn(latestFrame(pilot), 'boulder').velocity;
+      sent = Math.max(sent, Math.hypot(x, y));
+    }
+  );
+  // The shove sends the rock off at over a pixel a tick, and it is drawn going no faster than
+  // that: a rock shoved twice over for one shove is drawn half a pixel a tick faster.
+  expect(sent).toBeGreaterThan(1);
+  expect(drawn.fastest() - sent).toBeLessThan(0.05);
+  expect(client.epochs.size).toBe(1);
+});
+
 test('A crewmate never sees a rock leap further than a second of its flight, though the network held word of its bounce off another ship for three', async () => {
   const world = await testWorld({
     seed: 61,

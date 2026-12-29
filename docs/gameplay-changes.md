@@ -82,7 +82,11 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   heard of eases back once it hears. A blow whose pose reached the server late moves
   its rock by all it has carried it since, so two rows can stand tens of px apart; a
   rock drawn from them eases that over too, at most 4 px a frame
-  (`RockMotion.easeLeap`). The server never stops sending to a pilot for being far
+  (`RockMotion.easeLeap`). The ramming pilot's own page carries each row through the
+  poses the server had yet to read, and meets each with the rock on the course it had
+  on that pose's tick: the server turns a rock on the tick the blow was flown, so the
+  page takes the old course to end where the two cross, not at the row that told of
+  it (`RockMotion.noteCourse`). The server never stops sending to a pilot for being far
   away: a pause in the snapshots is a pause in the news of every blow
   ([the send window](protocol/snapshot-v4.md)). A rock that starts or stops being predicted keeps
   the tick it was drawn at and runs onto its new timeline within about 150 ms

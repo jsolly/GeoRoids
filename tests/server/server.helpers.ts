@@ -2312,6 +2312,11 @@ export class DrawnRock {
     return moved.frame;
   }
 
+  /** The fastest the browser ever drew the rock flying, in px a tick. */
+  fastest(): number {
+    return Math.max(...this.poses.map(({ speed }) => speed));
+  }
+
   /** The furthest the drawn rock ever moved in one frame past what its own speed explains. */
   furthestLeap(): number {
     return Math.max(

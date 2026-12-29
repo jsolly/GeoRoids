@@ -636,14 +636,19 @@ export class RockMotion {
     const foreseen = this.unstruck;
     copyDrift(foreseen, track.server);
     driftRock(foreseen, tick - serverTick);
-    const { position, velocity } = foreseen;
-    if (
-      Math.hypot(position.x - row.position.x, position.y - row.position.y) > TURNED_PX ||
-      Math.hypot(velocity.x - row.velocity.x, velocity.y - row.velocity.y) > TURNED_SPEED
-    ) {
+    const dx = row.position.x - foreseen.position.x;
+    const dy = row.position.y - foreseen.position.y;
+    const dvx = row.velocity.x - foreseen.velocity.x;
+    const dvy = row.velocity.y - foreseen.velocity.y;
+    const turned = Math.hypot(dvx, dvy);
+    if (Math.hypot(dx, dy) > TURNED_PX || turned > TURNED_SPEED) {
       const body = restingRock();
       copyDrift(body, track.server);
-      pasts.push({ body, at: serverTick, left: tick });
+      // The server turns a rock on the tick the ramming hull flew, however late it reads the pose.
+      // The two courses cross there, and it is the new one a pose flown since met.
+      const ago = turned > TURNED_SPEED ? Math.round((dx * dvx + dy * dvy) / turned ** 2) : 0;
+      const left = tick - Math.max(0, Math.min(LINK_HOLD_TICKS, ago));
+      pasts.push({ body, at: serverTick, left });
     }
   }
 

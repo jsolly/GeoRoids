@@ -99,10 +99,10 @@ export function resetWorldScene(): void {
 /** The line the floor lights for the pilot: ridden, in reach (`target`), or the nearest one. */
 function lineInFocus(ship: Ship, target: ContourLockState | null): SceneInputs['contourFocus'] {
   if (ship.contourLock) {
-    return { height: ship.contourLock.height, hold: 'locked' };
+    return { ...ship.contourLock, hold: 'locked' };
   }
   if (target) {
-    return { height: target.height, hold: 'catch' };
+    return { ...target, hold: 'catch' };
   }
   const near = ship.nearestContour();
   return near && { height: near.height, hold: 'near' };

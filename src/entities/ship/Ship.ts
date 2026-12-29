@@ -4,6 +4,7 @@ import {
   acceleratedContourVelocity,
   CONTOUR_LOCK,
   canReachContour,
+  contourLockSpeed,
   contourLockVelocity,
   contourRailVelocity,
 } from '../../../shared/contourLock';
@@ -57,13 +58,8 @@ import type { Laser } from '../laser/Laser';
 import { createLaser } from '../laser/laserUtils';
 import { advanceCruiseVelocity } from './cruiseMotion';
 import { getHarpoonField, syncHarpoonFieldFromPlay } from './harpoonField';
-import type { ShipCombatNetwork } from './shipCombatNetwork';
-import {
-  applyShipSpawnProtection,
-  applyThrustOrFriction,
-  calculateHealthAfterDamage,
-  tickShipImpactFlash,
-} from './shipUtils';
+import type { RideEnd, ShipCombatNetwork } from './shipCombatNetwork';
+import { applyShipSpawnProtection, applyThrustOrFriction, tickShipImpactFlash } from './shipUtils';
 
 /** How far off (world units) the nearest line is still shown to a pilot who cannot catch one. */
 const CONTOUR_NEAR = CONTOUR_LOCK.captureRadius * 3;
@@ -163,6 +159,9 @@ class Ship {
   set contourLock(state: ContourLockState | null) {
     const wasLocked = this.contourLockState !== null;
     this.contourLockState = state;
+    if (state === null) {
+      this.shoulderedTo = null;
+    }
     // Predicted input and authoritative reconciliation share this transition.
     // Changing rails stays locked; repeated snapshots never replay the cue.
     if (wasLocked && state === null) {
@@ -186,6 +185,8 @@ class Ship {
   private heldPress: { frames: number; caught: () => void } | null = null;
   /** Frames flown since the line held now was caught. */
   private contourRideFrames = 0;
+  /** The speed the rocks shouldered this step left the ride, for its next step to build up from. */
+  private shoulderedTo: number | null = null;
 
   get contourLocked(): boolean {
     return this.contourLock !== null;
@@ -359,7 +360,7 @@ class Ship {
 
   /**
    * What keeps this ship off a contour: it is destroyed, something else moves or holds it (a pipe
-   * ride, a rescue, an unloading stop, a knock), no contour is in reach or about to be, or a rock
+   * ride, a rescue, an unloading stop, a knock that outlasts a held press), no contour is in reach or about to be, or a rock
    * would end the ride as it starts. Null when a press would catch one and hold it. Play holding the
    * ship still is no reason: a parked pilot's Contour Lock lets the ship go first
    * (`togglePlayerContourLock`).
@@ -373,7 +374,8 @@ class Ship {
       this.serverOwnsMotion ||
       this.rescue ||
       this.cargoHover ||
-      this.throwSpeed > loadoutCruise(this)
+      this.throwSpeed * PLAYER_MOTION.knockbackRetention ** CONTOUR_LOCK.pressHoldFrames >
+        loadoutCruise(this)
     ) {
       return 'not-free';
     }
@@ -381,7 +383,13 @@ class Ship {
     if (capture === null) {
       return this.contourAhead() === null ? 'out-of-reach' : null;
     }
-    return this.rockEndsRide(capture) ? 'rock' : null;
+    // Where a knock leaves the ship is not known yet, so its rocks are judged once it has faded.
+    return !this.thrown && this.rideRun(capture) <= RIDE_START_FRAMES ? 'rock' : null;
+  }
+
+  /** Whether a knock still carries this ship faster than its engines fly it: it has no line then. */
+  private get thrown(): boolean {
+    return this.throwSpeed > loadoutCruise(this);
   }
 
   /** The line a press of Contour Lock would catch now, or while it holds; null when none. */
@@ -401,11 +409,12 @@ class Ship {
     if (Math.hypot(x, y) * flown < 1) {
       return null;
     }
+    const position = { x: this.position.x + x * flown, y: this.position.y + y * flown };
     return findContourCapture(
-      { x: this.position.x + x * flown, y: this.position.y + y * flown },
+      position,
       this.angle,
       navigationCaptureRadius(this.navigationAssistFrames - flown),
-      undefined,
+      (rail) => this.rideRun(rail, { position, velocity: this.velocity }, flown),
       this.position
     );
   }
@@ -416,28 +425,30 @@ class Ship {
       this.position,
       this.angle,
       navigationCaptureRadius(this.navigationAssistFrames),
-      (rail) => this.rockEndsRide(rail)
+      (rail) => this.rideRun(rail)
     );
   }
 
   /**
-   * Whether a rock would end a ride on `rail` within its first `RIDE_START_FRAMES`: the ride is
-   * flown ahead with the same rail step and the same rock contact it will really meet.
+   * What will end an unsteered ride of `rail` from `pose`, `after` frames from now, or null while
+   * nothing does as far as a pilot looks ahead (`rideAhead`): what a press chooses its line and way
+   * by, and what the floor warns of.
    */
-  private rockEndsRide(rail: ContourLockState): boolean {
-    const pose = { position: this.position, velocity: this.velocity };
-    for (let frame = 1; frame <= RIDE_START_FRAMES; frame++) {
-      const step = this.railStep(rail, pose);
-      if (!step) {
-        return false;
-      }
-      pose.velocity = step;
-      pose.position = addPositionAndVelocity(pose.position, step);
-      if (this.combatNetwork?.rockEndsRideAt(this, pose, frame) === true) {
-        return true;
-      }
-    }
-    return false;
+  rideEnd(
+    rail: ContourLockState,
+    pose: { position: Position; velocity: Velocity } = this,
+    after = 0
+  ): RideEnd | null {
+    return this.combatNetwork?.rideAhead(this, rail, pose, after) ?? null;
+  }
+
+  /** Frames an unsteered ride of `rail` will last, without end while nothing in sight ends it. */
+  private rideRun(
+    rail: ContourLockState,
+    pose?: { position: Position; velocity: Velocity },
+    after?: number
+  ): number {
+    return this.rideEnd(rail, pose, after)?.frames ?? Number.POSITIVE_INFINITY;
   }
 
   /** Contour Lock was pressed and could not hold: said at the ship, in sight and sound. */
@@ -447,8 +458,9 @@ class Ship {
   }
 
   /**
-   * Contour Lock was pressed with its line still ahead: hold the press until the ship gets there,
-   * then lock on and report `caught`, or refuse it if the line never comes in reach.
+   * Contour Lock was pressed with its line still ahead, or with a knock yet to fade: hold the press
+   * until the ship can take the line, then lock on and report `caught`, or refuse it if that never
+   * comes.
    */
   holdContourPress(caught: () => void): void {
     this.heldPress = { frames: CONTOUR_LOCK.pressHoldFrames, caught };
@@ -466,11 +478,11 @@ class Ship {
       press.caught();
     } else {
       const obstacle = this.contourLockObstacle();
-      press.frames -= 1;
-      if (press.frames <= 0 || (obstacle !== null && obstacle !== 'out-of-reach')) {
+      if (press.frames <= 0 || obstacle === 'destroyed' || obstacle === 'not-free') {
         this.heldPress = null;
         this.refuseContourLock();
       }
+      press.frames -= 1;
     }
   }
 
@@ -479,7 +491,7 @@ class Ship {
       this.releaseContourLock();
       return false;
     }
-    if (this.movementLocked || this.contourLockObstacle() !== null) {
+    if (this.movementLocked || this.thrown || this.contourLockObstacle() !== null) {
       return false;
     }
     const capture = this.contourInReach();
@@ -621,20 +633,6 @@ class Ship {
 
   private sendShootEvent(laser: Laser): void {
     this.combatNetwork?.sendShoot(laser);
-  }
-
-  takeDamage(amount: number): void {
-    this.releaseContourLock();
-    if (this.exploding || this.movementLocked) {
-      return;
-    }
-
-    this.health = calculateHealthAfterDamage(this.health, amount, this.maxHealth);
-
-    if (this.health <= 0) {
-      this.health = 0;
-      this.explode();
-    }
   }
 
   private updateExplosion(): void {
@@ -812,6 +810,14 @@ class Ship {
     this.releaseContourLock(true);
   }
 
+  /**
+   * The rocks this rider just shouldered aside left it `speed` along its rail. This step has been
+   * flown; the next goes on from there and builds the ride's speed up again.
+   */
+  slowRide(speed: number): void {
+    this.shoulderedTo = speed;
+  }
+
   /** The server put the hull here at its present velocity, thrown unless it rides a rail. */
   placeThrown(thrown: boolean): void {
     this.throwSpeed = thrown ? Math.hypot(this.velocity.x, this.velocity.y) : 0;
@@ -837,7 +843,8 @@ class Ship {
    * the hull goes, the rail decides where, as the server checks it.
    */
   private railVelocity(rail: ContourLockState, pullX: number, pullY: number): Velocity | null {
-    const target = this.railStep(rail, this);
+    const target = this.railStep(rail, this, this.shoulderedTo ?? undefined);
+    this.shoulderedTo = null;
     if (!target) {
       return null;
     }
@@ -866,16 +873,27 @@ class Ship {
     }
   }
 
-  /** One tick along `rail` from `pose`, at the speed this ship's engine brings it to. */
-  private railStep(
+  /** How fast this ship rides a rail once it has come up to speed. */
+  get rideSpeed(): number {
+    return contourLockSpeed(this.railCruise);
+  }
+
+  /** The cruise a ride multiplies: a bridge's draft adds to it for a while. */
+  private get railCruise(): number {
+    return loadoutCruise(this) * contourDraftMultiplier(this.contourDraftFrames);
+  }
+
+  /** One tick along `rail` from `pose`, at the speed this ship's engine brings `speed` to. */
+  railStep(
     rail: ContourLockState,
-    pose: { position: Position; velocity: Velocity }
+    pose: { position: Position; velocity: Velocity },
+    speed = Math.hypot(pose.velocity.x, pose.velocity.y)
   ): Velocity | null {
     return acceleratedContourVelocity(
       pose.position,
       rail,
-      loadoutCruise(this) * contourDraftMultiplier(this.contourDraftFrames),
-      Math.hypot(pose.velocity.x, pose.velocity.y),
+      this.railCruise,
+      speed,
       loadoutThrust(this) / GAME.FPS
     );
   }

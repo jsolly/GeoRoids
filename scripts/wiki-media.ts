@@ -2020,7 +2020,7 @@ function makeSurvivalDemo(): Demo {
           rock.position = next.position;
           rock.velocity = next.velocity;
           if (circlesOverlap(ship.position, ship.r, rock.position, rock.size)) {
-            ship.takeDamage(DAMAGE.ASTEROID_COLLISION);
+            ship.health -= DAMAGE.ASTEROID_COLLISION;
             applyShipImpactFlash(ship);
             ship.velocity = { x: 0.85, y: 0 };
             impacted = true;

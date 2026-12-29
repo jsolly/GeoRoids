@@ -62,6 +62,7 @@ import { createLaser } from '../../src/entities/laser/laserUtils';
 import { Player } from '../../src/entities/player/Player';
 import { Roid } from '../../src/entities/roid/Roid';
 import type { Ship } from '../../src/entities/ship/Ship';
+import { togglePlayerContourLock } from '../../src/input/keybindings';
 import { steeringTurn } from '../../src/input/pointerSteering';
 import type { FallingMeteor } from '../../src/network/meteorField';
 import { BoltMotion } from '../../src/network/prediction/boltMotion';
@@ -73,6 +74,7 @@ import {
 } from '../../src/network/prediction/localShipContacts';
 import { MotionDiagnostics } from '../../src/network/prediction/motionDiagnostics';
 import { NetClock } from '../../src/network/prediction/netClock';
+import { rideAhead } from '../../src/network/prediction/rideAhead';
 import { type RockFrame, RockMotion } from '../../src/network/prediction/rockMotion';
 import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
@@ -1980,6 +1982,7 @@ export class PredictingClient {
       satellites: this.seen?.satellitePickups ?? [],
     }))
   );
+  readonly player: Player;
   readonly ship: Ship;
   /** Every motion epoch a frame showed this pilot; a correction or takeover opens a new one. */
   readonly epochs = new Set<number>();
@@ -2036,7 +2039,22 @@ export class PredictingClient {
     if (!(own.playerMotion && kitId)) {
       throw new Error(`${pilot.name} has no motion session or kit`);
     }
-    this.ship = new Player({ id: pilot.id, name: pilot.name, type: 'local', kitId }).ship;
+    this.player = new Player({
+      id: pilot.id,
+      name: pilot.name,
+      type: 'local',
+      kitId,
+      // The page looks down its rails as `ConnectionManager` has it; shots and tools go by `pilot`.
+      combatNetwork: {
+        isConnected: false,
+        pilotId: pilot.id,
+        rideAhead: (ship, rail, pose, after) => rideAhead(ship, rail, pose, after, this.rocks),
+        sendShoot: () => {},
+        sendAbility: () => false,
+        sendCharge: () => false,
+      },
+    });
+    this.ship = this.player.ship;
     this.ship.kitId = kitId;
     this.ship.health = own.health;
     this.ship.blinkCount = 0;
@@ -2078,6 +2096,14 @@ export class PredictingClient {
       throw new Error(`${this.pilot.name} found no contour rail to lock`);
     }
     return { ...this.ship.contourLock };
+  }
+
+  /**
+   * The pilot presses Contour Lock on the keyboard, and the page answers as it does in play: it
+   * takes a line, holds the press for one, or refuses it.
+   */
+  pressContourLock(): void {
+    togglePlayerContourLock(this.player);
   }
 
   /**
@@ -2633,6 +2659,8 @@ export class ScriptedRider {
   at: Position;
   rail: ContourLockState;
   sequence: number;
+  /** Rocks each pose claims to have bounced off. */
+  bounced: string[] = [];
   private epoch: number | undefined;
 
   constructor(
@@ -2668,6 +2696,7 @@ export class ScriptedRider {
       angle: Math.PI,
       thrusting: true,
       contourLock: this.rail,
+      ...(this.bounced.length > 0 ? { bounced: this.bounced } : {}),
     });
   }
 
@@ -2972,6 +3001,33 @@ export function alongRail(at: Position, rail: ContourLockState, distance: number
     cursor = { x: cursor.x + step.x, y: cursor.y + step.y };
   }
   return cursor;
+}
+
+/** A point `distance` px along `rail` from `at` and `aside` px off it, left of the way it is ridden. */
+export function besideRail(
+  at: Position,
+  rail: ContourLockState,
+  distance: number,
+  aside: number
+): Position {
+  const on = alongRail(at, rail, distance);
+  const next = alongRail(on, rail, 1);
+  const step = gap(on, next);
+  return {
+    x: on.x + ((next.y - on.y) / step) * aside,
+    y: on.y - ((next.x - on.x) / step) * aside,
+  };
+}
+
+/** The same line ridden the other way. */
+export function theOtherWay(rail: ContourLockState): ContourLockState {
+  return { ...rail, direction: rail.direction === 1 ? -1 : 1 };
+}
+
+/** The nose heading, in radians, of a hull at `at` pointing the way `rail` is ridden there. */
+export function headingAlong(at: Position, rail: ContourLockState): number {
+  const next = alongRail(at, rail, 1);
+  return Math.atan2(-(next.y - at.y), next.x - at.x);
 }
 
 /** How far an unladen hull sprints along `rail` from rest at `at` in `frames` frames. */

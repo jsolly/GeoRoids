@@ -8,6 +8,7 @@ import { ConnectionManager } from '../network/services/ConnectionManager';
 import { cooperativeActive, getWorldCampaign } from '../network/worldCampaign';
 import { worldFurnaces } from '../network/worldExploration';
 import { crewCallsigns } from '../rendering/crewCallsigns';
+import { crewDistance } from '../rendering/hud/hudModel';
 import { formatRange } from '../rendering/hud/hudStyle';
 
 /** The crewmate a downed pilot can hope for: the nearest live one and what they are doing. */
@@ -15,7 +16,7 @@ interface RescuerView {
   name: string;
   /** Their callsign color. */
   color: string;
-  /** How far off, as the HUD writes ranges, in steps coarse enough to read. */
+  /** How far off, as their roster row writes it. */
   range: string;
   state: 'reviving' | 'coming' | 'away';
 }
@@ -34,14 +35,9 @@ export interface CrewRescueView {
 }
 /** Their range closes at least this fast, in world units per tick, when they are on their way. */
 const COMING_SPEED = 0.6;
-const RANGE_STEP = 50;
 
 function readRescuer(pilot: Player, others: readonly Player[]): RescuerView | null {
-  const range = (other: Player) =>
-    Math.hypot(
-      other.ship.position.x - pilot.ship.position.x,
-      other.ship.position.y - pilot.ship.position.y
-    );
+  const range = (other: Player) => crewDistance(pilot, other);
   const rescuer = others
     .filter(
       (other) => other.botRole === undefined && other.ship.health > 0 && !other.ship.exploding
@@ -59,7 +55,7 @@ function readRescuer(pilot: Player, others: readonly Player[]): RescuerView | nu
   return {
     name: rescuer.name,
     color: crewCallsigns.colorOf(rescuer.id, rescuer.color),
-    range: formatRange(Math.max(RANGE_STEP, Math.round(distance / RANGE_STEP) * RANGE_STEP)),
+    range: formatRange(distance),
     state:
       rescue?.targetId === pilot.id
         ? 'reviving'

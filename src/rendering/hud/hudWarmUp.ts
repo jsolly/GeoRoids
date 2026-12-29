@@ -1,14 +1,22 @@
 import { logger } from '../../utils/Logger';
+import { drawStrikeLines } from './hudStrike';
 import {
+  backIcon,
   chevron,
+  drawBehind,
+  drawHullPlate,
   drawKeylined,
   drawLabel,
   drawValue,
+  type Glass,
   HUD_INK,
   paintPanel,
   ringGauge,
+  SOLID,
   segmentedBar,
+  writeOn,
 } from './hudStyle';
+import { drawHullWreck } from './mapGlyphs';
 import { drawRadarGrid, drawRadarHousing, drawRadarSweep } from './radarBezel';
 
 /**
@@ -66,11 +74,43 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   const { canvas } = ctx;
   const slab = { x: 16, y: 16, width: 220, height: 96 };
   ctx.save();
-  // The glass goes part clear for a danger or a goal behind it, so each pane is met both ways.
-  for (const clear of [0.5, 0]) {
-    paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900, clear });
-    drawRadarHousing(ctx, 90, 210, 70, HUD_INK.health, clear);
+  // The glass goes part clear for what passes behind it, and shows its outline cut to the pane's
+  // shape: each pane is met both ways, with everything that is written on one over its own ground.
+  const passing: Glass = {
+    clear: 0.5,
+    behind: [
+      { ink: HUD_INK.danger, trace: (target) => target.arc(120, 100, 40, 0, Math.PI * 2) },
+      {
+        ink: HUD_INK.teammate,
+        trace: (target) => {
+          target.moveTo(80, 40);
+          target.lineTo(110.4, 92.3);
+          target.lineTo(60.2, 80.7);
+          target.closePath();
+        },
+      },
+    ],
+  };
+  for (const glass of [passing, SOLID]) {
+    paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900, glass });
+    drawRadarHousing(ctx, 90, 210, 70, HUD_INK.health, glass);
   }
+  drawBehind(ctx, passing);
+  writeOn(passing, () => {
+    backIcon(ctx, 24, 40, 8);
+    drawLabel(ctx, 'Hull', 34, 40, 11);
+    drawValue(ctx, '100', 180, 40, 18);
+    chevron(ctx, 60, 90, 8, 0.4, HUD_INK.health);
+    segmentedBar(ctx, 28, 60, 90, 8, 0.6, HUD_INK.health, { segments: 5 });
+  });
+  // What a blow on its way may take: slashes cut to the end of a bar, and the figure beside it.
+  segmentedBar(ctx, 28.4, 74.6, 90, 8, 0.6, HUD_INK.cargo, {
+    segments: 5,
+    bite: { share: 0.3, phase: 0.5 },
+  });
+  drawHullPlate(ctx, 200, 60, 40, 24, '12', 20);
+  drawHullWreck(ctx, 150, 60, 9, HUD_INK.teammate);
+  drawStrikeLines(ctx, 120, 240, 90, 40, 2.5);
   segmentedBar(ctx, 28, 60, 180, 8, 0.6, HUD_INK.health, { segments: 10, trail: 0.8, flash: 0.5 });
   drawLabel(ctx, 'Hull', 28, 40, 11);
   drawValue(ctx, '100', 180, 40, 18);

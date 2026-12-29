@@ -2,7 +2,17 @@ import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { eventIcon } from './hudIcons';
 import type { HudLayout } from './hudLayout';
 import type { HudEvent } from './hudModel';
-import { drawValue, fitText, HUD_INK, type HudRect, paintPanel, valueFont } from './hudStyle';
+import {
+  backIcon,
+  drawValue,
+  fitText,
+  type Glass,
+  HUD_INK,
+  type HudRect,
+  paintPanel,
+  valueFont,
+  writeOn,
+} from './hudStyle';
 
 const EVENT_INK = HUD_INK.warning;
 const CHIP = {
@@ -77,7 +87,7 @@ export function drawEventChip(
   rect: HudRect | null,
   slideIn: number,
   now: number,
-  clear: number
+  glass: Glass
 ): void {
   if (!event || !rect) {
     return;
@@ -88,14 +98,18 @@ export function drawEventChip(
   ctx.save();
   ctx.globalAlpha = 1 - (1 - slideIn) ** 3;
   const beat = event.active ? 0.5 + 0.5 * Math.sin(now / 260) : 0;
-  paintPanel(ctx, rect, { rim: EVENT_INK, cut: height * 0.3, clear });
-  eventIcon(ctx, event.icon, x + look.pad + look.icon, cy, look.icon * (1 + 0.1 * beat), EVENT_INK);
-  if (look.name > 0) {
-    const nameX = x + look.pad + look.icon * 2 + 6;
-    drawValue(ctx, event.name, nameX, cy + 0.5, look.name, EVENT_INK, 'left', 700);
-  }
-  const right = x + width - look.pad;
-  drawValue(ctx, event.clock, right, cy + 0.5, look.clock, '#FFF3E0', 'right', 800);
+  paintPanel(ctx, rect, { rim: EVENT_INK, cut: height * 0.3, glass });
+  writeOn(glass, () => {
+    const iconX = x + look.pad + look.icon;
+    backIcon(ctx, iconX, cy, look.icon * 1.35);
+    eventIcon(ctx, event.icon, iconX, cy, look.icon * (1 + 0.1 * beat), EVENT_INK);
+    if (look.name > 0) {
+      const nameX = x + look.pad + look.icon * 2 + 6;
+      drawValue(ctx, event.name, nameX, cy + 0.5, look.name, EVENT_INK, 'left', 700);
+    }
+    const right = x + width - look.pad;
+    drawValue(ctx, event.clock, right, cy + 0.5, look.clock, '#FFF3E0', 'right', 800);
+  });
   if (event.remaining !== null) {
     ctx.fillStyle = EVENT_INK;
     ctx.fillRect(x + 6, y + height - 3, (width - 12) * event.remaining, 2);

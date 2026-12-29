@@ -24,7 +24,8 @@ const GATHER_RUN_UP_MAX_MS = 6500;
 /** The figure's pop-in at the source, and the punch each later installment gives it. */
 const POP_MS = 260;
 const BUMP_MS = 200;
-/** A delivered rock's figure counts up from nothing over this long, while it pops. */
+/** A delivered rock's figure counts up from nothing over this share of its hold, and never faster than this. */
+const COUNT_UP_SHARE = 0.6;
 const COUNT_UP_MS = 340;
 /** The word over a rich haul slams down this long after the figure, over this long. */
 const STAMP_AT_MS = 150;
@@ -43,6 +44,12 @@ const CREDIT_SWELL_MS = 260;
 /** While the counter rolls it ticks this often, climbing this many semitones to the balance. */
 const COUNT_TICK_MS = 62;
 const COUNT_CLIMB = 7;
+/**
+ * From the burst until it lands a furnace's payout ticks too, climbing from this far under the
+ * counter's first note and closing up from a slower beat, so one rising run leads into the credits.
+ */
+const APPROACH_CLIMB = 7;
+const APPROACH_TICK_MS = 118;
 /** A delivery the server announced this recently names the next payout's source. */
 const DELIVERY_CLAIM_MS = 2500;
 /** A payout that rose from the ship this recently moves to a furnace announced after it. */
@@ -374,6 +381,7 @@ export class HudFx {
         this.land(flyer, now);
       }
     }
+    this.tickApproach(now);
     if (now < this.countUntil && now - this.lastTick >= COUNT_TICK_MS) {
       this.lastTick = now;
       const rolled = 1 - (this.countUntil - now) / ROLL_MS;
@@ -442,6 +450,23 @@ export class HudFx {
         this.downed.delete(member.id);
       }
     }
+  }
+
+  /** The ticks of a furnace's payout on its way: higher and closer together until it lands. */
+  private tickApproach(now: number): void {
+    const beat = this.flying.find(({ furnace }) => furnace) ?? this.gathering;
+    if (!beat?.furnace) {
+      return;
+    }
+    const lands =
+      (Number.isNaN(beat.flyAt) ? beat.lastRise + rewardTier(beat.amount).hold : beat.flyAt) +
+      FLY_MS;
+    const way = Math.max(0, Math.min(1, (now - beat.born) / Math.max(1, lands - beat.born)));
+    if (now - this.lastTick < APPROACH_TICK_MS + (COUNT_TICK_MS - APPROACH_TICK_MS) * way) {
+      return;
+    }
+    this.lastTick = now;
+    playCue('hud-count', { semitones: Math.round((way - 1) * APPROACH_CLIMB) });
   }
 
   private gather(amount: number, ship: HudFxShip, now: number): void {
@@ -627,6 +652,7 @@ export class HudFx {
       }
       this.drawGathering(ctx, project, this.gathering, hulls, safe, big, compact, now);
       labels.reserve(p0.x, p0.y + big * 0.15, big * 3, big * 1.6);
+      labels.count(p0.x, p0.y, big * 2, big);
     }
     for (const flyer of this.flying) {
       const big = full * rewardTier(flyer.amount).size;
@@ -732,7 +758,8 @@ export class HudFx {
       this.burst(ctx, p0.x, p0.y, big * 0.8, 1 - bumpAge / BUMP_MS, ink);
     }
     // Counted out as it bursts; an installment that joins later shows at once, with its punch.
-    const counted = beat.furnace ? 1 - (1 - Math.min(1, age / COUNT_UP_MS)) ** 2 : 1;
+    const countFor = Math.max(COUNT_UP_MS, tier.hold * COUNT_UP_SHARE);
+    const counted = beat.furnace ? 1 - (1 - Math.min(1, age / countFor)) ** 2 : 1;
     const shown = Math.max(1, Math.round(beat.amount * counted));
     this.figure(ctx, `+${formatPoints(shown)}`, p0.x, p0.y, big * (pop + bump), 1);
     if (beat.furnace) {

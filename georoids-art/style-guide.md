@@ -557,8 +557,8 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   mark beside the body: an arrow at it, the seconds left, and a ring that fills cyan,
   yellow, orange, red. The mark waits at the edge where the body will come in, follows
   it down, and always stands to one side of its track. What the blow would take is hatched
-  and pulses at the end of the bar it would come off, with the amount and a question mark
-  by the figure; solid red there is only what is already lost. A tone climbs. No sentence says any of
+  and pulses at the end of the bar it would come off, with the amount beside that bar and
+  never on it. Hatching alone means "may lose"; solid red there is already lost. A tone climbs. No sentence says any of
   it. Rocks that would only down the pilot together count as one blow, and calls keep
   seconds apart and never open with too little time left to steer, so a thick field
   never cries wolf.
@@ -566,16 +566,26 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   eight lanes to the ship, and no plate stands at the top centre while a blow is
   coming. Words and crew markers settle clear of the body, its trail and its path.
 - **Glass clears for a threat, a goal or a ship.** A panel is solid until a meteor, a called
-  rock, a crew ship or the furnace a tow is bound for passes behind it. Then its glass alone
-  clears and closes again; the words, the gauges and the rim stay. A panel's area counts as
-  off the screen all the same, so a partner behind one is also marked at its edge.
+  rock, a crew ship or the furnace a tow is bound for passes behind it. Then its plate alone
+  goes to half strength and closes again. Every word, gauge and icon keeps a dark ground of
+  its own at full strength, and the body behind shows as one clean outline in its own color.
+  The radar stays solid and draws only a danger's outline. A panel's area counts as
+  off the screen all the same, so a partner behind one is also marked at the edge.
+- **Marks at the edge never touch.** Each is one block (ring, distance, hull tag) that reserves
+  its whole size and slides along the edge past panels, keys and other blocks, never inward.
+  A partner who needs help keeps the place nearest their bearing, then the living, then a
+  wreck. Every one always says its distance, corners included.
+- **Three things at the ship.** At most three labels stand round the pilot's own hull: the
+  marks of a coming blow, then what the last one took, then what was picked up. The rest
+  wait or stay in the corner panel, and no near miss is praised within a second of a hit.
 - **The edge of the screen flashes once.** It lights on the side a blow came from, in
   proportion to it, and is dark again within half a second. It never stays lit.
 - **One strike a scare.** A hull that turns critical is called once, straight across the
   upper third, for under a second with the hull alarm, and then lives in its corner. It
   cannot come again until the hull has recovered. A partner destroyed is called once too,
-  on a smaller band with their name. Its words slide clear of a ship that comes in on them, and
-  the band parts round one that flies into it, so neither a ship nor a name is ever cut.
+  smaller and with their name. Each is bold type between two thin lines with nothing filled in,
+  so what it crosses keeps its contrast; the words open where they cross the least rock and
+  slide clear of a ship that comes in on them.
   With motion off both only light and fade.
 - **One line a hit.** What a blow took is one line at the ship, hull then ore, small enough
   to cover no ship; the critical plate and the names of places wait for it and for a payout.
@@ -589,7 +599,8 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   its clearing.
 - **The radar ranks.** Crew, where one was just lost, the nearest furnace and threats come
   first: largest, outlined, each in a dark clearing of its own, never overlapped, held inside
-  the rim beyond range, and never touching the pilot's own arrow. Then at most six gems (three
+  the rim beyond range, and never touching the pilot's own arrow. A partner within 150 m wears a
+  thin ring in place of the clearing, so the rocks round you both stay in sight. Then at most six gems (three
   on a phone), the nearest or most valuable known deposits; a rock the HUD calls wears the red
   triangle. Then the ore the goal asks for, as plain dots in full color. Every other rock is a
   flat dot at two fifths of its mineral's color, with no outline or shine and never over half a
@@ -616,8 +627,9 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   downed one's carries the medic's cross. A partner under a quarter of their hull has the
   whole row, the ring and the name beat red, with the hull they have left at each.
 - **A partner lost is the loudest crew news.** Their row is solid red and counts down to
-  their return, a red cross in a ring of their color marks where they fell on the field and
-  the radar, and one call says it.
+  their return, a broken hull in their color marks where they fell on the field and the radar
+  until they fly again, and one call says it. At the edge it is a small mark with its distance
+  and no letters, and it goes beyond the radar's range.
 - **Yours is teal and says YOU.** With several ships down at once, your own wreck keeps your
   color and your name for it; the partners' are amber.
 - **A blow on you hushes the crew.** For that beat partners' rings go out, and what it took

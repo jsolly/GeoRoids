@@ -3,14 +3,17 @@ import { hexToRgba } from '../../utils/colorUtils';
 import { checkMark, oreIcon, pointsIcon } from './hudIcons';
 import type { HudObjective, HudRequirement } from './hudModel';
 import {
+  backIcon,
   drawLabel,
   drawValue,
+  type Glass,
   HUD_INK,
   type HudRect,
   paintPanel,
   segmentedBar,
   shortCount,
   valueFont,
+  writeOn,
 } from './hudStyle';
 import { asteroidMapInk } from './resourceMapMark';
 
@@ -205,7 +208,7 @@ export class ObjectiveCard {
     objective: HudObjective,
     compact: boolean,
     now: number,
-    clear: number
+    glass: Glass
   ): void {
     const rect = this.place(slot, compact);
     const m = compact ? PHONE : DESKTOP;
@@ -213,7 +216,7 @@ export class ObjectiveCard {
     paintPanel(ctx, rect, {
       rim: ACCENT,
       now,
-      clear,
+      glass,
       cut: compact ? 7 : 10,
     });
     ctx.beginPath();
@@ -221,16 +224,18 @@ export class ObjectiveCard {
     ctx.clip();
     const middle = rect.y + (compact ? PHONE.lineY : slot.height / 2);
     const textX = rect.x + m.textX;
-    if (now - this.builtAt < BUILT_MS || this.lines.length === 0) {
-      const built = this.lines.length === 0 ? 'Order filled' : `${objective.title} built`;
-      checkMark(ctx, textX + 5, middle, compact ? 4 : 5, ACCENT);
-      drawLabel(ctx, built, textX + 16, middle, m.labelPx - (compact ? 1 : 0), ACCENT);
-    } else {
-      ctx.globalAlpha *= Math.min(1, (now - this.turnedAt) / TURN_MS);
-      this.lines.forEach((line, index) => {
-        this.drawLine(ctx, rect, line, rect.y + m.row * index, compact, now);
-      });
-    }
+    writeOn(glass, () => {
+      if (now - this.builtAt < BUILT_MS || this.lines.length === 0) {
+        const built = this.lines.length === 0 ? 'Order filled' : `${objective.title} built`;
+        checkMark(ctx, textX + 5, middle, compact ? 4 : 5, ACCENT);
+        drawLabel(ctx, built, textX + 16, middle, m.labelPx - (compact ? 1 : 0), ACCENT);
+      } else {
+        ctx.globalAlpha *= Math.min(1, (now - this.turnedAt) / TURN_MS);
+        this.lines.forEach((line, index) => {
+          this.drawLine(ctx, rect, line, rect.y + m.row * index, compact, now);
+        });
+      }
+    });
     ctx.restore();
   }
 
@@ -251,6 +256,7 @@ export class ObjectiveCard {
     const at = this.fedAt.get(goal.kind);
     const fed = at === undefined ? 1 : Math.max(0, Math.min(1, (now - at) / FED_MS));
     const jump = this.jump(goal, now);
+    backIcon(ctx, x + m.icon, cy, m.icon * 1.35);
     requirementIcon(ctx, goal, x + m.icon, cy, m.icon * (1 + 0.55 * swell(fed)));
 
     const left = goal.need - goal.have;

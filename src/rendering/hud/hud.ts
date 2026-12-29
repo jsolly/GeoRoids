@@ -1,6 +1,6 @@
 import { METEOR } from '../../../shared/meteors';
 import { SPIDER } from '../../../shared/terrainSpider';
-import type { LootData } from '../../../shared-types';
+import type { LootData, Position } from '../../../shared-types';
 import type { Player } from '../../entities/player/Player';
 import type { Roid } from '../../entities/roid/Roid';
 import { fallingMeteors } from '../../network/meteorField';
@@ -16,7 +16,7 @@ import { HULL_CRITICAL, localHit } from '../localHit';
 import { flightZoom } from '../playfieldCamera';
 import { drawCrewHaul, resetCrewHaul } from './crewHaul';
 import { CrewRows, crewRosterHeight, drawCrewRoster } from './crewRoster';
-import { beginEdgeMarkers, drawEdgeMarkers } from './edgeMarkers';
+import { beginEdgeMarkers, drawEdgeMarkers, resetEdgeMarkers } from './edgeMarkers';
 import { drawEventChip, drawToast, eventChipRect, toastRect } from './eventLine';
 import { HUD_ARRIVAL, HudArrival } from './hudArrival';
 import { HudDamage } from './hudDamage';
@@ -26,13 +26,13 @@ import { type HudLayout, type HudPanels, RADAR_CROWN } from './hudLayout';
 import { readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
 import { HudStrike } from './hudStrike';
-import type { HudCover, HudRect } from './hudStyle';
+import { drawBehind, HUD_INK, type HudCover, type HudRect } from './hudStyle';
 import { drawLosses } from './lossFigure';
-import { drawMiniMap, radarScanners, resetRadar } from './minimap';
+import { drawMiniMap, radarScanners, radarShown, resetRadar } from './minimap';
 import { ObjectiveCard } from './objectiveCard';
 import { drawPilotPanel, pilotPanelAnchors, pilotPanelFold, pilotPanelHull } from './pilotPanel';
 import { RockTarget } from './rockTarget';
-import { SeeThrough } from './seeThrough';
+import { type MustSee, SeeThrough } from './seeThrough';
 import { ShipTags } from './shipTags';
 import { ThreatMarks } from './threatMarks';
 import { requestWorldLabels } from './worldLabels';
@@ -83,9 +83,51 @@ function underFire(now: number): number {
   return Math.max(0, Math.min(1, (HUSH_END_MS - age) / (HUSH_END_MS - HUSH_MS)));
 }
 
+/** The bodies no plate may hide, each with the outline it shows through one. */
+function mustSee(
+  others: readonly Player[],
+  goal: { position: Position; radius: number } | null
+): MustSee[] {
+  const falling = fallingMeteors();
+  const meteors = new Set(falling.map(({ id }) => id));
+  return [
+    ...falling.map(({ id, position, velocity, r }) => ({
+      position,
+      velocity,
+      r,
+      ink: HUD_INK.danger,
+      danger: collisionCourse.threat(id) !== undefined,
+    })),
+    ...collisionCourse
+      .threats()
+      .filter(({ id, called }) => called && !meteors.has(id))
+      .map(({ position, velocity, r }) => ({
+        position,
+        velocity,
+        r,
+        ink: HUD_INK.danger,
+        danger: true,
+      })),
+    ...(goal ? [{ position: goal.position, r: goal.radius, ink: HUD_INK.furnace }] : []),
+    ...others.flatMap(({ id, color, ship }) =>
+      ship.exploding
+        ? []
+        : [
+            {
+              position: ship.position,
+              velocity: ship.velocity,
+              r: ship.r,
+              ink: crewCallsigns.colorOf(id, color),
+              hull: { kitId: ship.kitId, angle: ship.angle },
+            },
+          ]
+    ),
+  ];
+}
+
 /** Whether something the pilot must see is behind the page's own keys, so they clear too. */
 export function keysSeenThrough(): boolean {
-  return seeThrough.of('controls') > 0;
+  return seeThrough.of('controls').clear > 0;
 }
 
 /** Forget the HUD's rolling numbers and trails when a session ends. */
@@ -103,6 +145,7 @@ export function resetHud(): void {
   buildOrder.reset();
   crewRows.reset();
   labels.reset();
+  resetEdgeMarkers();
   seeThrough.reset();
   crewCallsigns.reset();
   resetRadar();
@@ -136,7 +179,14 @@ export function drawHud(
     others.filter((player) => player.botRole === undefined),
     now
   );
-  const model = readHudModel(local, players, roids, Date.now() + ship.furnaceClockOffsetMs, now);
+  const model = readHudModel(
+    local,
+    players,
+    roids,
+    Date.now() + ship.furnaceClockOffsetMs,
+    now,
+    radarShown().range
+  );
   fxShip.position = ship.position;
   fxShip.intake = worldFurnaces.intakeAt(ship.position, ship.r)?.position ?? null;
   const orb = loot.find(
@@ -253,12 +303,13 @@ export function drawHud(
     }
   }
   const hush = underFire(now);
-  labels.begin(panels, hush);
   const worldScale = canvasManager.presentedWorldScale() / scale;
   const ownRing = Math.max(
     ship.r * worldScale * OWN_RING.share,
     layout.compact ? OWN_RING.phone : OWN_RING.desktop
   );
+  project(shipAt, ship.position);
+  labels.begin(panels, hush, { ...shipAt, r: ownRing });
 
   const goal = laden ? worldFurnaces.nearest(ship.position) : null;
   seeThrough.observe(
@@ -270,14 +321,7 @@ export function drawHud(
       radar: layout.lowerCover[1] ?? null,
       controls: layout.controls,
     },
-    [
-      ...fallingMeteors(),
-      ...collisionCourse.threats().filter((threat) => threat.called),
-      ...(goal ? [{ position: goal.position, r: goal.radius }] : []),
-      ...others.flatMap(({ ship: { position, velocity, r, exploding } }) =>
-        exploding ? [] : [{ position, velocity, r }]
-      ),
-    ],
+    mustSee(others, goal),
     project,
     worldScale,
     now
@@ -305,10 +349,19 @@ export function drawHud(
     ({ x }) => x > 0 && x < hudViewport.width
   );
 
+  const rocksOnScreen = () =>
+    roids.map(({ position, r }) => {
+      const at = { x: 0, y: 0, r: r * worldScale };
+      project(at, position);
+      return at;
+    });
+
   ctx.save();
   try {
     ctx.scale(scale, scale);
     damage.drawPulse(ctx, hudViewport, now);
+    // Under the page's own keys, whose glass goes to half strength over it.
+    drawBehind(ctx, seeThrough.of('controls'));
     beginEdgeMarkers();
     threatMarks.place(
       labels,
@@ -334,12 +387,12 @@ export function drawHud(
         worldScale,
         panels,
         covers,
+        layout.balance,
         layout.compact,
         beat
       );
     }
 
-    project(shipAt, ship.position);
     rockTarget.draw(
       ctx,
       labels,
@@ -411,6 +464,7 @@ export function drawHud(
       hudViewport,
       pilotPanelHull(pilotRect, layout.compact),
       strikeBodies,
+      rocksOnScreen,
       moves,
       now
     );

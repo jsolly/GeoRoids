@@ -13,25 +13,33 @@ import {
   RESCUE_INK,
   valueFont,
 } from './hudStyle';
-import { drawFallenMark } from './mapGlyphs';
+import { drawHullWreck } from './mapGlyphs';
 
-const EDGE = 28;
-/** Room for the marker's disc, so it never touches a panel. */
-const OBSTACLE_MARGIN = 20;
-/** The marker's disc, and the least space between it and anything else on the edge. */
-const MARKER_R = 19;
-const MARKER_GAP = 6;
+/** A block keeps this far off the screen's edge, off a panel and off the next block. */
+const EDGE_MARGIN = 6;
+const PANEL_MARGIN = 6;
+const BLOCK_GAP = 5;
+/** The screen's edge is searched for a free place in steps this long, in HUD units. */
+const STRIDE = 3;
+/** A block goes on round a panel the way it first went, unless the other way is this much shorter. */
+const TURN_BACK = 48;
 
 const screen = { x: 0, y: 0 };
-/** The ground already taken near the edges this frame, as discs. */
-const placed: { x: number; y: number; r: number }[] = [];
+/** Ground no marker may stand on this frame: what is about to strike, and the crew's own hulls. */
+const held: { x: number; y: number; r: number }[] = [];
+/** The blocks standing on the edge this frame, the most important first. */
+const blocks: HudRect[] = [];
+/** Which way round each marker last slid from its true bearing, so it never flits between two gaps. */
+const turned = new Map<string, -1 | 1>();
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
-interface EdgePoint {
-  x: number;
-  y: number;
-  edge: 'top' | 'bottom' | 'left' | 'right';
+/** How far a marker's block reaches from its disc's center. */
+interface Reach {
+  left: number;
+  right: number;
+  up: number;
+  down: number;
 }
 
 /** A hull this far past an edge, in shares of its radius, is out of sight. */
@@ -60,59 +68,6 @@ export function partnerHidden(
   }
   const reach = PANEL_GAP - hull * HULL_UNDER_PANEL;
   return covers.find((cover) => coverTouches(cover, x, y, reach)) ?? null;
-}
-
-/** Where the ray from the ship toward an off-screen point leaves the inset screen rectangle. */
-function edgePoint(
-  originX: number,
-  originY: number,
-  targetX: number,
-  targetY: number,
-  width: number,
-  height: number
-): EdgePoint {
-  const dx = targetX - originX;
-  const dy = targetY - originY;
-  const left = EDGE;
-  const right = width - EDGE;
-  const top = EDGE;
-  const bottom = height - EDGE;
-  let t = Number.POSITIVE_INFINITY;
-  let edge: EdgePoint['edge'] = 'right';
-  if (dx > 1e-6) {
-    const tx = (right - originX) / dx;
-    if (tx < t) {
-      t = tx;
-      edge = 'right';
-    }
-  } else if (dx < -1e-6) {
-    const tx = (left - originX) / dx;
-    if (tx < t) {
-      t = tx;
-      edge = 'left';
-    }
-  }
-  if (dy > 1e-6) {
-    const ty = (bottom - originY) / dy;
-    if (ty < t) {
-      t = ty;
-      edge = 'bottom';
-    }
-  } else if (dy < -1e-6) {
-    const ty = (top - originY) / dy;
-    if (ty < t) {
-      t = ty;
-      edge = 'top';
-    }
-  }
-  if (!Number.isFinite(t)) {
-    return { x: right, y: originY, edge: 'right' };
-  }
-  return {
-    x: Math.max(left, Math.min(right, originX + dx * t)),
-    y: Math.max(top, Math.min(bottom, originY + dy * t)),
-    edge,
-  };
 }
 
 /**
@@ -148,127 +103,231 @@ export function coverTouches(cover: HudCover, x: number, y: number, reach: numbe
 }
 
 /**
- * Where the ray from the ship toward a point under `panel` meets the panel's margin, with the
- * label facing away from the panel, as if that side of the panel were a screen edge.
+ * The line a block's center can stand on: the screen's rectangle, less the block itself, walked
+ * clockwise from its upper left corner.
  */
-function panelEntry(
-  originX: number,
-  originY: number,
-  targetX: number,
-  targetY: number,
-  panel: HudRect
-): EdgePoint {
-  const x0 = panel.x - OBSTACLE_MARGIN;
-  const x1 = panel.x + panel.width + OBSTACLE_MARGIN;
-  const y0 = panel.y - OBSTACLE_MARGIN;
-  const y1 = panel.y + panel.height + OBSTACLE_MARGIN;
-  const dx = targetX - originX;
-  const dy = targetY - originY;
-  const tx = Math.abs(dx) < 1e-6 ? Number.NEGATIVE_INFINITY : ((dx > 0 ? x0 : x1) - originX) / dx;
-  const ty = Math.abs(dy) < 1e-6 ? Number.NEGATIVE_INFINITY : ((dy > 0 ? y0 : y1) - originY) / dy;
-  const t = Math.max(0, Math.min(1, Math.max(tx, ty)));
-  const x = originX + dx * t;
-  const y = originY + dy * t;
-  if (tx >= ty) {
-    return { x, y, edge: dx > 0 ? 'right' : 'left' };
+class Rail {
+  private readonly left: number;
+  private readonly top: number;
+  private readonly width: number;
+  private readonly height: number;
+  readonly length: number;
+
+  constructor(reach: Reach, viewport: { width: number; height: number }, margin: EdgeMargin) {
+    this.left = margin.side + reach.left;
+    this.top = margin.top + reach.up;
+    this.width = Math.max(1, viewport.width - margin.side - reach.right - this.left);
+    this.height = Math.max(1, viewport.height - EDGE_MARGIN - reach.down - this.top);
+    this.length = (this.width + this.height) * 2;
   }
-  return { x, y, edge: dy > 0 ? 'bottom' : 'top' };
+
+  at(along: number): { x: number; y: number } {
+    const { left, top, width, height, length } = this;
+    let s = ((along % length) + length) % length;
+    if (s < width) {
+      return { x: left + s, y: top };
+    }
+    s -= width;
+    if (s < height) {
+      return { x: left + width, y: top + s };
+    }
+    s -= height;
+    return s < width
+      ? { x: left + width - s, y: top + height }
+      : { x: left, y: top + height - (s - width) };
+  }
+
+  /** Where the way from the ship along `bearing` meets the line. */
+  toward(ship: { x: number; y: number }, bearing: number): number {
+    const { left, top, width, height } = this;
+    const x = Math.max(left, Math.min(left + width, ship.x));
+    const y = Math.max(top, Math.min(top + height, ship.y));
+    const cos = Math.cos(bearing);
+    const sin = Math.sin(bearing);
+    const across = ((cos > 0 ? left + width : left) - x) / (Math.abs(cos) < 1e-6 ? 1e-6 : cos);
+    const down = ((sin > 0 ? top + height : top) - y) / (Math.abs(sin) < 1e-6 ? 1e-6 : sin);
+    if (Math.abs(across) < Math.abs(down)) {
+      const meets = Math.max(0, Math.min(height, y + sin * Math.abs(across) - top));
+      return cos > 0 ? width + meets : width * 2 + height + (height - meets);
+    }
+    const meets = Math.max(0, Math.min(width, x + cos * Math.abs(down) - left));
+    return sin > 0 ? width + height + (width - meets) : meets;
+  }
+}
+
+/** What the screen's own edge takes: a phone's notch pushes every marker in with the panels. */
+interface EdgeMargin {
+  side: number;
+  top: number;
+}
+
+function blockAt(at: { x: number; y: number }, reach: Reach): HudRect {
+  return {
+    x: at.x - reach.left,
+    y: at.y - reach.up,
+    width: reach.left + reach.right,
+    height: reach.up + reach.down,
+  };
+}
+
+function rectsTouch(a: HudRect, b: HudRect, gap: number): boolean {
+  return (
+    a.x < b.x + b.width + gap &&
+    b.x < a.x + a.width + gap &&
+    a.y < b.y + b.height + gap &&
+    b.y < a.y + a.height + gap
+  );
+}
+
+function discTouches(rect: HudRect, disc: { x: number; y: number; r: number }): boolean {
+  const dx = disc.x - Math.max(rect.x, Math.min(rect.x + rect.width, disc.x));
+  const dy = disc.y - Math.max(rect.y, Math.min(rect.y + rect.height, disc.y));
+  return Math.hypot(dx, dy) < disc.r + BLOCK_GAP;
 }
 
 /**
- * Where a point ends up when it slides one way along one axis until no panel, margin included, is
- * under it. Panels stack, so sliding off one can land on the next; the direction never turns back.
+ * The nearest place to a marker's true bearing, along the screen's edge and round its corners, where
+ * its whole block clears the panels, the blocks already standing and the held ground. A screen with
+ * no such place left costs the marker the held ground first, and then the panels: two markers never
+ * touch.
  */
-function slideClear(
-  point: { x: number; y: number },
-  axis: 'x' | 'y',
-  toward: -1 | 1,
+function placeBlock(
+  id: string,
+  rail: Rail,
+  ideal: number,
+  reach: Reach,
   panels: readonly HudRect[]
-): number {
-  const at = { x: point.x, y: point.y };
-  for (let pass = 0; pass <= panels.length; pass++) {
-    const covering = panelCovering(at.x, at.y, OBSTACLE_MARGIN, panels);
-    if (!covering) {
-      break;
-    }
-    const length = axis === 'x' ? covering.width : covering.height;
-    at[axis] =
-      toward < 0 ? covering[axis] - OBSTACLE_MARGIN : covering[axis] + length + OBSTACLE_MARGIN;
-  }
-  return at[axis];
-}
-
-/**
- * Slide a marker along its edge, the shorter way that stays on screen, until it clears every HUD
- * panel. Where panels take the whole edge (the phone's control row) it moves inward past them.
- */
-function clearOfPanels(
-  point: EdgePoint,
-  panels: readonly HudRect[],
-  width: number,
-  height: number
-): void {
-  const level = point.edge === 'top' || point.edge === 'bottom';
-  const along = level ? 'x' : 'y';
-  const limit = (level ? width : height) - EDGE;
-  const before = slideClear(point, along, -1, panels);
-  const after = slideClear(point, along, 1, panels);
-  const toBefore = before >= EDGE ? point[along] - before : Number.POSITIVE_INFINITY;
-  const toAfter = after <= limit ? after - point[along] : Number.POSITIVE_INFINITY;
-  if (Number.isFinite(Math.min(toBefore, toAfter))) {
-    point[along] = toBefore < toAfter ? before : after;
-    return;
-  }
-  const inward = point.edge === 'top' || point.edge === 'left' ? 1 : -1;
-  const across = level ? 'y' : 'x';
-  point[across] = slideClear(point, across, inward, panels);
-}
-
-/**
- * Slide a marker along its edge past anything already standing there: another partner's marker, the
- * mark of a blow that is coming, or the place where that body will break in over the edge.
- */
-function clearOfMarkers(point: EdgePoint, width: number, height: number): void {
-  const level = point.edge === 'top' || point.edge === 'bottom';
-  const along = level ? 'x' : 'y';
-  const toward = point[along] >= (level ? width : height) / 2 ? -1 : 1;
-  for (let pass = 0; pass < placed.length + 1; pass++) {
-    const blocker = placed.find(
-      (other) => Math.hypot(other.x - point.x, other.y - point.y) < other.r + MARKER_R
+): { x: number; y: number } {
+  const clearOf = (panelled: boolean, struck: boolean) => (along: number) => {
+    const block = blockAt(rail.at(along), reach);
+    return !(
+      blocks.some((other) => rectsTouch(block, other, BLOCK_GAP)) ||
+      (panelled && panels.some((panel) => rectsTouch(block, panel, PANEL_MARGIN))) ||
+      (struck && held.some((disc) => discTouches(block, disc)))
     );
-    if (blocker === undefined) {
-      return;
+  };
+  for (const clear of [clearOf(true, true), clearOf(true, false), clearOf(false, false)]) {
+    if (clear(ideal)) {
+      turned.delete(id);
+      return rail.at(ideal);
     }
-    point[along] = blocker[along] + toward * (blocker.r + MARKER_R + MARKER_GAP);
+    const slide = (way: -1 | 1) => {
+      for (let away = STRIDE; away <= rail.length / 2; away += STRIDE) {
+        if (clear(ideal + way * away)) {
+          return away;
+        }
+      }
+      return Number.POSITIVE_INFINITY;
+    };
+    const back = slide(-1);
+    const on = slide(1);
+    if (!Number.isFinite(Math.min(back, on))) {
+      continue;
+    }
+    const last = turned.get(id);
+    const side = back - (last === -1 ? TURN_BACK : 0) < on - (last === 1 ? TURN_BACK : 0) ? -1 : 1;
+    turned.set(id, side);
+    return rail.at(ideal + (side < 0 ? -back : on));
   }
+  return rail.at(ideal);
 }
 
 /** Start a frame's edge: whoever asks for a place first keeps it. */
 export function beginEdgeMarkers(): void {
-  placed.length = 0;
+  held.length = 0;
+  blocks.length = 0;
 }
 
 /** Keep a disc of ground clear of edge markers for the rest of the frame. */
 export function holdEdge(x: number, y: number, r: number): void {
-  placed.push({ x, y, r });
+  held.push({ x, y, r });
 }
 
-/** What stands under a marker's disc, toward the middle of the screen: the range, and a failing hull. */
-const FOOT = {
-  desktop: { range: 14, hull: 15, gap: 3 },
-  phone: { range: 14, hull: 14, gap: 2 },
+/** Forget which way each marker slid when a session ends. */
+export function resetEdgeMarkers(): void {
+  turned.clear();
+}
+
+/** A marker's measures: its disc, the arrow outside it, the distress ring and the plates under it. */
+const LOOK = {
+  desktop: { disc: 14, wreck: 9.5, arrow: 7.5, range: 14, hull: 15, gap: 3 },
+  phone: { disc: 12.5, wreck: 8.5, arrow: 6.5, range: 14, hull: 14, gap: 2 },
 } as const;
-/** The disc a marker's letters fill. */
-const DISC_R = { desktop: 14, phone: 12.5 } as const;
+/** The distress ring's farthest reach past the disc, on the top of its beat. */
+const RING_OUT = 9;
+
+/** Who gives way to whom: a partner who needs help keeps their bearing, a wreck takes what is left. */
+function importance({ kind, health }: HudMarker) {
+  if (kind === 'downed-partner' || (kind === 'partner' && health < HULL_FAILING)) {
+    return 0;
+  }
+  return kind === 'fallen-partner' ? 2 : 1;
+}
+
+/** One marker as it will be drawn: measured whole before it is given a place. */
+interface Block {
+  marker: HudMarker;
+  look: (typeof LOOK)['desktop' | 'phone'];
+  /** The disc's radius, and the width of the plates under it. */
+  r: number;
+  width: number;
+  bearing: number;
+  range: string;
+  hull: string | null;
+  /** The plates hang over the disc instead of under it, out of a downward arrow's way. */
+  over: boolean;
+  reach: Reach;
+}
+
+function measure(
+  ctx: CanvasRenderingContext2D,
+  marker: HudMarker,
+  bearing: number,
+  compact: boolean
+): Block {
+  const look = compact ? LOOK.phone : LOOK.desktop;
+  const wreck = marker.kind === 'fallen-partner';
+  const downed = marker.kind === 'downed-partner';
+  const failing = marker.kind === 'partner' && marker.health < HULL_FAILING;
+  const r = wreck ? look.wreck : look.disc;
+  // A medic's cross has taken the letters' place, so they lead the range instead.
+  const range = `${downed ? `${shortName(marker.name)} ` : ''}${formatRange(marker.distance)}`;
+  ctx.font = valueFont(look.range, 700);
+  const width = ctx.measureText(range).width + 10;
+  const plates = look.gap + look.range + 5 + (failing ? look.hull + 5 : 0);
+  const ring = r + (failing ? RING_OUT : 2);
+  const tip = r + look.arrow * 1.9;
+  const arrow = (share: number) => Math.max(0, share) * tip;
+  const over = Math.sin(bearing) > 0.4;
+  const reach = {
+    left: Math.max(width / 2, ring, arrow(-Math.cos(bearing))),
+    right: Math.max(width / 2, ring, arrow(Math.cos(bearing))),
+    up: Math.max(ring, arrow(-Math.sin(bearing))),
+    down: Math.max(ring, arrow(Math.sin(bearing))),
+  };
+  reach[over ? 'up' : 'down'] = ring + plates;
+  return {
+    marker,
+    look,
+    r,
+    width,
+    bearing,
+    range,
+    hull: failing ? `${Math.ceil(marker.health * 100)}%` : null,
+    over,
+    reach,
+  };
+}
 
 /**
  * Off-screen markers: a disc at the screen's edge for each partner, in their own color, with two
- * letters of their name in it, an arrow toward them and how far off they are, so the pair always knows which way
- * the other one is without a look at the roster. A partner about to go down beats red in a distress
- * ring and carries what is left of their hull on a red plate; a downed one's is a medic's cross in
- * rescue amber. The place one was destroyed keeps a mark of its own, a red cross in a ring of their
- * color, at the edge or where it lies. A partner hidden under a HUD panel gets one at that panel's edge. Markers slide
- * along the edge to stay clear of the panels, of each other and of a body about to break in.
+ * letters of their name in it, an arrow toward them and how far off they are, so the pair always
+ * knows which way the other one is without a look at the roster. A partner about to go down beats
+ * red in a distress ring and carries what is left of their hull on a red plate; a downed one's is a
+ * medic's cross in rescue amber. The place one was destroyed is a smaller mark, the two halves of a
+ * hull. Each marker is one block, plates and arrow included: it stands at the edge in its true
+ * direction, or slides along the edge and round its corners to the nearest place where all of it is
+ * clear of the panels, of every more important marker and of a body about to break in.
  */
 export function drawEdgeMarkers(
   ctx: CanvasRenderingContext2D,
@@ -281,6 +340,8 @@ export function drawEdgeMarkers(
   worldScale: number,
   panels: readonly HudRect[],
   covers: readonly HudCover[],
+  /** The HUD's upper left corner: the panels keep off a notch, and the markers with them. */
+  corner: { x: number; y: number },
   compact: boolean,
   now: number
 ): void {
@@ -288,108 +349,98 @@ export function drawEdgeMarkers(
     return;
   }
   project(screen, origin);
-  const originX = screen.x;
-  const originY = screen.y;
+  const ship = { x: screen.x, y: screen.y };
+  const margin = {
+    side: compact ? Math.max(EDGE_MARGIN, corner.x - EDGE_MARGIN) : EDGE_MARGIN,
+    top: compact ? Math.max(EDGE_MARGIN, corner.y - EDGE_MARGIN) : EDGE_MARGIN,
+  };
+  const away: Block[] = [];
   ctx.save();
   for (const marker of markers) {
     project(screen, marker.position);
     const { x, y } = screen;
-    const fallen = marker.kind === 'fallen-partner';
-    const hidden = partnerHidden(x, y, marker.radius * worldScale, viewport, covers);
-    if (hidden === null) {
-      if (fallen) {
+    const radius = marker.radius * worldScale;
+    if (partnerHidden(x, y, radius, viewport, covers) === null) {
+      if (marker.kind === 'fallen-partner') {
         drawFallenPlace(ctx, labels, marker, x, y, compact);
+      } else {
+        holdEdge(x, y, radius);
       }
       continue;
     }
-    // A partner flying under a panel is as hidden as one off-screen: beacon at the panel's edge.
-    const point =
-      hidden === 'off-screen'
-        ? edgePoint(originX, originY, x, y, viewport.width, viewport.height)
-        : panelEntry(originX, originY, x, y, hidden);
-    clearOfPanels(point, panels, viewport.width, viewport.height);
-    clearOfMarkers(point, viewport.width, viewport.height);
-    holdEdge(point.x, point.y, MARKER_R);
-    drawMarker(
-      ctx,
-      labels,
-      marker,
-      point,
-      Math.atan2(y - originY, x - originX),
-      viewport,
-      panels,
-      compact,
-      now
-    );
+    away.push(measure(ctx, marker, Math.atan2(y - ship.y, x - ship.x), compact));
+  }
+  away.sort(
+    (a, b) => importance(a.marker) - importance(b.marker) || a.marker.id.localeCompare(b.marker.id)
+  );
+  for (const block of away) {
+    const { reach, bearing, marker } = block;
+    const rail = new Rail(reach, viewport, margin);
+    const at = placeBlock(marker.id, rail, rail.toward(ship, bearing), reach, panels);
+    const rect = blockAt(at, reach);
+    blocks.push(rect);
+    labels.reserve(rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width, rect.height);
+    drawBlock(ctx, block, at, now);
   }
   ctx.restore();
 }
 
-function drawMarker(
+function drawBlock(
   ctx: CanvasRenderingContext2D,
-  labels: HudLabels,
-  marker: HudMarker,
-  point: { x: number; y: number },
-  bearing: number,
-  viewport: { width: number; height: number },
-  panels: readonly HudRect[],
-  compact: boolean,
+  { marker, look, r, width, bearing, range, hull, over, reach }: Block,
+  { x, y }: { x: number; y: number },
   now: number
 ): void {
   const downed = marker.kind === 'downed-partner';
-  const failing = marker.kind === 'partner' && marker.health < HULL_FAILING;
+  const wreck = marker.kind === 'fallen-partner';
+  const failing = hull !== null;
   const ink = downed ? RESCUE_INK : marker.color;
-  const ring = failing || marker.kind === 'fallen-partner' ? HUD_INK.danger : ink;
-  const fallen = marker.kind === 'fallen-partner';
+  const ring = failing ? HUD_INK.danger : ink;
   const beat = downed || failing ? 0.5 + 0.5 * Math.sin(now / 150) : 0;
-  const r = compact ? DISC_R.phone : DISC_R.desktop;
-  const { x, y } = point;
 
   if (failing) {
     // The distress ring runs out from the disc on every beat.
     ctx.beginPath();
-    ctx.arc(x, y, r + 3 + 7 * beat, 0, Math.PI * 2);
+    ctx.arc(x, y, r + 2.5 + (RING_OUT - 4) * beat, 0, Math.PI * 2);
     ctx.strokeStyle = hexToRgba(HUD_INK.danger, 0.95 - 0.7 * beat);
     ctx.lineWidth = 3;
     ctx.stroke();
   }
-  const out = r + (compact ? 5.5 : 6.5);
-  chevron(
-    ctx,
-    x + Math.cos(bearing) * out,
-    y + Math.sin(bearing) * out,
-    compact ? 6.5 : 7.5,
-    bearing,
-    ring
-  );
+  const out = r + look.arrow * 0.87;
+  chevron(ctx, x + Math.cos(bearing) * out, y + Math.sin(bearing) * out, look.arrow, bearing, ring);
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = failing ? `rgb(${Math.round(60 + 60 * beat)}, 4, 18)` : 'rgb(4, 8, 20)';
   ctx.fill();
-  ctx.strokeStyle = ring;
-  ctx.lineWidth = failing ? 2.5 : 2;
-  ctx.stroke();
-  if (fallen) {
-    drawFallenMark(ctx, x, y, r - 3.5, ink);
-  } else if (downed) {
-    const arm = r * 0.56;
-    const half = r * 0.2;
-    ctx.fillStyle = ink;
-    ctx.fillRect(x - arm, y - half, arm * 2, half * 2);
-    ctx.fillRect(x - half, y - arm, half * 2, arm * 2);
+  if (wreck) {
+    drawHullWreck(ctx, x, y, r * 0.86, ink);
   } else {
-    drawValue(ctx, shortName(marker.name), x, y + 1, r * 1.12, ink, 'center', 800);
+    ctx.strokeStyle = ring;
+    ctx.lineWidth = failing ? 2.5 : 2;
+    ctx.stroke();
+    if (downed) {
+      const arm = r * 0.56;
+      const half = r * 0.2;
+      ctx.fillStyle = ink;
+      ctx.fillRect(x - arm, y - half, arm * 2, half * 2);
+      ctx.fillRect(x - half, y - arm, half * 2, arm * 2);
+    } else {
+      drawValue(ctx, shortName(marker.name), x, y + 1, r * 1.12, ink, 'center', 800);
+    }
   }
-  labels.reserve(x, y, r * 2 + 6, r * 2 + 6);
-  drawFoot(
-    ctx,
-    labels,
-    marker,
-    { x, y, r, ink, bearing, glyph: downed || fallen, failing },
-    viewport,
-    panels,
-    compact
-  );
+
+  // The plates: what is left of a failing hull, then the range, at the block's own foot.
+  const rangeH = look.range + 5;
+  const hullH = failing ? look.hull + 5 : 0;
+  const top = over ? y - reach.up : y + reach.down - rangeH - hullH;
+  if (hull !== null) {
+    drawHullPlate(ctx, x, top + hullH / 2 - 1, width, hullH - 2, hull, look.hull);
+  }
+  ctx.beginPath();
+  ctx.roundRect(x - width / 2, top + hullH, width, rangeH, 4);
+  ctx.fillStyle = 'rgba(3, 8, 20, 0.86)';
+  ctx.fill();
+  drawValue(ctx, range, x, top + hullH + rangeH / 2 + 0.5, look.range, ink, 'center', 700);
 }
 
 /** Where a partner fell, on the open field: large enough to steer by, and named. */
@@ -401,13 +452,16 @@ function drawFallenPlace(
   y: number,
   compact: boolean
 ): void {
-  const r = compact ? 17 : 22;
+  const r = compact ? 13 : 16;
   ctx.beginPath();
-  ctx.arc(x, y, r + 3, 0, Math.PI * 2);
+  ctx.arc(x, y, r + 6, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(20, 0, 6, 0.55)';
   ctx.fill();
-  drawFallenMark(ctx, x, y, r, marker.color);
-  labels.reserve(x, y, r * 2 + 8, r * 2 + 8);
+  ctx.strokeStyle = hexToRgba(marker.color, 0.6);
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  drawHullWreck(ctx, x, y, r, marker.color);
+  labels.reserve(x, y, r * 2 + 14, r * 2 + 14);
   const plate = plateLabel(
     ctx,
     [{ text: `${marker.name} fell here`, px: compact ? 13 : 14, ink: marker.color }],
@@ -418,7 +472,7 @@ function drawFallenPlace(
     rank: LABEL_RANK.crewName - 1,
     width: plate.width,
     height: plate.height,
-    spots: aroundSpots(x, y, r + 6, plate.width, plate.height),
+    spots: aroundSpots(x, y, r + 9, plate.width, plate.height),
     paint: plate.paint,
   });
 }
@@ -427,62 +481,4 @@ function drawFallenPlace(
 function shortName(name: string): string {
   const [first = '?', second = ''] = Array.from(name.trim());
   return first.toUpperCase() + second.toLowerCase();
-}
-
-/** The range, and a failing hull over it, on a dark plate under the disc, or over it. */
-function drawFoot(
-  ctx: CanvasRenderingContext2D,
-  labels: HudLabels,
-  marker: HudMarker,
-  disc: {
-    x: number;
-    y: number;
-    r: number;
-    ink: string;
-    /** The way its arrow points, which the plate keeps out of. */
-    bearing: number;
-    /** A cross stands in for the letters. */
-    glyph: boolean;
-    failing: boolean;
-  },
-  viewport: { width: number; height: number },
-  panels: readonly HudRect[],
-  compact: boolean
-): void {
-  const foot = compact ? FOOT.phone : FOOT.desktop;
-  // A cross has taken the letters' place, so it leads the range instead.
-  const range = `${disc.glyph ? `${shortName(marker.name)} ` : ''}${formatRange(marker.distance)}`;
-  ctx.font = valueFont(foot.range, 700);
-  const width = ctx.measureText(range).width + 10;
-  const rangeH = foot.range + 5;
-  const hullH = disc.failing ? foot.hull + 5 : 0;
-  const height = rangeH + hullH;
-  const x = Math.max(width / 2 + 3, Math.min(viewport.width - width / 2 - 3, disc.x));
-  const drop = disc.r + foot.gap + (disc.failing ? 4 : 0) + height / 2;
-  const fits = (middle: number) =>
-    middle - height / 2 > 2 &&
-    middle + height / 2 < viewport.height - 2 &&
-    !panels.some(
-      (panel) =>
-        x + width / 2 > panel.x &&
-        x - width / 2 < panel.x + panel.width &&
-        middle + height / 2 > panel.y &&
-        middle - height / 2 < panel.y + panel.height
-    );
-  const under = Math.sin(disc.bearing) > 0.4 ? -1 : 1;
-  const y = [disc.y + drop * under, disc.y - drop * under].find(fits);
-  if (y === undefined) {
-    return;
-  }
-  const top = y - height / 2;
-  if (disc.failing) {
-    const hull = `${Math.ceil(marker.health * 100)}%`;
-    drawHullPlate(ctx, x, top + hullH / 2 - 1, width, hullH - 2, hull, foot.hull);
-  }
-  ctx.beginPath();
-  ctx.roundRect(x - width / 2, top + hullH, width, rangeH, 4);
-  ctx.fillStyle = 'rgba(3, 8, 20, 0.86)';
-  ctx.fill();
-  drawValue(ctx, range, x, top + hullH + rangeH / 2 + 0.5, foot.range, disc.ink, 'center', 700);
-  labels.reserve(x, y, width, height);
 }

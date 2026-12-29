@@ -243,6 +243,35 @@ test('A pilot can read from the HUD that a downed crewmate needs rescue, how far
   }
 });
 
+test('A downed pilot reads one distance to the crewmate who could save them, on the rescue panel and in the roster', async ({
+  crewGame: game,
+  browser,
+}) => {
+  const observer = await openGame(browser, game, 'desktop', 23);
+  const frames = new Frames([observer.page], game);
+  const partner = await crewmateOverWire(game, 'Lyra');
+  try {
+    await frames.act(() => joinAs(observer.page, 'Observer'));
+    const self = await observer.seen.pilotId();
+    game.place(self, { x: 1500, y: 300 });
+    game.place(partner.id, { x: 1500, y: 570 });
+    game.wreck(self);
+    const panel = observer.page.getByRole('region', { name: 'Hull down' });
+    await frames.until(() => panel.isVisible(), 'the rescue panel opens', SEEN_WITHIN_FRAMES);
+    await frames.play(SEEN_WITHIN_FRAMES);
+
+    const row = CREWMATE.exec((await crewReadout(observer.page))[0] ?? '')?.groups;
+    expect(row).toMatchObject({ name: 'Lyra', amount: '270', unit: 'm' });
+    expect(await panel.getByText('270 m', { exact: true }).isVisible()).toBe(true);
+
+    partner.wire.assertHealthy();
+    expect(observer.errors).toEqual([]);
+  } finally {
+    await partner.wire.close();
+    await observer.context.close();
+  }
+});
+
 test('A pilot can read from the HUD that a crewmate was just destroyed, where they fell and when they are back, though their new ship already stands elsewhere', async ({
   game,
   browser,

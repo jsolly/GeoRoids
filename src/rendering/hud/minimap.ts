@@ -13,7 +13,7 @@ import { collisionCourse } from '../collisionCourse';
 import { vividCallsign } from '../crewCallsigns';
 import type { HudLayout } from './hudLayout';
 import { HULL_FAILING, type HudMarker } from './hudModel';
-import { drawLabel, HUD_INK, paintPanel, RESCUE_INK } from './hudStyle';
+import { drawLabel, type Glass, HUD_INK, paintPanel, RESCUE_INK } from './hudStyle';
 import { crewArrowReach, drawGemMark, drawPilotMark } from './mapGlyphs';
 import {
   drawRadarGrid,
@@ -46,6 +46,8 @@ const MARK = {
 } as const;
 /** Dark, empty glass kept round every first-tier mark, so no rock is ever read as part of it. */
 const CLEARING = { desktop: 4, phone: 3 } as const;
+/** A crewmate this near, in world units, wears a ring in place of a clearing. */
+const AT_YOUR_SIDE = 150;
 /** A mark beyond the range stands this far inside the rim: a phone's dial is close to the screen's edge. */
 const RIM_INSET = { desktop: 4, phone: 6 } as const;
 const THREAT_CAP = { desktop: 3, phone: 2 } as const;
@@ -179,11 +181,12 @@ function priorityMarks(
     const failing = !downed && marker.health < HULL_FAILING;
     const partner = otherPlayers.find((player) => player.id === marker.id);
     const beyond = marker.distance >= worldRadius;
+    const open = marker.distance < AT_YOUR_SIDE;
     marks.push({
       kind: 'partner',
       position: marker.position,
       size: own.partner,
-      ground: crewArrowReach(own.partner) + clearing,
+      ground: crewArrowReach(own.partner) + (open ? 0 : clearing),
       ink: downed ? RESCUE_INK : vividCallsign(marker.color),
       // In range the arrow flies the way they fly; on the bezel it points at them.
       heading:
@@ -191,6 +194,7 @@ function priorityMarks(
           ? Math.atan2(marker.position.y - ship.position.y, marker.position.x - ship.position.x)
           : -partner.ship.angle,
       urgent: downed || failing,
+      open,
       downed,
       optional: false,
     });
@@ -354,8 +358,8 @@ export function drawMiniMap(
   wanted: AsteroidMaterial | null,
   /** The stretch of the world on screen, and how far it shows from the ship in plain flight. */
   view: { bounds: RadarBounds; reach: number },
-  /** 0..1 how clear the glass is for a danger or a goal behind it. */
-  clear: number,
+  /** The dangers passing behind the dial. */
+  behind: Glass,
   /** Frame time in milliseconds. */
   now: number,
   /** The same for what only beats or turns, or null while the pilot has motion off. */
@@ -401,9 +405,9 @@ export function drawMiniMap(
     ),
     { cx, cy, radius, rim, center, worldRadius, own, tabs: radarTabReach(radius, compact) }
   );
-  const reserved = [...placed, { x: cx, y: cy, r: own + 1 }];
+  const reserved = [...placed.filter((mark) => mark.open !== true), { x: cx, y: cy, r: own + 1 }];
 
-  drawRadarHousing(ctx, cx, cy, radius, ship.color, clear);
+  drawRadarHousing(ctx, cx, cy, radius, ship.color, behind);
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);

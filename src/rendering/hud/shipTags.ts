@@ -283,6 +283,7 @@ export class ShipTags {
       const cy = screen.y + ringR + drop;
       drawHullPlate(ctx, screen.x, cy, px * 1.9, height, text, px);
       labels.reserve(screen.x, cy, px * 1.9 + 4, height + 4);
+      labels.count(screen.x, cy, px * 1.9, height);
     }
   }
 
@@ -473,11 +474,10 @@ export class ShipTags {
     const plate = plateLabel(ctx, [{ text: name, px, ink }], ink);
     labels.request({
       id: `name:${id}`,
-      rank: LABEL_RANK.crewName,
+      rank: urgent ? LABEL_RANK.crewInNeed : LABEL_RANK.crewName,
       width: plate.width,
       height: plate.height,
       spots: aroundSpots(screen.x, screen.y, reach, plate.width, plate.height),
-      urgent,
       paint: (target, x, y) => {
         target.globalAlpha *= alpha;
         plate.paint(target, x, y);

@@ -281,6 +281,12 @@ function readRescue(pilot: Player, players: readonly Player[], now: number): Hud
   };
 }
 
+/** How far a crewmate is, in world units: the one figure the roster and the rescue panel print. */
+export function crewDistance(local: Player, mate: Player): number {
+  const { x, y } = local.ship.position;
+  return Math.hypot(mate.ship.position.x - x, mate.ship.position.y - y);
+}
+
 function readCrew(
   local: Player,
   players: readonly Player[],
@@ -308,7 +314,7 @@ function readCrew(
       loss: you ? null : crewLosses.wait(player.id, frameNow),
       gone: false,
       rescue,
-      distance: you ? 0 : Math.hypot(dx, dy),
+      distance: crewDistance(local, player),
       bearing: you ? 0 : Math.atan2(dy, dx),
     });
   }
@@ -321,7 +327,8 @@ function readCrew(
 function readMarkers(
   local: Player,
   crew: readonly HudCrewMember[],
-  players: readonly Player[]
+  players: readonly Player[],
+  radarRange: number
 ): HudMarker[] {
   const markers: HudMarker[] = [];
   for (const member of crew) {
@@ -342,6 +349,14 @@ function readMarkers(
     });
   }
   for (const { id, name, position } of crewLosses.marks()) {
+    const distance = Math.hypot(
+      position.x - local.ship.position.x,
+      position.y - local.ship.position.y
+    );
+    if (distance > radarRange) {
+      // Too far to matter now: a wreck is worth a mark only where the pilot could reach it.
+      continue;
+    }
     markers.push({
       id: `fallen:${id}`,
       kind: 'fallen-partner',
@@ -350,7 +365,7 @@ function readMarkers(
       name,
       health: 0,
       radius: 0,
-      distance: Math.hypot(position.x - local.ship.position.x, position.y - local.ship.position.y),
+      distance,
     });
   }
   return markers;
@@ -365,11 +380,13 @@ export function readHudModel(
   players: readonly Player[],
   roids: readonly Roid[],
   now: number,
-  frameNow: number
+  frameNow: number,
+  /** How far the radar shows, in world units. */
+  radarRange: number
 ): HudModel {
   const pilot = readPilot(local, roids);
   const crew = readCrew(local, players, now, frameNow);
-  const markers = readMarkers(local, crew, players);
+  const markers = readMarkers(local, crew, players, radarRange);
 
   const events: HudEvent[] = [];
   const hazard = hazardEvent(getWorldCampaign()?.hazard, now);

@@ -34,8 +34,8 @@ import {
   drawCourtGlyph,
   drawFoundationGlyph,
   drawGemMark,
+  drawHullWreck,
   drawPilotMark,
-  drawRemainsGlyph,
   drawRescueMark,
   drawSatelliteMark,
   drawThreatMark,
@@ -362,7 +362,7 @@ export class UniverseMapPainter {
         this.nameLandmark(ctx, asset.id, asset.name, at, size, '#D8CCFF');
       } else if (asset.kind === 'ship-remains' || asset.kind === 'nest-remains') {
         const size = this.sized(7);
-        drawRemainsGlyph(ctx, at.x, at.y, size);
+        drawHullWreck(ctx, at.x, at.y, size);
         this.nameLandmark(ctx, asset.id, asset.name, at, size, '#B6C4D6');
       }
     }

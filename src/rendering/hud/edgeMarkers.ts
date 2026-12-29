@@ -1,4 +1,5 @@
 import type { Position } from '../../../shared-types';
+import { VISUAL } from '../../constants';
 import { hexToRgba } from '../../utils/colorUtils';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import { HULL_FAILING, type HudMarker } from './hudModel';
@@ -49,6 +50,8 @@ const HULL_UNDER_PANEL = 0.15;
 /** Points round a hull that say how much of it shows, and how far out they lie in shares of its radius. */
 const HULL_POINTS = 8;
 const HULL_POINTS_OUT = 0.7;
+/** The bare strip between a corner panel and the screen's edge: a hull showing only there is hidden. */
+const PANEL_STRIP = VISUAL.HUD_INSET + 4;
 /** Half the gap between stacked panels: a hull that only shows through it is out of sight too. */
 const PANEL_GAP = 5;
 
@@ -90,10 +93,13 @@ function wedgedBehind(
     const angle = (turn / HULL_POINTS) * Math.PI * 2;
     const px = x + Math.cos(angle) * hull * HULL_POINTS_OUT;
     const py = y + Math.sin(angle) * hull * HULL_POINTS_OUT;
-    if (px >= 0 && py >= 0 && px <= viewport.width && py <= viewport.height) {
-      const cover = covers.find((each) => coverTouches(each, px, py, 0));
-      behind ??= cover ?? null;
-      shown += cover ? 0 : 1;
+    // A point out in the strip, or off the screen beside it, belongs to the panel it runs along.
+    const inX = Math.max(PANEL_STRIP, Math.min(viewport.width - PANEL_STRIP, px));
+    const inY = Math.max(PANEL_STRIP, Math.min(viewport.height - PANEL_STRIP, py));
+    const cover = covers.find((each) => coverTouches(each, inX, inY, 0));
+    behind ??= cover ?? null;
+    if (!cover && px >= 0 && py >= 0 && px <= viewport.width && py <= viewport.height) {
+      shown += 1;
     }
   }
   return shown < HULL_POINTS / 2 ? behind : null;

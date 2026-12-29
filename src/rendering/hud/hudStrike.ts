@@ -38,8 +38,8 @@ interface Strike {
   /** The crewmate it is about, in their own color. */
   name: string;
   ink: string;
-  /** Where its words stand, and its lines round them: chosen on its first frame and kept. */
-  at: { x: number; y: number } | null;
+  /** Where its words stand, and its lines round them: chosen on its first frame and kept while the screen keeps its size. */
+  at: { x: number; y: number; width: number; height: number } | null;
   /** The side its words give way to once a ship comes in on them, kept so they never cross it. */
   side: -1 | 1 | null;
 }
@@ -121,6 +121,8 @@ export class HudStrike {
     corner: { x: number; y: number },
     /** Every crewmate and called danger on the screen: the words keep clear of them all the way. */
     bodies: readonly { x: number; y: number }[],
+    /** The pilot's own hull: a low screen leaves no room over it, so the words open to one side. */
+    own: { x: number; y: number },
     /** The rocks in view, asked for once as the words open: they stand where they cross the least of them. */
     rocks: () => readonly { x: number; y: number; r: number }[],
     /** Off with the Motion switch or the system's reduced motion: it only lights and fades. */
@@ -139,18 +141,23 @@ export class HudStrike {
     const wide = wordsWidth(ctx, words, px);
     const fit = Math.min(1, (viewport.width - 28) / wide);
     const half = (wide * fit) / 2;
-    strike.at ??= clearPlace(
-      PLACES.flatMap((place) =>
-        LEVELS.map((level) => ({
-          x: Math.max(half + 14, Math.min(viewport.width - half - 14, viewport.width * place)),
-          y: Math.max(under, viewport.height * level),
-        }))
-      ),
-      bodies,
-      rocks(),
-      half,
-      band / 2
-    );
+    const { width, height } = viewport;
+    if (strike.at?.width !== width || strike.at.height !== height) {
+      const place = clearPlace(
+        PLACES.flatMap((across) =>
+          LEVELS.map((level) => ({
+            x: Math.max(half + 14, Math.min(width - half - 14, width * across)),
+            y: Math.max(under, height * level),
+          }))
+        ),
+        [...bodies, own],
+        rocks(),
+        half,
+        band / 2
+      );
+      strike.at = { ...place, width, height };
+      strike.side = null;
+    }
     const { y } = strike.at;
     const gap = layout.compact ? 34 : 44;
     const x = giveWay(strike, strike.at, bodies, half, band / 2, gap, viewport.width);

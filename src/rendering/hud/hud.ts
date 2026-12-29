@@ -476,6 +476,7 @@ export function drawHud(
       hudViewport,
       pilotPanelHull(pilotRect, layout.compact),
       strikeBodies,
+      shipAt,
       rocksOnScreen,
       moves,
       now

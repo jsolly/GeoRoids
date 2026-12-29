@@ -13,7 +13,7 @@
  */
 
 import type { HullRow } from './sceneFrame';
-import { glslFloat } from './shading';
+import { glslFloat, glslVec3, type Rgb } from './shading';
 
 export const SHIP_POOL = {
   /** Hull radii from the middle out to which it is at its deepest, and where it has gone. */
@@ -21,6 +21,11 @@ export const SHIP_POOL = {
   reach: 3.5,
   /** The most of the ground's light it takes. */
   depth: 0.64,
+  /**
+   * What the sky still throws into it: bright ground goes down, and ground that was dark already stays
+   * ground, so no ship stands in a black hole.
+   */
+  sky: [0.1, 0.092, 0.115] as Rgb,
 } as const;
 
 /**
@@ -85,4 +90,5 @@ float poolFire(vec2 offset, float radius, vec3 burns) {
   return exp(-(along * along + across * across)) * (1.0 - smoothstep(${glslFloat(POOL_FIRE.fades)}, ${glslFloat(SHIP_POOL.reach)}, length(p))) * burns.z;
 }
 const float FIRE_LIGHT = ${glslFloat(POOL_FIRE.light)};
+const vec3 SHADE_SKY = ${glslVec3(SHIP_POOL.sky)};
 float shadeUnderFire(float depth, float fire) { return depth * (1.0 - ${glslFloat(POOL_FIRE.lifts)} * min(1.0, fire)); }`;

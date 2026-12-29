@@ -384,7 +384,7 @@ export const HERO_LIGHT = {
   spill: 2.6,
   /** Fill from the whole bay, above and below. */
   sky: [0.15, 0.2, 0.28] as Rgb,
-  ground: [0.035, 0.055, 0.07] as Rgb,
+  ground: [0.075, 0.105, 0.12] as Rgb,
   /** Cool rim from behind the model, world axes. */
   rimDirection: unitRgb(0.5, 0.76, 0.42),
   rimColor: hexToRgb('#7DD3FC'),

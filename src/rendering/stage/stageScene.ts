@@ -288,13 +288,13 @@ const THREE_QUARTER: Readonly<Record<ShipKitId, number>> = {
 const PHASE: Readonly<Record<ShipKitId, number>> = { scout: 0, hauler: 1.7 };
 
 /** The two pads ride a wide carousel: the far one stands this many hull radii behind the near one. */
-const PAD_GAP = { wide: 6.6, compact: 7.6 } as const;
+const PAD_GAP = { wide: 6.6, compact: 8.8 } as const;
 /**
  * The pads pass each other this many hull radii to the left and the right, close enough that both
  * hulls stay in the shot. On a wide screen the whole pass swings right, away from the menu's column.
  */
 const PAD_PASS = {
-  wide: { left: 0.3, right: 2.4 },
+  wide: { left: 0.9, right: 1.8 },
   compact: { left: 1.72, right: 1.72 },
 } as const;
 /** How far a hull turns its nose the way its pad goes, halfway round: it leads out and swings back in. */
@@ -921,13 +921,15 @@ const LAUNCH = {
    * where the blast throws it back to.
    */
   close: { cut: 0.5, hit: 0.44, thrown: 0.84 },
+  /** A phone's narrow shot needs this much more room for the Hauler, whose bells stand wide. */
+  broad: 1.34,
   /** Hull radii the ship wins over the hold, ever faster. */
   creep: 0.9,
   /** How far it rears on its fire, in radians: the bells blow down at the pad. */
   rear: 0.3,
   /** Share of its speed the ship leaves the hold with, and of the dive it takes to reach all of it. */
   away: 0.3,
-  gather: 0.11,
+  gather: 0.08,
   /** How much faster than its cruise it leaves the pad, and the share of the dive that wears off in. */
   spring: { extra: 0.75, share: 0.17 },
   /** Shares of the dive between which the camera lets the ship pass and falls in behind it. */
@@ -1111,8 +1113,12 @@ const WHIPS_BY = {
   run: 1.7,
   shutter: 0.12,
 } as const;
-/** The landed hull dissolves into play's own, on the same spot, over this many seconds. */
-const DISSOLVE_SECONDS = 0.3;
+/**
+ * The landed hull gives way to play's own, on the same spot, over this many seconds, inside a flash
+ * that lies over them both: its size in hull radii, its strength, and how long it takes to come and go.
+ */
+const DISSOLVE_SECONDS = 0.1;
+const TOUCHDOWN = { radius: 1.5, strength: 1.5, comes: 0.055, goes: 0.13 } as const;
 /** Launch seconds after which play must be painting under the stage. */
 export const REVEAL_AT = LAUNCH.hit + LAUNCH.hold + LAUNCH.dive * REVEAL.from;
 /** How far the ship flies from its pad to where play puts it, in world units. */
@@ -1139,6 +1145,8 @@ const CRUISE_COMPACT = 0.7;
 const QUIET = { back: 2.3, radius: 2.4 } as const;
 
 const SPIN_SECONDS = 0.8;
+/** The front pad comes to rest with a thud: the dust it shakes off, and how hard the lens takes it, in hull radii. */
+const THUD = { seconds: 0.75, puffs: 26, lit: [0.62, 0.8, 0.86] as Rgb, shake: 0.035 };
 /** A drag turns the ship by this much a pixel; let go, it keeps turning for about this long. */
 const TURN = { perPixel: 0.0085, coastSeconds: 0.12, most: 9 } as const;
 /** Left alone this long, a turned ship eases back to its best side: a second after the hand lets go it is home. */
@@ -1257,6 +1265,9 @@ export interface StageArrival {
   /** World units to one unit of the ship's model as play draws it; null until play has its hull. */
   readonly hull: number | null;
 }
+
+/** How much broader play's own hull is than the hero it stands for, in its model's units. */
+const PLAY_BREADTH: Readonly<Record<ShipKitId, number>> = { scout: 1.11, hauler: 1 };
 
 /** Until the server places the pilot: Town Square, nose north, play's own scale. */
 const DEFAULT_ARRIVAL: StageArrival = {
@@ -1618,7 +1629,7 @@ export class TitleStageScene {
     const middle = ((compact ? PAD_GAP.compact : PAD_GAP.wide) / 2) * HERO;
     const angle = carousel + (kit === 'scout' ? 0 : Math.PI);
     // Coming and going the two keep close to the front, so the shot is never without a hull.
-    const back = 2 * middle * ((1 - Math.cos(angle)) / 2) ** 1.8;
+    const back = 2 * middle * ((1 - Math.cos(angle)) / 2) ** 2.7;
     const across = Math.sin(angle);
     const pass = compact ? PAD_PASS.compact : PAD_PASS.wide;
     const side = -(across ** 3) * (across > 0 ? pass.left : pass.right) * HERO;
@@ -1852,11 +1863,11 @@ export class TitleStageScene {
       }
       if (chosen && arrived !== null) {
         // The pad stops and the ship rides down on its legs, once.
-        const dip = Math.exp(-arrived / 0.16) * Math.sin(Math.min(1, arrived / 0.3) * Math.PI);
+        const dip = Math.exp(-arrived / 0.2) * Math.sin(Math.min(1, arrived / 0.34) * Math.PI);
         pose = {
           ...pose,
-          z: pose.z - 0.07 * HERO * dip,
-          pitch: pose.pitch - 0.05 * dip,
+          z: pose.z - 0.16 * HERO * dip,
+          pitch: pose.pitch - 0.09 * dip,
         };
       }
       const ship = heroModel(place, pose);
@@ -1957,8 +1968,8 @@ export class TitleStageScene {
                 (LOOKS.firelight[c] as number) * 1.5 * blaze
             ) as unknown as Rgb)
           : lights.under,
-        fill: lerp(lights.fill, 0.9, diveEase),
-        key: lerp(lights.key * (1 + 0.45 * surge), 2.6, worn),
+        fill: lerp(lerp(lights.fill, 0.9, diveEase), 2.3, worn),
+        key: lerp(lights.key * (1 + 0.45 * surge), 3.5, worn),
         keyColor: mixColor(lights.keyColor, LOOKS.surge, surge),
         warmRim: lights.warmRim * (1 + 1.2 * surge),
         hazeShare: lights.hazeShare * (1 - worn),
@@ -2120,7 +2131,7 @@ export class TitleStageScene {
       }
       if (chosen && braking > 0) {
         const settled = loose - LAUNCH.dive;
-        this.brake(place, ship, pose.scale, { braking, settled, seconds }, { bed, bedFires });
+        this.brake(place, ship, pose.scale, { braking, settled, seconds }, { bed, bedFires, wake });
       }
       if (chosen && since > 0 && dive < 0.4) {
         this.blast(pad, since, { decals, fires, streaks });
@@ -2219,6 +2230,7 @@ export class TitleStageScene {
           color: CREW_LOOK.local.identity,
           intensity: 0.6 * Math.exp(-arrived / 0.35),
         });
+        this.setDown(pad, arrived, fires);
       }
       const marked = (0.12 + 0.88 * lit * lit) * (1 - spool);
       grids.push({
@@ -2280,13 +2292,20 @@ export class TitleStageScene {
 
     // The lens leans in while the pads change places, and back out as they settle.
     const swapping = Math.sin(Math.PI * clamp01((seconds - this.spinAt) / SPIN_SECONDS));
-    const pose = this.cameraPose(
+    let pose = this.cameraPose(
       viewport,
-      { ...rest, distance: rest.distance * (1 - 0.13 * swapping) },
+      { ...rest, distance: rest.distance * (1 - 0.05 * swapping) },
       { shipAt, cockpitAt, heading: shipHeading },
       flight,
       dive
     );
+    if (arrived !== null) {
+      pose = {
+        ...pose,
+        targetZ:
+          pose.targetZ + THUD.shake * HERO * Math.exp(-arrived / 0.09) * Math.sin(arrived * 62),
+      };
+    }
     const view = stageView(pose, viewport.width, viewport.height);
     const inShot = (fire: StageFire) => (fire.kind === 'puff' ? fire : shortened(view, fire));
     const path = this.path;
@@ -2914,7 +2933,7 @@ export class TitleStageScene {
     ship: Float32Array,
     scale: number,
     { braking, settled, seconds }: { braking: number; settled: number; seconds: number },
-    { bed, bedFires }: { bed: StageStreak[]; bedFires: StageFire[] }
+    { bed, bedFires, wake }: { bed: StageStreak[]; bedFires: StageFire[]; wake: StageStreak[] }
   ): void {
     const thrust = smooth(braking / 0.1) * (1 - smooth((settled + 0.04) / 0.14));
     const centre = toStage(place, ship, [0, 0, -0.1]);
@@ -2937,7 +2956,27 @@ export class TitleStageScene {
         raw: 0,
       });
     }
-    // The floor lights up under the hull as it sets down, and never over it.
+    // The touchdown flashes over the hull too, and play's own is under it when it clears.
+    const flash = Math.exp(-((settled / (settled < 0 ? TOUCHDOWN.comes : TOUCHDOWN.goes)) ** 2));
+    if (flash > 0.01) {
+      wake.push(
+        {
+          a: centre,
+          b: centre,
+          radius: TOUCHDOWN.radius * scale,
+          color: LOOKS.ignition,
+          intensity: TOUCHDOWN.strength * flash,
+        },
+        {
+          a: centre,
+          b: centre,
+          radius: TOUCHDOWN.radius * 0.55 * scale,
+          color: LOOKS.ignition,
+          intensity: TOUCHDOWN.strength * flash,
+        }
+      );
+    }
+    // The floor lights up under the hull as it sets down.
     const kick = Math.exp(-((settled / (settled < 0 ? 0.1 : 0.2)) ** 2));
     bed.push(
       {
@@ -2961,8 +3000,9 @@ export class TitleStageScene {
         radius: (0.3 + (0.42 + (i % 4) * 0.16) * spread) * scale,
         seed: i * 0.77,
         time: braking * 2,
-        cover: 0.2 * fade,
-        lit: [0.55 + 0.75 * thrust, 0.95 + 0.65 * thrust, 1.1 + 0.65 * thrust],
+        cover: 0.24 * fade * fade,
+        // The dust keeps the light it was thrown up in while it thins.
+        lit: [0.95 + 0.45 * thrust, 1.3 + 0.4 * thrust, 1.45 + 0.4 * thrust],
         from: centre,
         ground: centre[2] - 10 * scale,
       });
@@ -3229,6 +3269,34 @@ export class TitleStageScene {
     }
   }
 
+  /** The pad stops dead and shakes its dust loose: it rolls low off the deck's edge, all the way round. */
+  private setDown([x, y]: readonly [number, number], arrived: number, fires: StageFire[]): void {
+    const age = arrived / THUD.seconds;
+    if (age >= 1) {
+      return;
+    }
+    const out = PEDESTAL.radius * (0.92 + 0.42 * (1 - (1 - age) ** 3)) * HERO;
+    for (let i = 0; i < THUD.puffs; i++) {
+      const angle = ((i + ((i * 0.618) % 1) * 0.7) / THUD.puffs) * Math.PI * 2;
+      const at: Vec3 = [
+        x + Math.cos(angle) * out,
+        y + Math.sin(angle) * out,
+        DECK * (1 - 0.7 * age) + 0.06 * HERO,
+      ];
+      fires.push({
+        kind: 'puff',
+        a: at,
+        radius: (0.1 + (0.2 + (i % 3) * 0.05) * age ** 0.6) * HERO,
+        seed: i * 1.13,
+        time: arrived * 0.6,
+        cover: 0.34 * smooth(age / 0.08) * (1 - age) ** 1.5,
+        lit: THUD.lit,
+        from: [x, y, DECK + 0.5 * HERO],
+        ground: 0,
+      });
+    }
+  }
+
   /**
    * What one of a ship's crew is up to: at rest they mind the panel and look about, and look up at
    * whoever chooses the ship. At Enter Universe they check the panel, look ahead, and shove the
@@ -3308,7 +3376,8 @@ export class TitleStageScene {
   /** Stage units to one unit of the chosen model at `dive`: from the hero shot's to exactly play's. */
   private hullReach(dive: number): number {
     const play = this.arrival.hull ?? hullRadiusForKit(this.selected);
-    return lerp(HERO, play, easeInOutCubic(dive / LAUNCH.brake));
+    const across = lerp(1, PLAY_BREADTH[this.selected], smooth((dive - 0.6) / 0.38));
+    return lerp(HERO, play, easeInOutCubic(dive / LAUNCH.brake)) * across;
   }
 
   /** The chosen ship on its way: along the path, banking into the turn, down to play's size. */
@@ -3427,6 +3496,7 @@ export class TitleStageScene {
     const astern = TOWARD_CAMERA - aim * Math.sign(THREE_QUARTER[this.selected]);
     const tail = LAUNCH.tail * HERO;
     const waited = smooth((flight - LAUNCH.cut) / (LAUNCH.hit - LAUNCH.cut));
+    const broad = viewport.compact && this.selected === 'hauler' ? LAUNCH.broad : 1;
     const held: StagePose = {
       ...drifting,
       targetX: drifting.targetX + Math.cos(astern) * tail + shake * Math.sin(flight * 53),
@@ -3436,8 +3506,8 @@ export class TitleStageScene {
       distance:
         drifting.distance *
         lerp(
-          lerp(LAUNCH.close.cut, LAUNCH.close.hit, waited),
-          LAUNCH.close.thrown,
+          lerp(LAUNCH.close.cut, LAUNCH.close.hit, waited) * broad,
+          Math.max(LAUNCH.close.thrown, LAUNCH.close.hit * broad * 1.5),
           easeOut(since / 0.5, 3)
         ),
       // The menu has gone: the ship takes the middle of the screen.
@@ -3502,9 +3572,11 @@ export class TitleStageScene {
     const room =
       Math.max(1, Math.min(1.5, (0.95 * viewport.height) / viewport.width)) *
       (this.selected === 'hauler' ? 1.18 : 1);
-    const chase = LAUNCH.chaseDistance * HERO * room * (1 + 0.4 * smooth((dive - 0.16) / 0.4));
-    // The ship's wake drags the lens along once it is this far ahead: the hull is never lost, and
-    // never comes nearer again.
+    // It falls in no nearer than the blast threw it, and drops back all the way: the hull only shrinks.
+    const chase =
+      Math.max(LAUNCH.chaseDistance * HERO * room, held.distance) *
+      (1 + 0.18 * smooth(dive / 0.1) + 0.36 * clamp01((dive - 0.09) / 0.45));
+    // The ship's wake drags the lens along once it is this far ahead: the hull is never lost.
     const slack = Math.max(0, reach - Math.max(held.distance, chase));
     const gap = reach - slack;
     const pull = smooth((dive - LAUNCH.pullOut) / (1 - LAUNCH.pullOut));

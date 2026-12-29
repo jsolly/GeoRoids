@@ -148,7 +148,11 @@ export class CanvasHulls {
           }
         }
         // The canvas keeps colour apart from cover, so light with no shade to lie in brings its own.
-        const cover = Math.min(1, Math.max(shadeUnderFire(depth, fire), ...light));
+        const shaded = shadeUnderFire(depth, fire);
+        for (const c of [0, 1, 2] as const) {
+          light[c] += shaded * SHIP_POOL.sky[c];
+        }
+        const cover = Math.min(1, Math.max(shaded, ...light));
         const o = (row * width + column) * 4;
         for (const c of [0, 1, 2] as const) {
           image.data[o + c] = cover > 0 ? (light[c] / cover) * 255 : 0;

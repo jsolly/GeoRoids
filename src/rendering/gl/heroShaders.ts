@@ -139,7 +139,8 @@ void main() {
     fire += burning;
     light += burning * u_fires[i];
   }
-  outColor = vec4(light * FIRE_LIGHT, shadeUnderFire(own, fire));
+  float shade = shadeUnderFire(own, fire);
+  outColor = vec4(light * FIRE_LIGHT + shade * SHADE_SKY, shade);
 }`;
 
 /** Strength of the glow along the outline of a hull that lies over another. */

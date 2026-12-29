@@ -141,8 +141,8 @@ function eyesAt(seconds: number, who: number): readonly [number, number, number]
 
 const near: [number, number] = [0, 0];
 
-/** The visor's mirror is graded: this much of it is left at a height, full at the chin and clear by the eyes. */
-const GRADED = { from: -0.3, to: 0, left: 0.16 };
+/** The visor's mirror is graded: this much of it is left at a height, full under the chin and clear by the nose. */
+const GRADED = { from: -0.5, to: -0.1, left: 0.14 };
 export function mirroredAt(at: Vec3): number {
   return 1 - (1 - GRADED.left) * smooth(GRADED.from, GRADED.to, (at[2] - HELMET[2]) / UNIT);
 }

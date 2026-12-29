@@ -1884,3 +1884,53 @@ the delivery work: **keep them**. The loss is the tow; the tie is the cruise.
    least 8 dB under your own.
 
 If time is short, 1, 2 and 3 decide the round. Merge the lead branch first.
+
+## Ships after their round 15 (2026-12-29)
+
+8 wins of 12 (6 before), wow 7 (7.6 before). All six clips won. All four losses are close stills of the hull.
+Trails, roll, nozzle swing, silhouettes and scorch marks: **keep them exactly as they are.**
+The sculpted surface stays too: it is the ground for what follows.
+
+The judge's one cause: "a visible downgrade from the game's own title-screen models". Look at
+`lead-look/r15-vs-hero.jpg` in the lead's scratchpad: your two hulls beside the hangar's Scout. The
+hangar's has cream wings, open machinery, copper and a person in a glass bubble. Yours is all teal. **Part of
+that is the lead's doing:** round 14 asked for more crew paint and a dark canopy. Those two are withdrawn.
+
+**First merge `gauntlet/aaa-2-5d`.**
+
+1. **The hangar's ship is the ship.** Play takes its paint plan from the hero models, block by block: cream
+   wings with a teal root and stripe, cream engine sleeves, teal spine and nose, orange fin tips, dark open
+   bays with copper and pipework, dished copper bells. Cream or bare metal covers 30 to 40% of the hull seen
+   from above; crew color holds the largest single plate. The Hauler the same, from its own hero.
+   This settles the open question of whose paint is right: the hero's. The hangar changes nothing.
+   - Try baking the hero mesh itself from straight above, at play size, with play's light. If it reads as well
+     as the painted blocks at 100% size, use it for everything and delete the play models. Earlier rounds found
+     it speckled; the answer to that is to drop its small detail, not its paint.
+2. **Brightness. The ship must be the brightest solid thing near the middle.** Measured on your own still:
+   half of the Scout is under 0.05 luminance and nine tenths under 0.2, while the bare floor sits at 0.19 and a
+   gold rock reaches 0.47 in its top tenth. Aim, engines idle, level, on both hulls:
+   - median 0.20 or more, top tenth 0.50 or more, and never more than a quarter of the hull under 0.05;
+   - cream lights to about 0.7, never pure white; crew paint keeps its hue at any brightness.
+   Report these figures from recorded frames, not from the bench.
+3. **The dark blob goes.** The ship sits in a wide, soft black patch that eats its outline. Put a tight,
+   ship-shaped shadow there, thrown to one side by the key light, no wider than the hull plus a fifth.
+   Calm the contour lines within about two ship lengths by 30%, in color more than in brightness.
+   Ask nothing of the floor piece for this; tell the lead if its files are in the way.
+4. **Glass with someone in it.** A clear bubble in a dark frame, sky blue from the front, the pilot's pale
+   helmet inside at two to four pixels, and one hard reflection that slides as the ship turns or rolls.
+5. **Light with a direction.** The rim is a thin even outline now, jagged on desktop. Make it thick toward the
+   light and gone on the far side, smooth at 1x. Breaks, furnaces, bolts and partners' engines tint the plates
+   on the side that faces them, clearly, for as long as they burn.
+6. **Idle is not off.** With thrust cut, the bells keep a warm glow that lights the plates behind them, and the
+   running lights blink.
+7. **The Hauler's roll:** the raised pod's side wall comes into view and is lit, the low pod darkens to no less
+   than half, and the claw lags the turn.
+8. **Overlap:** a partner under your ship keeps its full color and a bright crew outline. No murky ghost.
+   Sky blue holds its hue in strong light; it washes to white today.
+
+**Size:** the desktop camera may come up to 10% closer in quiet flight, if a trial shows the hull's detail reading
+better. Hit sizes and drawn bounds do not change. Show both in the report.
+
+*Check:* one sheet, level and braked, desktop and phone, at 100%, beside the hangar's ship shrunk to the same
+length. A stranger must say "the same ship". Fly the live belt too, not the cleared scene alone: that is where
+the judge lost sight of the ship. Not yours: engine, shot and turn sounds (the sound piece has them).

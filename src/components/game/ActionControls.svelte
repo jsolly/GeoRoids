@@ -312,15 +312,35 @@
   }
   /*
    * A danger, a goal or a crewmate is behind the keys: their glass goes to half strength, and the
-   * picture and the word on each keep a dark ground of their own. No blur: see the lit key below.
+   * picture and the word on each keep a dark ground of their own, cut close to them as the canvas
+   * panels cut theirs (`writeOn`). No blur: see the lit key below.
    */
   .action-dock.is-seen-through > :global(button) {
+    --ground: rgb(4 8 20 / 94%);
     background: rgb(6 10 22 / 50%);
   }
-  .action-dock.is-seen-through > :global(button > svg),
+  .action-dock.is-seen-through > :global(button > svg) {
+    border-radius: 50%;
+    background: var(--ground);
+    box-shadow: 0 0 0 3px var(--ground);
+  }
   .action-dock.is-seen-through .pad-label {
-    background: rgb(4 8 20 / 94%);
-    box-shadow: 0 0 0 3px rgb(4 8 20 / 94%);
+    text-shadow:
+      0 -1.5px var(--ground),
+      0 1.5px var(--ground),
+      -1.5px 0 var(--ground),
+      1.5px 0 var(--ground),
+      0 -3px var(--ground),
+      2.1px -2.1px var(--ground),
+      3px 0 var(--ground),
+      2.1px 2.1px var(--ground),
+      0 3px var(--ground),
+      -2.1px 2.1px var(--ground),
+      -3px 0 var(--ground),
+      -2.1px -2.1px var(--ground);
+  }
+  .action-dock.is-seen-through .dock-kbd {
+    background: var(--ground);
   }
   /* Refits happen between flights, so the hangar takes the far corner over the brake. */
   .action-dock > :global(button.hangar-key) {

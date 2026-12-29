@@ -40,7 +40,7 @@ import {
 } from './sceneFrame';
 import { type CrewRole, hexToRgb, type Rgb } from './shading';
 import { requestShip, type ShipHull, shipHull } from './shipHulls';
-import { HULL_DEPTH, HULL_ROLL, type HullMount, type ShipFit } from './shipPictures';
+import { HULL_DEPTH, HULL_ROLL, type HullMount, type ShipBake, type ShipFit } from './shipPictures';
 
 /**
  * A deploying hull's facets start `spread` hull radii out along their centroid
@@ -564,10 +564,10 @@ function reachAt({ bake }: ShipHull, bank: number): number {
   return from + ((bake.reach[step + 1] as number) - from) * (at - step);
 }
 
-/** World units to one unit of the model that `ship`'s hull is baked from, flying level; null while none is ready. */
-export function hullScale(ship: Ship): number | null {
+/** The pictures `ship` is drawn from and world units to one unit of their model, flying level; null while none is ready. */
+export function drawnHull(ship: Ship): { bake: ShipBake; scale: number } | null {
   const hull = shipHull(fitOf(ship));
-  return hull && ship.r / reachAt(hull, 0);
+  return hull && { bake: hull.bake, scale: ship.r / reachAt(hull, 0) };
 }
 
 /** Per-ship presentation memory and the emitters for hulls, engines and trails. */

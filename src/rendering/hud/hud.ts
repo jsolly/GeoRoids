@@ -7,6 +7,7 @@ import { fallingMeteors } from '../../network/meteorField';
 import { worldFurnaces } from '../../network/worldExploration';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { readFieldHints } from '../../ui/fieldHint';
+import { radarTipUp } from '../../ui/radarTip';
 import type { BlowSources } from '../blowBearing';
 import { canvasManager } from '../canvasSurface';
 import { collisionCourse } from '../collisionCourse';
@@ -53,6 +54,8 @@ const anchors = { points: { x: 0, y: 0 }, ore: { x: 0, y: 0 }, counterPx: 16 };
 const fxShip: HudFxShip = { position: { x: 0, y: 0 }, intake: null, gathering: undefined };
 /** Loose ore this close to the hull is about to be picked up, in world units. */
 const PICKUP_REACH = 110;
+/** The page's tip about the radar, which ends level with it (`.radar-map-hint` in GameShell.svelte). */
+const TIP = { width: 284, height: 32 } as const;
 const payoffSafe: HudRect = { x: 0, y: 0, width: 0, height: 0 };
 const pilotRect: HudRect = { x: 0, y: 0, width: 0, height: 0 };
 const orderSlot: HudRect = { x: 0, y: 0, width: 0, height: 0 };
@@ -118,7 +121,7 @@ function mustSee(
               velocity: ship.velocity,
               r: ship.r,
               ink: crewCallsigns.colorOf(id, color),
-              hull: { kitId: ship.kitId, angle: ship.angle },
+              ship,
             },
           ]
     ),
@@ -210,7 +213,7 @@ export function drawHud(
   if (
     model.pilot.tow !== null ||
     model.pilot.downed ||
-    model.crew.some((member) => member.downed) ||
+    model.crew.some((member) => member.downed || member.loss !== null) ||
     model.events.length > 0 ||
     rockTarget.active() ||
     crash !== undefined ||
@@ -258,6 +261,7 @@ export function drawHud(
     now
   );
   const event = model.events[0];
+  const radarRight = layout.miniMap.x + layout.miniMap.size;
   const radarPad = 8;
   const radarRect: HudRect = {
     x: layout.miniMap.x - radarPad,
@@ -280,6 +284,9 @@ export function drawHud(
     controls: layout.controls,
     prompt: readFieldHints().length > 0 ? layout.prompt : null,
     rescue: model.pilot.downed ? layout.rescue : null,
+    tip: radarTipUp()
+      ? { x: radarRight - TIP.width, y: layout.tipY, width: TIP.width, height: TIP.height }
+      : null,
   };
   panels.length = 0;
   for (const panel of Object.values(shown)) {
@@ -361,7 +368,12 @@ export function drawHud(
     ctx.scale(scale, scale);
     damage.drawPulse(ctx, hudViewport, now);
     // Under the page's own keys, whose glass goes to half strength over it.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(layout.controls.x, layout.controls.y, layout.controls.width, layout.controls.height);
+    ctx.clip();
     drawBehind(ctx, seeThrough.of('controls'));
+    ctx.restore();
     beginEdgeMarkers();
     threatMarks.place(
       labels,

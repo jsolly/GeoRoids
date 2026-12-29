@@ -230,6 +230,8 @@
   }
   .rescue-range {
     color: #fff7e6;
+    font-size: 1.12em;
+    line-height: 1.16;
     font-variant-numeric: tabular-nums;
     font-weight: 800;
   }

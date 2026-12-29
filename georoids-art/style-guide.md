@@ -599,7 +599,7 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   its clearing.
 - **The radar ranks.** Crew, where one was just lost, the nearest furnace and threats come
   first: largest, outlined, each in a dark clearing of its own, never overlapped, held inside
-  the rim beyond range, and never touching the pilot's own arrow. A partner within 150 m wears a
+  the rim beyond range, and never touching the pilot's own arrow. A partner within 220 m wears a
   thin ring in place of the clearing, so the rocks round you both stay in sight. Then at most six gems (three
   on a phone), the nearest or most valuable known deposits; a rock the HUD calls wears the red
   triangle. Then the ore the goal asks for, as plain dots in full color. Every other rock is a

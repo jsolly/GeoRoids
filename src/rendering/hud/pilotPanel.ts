@@ -94,7 +94,7 @@ const PHONE: PanelMetrics = {
 /** What a blow on its way would take pulses this often: three times a second at the very most. */
 const BITE_MS = 340;
 /** While a blow threatens the hull its figure gives up this much of its size to what it may lose. */
-const RISK_SHARE = 0.38;
+const RISK_SHARE = 0.15;
 /** What may be lost, beside the bar it would come off: paler than a loss, which is solid red. */
 const RISK_INK = '#FFB3BF';
 
@@ -271,7 +271,7 @@ function drawHull(
   const risk = riskOf(crash, atRisk);
   // A blow on its way shares the figure's place with what it may take: both stay beside the bar.
   const px = m.hullPx * (1 - RISK_SHARE * risk);
-  const figureY = y - m.hullPx * 0.22 * risk;
+  const figureY = y - m.hullPx * 0.2 * risk;
   if (hull >= HULL_CRITICAL) {
     drawValue(ctx, String(pilot.health), right, figureY + 1, px, HUD_INK.text, 'right', 800);
   } else {
@@ -285,7 +285,7 @@ function drawHull(
       px * 0.88
     );
   }
-  drawRisk(ctx, atRisk, risk, right, y + m.hullPx * 0.32, m.hullPx * 0.45);
+  drawRisk(ctx, atRisk, risk, right, y + m.hullPx * 0.38, m.hullPx * 0.45);
   const flash = motion.hitFlash(now);
   segmentedBar(
     ctx,

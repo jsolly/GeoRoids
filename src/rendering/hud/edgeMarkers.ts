@@ -46,12 +46,15 @@ interface Reach {
 const HULL_OFF_SCREEN = 0.8;
 /** A hull this deep under a panel, in shares of its radius, is out of sight. */
 const HULL_UNDER_PANEL = 0.15;
+/** Points round a hull that say how much of it shows, and how far out they lie in shares of its radius. */
+const HULL_POINTS = 8;
+const HULL_POINTS_OUT = 0.7;
 /** Half the gap between stacked panels: a hull that only shows through it is out of sight too. */
 const PANEL_GAP = 5;
 
 /**
- * Why a crewmate's hull cannot be seen: it is past the screen's edge, or under a panel (the
- * panel is returned). Null while enough of the hull shows. A partner in sight wears the in-world
+ * Why a crewmate's hull cannot be seen: it is past the screen's edge, or under a panel or caught
+ * between one and the edge (the panel is returned). Null while enough of the hull shows. A partner in sight wears the in-world
  * tag and a hidden one gets an edge marker; the tags and the markers both ask here, so a partner
  * always has exactly one and no marker ever covers a hull the pilot can see.
  */
@@ -67,7 +70,33 @@ export function partnerHidden(
     return 'off-screen';
   }
   const reach = PANEL_GAP - hull * HULL_UNDER_PANEL;
-  return covers.find((cover) => coverTouches(cover, x, y, reach)) ?? null;
+  return (
+    covers.find((cover) => coverTouches(cover, x, y, reach)) ??
+    wedgedBehind(x, y, hull, viewport, covers)
+  );
+}
+
+/** The panel that, with the screen's edge, leaves under half of a hull in sight, if one does. */
+function wedgedBehind(
+  x: number,
+  y: number,
+  hull: number,
+  viewport: { width: number; height: number },
+  covers: readonly HudCover[]
+): HudCover | null {
+  let shown = 0;
+  let behind: HudCover | null = null;
+  for (let turn = 0; turn < HULL_POINTS; turn++) {
+    const angle = (turn / HULL_POINTS) * Math.PI * 2;
+    const px = x + Math.cos(angle) * hull * HULL_POINTS_OUT;
+    const py = y + Math.sin(angle) * hull * HULL_POINTS_OUT;
+    if (px >= 0 && py >= 0 && px <= viewport.width && py <= viewport.height) {
+      const cover = covers.find((each) => coverTouches(each, px, py, 0));
+      behind ??= cover ?? null;
+      shown += cover ? 0 : 1;
+    }
+  }
+  return shown < HULL_POINTS / 2 ? behind : null;
 }
 
 /**

@@ -83,10 +83,13 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
       {
         ink: HUD_INK.teammate,
         trace: (target) => {
-          target.moveTo(80, 40);
-          target.lineTo(110.4, 92.3);
-          target.lineTo(60.2, 80.7);
-          target.closePath();
+          // A ship's outline is some hundreds of loose steps, not one line.
+          for (let step = 0; step < 300; step++) {
+            const from = (step / 150) * Math.PI;
+            const to = ((step + 1) / 150) * Math.PI;
+            target.moveTo(85 + 25 * Math.cos(from), 70 + 30 * Math.sin(from));
+            target.lineTo(85 + 25 * Math.cos(to), 70 + 30 * Math.sin(to));
+          }
         },
       },
     ],

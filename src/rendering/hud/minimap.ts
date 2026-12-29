@@ -41,13 +41,13 @@ import { asteroidMapInk } from './resourceMapMark';
  * furnace live on the universe map.
  */
 const MARK = {
-  desktop: { partner: 13, fallen: 11, own: 10, objective: 11, threat: 10 },
-  phone: { partner: 12.2, fallen: 9.8, own: 9, objective: 9.6, threat: 9 },
+  desktop: { partner: 13, fallen: 8.5, own: 10, objective: 11, threat: 10 },
+  phone: { partner: 12.2, fallen: 7.8, own: 9, objective: 9.6, threat: 9 },
 } as const;
 /** Dark, empty glass kept round every first-tier mark, so no rock is ever read as part of it. */
 const CLEARING = { desktop: 4, phone: 3 } as const;
 /** A crewmate this near, in world units, wears a ring in place of a clearing. */
-const AT_YOUR_SIDE = 150;
+const AT_YOUR_SIDE = 220;
 /** A mark beyond the range stands this far inside the rim: a phone's dial is close to the screen's edge. */
 const RIM_INSET = { desktop: 4, phone: 6 } as const;
 const THREAT_CAP = { desktop: 3, phone: 2 } as const;
@@ -166,7 +166,8 @@ function priorityMarks(
         kind: 'fallen',
         position: marker.position,
         size: own.fallen,
-        ground: own.fallen + clearing,
+        // No clearing, so it stands nearer the place itself among the living.
+        ground: own.fallen,
         ink: vividCallsign(marker.color),
         heading: 0,
         urgent: false,

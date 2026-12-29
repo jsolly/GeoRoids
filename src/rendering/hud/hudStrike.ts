@@ -156,8 +156,10 @@ export class HudStrike {
     const x = giveWay(strike, strike.at, bodies, half, band / 2, gap, viewport.width);
     const line = { words, x, y, wide, fit, size: px };
     const leaving = Math.max(0, (age - (LASTS_MS[strike.kind] - LEAVE_MS)) / LEAVE_MS);
-    // The hull's lines cross the screen; a crewmate's end a little past the words.
-    const reach = strike.kind === 'hull' ? viewport.width / 2 : half + 40;
+    // The hull's lines cross the screen; a crewmate's end a little past the words, and on a narrow
+    // screen short of the marks at its edges.
+    const past = Math.min(40, (viewport.width / 2 - half) * 0.25);
+    const reach = strike.kind === 'hull' ? viewport.width / 2 : half + past;
     const thick = strike.kind === 'hull' ? 2.5 : 2;
     labels.reserve(x, y, half * 2, band);
     ctx.save();

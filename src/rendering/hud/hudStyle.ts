@@ -146,6 +146,7 @@ export function drawBehind(ctx: CanvasRenderingContext2D, { clear, behind }: Gla
   ctx.save();
   ctx.globalAlpha *= clear;
   ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
   for (const { ink, trace } of behind) {
     ctx.beginPath();
     trace(ctx);

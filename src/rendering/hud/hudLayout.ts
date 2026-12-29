@@ -76,7 +76,7 @@ type NotAPanel =
  * the playfield keeps clear of all of them, so a panel added to the layout does not compile until
  * the HUD says here where it is.
  */
-export type HudPanels = Record<Exclude<keyof HudLayout, NotAPanel>, HudRect | null>;
+export type HudPanels = Record<Exclude<keyof HudLayout, NotAPanel> | 'tip', HudRect | null>;
 
 const ZERO_SAFE: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 

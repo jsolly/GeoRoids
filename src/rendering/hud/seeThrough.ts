@@ -1,7 +1,8 @@
-import type { Position, ShipKitId, Velocity } from '../../../shared-types';
-import { getKitHullOutline, projectHullPoint } from '../../entities/ship/hullOutlines';
+import type { Position, Velocity } from '../../../shared-types';
+import type { Ship } from '../../entities/ship/Ship';
 import { coverTouches } from './edgeMarkers';
 import type { Glass, HudCover, Silhouette } from './hudStyle';
+import { traceHull } from './hullTrace';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
@@ -15,8 +16,8 @@ export interface MustSee {
   velocity?: Velocity;
   r: number;
   ink: string;
-  /** A ship is outlined by its own hull; every other body by its disc. */
-  hull?: { kitId: ShipKitId; angle: number };
+  /** A ship is outlined by the hull it is drawn with; every other body by its disc. */
+  ship?: Ship;
   /** On course for the pilot: the one thing worth drawing over the radar's glass too. */
   danger?: boolean;
 }
@@ -96,29 +97,20 @@ export class SeeThrough {
 
 /** The body's outline where it stands this frame. */
 function silhouette(
-  { position, r, ink, hull }: MustSee,
+  { position, r, ink, ship }: MustSee,
   project: WorldToScreen,
   worldScale: number
 ): Silhouette {
   project(at, position);
   const { x, y } = at;
-  const radius = r * worldScale;
-  if (hull === undefined) {
-    return { ink, trace: (ctx) => ctx.arc(x, y, radius, 0, Math.PI * 2) };
-  }
-  const { points } = getKitHullOutline(hull.kitId).hull;
   return {
     ink,
     trace: (ctx) => {
-      for (const [index, point] of points.entries()) {
-        const corner = projectHullPoint(x, y, radius, hull.angle, point);
-        if (index === 0) {
-          ctx.moveTo(corner.x, corner.y);
-        } else {
-          ctx.lineTo(corner.x, corner.y);
-        }
+      if (ship) {
+        traceHull(ctx, ship, x, y, worldScale);
+      } else {
+        ctx.arc(x, y, r * worldScale, 0, Math.PI * 2);
       }
-      ctx.closePath();
     },
   };
 }

@@ -37,7 +37,7 @@ import {
   ribbonKnot,
   type SceneFrame,
 } from './sceneFrame';
-import { hexToRgb } from './shading';
+import { hexToRgb, type Rgb } from './shading';
 
 const CONDUIT_GLOW = hexToRgb('#FB923C');
 const CONDUIT_CORE = hexToRgb(PALETTE.LASER_LOCAL);
@@ -50,8 +50,14 @@ const FURNACE_LOOK = {
   // It stands on the floor, under its own flames.
   depthBias: -30,
 } as const;
-/** The light a hearth throws across the floor: far redder than its flames, to be amber on teal ground. */
-const HEARTH_LIGHT = hexToRgb('#FF420A');
+/**
+ * The fire's light on the floor: amber close in, and out past that the violet it turns blue ground,
+ * which reaches `reach` as far. Mixed on one light the two would lie brown on the rock.
+ */
+const HEARTH_LIGHT = {
+  near: { color: [1, 0.6, 0.1] as Rgb, reach: 0.6, intensity: 1.3 },
+  far: { color: [0.5, 0.2, 1] as Rgb, reach: 1.15, intensity: 0.55 },
+} as const;
 /** What a hearth stands in: how wide it shades the floor (world units), and how much further and brighter it lights it. */
 interface HearthPlace {
   shade: number;
@@ -69,7 +75,7 @@ interface HearthPlace {
 const FOOTING = {
   hearth: 1.8,
   deck: 1.5,
-  dark: 0.78,
+  dark: 0.6,
   reach: 1.2,
   spill: 2.4,
   key: 1.05,
@@ -311,15 +317,23 @@ export function emitHearth(
   const flicker = 0.92 + 0.08 * Math.sin(frame.time * 9 + x * 0.01);
   // A payout answered: the hearth that paid flares over the floor while the HUD counts it.
   const flare = payoutMoment.glowAt({ x, y }, nowMs);
+  const lit =
+    (FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius) *
+    place.reach *
+    (1 + PAYOUT_FLARE.reach * flare);
+  const burning =
+    FLOOR_LIGHT.hearth.intensity * place.spill * flicker * (1 + PAYOUT_FLARE.intensity * flare);
+  const { near, far } = HEARTH_LIGHT;
   pushFloorLight(frame, x, y, {
     shade: { radius: place.shade, depth: FOOTING.dark },
-    color: HEARTH_LIGHT,
-    reach:
-      (FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius) *
-      place.reach *
-      (1 + PAYOUT_FLARE.reach * flare),
-    intensity:
-      FLOOR_LIGHT.hearth.intensity * place.spill * flicker * (1 + PAYOUT_FLARE.intensity * flare),
+    color: near.color,
+    reach: lit * near.reach,
+    intensity: burning * near.intensity,
+  });
+  pushFloorLight(frame, x, y, {
+    color: far.color,
+    reach: lit * far.reach,
+    intensity: burning * far.intensity,
   });
   pushBurstLight(
     frame,

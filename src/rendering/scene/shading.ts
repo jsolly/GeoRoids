@@ -46,7 +46,7 @@ export const SHADING = {
   facetJitterRange: 0.16,
   shoulderKnee: 0.62,
   /** Shadows fall away from the light, down and to the right. */
-  shadowAlpha: 0.32,
+  shadowAlpha: 0.5,
 } as const;
 
 /** Unit xy direction in which drop shadows are offset. */

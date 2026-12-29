@@ -366,9 +366,9 @@ export const ROCK_LIGHT = {
 export const ROCK_SHADOW = {
   spread: 1.16,
   core: 0.7,
-  contact: 0.7,
-  reach: 0.34,
-  soft: 0.13,
+  contact: 0.95,
+  reach: 0.5,
+  soft: 0.11,
   small: 0.3,
   smallFrom: 4,
   smallTo: 26,

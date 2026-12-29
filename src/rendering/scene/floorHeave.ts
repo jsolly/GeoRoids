@@ -57,15 +57,15 @@ const CAUGHT: StringLook = {
   step: 26,
 };
 
-/** The rail a hull lets go: two thirds as far, and swinging to and fro for longer. */
+/** The rail a hull lets go: as far, and swinging to and fro for longer. */
 const LET_GO: StringLook = {
   ...CAUGHT,
   seconds: 0.54,
   settle: 0.19,
   swing: 0.21,
-  bow: 15,
-  reach: 250,
-  dent: 8,
+  bow: 19,
+  reach: 280,
+  dent: 11,
 };
 
 /** The bow wave of a ride at full pace: two arms pressed off the rail, swept back from the nose. */
@@ -73,6 +73,8 @@ const PRESS = {
   /** How far ahead of the hull they begin and behind it they end. */
   ahead: 64,
   behind: 210,
+  /** After a long ride they reach this much farther back, stand this much wider and shove this much harder. */
+  grown: { behind: 220, wider: 50, harder: 0.6 },
   step: 22,
   /** How far off the rail they stand at the nose and at their end, and how wide they are. */
   from: 20,
@@ -169,18 +171,24 @@ export function emitPluck(
   }
 }
 
-/** The lines beside a rail ridden `way` round it, pressed aside `strength` (0..1) strong. */
+/**
+ * The lines beside a rail ridden `way` round it, pressed aside `strength` (0..1) strong by a ride
+ * whose wave has `grown` (0..1) so far.
+ */
 export function emitPress(
   frame: SceneFrame,
   rail: LockedRail,
   way: number,
-  strength: number
+  strength: number,
+  grown: number
 ): void {
   if (strength < 0.02) {
     return;
   }
   const { ahead, behind, step, from, to, widthFrom, widthTo, push } = PRESS;
-  const length = ahead + behind;
+  const length = ahead + behind + PRESS.grown.behind * grown;
+  const wide = to + PRESS.grown.wider * grown;
+  const hard = push * (1 + PRESS.grown.harder * grown);
   for (let side = -1; side <= 1; side += 2) {
     run.lift();
     for (let back = 0; back <= length; back += step) {
@@ -189,9 +197,9 @@ export function emitPress(
         continue;
       }
       const along = back / length;
-      const off = side * (from + (to - from) * along);
+      const off = side * (from + (wide - from) * along);
       const rise = Math.min(1, back / ahead);
-      const shove = side * push * strength * rise * (1 - along) ** 0.8;
+      const shove = side * hard * strength * rise * (1 - along) ** 0.8;
       run.to(
         frame,
         point.x - point.ty * off,

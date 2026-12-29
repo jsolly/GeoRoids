@@ -740,8 +740,13 @@ export class HudFx {
     stand.x = share === 1 ? spot.x - p0.x : stand.x + (spot.x - p0.x - stand.x) * share;
     stand.y = share === 1 ? spot.y - p0.y : stand.y + (spot.y - p0.y - stand.y) * share;
     this.drawnAt = now;
+    const paidAt = { x: p0.x, y: p0.y };
     p0.x += stand.x;
     p0.y += stand.y;
+    // Words that grow as a rock joins banked cargo stay on the screen while the block is still moving.
+    clampInto(p0, safe, across, up, down);
+    stand.x = p0.x - paidAt.x;
+    stand.y = p0.y - paidAt.y;
   }
 
   private drawGathering(

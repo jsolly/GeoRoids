@@ -373,7 +373,7 @@ leaves along a heading averaged over a third of a second (never more than 13 deg
 behind), so stick corrections leave it straight and only a real turn curls it, and older gas
 spreads into its neighbours, so a weaving nose never lays S-bends. The Hauler's fire is
 broader, slower and rougher than the Scout's, and trails heavy smoke (`KIT_WEIGHT` in
-`shipScene.ts`). The main bells swing on their mounts to push the tail round a turn (`NOZZLE_SWING`). The flame
+`shipScene.ts`). The main bells swing on their mounts to push the tail round a turn (`GIMBAL`). The flame
 flickers, and so does the light it throws on the plating and on the contour floor behind the
 bells. Contour speed tints it a fifth of the way to violet, never enough to hide whose it
 is. It lengthens with thrust, throws a few embers and fades over 200 to 500 ms. When the

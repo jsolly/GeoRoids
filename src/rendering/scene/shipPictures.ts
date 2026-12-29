@@ -49,7 +49,8 @@ export interface ShipBake {
   /** How far fore the hull reaches. */
   readonly nose: number;
   /**
-   * Farthest planar reach at rolls spread evenly over -`HULL_ROLL` to `HULL_ROLL`: its own, or
+   * Farthest planar reach at rolls spread evenly over -`HULL_ROLL` to `HULL_ROLL`, with the
+   * nozzles swung as far as they go: its own, or
    * its stock hull's when that is greater, so every fit of a kit is drawn at one scale.
    */
   readonly reach: Float32Array;
@@ -68,6 +69,25 @@ export const HULL_DEPTH = 1.1;
 export const HULL_LOOM = 0.48;
 /** The deepest roll `ShipBake.reach` covers: 25 degrees, the art canon's limit for a hull. */
 export const HULL_ROLL = (25 * Math.PI) / 180;
+
+/**
+ * The main nozzles swing on a joint `hinge` model units along the hull, those `inner` to `outer` from
+ * the spine: `HullRow.gimbal` is how far across a bell `GIMBAL_LENGTH` behind the joint has moved.
+ */
+export const GIMBAL: Readonly<
+  Record<ShipKitId, readonly [hinge: number, inner: number, outer: number]>
+> = { scout: [-0.64, 0, 0.29], hauler: [-0.7, 0.42, 0.82] };
+export const GIMBAL_LENGTH = 0.25;
+/** The farthest across a nozzle's lip swings, in model units. */
+export const GIMBAL_MOST = 0.04;
+/** How far across the nozzle at (x, y) of a kit has swung. */
+export function gimbalAt(kitId: ShipKitId, gimbal: number, x: number, y: number): number {
+  const [hinge, inner, outer] = GIMBAL[kitId];
+  const out = Math.abs(y);
+  return out < inner || out > outer
+    ? 0
+    : gimbal * Math.min(1, Math.max(0, (hinge - x) / GIMBAL_LENGTH));
+}
 
 /** The Hauler's cargo lids: one plane in the pilot's colour, until a load's crates cover it. */
 export const HAULER_DECK = { x0: -0.555, x1: -0.265, half: 0.225 } as const;

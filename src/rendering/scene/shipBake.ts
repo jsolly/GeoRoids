@@ -12,10 +12,13 @@
  */
 
 import { STOCK_LOADOUT } from '../../../shared/loadout';
+import type { ShipKitId } from '../../../shared-types';
 import { type PlayPart, playParts } from './playHulls';
 import type { Rgb } from './shading';
 import {
   FINISH_RANGE,
+  GIMBAL_MOST,
+  gimbalAt,
   HULL_DEPTH,
   HULL_HIGH,
   HULL_LOOM,
@@ -305,15 +308,18 @@ function openSky(height: Float32Array, o: number): number {
 /**
  * The hull's farthest planar reach at each of `HULL_ROLLS` rolls. A rolled hull's edge is found by
  * eye along the sight line (`shipLight.ts`), which overshoots the solid by up to `BAKE.overshoot`.
+ * Each nozzle counts where it swings farthest out, so no turn carries one past the hit circle.
  */
-function reaches(parts: readonly PlayPart[]): Float32Array {
+function reaches(kitId: ShipKitId, parts: readonly PlayPart[]): Float32Array {
   return Float32Array.from({ length: HULL_ROLLS }, (_, step) => {
     const roll = ((step / (HULL_ROLLS - 1)) * 2 - 1) * HULL_ROLL;
     const [cos, sin] = [Math.cos(roll), Math.sin(roll) * HULL_DEPTH];
     let most = 0;
     for (const { places } of parts) {
       for (let i = 0; i < places.length; i += 3) {
-        const y = (places[i + 1] as number) * cos - (places[i + 2] as number) * sin;
+        const flat = places[i + 1] as number;
+        const swung = gimbalAt(kitId, Math.sign(flat) * GIMBAL_MOST, places[i] as number, flat);
+        const y = (flat + swung) * cos - (places[i + 2] as number) * sin;
         const near = 1 + HULL_LOOM * Math.sin(roll) * y;
         most = Math.max(most, ((places[i] as number) ** 2 + y * y) * near * near);
       }
@@ -453,7 +459,7 @@ export function bakeShip(fit: ShipFit): ShipBake {
     }
   }
   bleed([paint, finish, relief, light], cover);
-  const stock = reaches(playParts({ ...fit, loadout: STOCK_LOADOUT }));
+  const stock = reaches(fit.kitId, playParts({ ...fit, loadout: STOCK_LOADOUT }));
   return {
     paint,
     finish,
@@ -466,7 +472,7 @@ export function bakeShip(fit: ShipFit): ShipBake {
         places.reduce((far, x, i) => (i % 3 === 0 ? Math.max(far, x) : far), 0)
       )
     ),
-    reach: reaches(parts).map((value, i) => Math.max(value, stock[i] as number)),
+    reach: reaches(fit.kitId, parts).map((value, i) => Math.max(value, stock[i] as number)),
   };
 }
 

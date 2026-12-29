@@ -20,6 +20,9 @@ import type { HullRow, SceneFrame } from './sceneFrame';
 import { glslFloat, glslVec3, KEY_LIGHT, type Rgb } from './shading';
 import {
   FINISH_RANGE,
+  GIMBAL,
+  GIMBAL_LENGTH,
+  gimbalAt,
   HAULER_DECK,
   HULL_DEPTH,
   HULL_HIGH,
@@ -265,19 +268,6 @@ const HULL_SIDE = {
  * the spine nothing moves: the prongs begin at `fixed`.
  */
 const BOOM = { pivot: 0.5, tip: 0.85, clear: 0.24, fixed: 0.32 } as const;
-/**
- * The main nozzles swing on a joint `hinge` model units along the hull, those `inner` to `outer` from
- * the spine: `HullRow.gimbal` is how far across a bell `length` behind the joint has moved.
- */
-const GIMBAL: Readonly<Record<ShipKitId, readonly [hinge: number, inner: number, outer: number]>> =
-  { scout: [-0.64, 0, 0.29], hauler: [-0.7, 0.42, 0.82] };
-const GIMBAL_LENGTH = 0.25;
-/** How far across the nozzle at (x, y) of a kit has swung. */
-export function gimbalAt(kitId: ShipKitId, gimbal: number, x: number, y: number): number {
-  const [hinge, inner, outer] = GIMBAL[kitId];
-  const out = Math.abs(y);
-  return out < inner || out > outer ? 0 : gimbal * clamp((hinge - x) / GIMBAL_LENGTH);
-}
 /** What of a barrel slides back at a shot, in barrel half widths out from its middle, and how far. */
 const BARREL = { wide: 1.35, long: 0.2, kick: 0.075 } as const;
 

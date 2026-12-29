@@ -40,8 +40,16 @@ import {
 } from './sceneFrame';
 import { type CrewRole, hexToRgb, type Rgb } from './shading';
 import { requestShip, type ShipHull, shipHull } from './shipHulls';
-import { BEACONS, gimbalAt, PILOT_MARKS } from './shipLight';
-import { HULL_DEPTH, HULL_LOOM, HULL_ROLL, type HullMount, type ShipFit } from './shipPictures';
+import { BEACONS, PILOT_MARKS } from './shipLight';
+import {
+  GIMBAL_MOST,
+  gimbalAt,
+  HULL_DEPTH,
+  HULL_LOOM,
+  HULL_ROLL,
+  type HullMount,
+  type ShipFit,
+} from './shipPictures';
 
 /**
  * A deploying hull's facets start `spread` hull radii out along their centroid
@@ -415,8 +423,8 @@ const VAPOUR = {
 } as const;
 /** The Hauler's boom in a turn: how far its tip trails (model units), and the spring it hangs on. */
 const BOOM_SWING = { most: 0.12, rate: 9, damping: 0.38 } as const;
-/** How far across a main nozzle's lip swings in a hard turn (model units), and its time constant. */
-const NOZZLE_SWING = { most: 0.04, ms: 60 } as const;
+/** Time constant of a main nozzle's swing to `GIMBAL_MOST` in a hard turn, in ms. */
+const NOZZLE_SWING_MS = 60;
 /** A heading jump larger than this in one frame is a respawn or correction, not a turn. */
 const MAX_TURN_STEP = 1;
 /**
@@ -724,8 +732,8 @@ export class ShipScene {
       (dt / 1000);
     pose.sway += pose.swaySpeed * (dt / 1000);
     // The nozzles swing to push the tail round, so the ship turns on its fire.
-    const lean = -NOZZLE_SWING.most * Math.tanh(pose.turnRate / SHIP_BANK.leanTurnRate);
-    pose.gimbal = easeToward(pose.gimbal, lean, dt, NOZZLE_SWING.ms);
+    const lean = -GIMBAL_MOST * Math.tanh(pose.turnRate / SHIP_BANK.leanTurnRate);
+    pose.gimbal = easeToward(pose.gimbal, lean, dt, NOZZLE_SWING_MS);
     // Engines: the local pilot's thrust intent, a teammate's cruise speed.
     const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
     const hover = (1 - pose.engine) * Math.max(0, 1 - speed / HOVER.stillBelow);

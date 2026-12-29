@@ -154,6 +154,8 @@ export const SHIP_LIGHT = {
    * its pilot's colour, and the bare metal, glass and pale paint beside it show the fire.
    */
   burstCrew: 0.5,
+  /** Many fires at once lift crew paint this far and no farther, so none washes its colour out. */
+  burstMost: 1.3,
   /**
    * Whatever falls on it, crew paint keeps its hue: past `holdFrom` of full brightness its light is
    * turned back into the pilot's colour, wholly by `holdBy`, with this much white left in it.
@@ -883,20 +885,20 @@ export class HullLight {
       out[c] = color;
     }
     const strongest = Math.max(...out);
-    const held =
-      smooth(L.holdFrom, L.holdBy, strongest) *
-      clamp(crew) *
-      (1 - mark) *
-      (1 - crate) *
-      (1 - glass);
+    const painted = clamp(crew) * (1 - mark) * (1 - crate) * (1 - glass);
+    const held = smooth(L.holdFrom, L.holdBy, strongest) * painted;
     const deepest = Math.max(...this.paint);
     for (const c of C) {
       const own = (this.paint[c] as number) / deepest;
       const kept0 = strongest * (own + (1 - own) * L.holdWhite);
-      let color = out[c] + (kept0 - out[c]) * held;
+      const color = out[c] + (kept0 - out[c]) * held;
       const taken = burst[c] + (brightest - burst[c]) * loyal;
       const washed = burst[c] + (brightest * row.identity[c] - burst[c]) * loyal;
-      color += taken * base[c] * L.burstBase + washed * L.burstWash;
+      out[c] = color + taken * base[c] * L.burstBase + washed * L.burstWash;
+    }
+    const over = Math.max(1, Math.max(...out) / L.burstMost);
+    for (const c of C) {
+      let color = out[c] * (1 + (1 / over - 1) * painted);
       color += L.blow[c] * blow * (L.blowWash + L.blowGain * base[c]) + L.blowSpot[c] * spot;
       out[c] = color;
     }
@@ -1220,9 +1222,11 @@ vec4 hullLight(vec2 q) {
   color += mix(${glslVec3(L.rim)}, u_identity, ${g(L.rimCrew)}) * ${g(L.rimGain)} * rimAt(p.xy) * flank;
   float strongest = max(color.r, max(color.g, color.b));
   vec3 own = u_crew / max(u_crew.r, max(u_crew.g, u_crew.b));
+  float painted = clamp(crew, 0.0, 1.0) * (1.0 - mark) * (1.0 - crate) * (1.0 - glass);
   color = mix(color, strongest * mix(own, vec3(1.0), ${g(L.holdWhite)}),
-    smoothstep(${g(L.holdFrom)}, ${g(L.holdBy)}, strongest) * clamp(crew, 0.0, 1.0) * (1.0 - mark) * (1.0 - crate) * (1.0 - glass));
+    smoothstep(${g(L.holdFrom)}, ${g(L.holdBy)}, strongest) * painted);
   color += mix(burst, brightest, loyal) * base * ${g(L.burstBase)} + mix(burst, brightest * u_identity, loyal) * ${g(L.burstWash)};
+  color *= mix(1.0, 1.0 / max(1.0, max(color.r, max(color.g, color.b)) * ${g(1 / L.burstMost)}), painted);
   float blow = u_events.z * u_events.z;
   float struck = smoothstep(${g(BLOW_SIDE.from)}, ${g(BLOW_SIDE.full)}, dot(q, u_toward.zw)) * mix(${g(BLOW_SIDE.flat)}, 1.0, max(dot(n.xy, u_toward.zw), 0.0));
   vec2 spot = q - u_toward.zw * 0.8;

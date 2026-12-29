@@ -503,7 +503,7 @@ renderers read.
   lights the side of the hull that faces it,
   strongly, for as long as it burns; the far side keeps its shade. Its own color shows whole on metal, cream
   and glass, and half on crew paint (`burstCrew`). The key and the ship's own fire never bleach that paint: past
-  `holdFrom` it is turned back into its pilot's color.
+  `holdFrom` it is turned back into its pilot's color, and no crowd of fires lifts it past `burstMost`.
 - **Damage.** A blow turns the struck side white-hot for a tenth of a second and throws sparks and
   light off it; the drawn hull rolls away from the blow and rings back level, and the engines
   cough (`JOLT`). Damage is local: a torn plate with fire along its edges, in a halo of char,

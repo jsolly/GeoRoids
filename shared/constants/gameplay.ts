@@ -70,8 +70,6 @@ export const LASER = {
   SPEED: 300 * GAME.MOTION_SCALE, // pixels per second
   /** World units a shot travels before it expires; the server enforces the same reach. */
   MAX_TRAVEL_DISTANCE: 800,
-  EXPLODE_DURATION: 0.1, // seconds
-  PREDICTION_TIMEOUT_MS: 2000, // Bound unacknowledged local shots during connection loss
   /** Projectile thickness for hits. Ship hull radii stay independent. */
   HIT_RADIUS: 4,
 } as const;

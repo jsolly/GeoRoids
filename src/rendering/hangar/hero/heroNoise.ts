@@ -1,16 +1,6 @@
 /** The hero models' noise: the same numbers in the Canvas 2D twin and in GLSL. */
 
-export function smooth(a: number, b: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
-
-export function hash3(x: number, y: number, z: number): number {
-  let h =
-    (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+import { hash3 } from './heroMath';
 
 export function valueNoise(x: number, y: number, z: number): number {
   const ix = Math.floor(x);

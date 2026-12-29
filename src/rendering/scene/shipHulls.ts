@@ -152,8 +152,8 @@ export function requestShip(fit: ShipFit): void {
 export function requestOwnShip(fit: ShipFit): void {
   const key = keyOf(fit);
   if (own !== key) {
-    // A part tried and changed again: its hull is no longer wanted.
-    if (own !== null) {
+    // A part tried and changed again: its hull is no longer wanted, unless someone waits for it.
+    if (own !== null && !awaited.has(own)) {
       waiting.delete(own);
     }
     own = key;

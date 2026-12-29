@@ -31,7 +31,7 @@ import { WireClient } from '../helpers/wire-client';
  * The game page's query: its Canvas 2D world renderer, the supported fallback that paints the same
  * scene on every machine, so no scenario depends on the GPU, its driver or WebGL2 support.
  */
-const GAME_QUERY = '?worldRenderer=canvas2d';
+export const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
@@ -143,6 +143,19 @@ export async function crewmateOverWire(
   } catch (error) {
     await wire.close();
     throw error;
+  }
+}
+
+/**
+ * Waits as a pilot does until the title has drawn the ship it launches. That picture loads in its
+ * own time and the title draws on its page's frames, so the page plays until it is up; the world
+ * waits, and only the test's own limit bounds a ship that never comes.
+ */
+export async function titleShipDrawn(page: Page): Promise<void> {
+  const title = new Frames([page]);
+  const drawn = page.locator('#title-stage[data-painted]');
+  while ((await drawn.count()) === 0) {
+    await title.play(1);
   }
 }
 
@@ -382,6 +395,39 @@ export async function closeHangar(page: Page, frames: Frames): Promise<void> {
   await frames.act(() => page.locator('#hangar-close').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(async () => !(await hangar.isVisible()), 'the hangar closes', HANGAR_FRAMES);
+}
+
+/**
+ * Plays on until the open hangar has its ship ready, then waits for the bay doors to slide clear of
+ * it. The ship's parts load and the graphics card draws each of them first, so no count of frames
+ * bounds the first wait; the doors slide without the game's frames.
+ */
+export async function bayOpens(page: Page, frames: Frames): Promise<void> {
+  const stage = page.locator('#hangar-dialog .hangar-stage');
+  const rollingOut = stage.getByText('Rolling out');
+  const hung = Date.now() + HANG_GUARD_MS;
+  while ((await rollingOut.count()) > 0) {
+    if (Date.now() > hung) {
+      throw new Error('Timed out: the ship rolls out in the hangar');
+    }
+    await frames.play(2);
+  }
+  await page.waitForFunction(
+    () => {
+      const bay = document.querySelector('#hangar-dialog .hangar-stage')?.getBoundingClientRect();
+      const doors = [...document.querySelectorAll('#hangar-dialog .door')];
+      return (
+        bay !== undefined &&
+        doors.length === 2 &&
+        doors.every((door) => {
+          const { left, right } = door.getBoundingClientRect();
+          return right <= bay.left || left >= bay.right;
+        })
+      );
+    },
+    undefined,
+    { polling: 50, timeout: HANG_GUARD_MS }
+  );
 }
 
 /** A ship's latest pose in the frames a page received. */
@@ -698,6 +744,11 @@ export function crewReadout(page: Page): Promise<string[]> {
   return page.locator('#crew-readout li').allTextContents();
 }
 
+/** What the radar has marked, such as `Radar 1.0 km: 5 rocks, 3 on screen`. */
+export async function radarReadout(page: Page): Promise<string> {
+  return (await page.locator('#radar-readout').textContent()) ?? '';
+}
+
 /** What the HUD calls out right now: a blow on its way and what it would take, and what the last one took. */
 export async function hudCalls(page: Page): Promise<{ incoming: string; loss: string }> {
   const [incoming, loss] = await Promise.all(
@@ -760,4 +811,40 @@ export function toolButton(page: Page): Promise<{ tool: string; charge: number }
 /** Whether the page shows the world to its pilot, rather than the title. */
 export function inPlay(page: Page): Promise<boolean> {
   return page.locator('body').evaluate((body) => body.classList.contains('in-play'));
+}
+
+type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+
+/** Where `part` is drawn on the page. */
+export async function boxOf(part: Locator): Promise<Box> {
+  const box = await part.boundingBox();
+  assert.ok(box, `${part} is not drawn`);
+  return box;
+}
+
+/** Whether no part of one box lies over the other. */
+export function apart(a: Box, b: Box): boolean {
+  return (
+    a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height
+  );
+}
+
+/** Whether `inner` lies inside `outer`, to half a pixel. */
+export function within(inner: Box, outer: Box): boolean {
+  return (
+    inner.x >= outer.x - 0.5 &&
+    inner.y >= outer.y - 0.5 &&
+    inner.x + inner.width <= outer.x + outer.width + 0.5 &&
+    inner.y + inner.height <= outer.y + outer.height + 0.5
+  );
+}
+
+/**
+ * Lets a held page's timers run, a millisecond at a time, until `part` shows: for what follows a
+ * download, which the page's own clock does not hold. The suite's hang guard is the only ceiling.
+ */
+export async function runUntilVisible(page: Page, part: Locator): Promise<void> {
+  while (!(await part.isVisible())) {
+    await page.clock.runFor(1);
+  }
 }

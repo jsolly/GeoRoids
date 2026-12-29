@@ -16,7 +16,7 @@
  */
 
 import { glslFloat } from '../../scene/shading';
-import { hash3, smooth } from './heroNoise';
+import { hash3, smooth } from './heroMath';
 
 const PLATES = {
   /** A sheet is cut again while its longer side is at least twice this. */

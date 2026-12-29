@@ -1,9 +1,16 @@
 import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
+import { TOWN_DECK_RADIUS } from '../../shared/furnaces';
 import { sameLoadout } from '../../shared/loadout';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../shared-types';
-import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
+import {
+  activateAudio,
+  disposeAudioRuntime,
+  setSound,
+  soundAwaitsTouch,
+  subscribeSoundUnlocked,
+} from '../audio/audioRuntime';
 import { mountMenuSounds } from '../audio/menuSounds';
 import {
   cancelLaunchMusic,
@@ -38,9 +45,12 @@ import {
 } from '../input/touchControls';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { readStoredResumeName } from '../network/services/resumeCredential';
+import { prepareTerrain } from '../physics/terrain/terrainSession';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
 import { crewCallsigns } from '../rendering/crewCallsigns';
+import { warmHud } from '../rendering/hud/hudWarmUp';
 import { fitOf, requestOwnShip, ShipHullError } from '../rendering/scene/shipHulls';
+import { hullScale } from '../rendering/scene/shipScene';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
@@ -109,6 +119,11 @@ interface GameRuntimeHosts {
 
 let activeRuntime: (() => void) | undefined;
 
+/** Every new pilot arrives round the middle of the world. */
+const TOWN_SQUARE = { x: 0, y: 0 } as const;
+/** Town Square's whole deck, for the camera to show beside a pilot who arrives there. */
+const TOWN_DECK = { ...TOWN_SQUARE, radius: TOWN_DECK_RADIUS } as const;
+
 /** How long the HUD takes to arrive with the launch's landing (`index.css`, `body[data-launch]`). */
 const HUD_ARRIVAL_MS = 1500;
 
@@ -126,6 +141,7 @@ function readLaunchArrival(): StageArrival | null {
     scale: view.scale,
     anchorX: view.x / window.innerWidth,
     anchorY: view.y / window.innerHeight,
+    hull: hullScale(ship),
   };
 }
 
@@ -230,6 +246,11 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     const controller = GameController.getInstance();
     cleanup.push(() => controller.detachRuntime());
     controller.attachRuntime();
+    prepareTerrain(TOWN_SQUARE);
+    const hud = canvasManager.getContext();
+    if (hud) {
+      warmHud(hud);
+    }
 
     const fallbackName = generatePilotNickname();
     const initialName = readStoredResumeName() ?? '';
@@ -302,6 +323,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           }),
           portraits,
           pilotsOnline,
+          soundWaits: soundAwaitsTouch(),
         }),
         inPlay: isPlayViewOn(),
         crew: readCrewRescue(),
@@ -329,10 +351,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         phone: phone?.read() ?? null,
       });
     };
-    const presentation = createPresentation(
-      project,
-      (previous, next) => JSON.stringify(previous) === JSON.stringify(next)
-    );
+    const presentation = createPresentation(project);
     notifyPresentation = () => {
       if (!disposed) {
         presentation.transition();
@@ -350,6 +369,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       )
     );
     cleanup.push(
+      subscribeSoundUnlocked(notifyPresentation),
       subscribeNetworkStatus(notifyPresentation),
       subscribeFieldHints(notifyPresentation)
     );
@@ -388,6 +408,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       () => {
         setLaunchArrival('flying');
         soundEngine.holdWorld(true);
+        canvasManager.camera.arriveBeside(TOWN_DECK);
         titleStage.arrive(readLaunchArrival, {
           steer: (view) => canvasManager.setLaunchView(view),
           landed: (flown) => {
@@ -486,6 +507,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           presentation.transition();
         }
         presentation.sample(now);
+        titleStage.playPainted();
       },
       reportFailure(error) {
         logger.error(

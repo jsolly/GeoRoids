@@ -52,7 +52,7 @@ export interface PartPicture {
   readonly row: number;
   readonly columns: number;
   readonly rows: number;
-  /** In the order `unpackPlayHulls` reads them. */
+  /** In the order `playHulls.ts` lists them in `PLANES`. */
   readonly planes: readonly Uint8Array[];
 }
 

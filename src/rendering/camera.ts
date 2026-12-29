@@ -45,6 +45,12 @@ const CAMERA_TUNING = {
   /** Zoom out at top speed, and while riding a Contour Lock. */
   speedZoomOut: 0.08,
   lockZoomOut: 0.09,
+  /**
+   * On a screen larger than a phone's a slow ship is seen from this much nearer, so its hull reads;
+   * the view is back at flight scale by this share of cruise.
+   */
+  slowZoomIn: 0.1,
+  slowShare: 0.5,
   zoomEaseMs: 550,
   /** The ship's framing offset never exceeds this share of the viewport per axis. */
   centralBox: 0.125,
@@ -237,7 +243,9 @@ export class PresentationCamera {
       CAMERA_TUNING.speedZoomOut * speedShare * speedShare,
       target.locked ? CAMERA_TUNING.lockZoomOut : 0
     );
-    const goalZoom = this.motionAllowed ? 1 - pullOut : 1;
+    const slow = target.locked ? 0 : Math.max(0, 1 - speedShare / CAMERA_TUNING.slowShare);
+    const comeIn = baseZoom > 1 ? CAMERA_TUNING.slowZoomIn * slow : 0;
+    const goalZoom = this.motionAllowed ? 1 + comeIn - pullOut : 1;
     this.speedZoom += (goalZoom - this.speedZoom) * (1 - Math.exp(-dt / CAMERA_TUNING.zoomEaseMs));
 
     this.advanceShakes(dt);

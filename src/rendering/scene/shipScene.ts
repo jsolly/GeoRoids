@@ -274,7 +274,7 @@ const ENGINE_TRAIL = {
   /** An idling engine still burns this low, in the pilot's own colour: a ship at rest is never dead. */
   idle: 0.24,
   /** And its hot metal never lights the plates round it by less than this, thrust or none. */
-  embers: 0.5,
+  embers: 0.6,
   /** The bells soak up heat as fast as this and give it back slower: orange for about half a second. */
   soakMs: 90,
   coolMs: 230,

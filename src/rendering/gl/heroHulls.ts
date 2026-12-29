@@ -12,7 +12,7 @@
  */
 
 import type { GpuResources } from '../gpuResources';
-import { HULL_SLOTS, type HullRow, overlaps, type SceneFrame } from '../scene/sceneFrame';
+import { crossingOf, HULL_SLOTS, type HullRow, type SceneFrame } from '../scene/sceneFrame';
 import { KEY_LIGHT, SHADOW_DIRECTION } from '../scene/shading';
 import type { ShipHull } from '../scene/shipHulls';
 import {
@@ -453,8 +453,8 @@ export class HeroHulls {
       const tile = this.tiles[i] as HeroTile;
       const crossed = this.tiles
         .slice(0, this.count)
-        .map((other, place) => (other !== tile && overlaps(other.row, tile.row) ? place : -1));
-      if (Math.max(...crossed) > i) {
+        .map((other) => (other === tile ? 0 : crossingOf(other.row, tile.row)));
+      if (crossed.some((over, place) => over > 0 && place > i)) {
         this.castShadow(tile, frame, viewX, viewY, CONTACT);
         gl.useProgram(this.quad.program);
         draws += 1;
@@ -462,9 +462,10 @@ export class HeroHulls {
       gl.bindTexture(gl.TEXTURE_2D, tile.texture);
       gl.uniform4fv(u.u_rect, tile.rect);
       gl.uniform1f(u.u_span, tile.size / TILE);
-      const rim =
-        Math.max(...crossed) >= 0 && tile.row.spread === 0 ? CROSSING_RIM * this.density : 0;
-      gl.uniform4f(u.u_rim, ...tile.row.identity, rim);
+      const share = tile.row.spread > 0 ? 0 : Math.max(...crossed);
+      const [r, g, b] = tile.row.identity;
+      const rim = CROSSING_RIM * this.density * share;
+      gl.uniform4f(u.u_rim, r * share, g * share, b * share, rim);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       draws += 1;
     }

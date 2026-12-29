@@ -6,7 +6,7 @@
  */
 
 import type { SceneCanvasContext } from './canvasStyle';
-import { type HullRow, overlaps, type SceneFrame } from './sceneFrame';
+import { crossingOf, type HullRow, type SceneFrame } from './sceneFrame';
 import { type Rgb, SHADOW_DIRECTION, tonemapShoulder } from './shading';
 import type { ShipHull } from './shipHulls';
 import { HullLight } from './shipLight';
@@ -71,8 +71,8 @@ function stateOf(row: HullRow, frame: SceneFrame, side: number): string {
   ].join('|');
 }
 
-/** Lay a glow of `tint` inside the outline of what `image` holds, brightest at the edge. */
-function ring({ data, width: side }: ImageData, tint: Readonly<Rgb>): void {
+/** Lay a glow of `tint` inside the outline of what `image` holds, brightest at the edge, at `strength`. */
+function ring({ data, width: side }: ImageData, tint: Readonly<Rgb>, strength: number): void {
   const cover = Uint8Array.from({ length: side * side }, (_, o) => data[o * 4 + 3] as number);
   const reach = CROSSING_RIM.width;
   for (let o = 0; o < cover.length; o++) {
@@ -84,7 +84,7 @@ function ring({ data, width: side }: ImageData, tint: Readonly<Rgb>): void {
       }
     }
     const open = 1 - near / (255 * (2 * reach + 1) ** 2);
-    const share = Math.min(1, 2 * open) * CROSSING_RIM.alpha;
+    const share = Math.min(1, 2 * open) * CROSSING_RIM.alpha * strength;
     for (const c of [0, 1, 2] as const) {
       const at = o * 4 + c;
       data[at] = (data[at] as number) + tint[c] * 255 * share;
@@ -200,14 +200,14 @@ export class CanvasHulls {
     let relit = false;
     // The first hull is on top, so it is painted last; it is also the first to be lit anew.
     const crossing = frame.hulls.map((row) =>
-      frame.hulls.some((other) => other !== row && overlaps(row, other))
+      Math.max(0, ...frame.hulls.map((other) => (other === row ? 0 : crossingOf(row, other))))
     );
     const over = frame.hulls.map((row, i) =>
-      frame.hulls.slice(i + 1).some((below) => overlaps(row, below))
+      frame.hulls.slice(i + 1).some((below) => crossingOf(row, below) > 0)
     );
     const pictures = frame.hulls.map((row, i) => {
       const side = Math.min(LARGEST, 2 * Math.ceil((HULL_REACH * row.scale) / pixel));
-      const ringed = crossing[i] === true && row.spread === 0;
+      const ringed = row.spread > 0 ? 0 : Math.ceil((crossing[i] as number) * 4) / 4;
       const state = `${stateOf(row, frame, side)}|${ringed}`;
       let lit = this.lit.get(row);
       if (!lit) {
@@ -277,7 +277,7 @@ export class CanvasHulls {
     row: HullRow,
     side: number,
     state: string,
-    ringed: boolean
+    ringed: number
   ): void {
     lit.state = state;
     lit.angle = row.angle;
@@ -310,8 +310,8 @@ export class CanvasHulls {
         image.data[o * 4 + 3] = share * 255;
       }
     }
-    if (ringed) {
-      ring(image, row.identity);
+    if (ringed > 0) {
+      ring(image, row.identity, ringed);
     }
     ctx.putImageData(image, 0, 0);
   }

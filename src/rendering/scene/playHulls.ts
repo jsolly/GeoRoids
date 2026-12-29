@@ -61,7 +61,11 @@ interface PartTable {
   >;
 }
 
-const parts = new Map<string, PlayPart>();
+/** Each part, opened the first time a ship wears it: a ship wears a handful of the thirty or so. */
+const parts = new Map<string, () => PlayPart>();
+
+/** A part's pictures in the order the file holds them. */
+const PLANES = ['cover', 'coat', 'top', 'low', 'leanX', 'leanY', 'tone'] as const;
 
 const mountOf = ([x, y, z, radius]: MountRow): HullMount => ({ x, y, z, radius });
 
@@ -94,48 +98,57 @@ function doubled(starboard: Uint8Array, columns: number): Uint8Array {
 export function unpackPlayHulls(file: ArrayBuffer): void {
   const headLength = new DataView(file).getUint32(0, true);
   const head = new TextDecoder().decode(new Uint8Array(file, 4, headLength));
-  const { levels, coats, parts: table } = JSON.parse(head) as PartTable;
-  const height = (HULL_HIGH - HULL_LOW) / levels.height;
+  const table = JSON.parse(head) as PartTable;
   let at = 4 + headLength;
-  const take = (bytes: number) => {
-    at += bytes;
-    return new Uint8Array(file, at - bytes, bytes);
-  };
-  for (const [name, { surface, bells, guns, nose, reach }] of Object.entries(table)) {
-    const [column, row, columns, rows] = surface;
-    // A part that is the same on both sides came as its starboard half.
-    const half = row === HULL_MAP / 2;
-    const plane = (from: number, step: number) => {
-      const held = unstepped(take(columns * rows), columns);
-      return Float32Array.from(
-        half ? doubled(held, columns) : held,
-        (value) => from + value * step
-      );
-    };
-    const part = {
-      cover: plane(0, 1 / levels.cover),
-      coat: plane(0, 1),
-      top: plane(HULL_LOW, height),
-      low: plane(HULL_LOW, height * 4),
-      leanX: plane(-1, 2 / levels.lean),
-      leanY: plane(-1, 2 / levels.lean),
-      tone: plane(0, 2 / levels.tone),
-      column,
-      row: half ? row - rows : row,
-      columns,
-      coats,
-      bells: bells.map(mountOf),
-      guns: guns.map(mountOf),
-      nose,
-      reach,
-    };
-    if (half) {
-      for (let o = 0; o < part.leanY.length / 2; o++) {
-        part.leanY[o] = -(part.leanY[o] as number);
-      }
-    }
-    parts.set(name, part);
+  for (const [name, row] of Object.entries(table.parts)) {
+    const planes = new Uint8Array(file, at, PLANES.length * row.surface[2] * row.surface[3]);
+    at += planes.length;
+    let open: PlayPart | undefined;
+    parts.set(name, () => {
+      open ??= opened(table, row, planes);
+      return open;
+    });
   }
+}
+
+/** One part's pictures at their own scales, whole. */
+function opened(
+  { levels, coats }: PartTable,
+  { surface, bells, guns, nose, reach }: PartTable['parts'][string],
+  planes: Uint8Array
+): PlayPart {
+  const [column, row, columns, rows] = surface;
+  // A part that is the same on both sides came as its starboard half.
+  const half = row === HULL_MAP / 2;
+  const plane = (name: (typeof PLANES)[number], from: number, step: number) => {
+    const at = PLANES.indexOf(name) * columns * rows;
+    const held = unstepped(planes.subarray(at, at + columns * rows), columns);
+    return Float32Array.from(half ? doubled(held, columns) : held, (value) => from + value * step);
+  };
+  const height = (HULL_HIGH - HULL_LOW) / levels.height;
+  const part = {
+    cover: plane('cover', 0, 1 / levels.cover),
+    coat: plane('coat', 0, 1),
+    top: plane('top', HULL_LOW, height),
+    low: plane('low', HULL_LOW, height * 4),
+    leanX: plane('leanX', -1, 2 / levels.lean),
+    leanY: plane('leanY', -1, 2 / levels.lean),
+    tone: plane('tone', 0, 2 / levels.tone),
+    column,
+    row: half ? row - rows : row,
+    columns,
+    coats,
+    bells: bells.map(mountOf),
+    guns: guns.map(mountOf),
+    nose,
+    reach,
+  };
+  if (half) {
+    for (let o = 0; o < part.leanY.length / 2; o++) {
+      part.leanY[o] = -(part.leanY[o] as number);
+    }
+  }
+  return part;
 }
 
 /** The parts of a fitted hull: its body, what each mount carries, and a Hauler's bay tool. */
@@ -150,6 +163,6 @@ export function playParts({ kitId, utility, loadout }: ShipFit): PlayPart[] {
     if (!part) {
       throw new Error(`There is no play part ${kitId}/${name}: is the file loaded?`);
     }
-    return part;
+    return part();
   });
 }

@@ -36,11 +36,11 @@ import {
 
 export const SHIP_LIGHT = {
   key: [1.04, 0.99, 0.92] as Rgb,
-  keyGain: 2.7,
+  keyGain: 2.85,
   /** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
   keyPower: 1.2,
   /** Sky light on a face turned down and on one turned up. */
-  ambientLow: [0.12, 0.15, 0.22] as Rgb,
+  ambientLow: [0.14, 0.175, 0.255] as Rgb,
   ambientHigh: [0.36, 0.41, 0.49] as Rgb,
   /**
    * How far each face leans outward for the light: along the hull by `dome` per unit of its
@@ -115,9 +115,9 @@ export const SHIP_LIGHT = {
   /** The one rim, on the side toward the key and nowhere else: daylight with the pilot's colour in it. */
   rim: [0.95, 0.98, 1] as Rgb,
   rimCrew: 0.4,
-  rimGain: 0.95,
+  rimGain: 1.3,
   /** How far the rim reaches in from the outline, and never under `rimPixels` drawn pixels. */
-  rimWidth: 0.05,
+  rimWidth: 0.08,
   rimPixels: 2,
   /** The share of it a flank turned into view by a roll keeps: the rest would wash its paint out. */
   rimFlank: 0.2,
@@ -147,7 +147,7 @@ export const SHIP_LIGHT = {
    * part take them, and how far each face leans outward for it, so only the near side does.
    */
   burstBase: 2.2,
-  burstWash: 0.14,
+  burstWash: 0.2,
   burstLean: 1.2,
   /**
    * How much of such a light's own hue crew paint refuses: under a furnace's amber it brightens in

@@ -322,7 +322,7 @@
     }
     for (const panel of root.querySelectorAll<HTMLElement>('.panel')) {
       const rect = panel.getBoundingClientRect();
-      if (rect.width > frame.width * 0.6) {
+      if (panel.matches('.refit') || rect.width > frame.width * 0.6) {
         bottom = Math.min(bottom, rect.top);
       } else if (rect.left + rect.width / 2 < mid) {
         left = Math.max(left, rect.right);
@@ -395,15 +395,19 @@
     triedId = null;
   }
 
-  /** The mouse over a card holds its module up; a finger's touch is a tap, and that is `tryModule`. */
+  /**
+   * The mouse moved over a card holds its module up, but not a card that comes up under a mouse at
+   * rest. A finger's touch is a tap, and that is `tryModule`.
+   */
   function pointAt(event: PointerEvent, module: HangarModuleView | null) {
-    if (event.pointerType === 'touch') {
+    const id = module?.id ?? null;
+    if (event.pointerType === 'touch' || pointedId === id) {
       return;
     }
-    if (module && !module.equipped) {
+    if (module && !module.equipped && triedId !== id) {
       playCue('ui-hover');
     }
-    pointedId = module?.id ?? null;
+    pointedId = id;
   }
 
   function tryModule(module: HangarModuleView) {
@@ -647,7 +651,7 @@
                           module.compare.length > 3 && 'is-full',
                         ]}
                         data-hangar-card={module.id}
-                        onpointerenter={(event) => pointAt(event, module)}
+                        onpointermove={(event) => pointAt(event, module)}
                         onpointerleave={(event) => pointAt(event, null)}
                       >
                         <button
@@ -1047,6 +1051,8 @@
     left: calc(50% + 9.5rem);
     top: 4.4rem;
     display: flex;
+    /* As wide as the longest name needs on one line, not what the page has left of its middle. */
+    width: max-content;
     align-items: center;
     gap: 0.4rem;
     translate: -50% 0;
@@ -1074,9 +1080,13 @@
     text-align: center;
     clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
   }
+  .nameplate strong,
+  .nameplate span {
+    white-space: nowrap;
+  }
   .nameplate strong {
     color: #f8fafc;
-    font-size: 1.7rem;
+    font-size: clamp(1rem, 1.9vw, 1.7rem);
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -1458,6 +1468,24 @@
       gap: 0.08rem;
     }
   }
+  /* A laptop's screen is just too short for them: the pictures give the last few lines. */
+  @media (min-width: 761px) and (min-height: 521px) and (max-height: 960px) {
+    .module-card.is-full {
+      row-gap: 0.15rem;
+      padding-block: 0.4rem;
+    }
+    .is-full .module-render {
+      align-self: center;
+      height: 7rem;
+      min-height: 0;
+    }
+    .is-full .module-text {
+      gap: 0.1rem;
+    }
+    .is-full .module-stats :global(.stat) {
+      row-gap: 0.05rem;
+    }
+  }
   /* On a short screen the figures speak for the parts, so all three stand in view. */
   @media (min-width: 761px) and (min-height: 521px) and (max-height: 820px) {
     .modules {
@@ -1760,6 +1788,24 @@
       line-height: 1.15;
       white-space: normal;
     }
+    /* Away from the dock it is no key but a line to read, so it takes the whole row over the mounts. */
+    .refit:has(.is-away) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .refit:has(.is-away) .refit-head {
+      grid-column: 1;
+    }
+    .refit:has(.is-away) .slots {
+      grid-row: 2;
+    }
+    .refit-head .action.is-away {
+      width: 100%;
+      max-width: none;
+      min-height: 2.25rem;
+      font-size: 0.86rem;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
     .slots {
       gap: 0.2rem;
     }
@@ -1954,13 +2000,18 @@
       position: sticky;
       z-index: 3;
       top: 0;
-      grid-template-columns: minmax(0, 1fr) 5.4rem;
       gap: 0.3rem;
       background: linear-gradient(180deg, #17243a, #0a1020);
     }
-    .refit-head .action {
+    .refit:not(:has(.is-away)) {
+      grid-template-columns: minmax(0, 1fr) 5.4rem;
+    }
+    .refit-head .action:not(.is-away) {
       width: 5.4rem;
       font-size: 0.72rem;
+    }
+    .refit-head .action.is-away {
+      min-height: 1.9rem;
     }
     .slot {
       min-height: 2.75rem;

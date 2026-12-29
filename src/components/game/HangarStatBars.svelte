@@ -141,7 +141,7 @@
   }
   .is-worse .delta,
   .is-worse strong {
-    color: #f43f5e;
+    color: #fb7185;
   }
   .is-trade .delta,
   .is-trade strong {
@@ -208,7 +208,7 @@
       content: none;
     }
     .delta {
-      font-size: 0.92rem;
+      font-size: 1.08rem;
     }
     /* In a narrow card the figures stand under the name. */
     @container (max-width: 11rem) {

@@ -63,11 +63,17 @@ def core(p: Part) -> None:
     body(p, [Station(-0.63, 0.16, 0.0, 0.19), Station(-0.49, 0.2, 0.0, 0.21)], CHINED, "gunmetal")
 
 
+def _part_way(a: tuple[float, float], b: tuple[float, float]) -> tuple[float, float]:
+    """Where the flap is cut, from the leading edge `a` toward the trailing edge `b`."""
+    return (a[0] + 0.62 * (b[0] - a[0]), a[1] + 0.62 * (b[1] - a[1]))
+
+
 def _wing(p: Part, plan: list[tuple[float, float]], stripe: list[tuple[float, float]], fin: list[tuple[float, float]], bevel: float = 0.03) -> None:
     slab(p, plan, 0.0, WING, "cream", bevel)
     mark(p, stripe, WING, "crew")
-    # One cut, where the stripe meets the root.
+    # Two cuts: where the stripe meets the root, and the flap's, across the stripe.
     seam(p, [stripe[0], stripe[3]], WING, "cream")
+    seam(p, [_part_way(stripe[0], stripe[3]), _part_way(stripe[1], stripe[2])], WING, "crew")
     # The orange fin stands on the tip.
     slab(p, fin, 0.0, level(0.19), "amber", 0.03)
 

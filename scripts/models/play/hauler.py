@@ -24,9 +24,8 @@ def core(p: Part) -> None:
     p.pair(lambda s: slab(s, rect(-0.6, 0.27, -0.265, 0.345), 0.05, level(0.2), "gunmetal", 0.03))
     for k in range(4):
         slab(p, rect(-0.565 + 0.075 * k, -0.235, -0.565 + 0.075 * k + 0.052, 0.235), 0.08, level(0.16), "slate", 0.02)
-    # On the deck: a cut each side of the middle, the ship's number between two stripes, a hatch, a dab at each fore corner.
+    # On the deck: a cut each side of the middle, the ship's number, a hatch, a dab at each fore corner.
     p.pair(lambda s: seam(s, [(-0.235, 0.215), (-0.05, 0.215), (0.03, 0.3), (0.235, 0.3)], deck, "crew"))
-    p.pair(lambda s: mark(s, rect(-0.2, 0.25, -0.155, 0.345), deck, "white"))
     p.pair(lambda s: mark(s, [(0.2, 0.325), (0.262, 0.325), (0.225, 0.362), (0.2, 0.362)], deck, "dab"))
     number(p, "24", (-0.13, 0), 0.17, deck, "white")
     vent(p, (-0.02, 0.315, 0.13, 0.36), deck, 4)

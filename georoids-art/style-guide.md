@@ -436,7 +436,8 @@ renderers read.
   by 4 px, its canopy, body, wings or booms and engines must still be separate blocks. Of the
   contrast inside its outline it keeps at least what the Haulers of the
   crew mockup keep: a spread of 0.14 of full brightness, level and banked. What the blur takes away is the
-  second tier, the small marks: its spread stays between 0.13 and 0.157, the mockup's own, and never over it.
+  second tier, the small marks: averaged over level and banked flight, a
+  ship's spread stays between 0.133 and 0.157, the mockup's own, and not over it.
 - **Counted marks.** Three or four big planes a ship and one number come first. On them a ship carries at
   most eight seams, four vents or hatches, four small yellow dabs and two pipe runs, each 2 to 4 px wide on a
   desktop and none on the canopy (`scripts/models/play/kit.py` has a helper for each). Every refit is a block with an outline of

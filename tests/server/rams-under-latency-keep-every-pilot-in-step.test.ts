@@ -1,5 +1,6 @@
 /* @vitest-environment node */
 import { assert, expect, it as test } from 'vitest';
+import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcaster';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { driftRock } from '../../shared/physics/rockStep';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
@@ -827,6 +828,100 @@ test('Two crewmates see a rammed rock glide off as soon as word of the ram can r
   for (const { client } of [vega, ...crew]) {
     expect(client.epochs.size, client.pilot.name).toBe(1);
   }
+});
+
+test('A crewmate whose connection carries half of what the game sends sees a rammed rock glide off within a third of a second', async () => {
+  const world = await testWorld({
+    seed: 47,
+    scene: {
+      pilots: [
+        { name: 'Vega', kit: 'hauler', at: FIELD },
+        { name: 'Orion', kit: 'scout', at: { x: FIELD.x + 120, y: FIELD.y + 260 } },
+        { name: 'Lyra', kit: 'hauler', at: { x: FIELD.x + 120, y: FIELD.y - 700 } },
+      ],
+      rocks: [
+        {
+          id: 'boulder',
+          material: 'metal',
+          size: 30,
+          at: { x: FIELD.x + 150 + hullRadiusForKit('hauler') + 30, y: FIELD.y + 6 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  // Orion is close to the server, so all that can make his news late is what waits ahead of it.
+  const TRIP_FRAMES = 2;
+  const drawnBy = async (name: string): Promise<DrawnRock> => {
+    const pilot = world.pilot(name);
+    const client = new PredictingClient(pilot, await pilot.frame(), TRIP_FRAMES);
+    client.acknowledge();
+    return new DrawnRock(client, 'boulder');
+  };
+  const [vega, orion] = [await drawnBy('Vega'), await drawnBy('Orion')];
+  const [ship, mate] = [vega.client, orion.client];
+  const sent = mate.pilot.frames.length;
+  mate.squeeze(20_000);
+  const RAM_FROM = 360;
+  const FRAMES = 540;
+  let rammed = 0;
+  const ages: number[] = [];
+  await flyTogether(
+    world,
+    [ship, mate],
+    FRAMES,
+    (client, frame) => {
+      if (client !== ship || frame < RAM_FROM) {
+        return hold;
+      }
+      return rammed === 0 ? thrustX(1) : closeTo(FIELD);
+    },
+    (frame) => {
+      vega.record(frame);
+      orion.record(frame);
+      rammed ||= ship.diagnostics.report().localContacts > 0 ? frame : 0;
+      ages.push(serverTick(world.engine) - (mate.clock.newestSnapshotTick() ?? 0));
+    }
+  );
+  // The boulder goes on Orion's screen a third of a second later, and in one place with Vega's.
+  // At most times what he is shown is a quarter of a second old, and he is sent ten frames of it a
+  // second or more.
+  expect(rammed).toBeGreaterThan(0);
+  expect(orion.firstMoved() - rammed).toBeLessThanOrEqual(PER_SECOND / 3);
+  expect(orion.lastApart(vega, ROCK_AGREEMENT_PX)).toBe(0);
+  const settled = ages.slice(3 * PER_SECOND).sort((a, b) => a - b);
+  expect(settled[Math.floor(settled.length / 2)]).toBeLessThanOrEqual(PER_SECOND / 4);
+  expect(mate.pilot.frames.length - sent).toBeGreaterThan((10 * FRAMES) / PER_SECOND);
+  expect(mate.epochs.size).toBe(1);
+});
+
+test('A pilot deep in the belt is sent every frame while the network loses what they hear and then what they say of it', async () => {
+  const world = await testWorld({
+    seed: 41,
+    scene: {
+      pilots: [{ name: 'Orion', kit: 'scout', at: { x: 0, y: 0 } }],
+      joinProtection: false,
+    },
+  });
+  const pilot = world.pilot('Orion');
+  const client = new PredictingClient(pilot, await pilot.frame(), ONE_WAY_FRAMES);
+  client.acknowledge();
+  // Each lost segment holds what is behind it for 400 ms, so the server hears nothing for a second.
+  const LOST_FRAMES = 24;
+  const LOST_FRAME = 480;
+  const from = latestFrame(pilot).tick + LOST_FRAME;
+  await flyTogether(world, [client], LOST_FRAME + 90, (_, frame) => {
+    if (frame === LOST_FRAME) {
+      client.stall(LOST_FRAMES);
+    } else if (frame === LOST_FRAME + ONE_WAY_FRAMES + LOST_FRAMES - 1) {
+      client.losePose(LOST_FRAMES);
+    }
+    return hold;
+  });
+  const ticks = pilot.frames.map(({ tick }) => tick).filter((tick) => tick >= from);
+  const between = ticks.slice(1).map((tick, index) => tick - (ticks[index] ?? tick));
+  expect(ticks.length).toBeGreaterThan(40);
+  expect(Math.max(...between)).toBe(BROADCAST_EVERY_FRAMES);
 });
 
 test('A pilot whose machine paints three times a second never sees the rock they shove fly off faster than the shove sends it', async () => {

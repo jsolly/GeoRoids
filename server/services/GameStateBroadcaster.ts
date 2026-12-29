@@ -32,6 +32,7 @@ import type { LaserCombat } from '../core/LaserCombat';
 import type { SnapshotProjection } from '../core/SnapshotProjection';
 import type { CombatBroadcast } from '../core/types';
 import { type OutboundOutcome, serverPerformanceMetrics } from '../performanceMetrics';
+import { SnapshotLink } from './SnapshotLink';
 
 /** The periodic broadcast runs at 30 Hz: one frame for pilots every second game tick, on either loop. */
 export const BROADCAST_EVERY_FRAMES = 2;
@@ -39,6 +40,8 @@ export const BROADCAST_EVERY_FRAMES = 2;
 interface SnapshotFlight {
   sequence: number;
   bytes: number;
+  /** The bytes unacknowledged once this one had left, its own included. */
+  inFlight: number;
   submittedAt: number;
   kind: 'ordinary' | 'recovery';
   atlas?: { transfer: number; cursor: AtlasCursor };
@@ -62,6 +65,7 @@ interface SnapshotRecipient {
   appliedSequence: number;
   flights: SnapshotFlight[];
   outstandingBytes: number;
+  link: SnapshotLink;
   resyncRequested: boolean;
   recoverySequence?: number;
 }
@@ -80,11 +84,13 @@ function messageType(message: unknown): string | undefined {
 type OutboundClass = 'snapshot' | 'event' | 'control';
 type OutboundSendResult = 'sent' | 'skipped-pressure' | 'closed-pressure' | 'not-open';
 const OUTBOUND_FRAME_HEADER_RESERVE_BYTES = 10;
+// A frame past this size, a keyframe or a wide change of interest, travels alone.
+const SNAPSHOT_LARGE_BYTES = 64 * 1024;
 // Applied acknowledgments bound bytes already accepted by TCP, which are absent
-// from ws.bufferedAmount. At 125,000 bytes/s, 64 KiB drains in about 524 ms.
-// What a slow link has to drain is bytes, so no count of snapshots is a bound:
-// a trip of 150 ms each way always has nine or more of them unacknowledged.
-const SNAPSHOT_APPLIED_WINDOW_BYTES = 64 * 1024;
+// from ws.bufferedAmount. Natural belt frames run to 6 KB, so this holds what 30
+// a second come to over the offering age below: a link that has gone quiet stops
+// at its age, and one that carries too little at `SnapshotLink`'s word.
+const SNAPSHOT_APPLIED_WINDOW_BYTES = 256 * 1024;
 // A link that has acknowledged nothing for this long is sent no more. At 150 ms
 // each way, 30 ms of jitter and a lost segment's 400 ms resend on both legs, an
 // honest acknowledgment takes 1160 ms; a pilot sent nothing meanwhile would hear
@@ -372,6 +378,7 @@ export class GameStateBroadcaster {
         const submission: SnapshotSubmission = {
           sequence,
           bytes,
+          inFlight: recipient.outstandingBytes + bytes,
           submittedAt: this.acknowledgementNow(),
           kind: recovery ? 'recovery' : 'ordinary',
           generation: recipient.generation,
@@ -410,6 +417,7 @@ export class GameStateBroadcaster {
           recipient.flights.push({
             sequence,
             bytes,
+            inFlight: submission.inFlight,
             submittedAt: submission.submittedAt,
             kind: submission.kind,
             ...(submission.atlas ? { atlas: submission.atlas } : {}),
@@ -457,7 +465,7 @@ export class GameStateBroadcaster {
   private canOfferSnapshot(ws: WebSocket, recipient: SnapshotRecipient): boolean {
     const oldest = recipient.flights[0] ?? recipient.pending;
     const now = this.acknowledgementNow();
-    const large = recipient.outstandingBytes > SNAPSHOT_APPLIED_WINDOW_BYTES;
+    const large = this.largeFrameInFlight(recipient);
     if (
       oldest &&
       now - oldest.submittedAt >=
@@ -477,12 +485,20 @@ export class GameStateBroadcaster {
       large ||
       (!recipient.resyncRequested &&
         (recipient.outstandingBytes >= SNAPSHOT_APPLIED_WINDOW_BYTES ||
+          recipient.link.isFull(recipient.outstandingBytes) ||
           (oldest && now - oldest.submittedAt >= SNAPSHOT_APPLIED_OFFER_MAX_AGE_MS)))
     ) {
       recordOutbound('snapshot', 'pressure-skipped', 0, bufferedBytes(ws));
       return false;
     }
     return true;
+  }
+
+  private largeFrameInFlight(recipient: SnapshotRecipient): boolean {
+    return (
+      recipient.flights.some(({ bytes }) => bytes > SNAPSHOT_LARGE_BYTES) ||
+      (recipient.pending?.bytes ?? 0) > SNAPSHOT_LARGE_BYTES
+    );
   }
 
   private canAdmitSnapshot(
@@ -495,8 +511,8 @@ export class GameStateBroadcaster {
       // debt stays charged until this complete replacement is actually applied.
       return recipient.recoverySequence === undefined;
     }
-    if (bytes > SNAPSHOT_APPLIED_WINDOW_BYTES) {
-      // Initial, recovery or interest-changing frames can exceed the window.
+    if (bytes > SNAPSHOT_LARGE_BYTES) {
+      // Initial, recovery or interest-changing frames can be this large.
       // One indivisible large frame may travel alone, never as a growing queue.
       return recipient.flights.length === 0;
     }
@@ -537,11 +553,13 @@ export class GameStateBroadcaster {
 
   private applySnapshotCredit(recipient: SnapshotRecipient, sequence: number): void {
     recipient.appliedSequence = sequence;
+    const now = this.acknowledgementNow();
     let retired = 0;
     for (const flight of recipient.flights) {
       if (flight.sequence > sequence) {
         break;
       }
+      recipient.link.acknowledge(flight, now);
       recipient.outstandingBytes -= flight.bytes;
       if (flight.atlas?.transfer === recipient.atlasTransfer) {
         recipient.atlasApplied = flight.atlas.cursor;
@@ -590,6 +608,7 @@ export class GameStateBroadcaster {
       appliedSequence: 0,
       flights: [],
       outstandingBytes: 0,
+      link: new SnapshotLink(),
       resyncRequested: false,
     });
     return SNAPSHOT_VERSION;
@@ -608,7 +627,7 @@ export class GameStateBroadcaster {
       if (options.recovery === true && recipient.resyncRequested && options.atlasReset !== true) {
         return recipient.recoverySequence ?? recipient.sequence + 1;
       }
-      if (options.recovery === true && recipient.outstandingBytes > SNAPSHOT_APPLIED_WINDOW_BYTES) {
+      if (options.recovery === true && this.largeFrameInFlight(recipient)) {
         // A rejected sole oversized frame cannot be followed by a second one
         // without violating the hard one-large-frame memory bound.
         this.closeSocketForRecovery(ws, 1013, 'Oversized snapshot recovery requires reconnect');

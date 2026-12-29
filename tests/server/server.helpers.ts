@@ -1888,6 +1888,9 @@ export class PredictingClient {
   private heldUntil = 0;
   /** No pose this client sends before then reaches the server sooner (`losePose`). */
   private sentUntil = 0;
+  /** Bytes the connection brings this client a frame, and when it has brought all it was sent. */
+  private bandwidth = Number.POSITIVE_INFINITY;
+  private broughtAt = 0;
 
   constructor(
     readonly pilot: Pilot,
@@ -1988,6 +1991,14 @@ export class PredictingClient {
     this.heldUntil = this.played + this.latency + frames;
   }
 
+  /**
+   * The connection is a slow one: from now on it brings this client `bytesPerSecond` at most, and
+   * whatever the server sends waits until it has brought everything sent before.
+   */
+  squeeze(bytesPerSecond: number): void {
+    this.bandwidth = bytesPerSecond / GAME.FPS;
+  }
+
   /** The connection finds a shorter way: from now on each message takes `latency` frames. */
   quicken(latency: number): void {
     this.latency = latency;
@@ -2022,12 +2033,16 @@ export class PredictingClient {
 
   /** After the world played a frame: whatever the socket received starts its trip, in order. */
   hear(): void {
-    const due = Math.max(this.played + this.latency, this.heldUntil);
     const frames = new Map(
       this.pilot.frames.slice(this.heard).map((frame) => [frame.message, frame])
     );
-    for (const [index, { type, data }] of this.pilot.wire.messages.slice(this.read).entries()) {
+    const heard = this.pilot.wire.wireMessages.slice(this.read);
+    for (const [index, { raw, message }] of heard.entries()) {
+      const { type, data } = message;
       const frame = frames.get(this.read + index);
+      this.broughtAt =
+        Math.max(this.played, this.broughtAt) + Buffer.byteLength(raw) / this.bandwidth;
+      const due = Math.max(this.broughtAt + this.latency, this.heldUntil);
       if (frame) {
         const seen = structuredClone(frame.state);
         this.inbox.push({

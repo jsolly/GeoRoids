@@ -86,8 +86,10 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   poses the server had yet to read, and meets each with the rock on the course it had
   on that pose's tick: the server turns a rock on the tick the blow was flown, so the
   page takes the old course to end where the two cross, not at the row that told of
-  it (`RockMotion.noteCourse`). The server never stops sending to a pilot for being far
-  away: a pause in the snapshots is a pause in the news of every blow
+  it (`RockMotion.noteCourse`). A pause in the snapshots is a pause in the news of
+  every blow, so the server keeps sending to a pilot who is only far away, or whose
+  connection has lost a segment. One whose connection is slower than the snapshots is
+  sent no more than it carries, because a queue of them makes the news later still
   ([the send window](protocol/snapshot-v4.md)). A rock that starts or stops being predicted keeps
   the tick it was drawn at and runs onto its new timeline within about 150 ms
   (`RockMotion.drawnTick`), so a pilot it drifts toward draws it where every

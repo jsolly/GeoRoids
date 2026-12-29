@@ -28,7 +28,7 @@ import { cameraMotionAllowed } from '../../constants/user-preferences';
 import type { BoltLanding, Laser } from '../../entities/laser/Laser';
 import type { Roid } from '../../entities/roid/Roid';
 import { asteroidLatchKick, canDrawAsteroid } from '../../entities/roid/roidRenderer';
-import { FLOOR_LIGHT } from './floorLook';
+import { bodyShade, FLOOR_LIGHT } from './floorLook';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { hashId, rockBite, rockTurn, turned, type Vec3 } from './rockBodies';
 import { rockFault } from './rockCracks';
@@ -764,12 +764,12 @@ export class RockEffects {
       const damage = damageOf(roid);
       this.pulses.pose(roid, nowMs, still, pose);
       const kick = asteroidLatchKick(roid.id, latchNow);
-      const rockLight = FLOOR_LIGHT.rock;
+      const { reach, reachPerRadius, intensity, shade, iceDepth } = FLOOR_LIGHT.rock;
       pushFloorLight(frame, roid.position.x, roid.position.y, {
         color: mineralLook(roid.material).identity,
-        reach: rockLight.reach + roid.r * rockLight.reachPerRadius,
-        intensity: rockLight.intensity,
-        shadow: roid.r * rockLight.shadow,
+        reach: reach + roid.r * reachPerRadius,
+        intensity,
+        shade: bodyShade(shade, roid.r, roid.material === 'ice' ? iceDepth : shade.depth),
       });
       const struck = this.struck.get(roid.id);
       emitMineralRock(frame, {

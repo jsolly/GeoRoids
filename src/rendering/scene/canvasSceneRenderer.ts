@@ -15,7 +15,6 @@ import {
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
   contourInk,
-  type DustLayer,
   type DustStar,
   dustShift,
   dustStarAt,
@@ -24,6 +23,8 @@ import {
   type FloorLightSample,
   floorLightAt,
   inkKeyShade,
+  keptInk,
+  levelSpacing,
   litInk,
   lockedInk,
   type RailLight,
@@ -116,8 +117,13 @@ const LOCK_GLOW_RINGS = 6;
 const SURGE_CSS = 4;
 /** Only swells at least this wide (world units) light the ink: a wake's many narrow ones light the ground alone. */
 const SURGE_INK_RADIUS = 60;
+/**
+ * The share of a light thrown over the ground that the twin lays on it. The GL composite holds each
+ * light to what the dark ground under it can show; the twin adds light flat, so it lays on less.
+ */
+const GROUND_SHOWS = 0.4;
 /** How much of the surge's light lands on ordinary lit ground, faces turned to it and away averaged. */
-const SURGE_GROUND = (FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1) * 0.5;
+const SURGE_GROUND = (FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1) * 0.5 * GROUND_SHOWS;
 /** The twin works out each headlight beam at this many points along it, and half as many across. */
 const HEADLIGHT_POINTS = 96;
 const beamSample = { light: 0, shade: 0 };
@@ -273,56 +279,31 @@ export class CanvasSceneRenderer {
 
   /** The deep star dust the GL composite lays per pixel, painted per visible lattice cell. */
   private paintStarDust(ctx: SceneCanvasContext, frame: SceneFrame, scale: number): void {
-    for (const layer of STAR_DUST.layers) {
-      this.paintDustLayer(ctx, frame, scale, layer);
-    }
-  }
-
-  private paintDustLayer(
-    ctx: SceneCanvasContext,
-    frame: SceneFrame,
-    scale: number,
-    layer: DustLayer
-  ): void {
     const view = frame.view;
-    const { cell } = layer;
+    const { cell } = STAR_DUST;
     const halfWidth = view.width / (2 * view.zoom);
     const halfHeight = view.height / (2 * view.zoom);
     const cssWorld = 1 / view.zoom;
     const devicePixel = 1 / scale;
-    const shiftX = dustShift(layer, view.centerX);
-    const shiftY = dustShift(layer, view.centerY);
-    const streakX = frame.dustStreak[0] * layer.streak;
-    const streakY = frame.dustStreak[1] * layer.streak;
-    const streak = Math.hypot(streakX, streakY);
+    const shiftX = dustShift(view.centerX);
+    const shiftY = dustShift(view.centerY);
     const x0 = Math.floor((view.centerX - shiftX - halfWidth) / cell);
     const x1 = Math.floor((view.centerX - shiftX + halfWidth) / cell);
     const y0 = Math.floor((view.centerY - shiftY - halfHeight) / cell);
     const y1 = Math.floor((view.centerY - shiftY + halfHeight) / cell);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
-        if (!dustStarAt(layer, cx, cy, dust)) {
+        if (!dustStarAt(cx, cy, dust)) {
           continue;
         }
         const [r, g, b] = dust.warm ? STAR_DUST.warm : STAR_DUST.cool;
         const size = Math.max(dust.radius * 2 * cssWorld, devicePixel);
-        // Sub-pixel stars keep their light as coverage, like the GL core; a streak spreads it.
+        // Sub-pixel stars keep their light as coverage, like the GL core.
         const coverage = Math.min(1, (dust.radius * 2 * cssWorld) / devicePixel);
-        const spread = size / (size + 2 * streak);
-        const style = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage * spread));
         const x = dust.x + shiftX;
         const y = dust.y + shiftY;
-        if (streak > 0) {
-          ctx.strokeStyle = style;
-          ctx.lineWidth = size;
-          ctx.beginPath();
-          ctx.moveTo(x - streakX, y - streakY);
-          ctx.lineTo(x + streakX, y + streakY);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = style;
-          ctx.fillRect(x - size / 2, y - size / 2, size, size);
-        }
+        ctx.fillStyle = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage));
+        ctx.fillRect(x - size / 2, y - size / 2, size, size);
       }
     }
   }
@@ -336,7 +317,7 @@ export class CanvasSceneRenderer {
       const x = rows[o] as number;
       const y = rows[o + 1] as number;
       const reach = rows[o + 2] as number;
-      const strength = (rows[o + 3] as number) * FLOOR_LIGHT.groundGlow;
+      const strength = (rows[o + 3] as number) * FLOOR_LIGHT.groundGlow * GROUND_SHOWS;
       const glow = ctx.createRadialGradient(x, y, 0, x, y, reach);
       for (const [at, share] of GROUND_FALLOFF) {
         glow.addColorStop(
@@ -465,7 +446,7 @@ export class CanvasSceneRenderer {
     }
   }
 
-  /** Bodies sit in a soft contact shadow that darkens the floor and its ink under them. */
+  /** Every body presses the floor and its ink dark round it; where two meet they add up a little here. */
   private paintContactShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
     const rows = frame.floorLights;
     for (let i = 0; i < frame.floorLightCount; i++) {
@@ -476,13 +457,11 @@ export class CanvasSceneRenderer {
       }
       const x = rows[o] as number;
       const y = rows[o + 1] as number;
+      const depth = rows[o + 8] as number;
       const shadow = ctx.createRadialGradient(x, y, 0, x, y, radius);
       for (const [at, share] of GROUND_FALLOFF) {
         // (1 - d²/R²)² is the square root of the ground falloff.
-        shadow.addColorStop(
-          at,
-          `rgba(0,0,0,${(FLOOR_LIGHT.shadow * Math.sqrt(share)).toFixed(3)})`
-        );
+        shadow.addColorStop(at, `rgba(0,0,0,${(depth * Math.sqrt(share)).toFixed(3)})`);
       }
       ctx.fillStyle = shadow;
       ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
@@ -514,8 +493,13 @@ export class CanvasSceneRenderer {
       for (const segment of segments) {
         const x = (segment.ax + segment.bx) / 2;
         const y = (segment.ay + segment.by) / 2;
+        let crowd = 1;
         if (frame.floor) {
           reliefNormal(reliefAt(frame.floor, x, y, segmentRelief), segmentNormal);
+          crowd = keptInk(layer.index, levelSpacing(segmentRelief) / widthScale);
+          if (crowd < 0.02) {
+            continue;
+          }
         } else {
           segmentNormal[0] = 0;
           segmentNormal[1] = 0;
@@ -532,7 +516,7 @@ export class CanvasSceneRenderer {
           }
           lightInk.alpha = Math.min(1, lightInk.alpha * (1 + FLOOR_SURGE.inkGain * swell));
         }
-        lightInk.alpha *= kept;
+        lightInk.alpha *= kept * crowd;
         const [r, g, b] = lightInk.color;
         const { ax, ay, bx, by } = segment;
         lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
@@ -578,7 +562,7 @@ export class CanvasSceneRenderer {
         const own = focus.color[c] as number;
         railColor[c] = own + ((CONTOUR_LOCK_LOOK.block.color[c] as number) - own) * danger;
       }
-      lockedInk(ink, lock, railColor, lit);
+      lockedInk(ink, lock, railColor, danger, lit);
       const [r, g, b] = lit.color;
       const glowGain = 1 + (CONTOUR_LOCK_LOOK.glowGain - 1) * Math.min(1, lock);
       ctx.beginPath();
@@ -588,7 +572,7 @@ export class CanvasSceneRenderer {
       }
       const glow = (lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.9) / LOCK_GLOW_RINGS;
       // As in the GL shader, the halo keeps the rail's color however white its core burns.
-      const held = Math.min(1, lock);
+      const held = Math.max(danger, Math.min(1, lock));
       ctx.strokeStyle = colorStyle(
         r + ((railColor[0] as number) - r) * held,
         g + ((railColor[1] as number) - g) * held,

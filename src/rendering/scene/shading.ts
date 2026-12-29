@@ -192,6 +192,16 @@ const MATERIAL_LOOK = {
   emberGloss: 0.6,
   /** A plate gap: a deep shade of the body's own color, with no shine to give its depth away. */
   seamShade: 0.2,
+  /** A dock lamp's teal, and how brightly it burns at `glow` 1. */
+  lampColor: [0.12, 0.92, 0.86] as Rgb,
+  lampGain: 1.7,
+  lampGloss: 0.6,
+  /** Slate deepens the identity color by this power, under a clear coat. */
+  slatePower: 2.1,
+  slateGloss: 1.35,
+  /** Trims reach full strength at `1 / trimGlowScale` of glow. */
+  trimGain: 1.9,
+  trimGlowScale: 2.5,
 } as const;
 
 /** The gloss a material brings of its own, by id; the others take the instance's. */
@@ -201,6 +211,8 @@ const MATERIAL_GLOSS: Readonly<Record<number, number>> = {
   4: MATERIAL_LOOK.metalGloss,
   5: MATERIAL_LOOK.emberGloss,
   6: 0,
+  7: MATERIAL_LOOK.lampGloss,
+  8: MATERIAL_LOOK.slateGloss,
 };
 
 export interface ResolvedSurface {
@@ -244,6 +256,16 @@ export function resolveSurface(
     } else if (material === 6) {
       out.base[c] = id * albedo * MATERIAL_LOOK.seamShade;
       out.emissive[c] = 0;
+    } else if (material === 7) {
+      out.base[c] = MATERIAL_LOOK.lampColor[c] * 0.12;
+      out.emissive[c] = MATERIAL_LOOK.lampColor[c] * MATERIAL_LOOK.lampGain * glow;
+    } else if (material === 8) {
+      out.base[c] = id ** MATERIAL_LOOK.slatePower * albedo * tone;
+      out.emissive[c] = 0;
+    } else if (material === 9) {
+      out.base[c] = 0;
+      out.emissive[c] =
+        id * MATERIAL_LOOK.trimGain * Math.min(1, glow * MATERIAL_LOOK.trimGlowScale);
     } else {
       out.base[c] = id * albedo * tone;
       out.emissive[c] = 0;
@@ -279,6 +301,16 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 6.0) {
     base = identity * albedo * ${glslFloat(MATERIAL_LOOK.seamShade)};
     surfaceGloss = 0.0;
+  } else if (material == 7.0) {
+    base = ${glslVec3(MATERIAL_LOOK.lampColor)} * 0.12;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.lampGloss)};
+    emissive = ${glslVec3(MATERIAL_LOOK.lampColor)} * ${glslFloat(MATERIAL_LOOK.lampGain)} * glow;
+  } else if (material == 8.0) {
+    base = pow(identity, vec3(${glslFloat(MATERIAL_LOOK.slatePower)})) * albedo * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.slateGloss)};
+  } else if (material == 9.0) {
+    base = vec3(0.0);
+    emissive = identity * ${glslFloat(MATERIAL_LOOK.trimGain)} * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
   } else {
     base = identity * albedo * tone;
   }

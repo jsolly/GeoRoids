@@ -65,6 +65,9 @@ import {
   tickShipImpactFlash,
 } from './shipUtils';
 
+/** How far off (world units) the nearest line is still shown to a pilot who cannot catch one. */
+const CONTOUR_NEAR = CONTOUR_LOCK.captureRadius * 3;
+
 /** A ride this short is over before the Lock pad, redrawn ten times a second, has shown it. */
 const RIDE_START_FRAMES = 6;
 /**
@@ -384,6 +387,11 @@ class Ship {
   /** The line a press of Contour Lock would catch now, or while it holds; null when none. */
   contourToCatch(): ContourLockState | null {
     return this.contourInReach() ?? this.contourAhead();
+  }
+
+  /** The nearest line the ship could ride if it were closer, for a pilot no line is in reach of; null when none is near. */
+  nearestContour(): ContourLockState | null {
+    return findContourCapture(this.position, this.angle, CONTOUR_NEAR);
   }
 
   /** The line this ship will be in reach of by the end of a held press, flying on as it does now. */

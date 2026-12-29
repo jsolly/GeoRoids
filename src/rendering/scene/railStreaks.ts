@@ -8,17 +8,15 @@
  * and the later in the ride it lights, so the flow opens outward from the hull.
  */
 
-import { GAME, SHIP } from '../../../shared/constants/gameplay';
 import { sampleSurface } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position, Velocity } from '../../../shared-types';
+import { CRUISE } from './floorSurge';
+import { underTownSquare } from './furnaceScene';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { pushRibbonCurve, type RibbonKnot, ribbonKnot, type SceneFrame } from './sceneFrame';
 import type { Rgb } from './shading';
-
-/** World units per second at full cruise. */
-const CRUISE = SHIP.MAX_VELOCITY * GAME.FPS;
 
 const STREAK = {
   /** The lines that carry one, in levels from the hull's own: hairlines lie at the halves. */
@@ -27,14 +25,14 @@ const STREAK = {
   least: 14,
   most: 270,
   /**
-   * Speed shows in three clear steps: drifting, at cruise and on the current. Each is a streak
+   * Speed shows in clear steps: none drifting, then under way, at cruise and on the current. Each is a streak
    * longer (`seconds` of flight behind the hull), on lines farther out (world units) and brighter
    * than the last; `from` is the share of full cruise a step begins at and has fully come in at.
    */
   steps: [
-    { from: [0.12, 0.3], seconds: 0.2, most: 75, alpha: 0.12 },
-    { from: [0.62, 0.88], seconds: 0.5, most: 165, alpha: 0.26 },
-    { from: null, seconds: 0.85, most: 270, alpha: 0.42 },
+    { from: [0.35, 0.6], seconds: 0.2, most: 80, alpha: 0.34 },
+    { from: [0.72, 0.98], seconds: 0.55, most: 190, alpha: 0.78 },
+    { from: null, seconds: 0.85, most: 270, alpha: 1.1 },
   ],
   /** The far lines' streaks have this share of the near ones' length; each is fullest this far down it. */
   farShare: 0.45,
@@ -45,7 +43,7 @@ const STREAK = {
    * takes to light once it has reached it, so none shows first as a loose tick.
    */
   openSpeed: 240,
-  lightSeconds: 0.4,
+  lightSeconds: 0.85,
   /** A streak shows from this many hull radii behind the hull's middle, and fully at `clear`. */
   behind: 0.6,
   clear: 1.6,
@@ -195,7 +193,8 @@ export class RailStreaks {
       to.r = color[0];
       to.g = color[1];
       to.b = color[2];
-      to.alpha = peak * full * gleam * clearOf(point);
+      // Town Square's deck stands over the lines it was built on, and hides their light with them.
+      to.alpha = underTownSquare(point.x, point.y) ? 0 : peak * full * gleam * clearOf(point);
       if (n > 0 && (from.alpha > 0.004 || to.alpha > 0.004)) {
         pushRibbonCurve(frame, from, to);
       }

@@ -1205,6 +1205,7 @@ export function rocksWithHoles(
     ribbonSegments: 64,
     particles: 64,
     surges: 64,
+    heaves: 64,
   });
   const effects = new RockEffects(() => 0.5);
   const scene = new MeteorScene(() => 0.5);

@@ -138,7 +138,7 @@ export class RailStreaks {
       const risen = plain > 0 ? 1 : Math.min(1, opened / STREAK.lightSeconds) ** 2;
       const heavy = Number.isInteger(level) ? 1 : STREAK.hair;
       const peak = heavy * pace.alpha * Math.min(1, combed) * near * risen;
-      const reach = length * (STREAK.farShare + (1 - STREAK.farShare) * near);
+      const reach = this.rail.span(length * (STREAK.farShare + (1 - STREAK.farShare) * near));
       this.streak(frame, x, y, level, heading < 0 ? -1 : 1, reach, peak, near, speed);
     }
   }

@@ -52,10 +52,11 @@ export function emitBendHeat(
   if (strength < 0.02) {
     return;
   }
-  for (const [side, reach] of [
+  for (const [side, most] of [
     [way, BEND.ahead],
     [-way, BEND.behind],
   ] as const) {
+    const reach = rail.span(most);
     let count = 0;
     while (count * BEND.step <= reach && rail.pointAt(side * count * BEND.step, point)) {
       bendX[count] = point.x;
@@ -162,9 +163,11 @@ export function emitComets(
   color: Readonly<Rgb>
 ): void {
   const { spacing, hull, clear } = CONTOUR_LOCK_LOOK.flow;
-  const first = at - NEEDLE.point - Math.ceil(NEEDLE.behind / spacing) * spacing;
-  for (let head = first; head < NEEDLE.ahead; head += spacing) {
-    const reach = head > 0 ? NEEDLE.ahead : NEEDLE.behind;
+  const ahead = rail.span(NEEDLE.ahead);
+  const behind = rail.span(NEEDLE.behind);
+  const first = at - NEEDLE.point - Math.ceil(behind / spacing) * spacing;
+  for (let head = first; head < ahead; head += spacing) {
+    const reach = head > 0 ? ahead : behind;
     const off = Math.abs(head - NEEDLE.length / 2);
     const near = hull + (1 - hull) * Math.min(1, off / clear);
     const shown = strength * near * Math.max(0, 1 - (off / reach) ** 2);

@@ -968,7 +968,7 @@ export class FloorCrossings {
    */
   private run(frame: SceneFrame, pluck: Pluck, age: number, still: boolean): void {
     const { point, hot } = this;
-    const reach = still ? PLUCK.stillReach : PLUCK.reach * (1 - (1 - age) ** 1.5);
+    const reach = this.rail.span(still ? PLUCK.stillReach : PLUCK.reach * (1 - (1 - age) ** 1.5));
     const left = (1 - age) ** 1.2 * pluck.strength;
     for (let c = 0; c < 3; c++) {
       const own = pluck.color[c] as number;

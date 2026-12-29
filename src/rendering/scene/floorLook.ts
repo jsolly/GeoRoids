@@ -422,9 +422,9 @@ export const FLOOR_LIGHT = {
 export const FAR_CALM = {
   from: 5,
   full: 13,
-  near: 210,
-  far: 400,
-  most: 0.5,
+  near: 100,
+  far: 290,
+  most: 0.55,
   /** How much of its pool on the ground a rock's light gives up in a full crowd, wherever it is. */
   pools: 0.4,
   /** The most ships it is measured from, and how fast (a second) the calm follows the crowd. */

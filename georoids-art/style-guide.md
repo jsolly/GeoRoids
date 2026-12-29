@@ -399,7 +399,7 @@ rings, rubble scatters.
   rest a slow light travels along every fourth line.
   **Light goes both ways.** Glowing rubble, a crystal, a break and a hearth's fire throw a pool of their
   color on the ground, brightest on the steps that face them. Warm light lives on the lit lips; the ground
-  below them stays blue or violet, never olive or brown. In a crowd the lines far from every ship fall by up to half.
+  below them stays blue or violet, never olive or brown. In a crowd the lines away from every ship fall by about half.
 - **Town Square.** A solid, lit forge: an octagon of dark plates stepping down like a shallow bowl
   to an open well, low over the ground on a cast shadow. Every plate is worn iron with a hair of steel at its
   edge, rubbed and stained by use, a tone and a tilt of its own and a dark joint to its neighbours, and leans toward the fire,

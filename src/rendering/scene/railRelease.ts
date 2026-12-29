@@ -143,7 +143,7 @@ export class RailRelease {
       }
       const share = strength * jump.keeps * (1 - since) ** 0.8;
       const out = reach * (1 - (1 - since) ** 1.8);
-      const tail = Math.min(carried, out);
+      const tail = this.rail.span(Math.min(carried, out));
       emitNeedle(frame, this.rail, jump.way, out, tail, carriedHalfWidth, share, 1 - since, color);
       run.lift();
       const pieces = Math.floor(tail / swell.step);

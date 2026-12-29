@@ -267,8 +267,12 @@ export function rockRim(mineral: number, ox: number, oy: number): number {
   return rockSurface(mineral).rim * smooth(0.05, 0.95, rockTowardKey(ox, oy));
 }
 
-/** How wide a solid stage rock's rim lies over its facets, and how much its core lights them. */
-const SOLID = { rim: 0.8, rimPower: 2.4, core: 0.16 } as const;
+/**
+ * How wide a solid stage rock's rim lies over its facets, and how much its core lights them. The
+ * colors of gold and rubble are dark because their carved skin catches light all over; a stage rock
+ * wears no skin, so its bare facets are lifted `bare` times.
+ */
+const SOLID = { rim: 0.8, rimPower: 2.4, core: 0.16, bare: 1.65 } as const;
 
 /**
  * A stage rock's facet: its face light with a rim where `edge` nears 1 and its
@@ -284,6 +288,7 @@ export function rockSolidLight(
 ): Rgb {
   rockFaceLight(mineral, normal[0], normal[1], normal[2], tone, out);
   const surface = rockSurface(mineral);
+  const bare = mineral === ROCK_MINERAL.metal || mineral === ROCK_MINERAL.rubble ? SOLID.bare : 1;
   const side = smooth(-0.35, 0.75, normal[0] * RIM_DIRECTION[0] + normal[1] * RIM_DIRECTION[1]);
   const rim =
     surface.rim *
@@ -291,7 +296,7 @@ export function rockSolidLight(
     edge ** SOLID.rimPower *
     SOLID.rim;
   for (const c of CHANNELS) {
-    out[c] += rim * surface.identity[c] + glow * SOLID.core * surface.veinColor[c];
+    out[c] = out[c] * bare + rim * surface.identity[c] + glow * SOLID.core * surface.veinColor[c];
   }
   return out;
 }
@@ -321,7 +326,8 @@ vec3 rockFace(vec3 n, float tone, int m) {
 vec3 rockSolid(vec3 n, float tone, float edge, float glow, int m) {
   float side = smoothstep(-0.35, 0.75, dot(n.xy, RIM_DIRECTION));
   float rim = ROCK_RIM[m] * (${f(L.rimFloor)} + ${f(1 - L.rimFloor)} * side) * pow(edge, ${f(SOLID.rimPower)}) * ${f(SOLID.rim)};
-  return rockFace(n, tone, m) + rim * ROCK_IDENTITY[m] + glow * ${f(SOLID.core)} * ROCK_VEIN_COLOR[m];
+  float bare = m == ${ROCK_MINERAL.metal} || m == ${ROCK_MINERAL.rubble} ? ${f(SOLID.bare)} : 1.0;
+  return rockFace(n, tone, m) * bare + rim * ROCK_IDENTITY[m] + glow * ${f(SOLID.core)} * ROCK_VEIN_COLOR[m];
 }`;
 
 /**

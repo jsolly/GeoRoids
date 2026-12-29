@@ -21,7 +21,7 @@ import {
   crewPaint,
   FILL_LIGHT,
   hullAxes,
-  markBox,
+  PILOT_MARKS,
   SHIP_LIGHT,
   towardKey,
   woundOn,
@@ -51,11 +51,11 @@ const PAD = 3;
 /** How far a level hull's shadow falls from it, in model units, and how far a full bank slides it. */
 const SHADOW = { offset: 0.3, alpha: 1.3, bankSlide: 0.72 } as const;
 /**
- * The closer, darker shadow a hull lays on another it flies over. A thin line round it in its pilot's
- * colour, so many CSS pixels wide, keeps the two apart: hulls of any colours stay two.
+ * The closer, darker shadow a hull lays on another it flies over. A soft glow along its outline in its
+ * pilot's colour, reaching so many CSS pixels each way, keeps the two apart: hulls of any colours stay two.
  */
 const CONTACT = { offset: 0.13, alpha: 1.25 } as const;
-const CROSSING_RIM = 1.3;
+const CROSSING_RIM = 4;
 /** Hulls whose textures are kept, the longest unflown dropped first: a full frame, and a few to spare. */
 const HULLS_KEPT = HULL_SLOTS + 4;
 
@@ -415,7 +415,7 @@ export class HeroHulls {
       gl.uniform4f(u.u_events, row.engine, row.muzzle, row.flash, row.damage);
       gl.uniform4f(u.u_livery, row.cargo, row.cargoLamp, row.glow, row.mark);
       const { kitId } = row.hull.fit;
-      gl.uniform4fv(u.u_markBox, markBox(kitId, row.mark));
+      gl.uniform4fv(u.u_markBox, PILOT_MARKS.box[kitId]);
       gl.uniform1f(u.u_hauler, kitId === 'hauler' ? 1 : 0);
       gl.uniform3f(u.u_beacon, ...BEACONS.at[kitId], row.beacon);
       this.drawPieces(u.u_stand, u.u_pieces, row);

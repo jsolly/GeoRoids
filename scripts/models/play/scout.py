@@ -1,12 +1,13 @@
-"""The Scout in play: a broad crew-colour body behind one bright canopy, cream wings, one big bell.
+"""The Scout in play: a broad body behind one long canopy, swept wings, one big bell.
 
-The blocks sit where the hangar's Scout has them: dish, cream nose, canopy, body, swept wings with
-orange fins, a nacelle on each wing, the bell on the spine.
+The blocks sit where the hangar's Scout has them: dish, cream nose, canopy, body, swept wings, a
+nacelle on each, the bell on the spine. Body, wings and fins wear the pilot's colour: the wing roots are
+cream, each fin has one orange band.
 """
 
 from __future__ import annotations
 
-from kit import CHINED, Mount, Part, Station, bell, body, clipped, disc, girdle, level, mark, number, pipe, rect, seam, slab, sloped, tube, vent
+from kit import CHINED, P2, Mount, Part, Station, bell, body, clipped, disc, level, mark, number, pipe, rect, rivets, seam, slab, sloped, tube, vent
 
 #: The wing's upper plane falls away toward its tip, so each wing is one plane with its own light.
 WING = sloped(0.1, (-0.3, 0.3), across=-0.1)
@@ -29,9 +30,12 @@ def core(p: Part) -> None:
         "crew",
         ends="works",
     )
-    # Two cuts round it, and a dab on each shoulder.
-    girdle(p, -0.24, Station(-0.24, 0.26, 0.03, 0.26), CHINED, "crew")
-    girdle(p, -0.02, Station(-0.02, 0.259, 0.03, 0.265), CHINED, "crew")
+    # Two gaps across it, one down each shoulder, and a dab there.
+    for x in (-0.24, -0.02):
+        seam(p, [(x, -0.28), (x, 0.28)])
+    p.pair(lambda s: seam(s, [(-0.02, 0.17), (0.2, 0.2), (0.5, 0.12)], width=0.01))
+    p.pair(lambda s: rivets(s, (-0.42, 0.155), (-0.28, 0.17), 3))
+    p.pair(lambda s: rivets(s, (0.04, 0.215), (0.28, 0.2), 4))
     p.pair(lambda s: mark(s, rect(-0.205, 0.115, -0.15, 0.15), sloped(0.262, (-0.2, 0.11), across=-0.99), "dab"))
     # A fuel line down each flank to the wing engines.
     p.pair(lambda s: pipe(s, [(-0.56, 0.24, 0.07), (-0.44, 0.292, 0.09), (-0.04, 0.297, 0.09)], 0.022))
@@ -63,19 +67,26 @@ def core(p: Part) -> None:
     body(p, [Station(-0.63, 0.16, 0.0, 0.19), Station(-0.49, 0.2, 0.0, 0.21)], CHINED, "gunmetal")
 
 
-def _part_way(a: tuple[float, float], b: tuple[float, float]) -> tuple[float, float]:
-    """Where the flap is cut, from the leading edge `a` toward the trailing edge `b`."""
-    return (a[0] + 0.62 * (b[0] - a[0]), a[1] + 0.62 * (b[1] - a[1]))
+def _between(a: P2, b: P2, share: float) -> P2:
+    return (a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1]))
 
 
-def _wing(p: Part, plan: list[tuple[float, float]], stripe: list[tuple[float, float]], fin: list[tuple[float, float]], bevel: float = 0.03) -> None:
-    slab(p, plan, 0.0, WING, "cream", bevel)
-    mark(p, stripe, WING, "crew")
-    # Two cuts: where the stripe meets the root, and the flap's, across the stripe.
-    seam(p, [stripe[0], stripe[3]], WING, "cream")
-    seam(p, [_part_way(stripe[0], stripe[3]), _part_way(stripe[1], stripe[2])], WING, "crew")
-    # The orange fin stands on the tip.
-    slab(p, fin, 0.0, level(0.19), "amber", 0.03)
+def _wing(p: Part, plan: list[P2], stripe: list[P2], fin: list[P2], bevel: float = 0.03) -> None:
+    """`plan`, `stripe` and `fin` run from the leading edge out along it to the tip, then back along the trailing one."""
+    slab(p, plan, 0.0, WING, "crew", bevel)
+    # A cream root under the nacelle, and three gaps: along the root, the flap's, and one across the plate.
+    mark(p, [plan[0], stripe[0], stripe[3], plan[3]], WING, "cream")
+    seam(p, [stripe[0], stripe[3]], None)
+    hinge = [_between(stripe[0], stripe[3], 0.64), _between(stripe[1], stripe[2], 0.6)]
+    seam(p, hinge)
+    seam(p, [_between(stripe[0], stripe[1], 0.55), _between(*hinge, 0.55)], width=0.011)
+    rivets(p, _between(*hinge, 0.62), _between(stripe[1], _between(stripe[1], stripe[2], 0.6), 0.75), 3)
+    # The fin stands on the tip, with one orange band.
+    slab(p, fin, 0.0, level(0.19), "crew", 0.022)
+    front, back = _between(fin[0], fin[3], 0.0), _between(fin[0], fin[3], 1.0)
+    outer, inner = _between(fin[1], fin[2], 0.0), _between(fin[1], fin[2], 1.0)
+    band = [_between(front, back, 0.3), _between(outer, inner, 0.3), _between(outer, inner, 0.58), _between(front, back, 0.58)]
+    mark(p, band, level(0.19), "amber")
 
 
 def survey(p: Part) -> None:

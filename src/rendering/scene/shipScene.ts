@@ -40,7 +40,7 @@ import {
 } from './sceneFrame';
 import { type CrewRole, hexToRgb, type Rgb } from './shading';
 import { requestShip, type ShipHull, shipHull } from './shipHulls';
-import { BEACONS, PILOT_MARKS } from './shipLight';
+import { BEACONS } from './shipLight';
 import {
   GIMBAL_MOST,
   gimbalAt,
@@ -81,13 +81,20 @@ const UNDERGLOW: Readonly<Record<CrewRole, number>> = { local: 0.1, teammate: 0.
 const UNDERGLOW_PER_RADIUS = 1.05;
 
 /**
- * A ship at rest still hovers: it rocks a little on its lift. Drawn
- * only, and gone as soon as the engines take the load.
+ * No ship is ever still: at rest it hovers, rocking a little on its lift, its boom flexing and its
+ * nozzles trying their joints; under way a `cruise` share of the rock is left. Drawn only, and
+ * without it under reduced motion.
  */
 const HOVER = {
   /** Deepest rock, radians, and its rate, radians per second. */
   rock: 0.075,
   rate: 1.5,
+  cruise: 0.3,
+  /** How far across the boom's tip and the nozzles stray at rest, model units, and their rates. */
+  flex: 0.035,
+  flexRate: 0.9,
+  twitch: 0.016,
+  twitchRate: 2.3,
   /** Speed, world units per frame, at which a drifting hull has stopped hovering. */
   stillBelow: 1.6,
 } as const;
@@ -249,6 +256,11 @@ const ENGINE_TRAIL = {
   bendShare: 0.9,
   bendFloor: 0.55,
   bendReach: 3,
+  /**
+   * And the path itself never bends tighter than a circle of this many times the plume's half width:
+   * a tail whipped round in a snap turn swings through a round hook, never an elbow.
+   */
+  bendRound: 1.35,
   /** A hard turn shortens the tail by up to this share, so a pivot leaves a thin hook, not a ring. */
   turnShorten: 0.25,
   /** Embers thrown out of each bell per second at full thrust, and how many times that in a full bank. */
@@ -555,6 +567,8 @@ function strobeAt(time: number, phase: number, still: boolean): number {
   return Math.max(STROBE.low, Math.exp(-((since / STROBE.fadeS) ** 2)));
 }
 
+const clampTo = (value: number, most: number) => Math.max(-most, Math.min(most, value));
+
 function easeToward(current: number, target: number, dtMs: number, tauMs: number): number {
   return current + (target - current) * (1 - Math.exp(-dtMs / tauMs));
 }
@@ -726,7 +740,9 @@ export class ShipScene {
     // Engines: the local pilot's thrust intent, a teammate's cruise speed.
     const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
     const hover = (1 - pose.engine) * Math.max(0, 1 - speed / HOVER.stillBelow);
-    const level = pose.bank + hover * HOVER.rock * Math.sin(frame.time * HOVER.rate + pose.phase);
+    const alive = still ? 0 : 1;
+    const beat = (rate: number) => alive * Math.sin(frame.time * rate + pose.phase);
+    const level = pose.bank + Math.max(HOVER.cruise, hover) * HOVER.rock * beat(HOVER.rate);
     const engineGoal = isLocal
       ? ship.thrusting
         ? 1
@@ -859,8 +875,11 @@ export class ShipScene {
       scale,
       angle: -ship.angle,
       bank: roll,
-      sway: pose.sway,
-      gimbal: pose.gimbal,
+      sway: pose.sway + hover * HOVER.flex * beat(HOVER.flexRate),
+      gimbal: clampTo(
+        pose.gimbal + hover * HOVER.twitch * beat(HOVER.twitchRate) ** 3,
+        GIMBAL_MOST
+      ),
       recoil: pose.recoil,
       fire: Math.min(1, fire * blaze * (1 + 0.3 * pose.kick)),
       yields: Math.max(0, Math.min(1, (input.crowds - 1) / YIELD_OVER)),
@@ -879,7 +898,7 @@ export class ShipScene {
       cargoLamp: cargoLamp(input.cargo ?? 0, nowMs) * ignition,
       glow: pose.engine * ignition,
       beacon: strobeAt(frame.time, pose.phase, still) * ignition,
-      mark: isLocal ? PILOT_MARKS.own : input.mark,
+      mark: isLocal ? 0 : input.mark,
     };
     pose.row = pose.row ? Object.assign(pose.row, row) : row;
     pushHull(frame, pose.row);
@@ -1719,6 +1738,7 @@ export class ShipScene {
     // Older samples are spent or belong to a ribbon that already ended: forget them.
     trail.count = live;
     this.smoothKnots(knots);
+    this.easeBends(knots, s);
     this.knotReach[0] = 0;
     for (let k = 1; k < knots; k++) {
       this.knotReach[k] =
@@ -1770,6 +1790,30 @@ export class ShipScene {
           axis[k] = (inner + outer) / (2 * wide + 1);
         }
       }
+    }
+  }
+
+  /** Lay the path out again from the bell, each step turned from the last no further than its length allows. */
+  private easeBends(knots: number, samples: Float64Array): void {
+    const [xs, ys] = [this.knotX, this.knotY];
+    let [fromX, fromY] = [xs[0] as number, ys[0] as number];
+    let heading = Number.NaN;
+    for (let k = 1; k < knots; k++) {
+      const [x, y] = [xs[k] as number, ys[k] as number];
+      const long = Math.hypot(x - fromX, y - fromY);
+      const wanted = Math.atan2(y - fromY, x - fromX);
+      [fromX, fromY] = [x, y];
+      if (long < 1e-6) {
+        xs[k] = xs[k - 1] as number;
+        ys[k] = ys[k - 1] as number;
+        continue;
+      }
+      const half = samples[(this.knotSample[k] as number) + 6] as number;
+      heading = Number.isNaN(heading)
+        ? wanted
+        : heading + clampTo(wrapAngle(wanted - heading), long / (ENGINE_TRAIL.bendRound * half));
+      xs[k] = (xs[k - 1] as number) + Math.cos(heading) * long;
+      ys[k] = (ys[k - 1] as number) + Math.sin(heading) * long;
     }
   }
 

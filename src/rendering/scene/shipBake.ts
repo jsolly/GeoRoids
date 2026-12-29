@@ -2,8 +2,8 @@
  * The ship in play, baked from its own low model (`playHulls.ts`): a few large planes seen from
  * straight above and written into four small pictures, which both world renderers light with
  * `shipLight.ts`. In play a hull is 75 to 230 pixels long. What it shows is its big blocks, which way
- * they face, and the few seams, vents and pipes modelled on them. The bake adds only wear: each plate
- * darkens softly toward its edges, and the paint is rubbed where an edge stands free.
+ * they face, and the surface sculpted on them (`PlaySurface`): the crown of each plate, its rounded edge, its
+ * panel gaps and rivets, and where its paint is rubbed.
  *
  * It takes about a third of a second, so the browser runs it in a worker
  * (`shipBake.worker.ts`). It reads no clock and draws nothing.
@@ -50,7 +50,7 @@ interface Coat {
 
 /**
  * The coats a hull wears in play, by the names `scripts/models/play/` gives them. Three values and no
- * more: the bright blocks (crew, cream, white, amber, glass), bare metal, and the dark ground between.
+ * more: the bright blocks (crew, cream, white, amber), bare metal, and the dark ground between, glass with it.
  */
 const COATS: Readonly<Record<string, Coat>> = {
   crew: { color: [0, 0, 0], crew: 1, gloss: 0.6, metal: 0 },
@@ -78,35 +78,23 @@ const BAKE = {
   soot: 0.4,
   /** Reach of the open-sky test, in model units, and how much deeper than life its shade is. */
   skyReach: [0.018, 0.034, 0.062, 0.11] as const,
-  skyDepth: 1.3,
+  skyDepth: 1.7,
   /** Nothing is thinner than this, or a sight line down through a rolled hull steps over it. */
   thick: 0.05,
-  /**
-   * How a plate has worn. It darkens toward its edges by up to `edge` over `edgeReach` texels, and right
-   * at an edge that stands free, `lip` texels wide, the paint is rubbed: paler on paint, bright on
-   * metal, cool on dark machinery. `chip` breaks that line up, `grime` clouds the whole plate a little.
-   */
-  edge: 0.2,
-  edgeReach: 9,
-  lip: 2,
-  lipStep: 0.02,
-  chip: 0.55,
-  grime: 0.06,
   /** Reach of the bells' and the guns' light over the plating. */
   bellReach: 0.23,
   gunReach: 0.3,
 } as const;
 
-/** What a rubbed edge gains: value on paint and metal, bare primer on paint, cool steel on machinery. */
-const WORN = { lift: 0.22, pale: 0.09, cool: [0.13, 0.17, 0.24] } as const;
+/** What a coat rubbed right through gains: value on paint and metal, bare primer on paint, cool steel on machinery. */
+const WORN = { lift: 0.6, pale: 0.3, cool: [0.1, 0.13, 0.18] } as const;
 
 /** What the raster keeps at every sample: the highest face, and the lowest point under it. */
 interface Surface {
   readonly top: Float32Array;
   readonly low: Float32Array;
-  /** Which way the highest face stands, x and y. */
-  readonly nx: Float32Array;
-  readonly ny: Float32Array;
+  /** Which part the highest face belongs to, by its place among them. */
+  readonly part: Uint8Array;
   /** Its coat's floats, as where they start in `COAT_LOOKS`; `NONE` off the hull. */
   readonly coat: Int16Array;
 }
@@ -128,11 +116,11 @@ function raster(parts: readonly PlayPart[]): Surface {
   const size = GRID * GRID;
   const top = new Float32Array(size).fill(-Infinity);
   const low = new Float32Array(size).fill(Infinity);
-  const [nx, ny] = [new Float32Array(size), new Float32Array(size)];
+  const part = new Uint8Array(size);
   const coat = new Int16Array(size).fill(NONE);
   const scale = TEXELS * SAMPLES;
   const onGrid = (place: number) => place * scale + GRID / 2 - 0.5;
-  for (const { places, normals, index, coat: worn, coats } of parts) {
+  for (const [number, { places, index, coat: worn, coats }] of parts.entries()) {
     const looks = coats.map(lookOf);
     for (let i = 0; i < index.length; i += 3) {
       const [a, b, c] = [index[i], index[i + 1], index[i + 2]].map((k) => (k as number) * 3) as [
@@ -177,21 +165,14 @@ function raster(parts: readonly PlayPart[]): Surface {
           low[o] = Math.min(low[o] as number, z);
           if (z > (top[o] as number)) {
             top[o] = z;
-            nx[o] =
-              wa * (normals[a] as number) +
-              wb * (normals[b] as number) +
-              wc * (normals[c] as number);
-            ny[o] =
-              wa * (normals[a + 1] as number) +
-              wb * (normals[b + 1] as number) +
-              wc * (normals[c + 1] as number);
+            part[o] = number;
             coat[o] = look;
           }
         }
       }
     }
   }
-  return { top, low, nx, ny, coat };
+  return { top, low, part, coat };
 }
 
 /** The surface per texel: coverage, and the means of what its covered samples hold. */
@@ -199,29 +180,46 @@ interface Texels {
   readonly cover: Float32Array;
   readonly top: Float32Array;
   readonly low: Float32Array;
-  readonly nx: Float32Array;
-  readonly ny: Float32Array;
+  /** What the parts' surfaces hold there, 0 to 1 (`PlaySurface`). */
+  readonly leanX: Float32Array;
+  readonly leanY: Float32Array;
+  readonly tone: Float32Array;
   /** `LOOK` floats a texel. */
   readonly look: Float32Array;
 }
 
-function gather(surface: Surface): Texels {
+function gather(surface: Surface, parts: readonly PlayPart[]): Texels {
   const size = HULL_MAP * HULL_MAP;
   const field = () => new Float32Array(size);
   const cover = field();
-  const means = { top: field(), low: field(), nx: field(), ny: field() };
+  const means = {
+    top: field(),
+    low: field(),
+    leanX: field(),
+    leanY: field(),
+    tone: field(),
+  };
   const look = new Float32Array(size * LOOK);
-  const fields = ['top', 'low', 'nx', 'ny'] as const;
+  const fields = ['top', 'low', 'leanX', 'leanY', 'tone'] as const;
   const share = 1 / (SAMPLES * SAMPLES);
   for (let s = 0; s < surface.coat.length; s++) {
     const worn = surface.coat[s] as number;
     if (worn === NONE) {
       continue;
     }
-    const o = Math.floor(s / GRID / SAMPLES) * HULL_MAP + Math.floor((s % GRID) / SAMPLES);
+    const row = Math.floor(s / GRID / SAMPLES);
+    const column = Math.floor((s % GRID) / SAMPLES);
+    const o = row * HULL_MAP + column;
     cover[o] = (cover[o] as number) + share;
-    for (const name of fields) {
+    for (const name of ['top', 'low'] as const) {
       means[name][o] = (means[name][o] as number) + (surface[name][s] as number) * share;
+    }
+    const { surface: sculpted } = parts[surface.part[s] as number] as PlayPart;
+    const at = (row - sculpted.row) * sculpted.columns + column - sculpted.column;
+    const { leanLevels, toneLevels } = sculpted;
+    for (const name of ['leanX', 'leanY', 'tone'] as const) {
+      const level = (sculpted[name][at] as number) / (name === 'tone' ? toneLevels : leanLevels);
+      means[name][o] = (means[name][o] as number) + level * share;
     }
     for (let c = 0; c < LOOK; c++) {
       look[o * LOOK + c] =
@@ -328,52 +326,6 @@ function reaches(kitId: ShipKitId, parts: readonly PlayPart[]): Float32Array {
   });
 }
 
-/** Smooth noise over the picture, 0 to 1, `cell` texels to a wave: the same on every bake. */
-function clouds(column: number, row: number, cell: number): number {
-  const [x, y] = [column / cell, row / cell];
-  const [i, j] = [Math.floor(x), Math.floor(y)];
-  const at = (a: number, b: number) => {
-    let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(cell, 974634541);
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-  };
-  const ease = (t: number) => t * t * (3 - 2 * t);
-  const [u, v] = [ease(x - i), ease(y - j)];
-  const top = at(i, j) + (at(i + 1, j) - at(i, j)) * u;
-  const low = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * u;
-  return top + (low - top) * v;
-}
-
-/** Where a plate ends: 1 at every texel beside one that stands higher or lower, or faces another way. */
-function breaks({ nx, ny }: Texels, height: Float32Array): Float32Array {
-  return height.map((z, o) => {
-    for (const by of [1, HULL_MAP]) {
-      const other = height[o + by] ?? HULL_LOW;
-      const turned =
-        Math.abs((nx[o] as number) - (nx[o + by] ?? 0)) +
-        Math.abs((ny[o] as number) - (ny[o + by] ?? 0));
-      if (Math.abs(z - other) > BAKE.lipStep || turned > 0.25) {
-        return 1;
-      }
-    }
-    return 0;
-  });
-}
-
-/** 0..1: how much of an edge standing free over lower ground a texel is, worn in patches. */
-function lipAt(height: Float32Array, o: number, column: number, row: number): number {
-  let free = 0;
-  for (const by of [1, -1, HULL_MAP, -HULL_MAP]) {
-    for (let far = 1; far <= BAKE.lip; far++) {
-      const drop = (height[o] as number) - (height[o + by * far] ?? HULL_LOW);
-      if (drop > BAKE.lipStep) {
-        free = Math.max(free, 1 - (far - 1) / BAKE.lip);
-      }
-    }
-  }
-  return free * (1 - BAKE.chip * clouds(column, row, 7));
-}
-
 /** Where the hull ends under a texel: no higher than the parts beside it, so no part hangs loose. */
 function footOf({ low, top, cover }: Texels, o: number): number {
   let foot = Math.min(low[o] as number, (top[o] as number) - BAKE.thick);
@@ -399,7 +351,7 @@ function lampAt(lamps: readonly HullMount[], reach: number, x: number, y: number
 /** Bake one fitted hull. */
 export function bakeShip(fit: ShipFit): ShipBake {
   const parts = playParts(fit);
-  const texels = gather(raster(parts));
+  const texels = gather(raster(parts), parts);
   const { cover, look } = texels;
   const bells = parts.flatMap((part) => part.bells);
   const guns = parts.flatMap((part) => part.guns);
@@ -414,7 +366,6 @@ export function bakeShip(fit: ShipFit): ShipBake {
     height.map((z, o) => ((cover[o] as number) > 0 ? footOf(texels, o) : z)),
     cover
   );
-  const ends = blurred(breaks(texels, height), Math.round(BAKE.edgeReach / 3));
   for (let row = 1; row < HULL_MAP - 1; row++) {
     for (let column = 1; column < HULL_MAP - 1; column++) {
       const o = row * HULL_MAP + column;
@@ -431,19 +382,15 @@ export function bakeShip(fit: ShipFit): ShipBake {
       const fire = lampAt(bells, BAKE.bellReach, x, y);
       const glass = look[own + 6] as number;
       const crew = look[own + 3] as number;
-      const lip = lipAt(height, o, column, row) * (1 - glass);
       const value = crew * 0.5 + 0.5 * (look[own] as number) + 0.5 * (look[own + 1] as number);
       const painted = Math.min(1, value * 2.5) * (1 - metal);
-      const worn =
-        1 -
-        BAKE.edge * Math.min(1, (ends[o] as number) * 3.2) +
-        BAKE.grime * (2 * clouds(column, row, 26) - 1);
+      const worked = (texels.tone[o] as number) * 2;
+      const rubbed = Math.max(0, worked - 1);
       const soot = 1 - BAKE.soot * fire * (1 - metal);
-      const tone =
-        soot * (glass > 0.5 ? 1 : worn) * (1 + WORN.lift * lip * Math.max(painted, metal));
+      const tone = soot * Math.min(1, worked) * (1 + WORN.lift * rubbed * Math.max(painted, metal));
       for (let c = 0; c < 3; c++) {
         const bare =
-          (WORN.pale * painted + (WORN.cool[c] as number) * (1 - painted) * (1 - metal)) * lip;
+          (WORN.pale * painted + (WORN.cool[c] as number) * (1 - painted) * (1 - metal)) * rubbed;
         paint[at + c] = byte((look[own + c] as number) * tone + bare * soot);
       }
       paint[at + 3] = byte(cover[o] as number);
@@ -451,8 +398,8 @@ export function bakeShip(fit: ShipFit): ShipBake {
       finish[at + 1] = byte((look[own + 4] as number) / FINISH_RANGE);
       finish[at + 2] = byte(metal);
       finish[at + 3] = byte(glass);
-      relief[at] = byte((texels.nx[o] as number) * 0.5 + 0.5);
-      relief[at + 1] = byte((texels.ny[o] as number) * 0.5 + 0.5);
+      relief[at] = byte(texels.leanX[o] as number);
+      relief[at + 1] = byte(texels.leanY[o] as number);
       light[at] = byte(fire);
       light[at + 1] = byte(lampAt(guns, BAKE.gunReach, x, y));
       light[at + 3] = byte(openSky(height, o));

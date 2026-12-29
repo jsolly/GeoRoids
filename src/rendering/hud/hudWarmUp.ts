@@ -1,4 +1,5 @@
 import { logger } from '../../utils/Logger';
+import { paintBand, paintWords, partBand } from './hudStrike';
 import {
   chevron,
   drawKeylined,
@@ -58,6 +59,31 @@ function warmRareMarks(ctx: CanvasRenderingContext2D, metal: CanvasGradient): vo
 }
 
 /**
+ * The two loudest calls (`HudStrike`): the hull's band and a crewmate's, whole and with a gap round a
+ * ship, their words as they land and as they stand, and the hatched share a coming blow would take.
+ */
+function warmAlarms(ctx: CanvasRenderingContext2D): void {
+  const viewport = { width: 420, height: 120 };
+  for (const kind of ['hull', 'crew'] as const) {
+    const words = [{ text: 'HULL CRITICAL', ink: '#FFFFFF' }];
+    const line = { words, x: 210, y: 60, wide: 400, fit: 0.9, size: 52 };
+    for (const [gaps, alpha, age] of [
+      [[], 1, 300],
+      [[{ x: 120, y: 60 }], 0.5, 90],
+    ] as const) {
+      ctx.save();
+      partBand(ctx, gaps, viewport, 60, 34, 70);
+      paintBand(ctx, kind, viewport.width, 60, 70, 1, alpha, age);
+      paintWords(ctx, kind, line, null, age, 1 - alpha);
+      ctx.restore();
+    }
+  }
+  const bite = { share: 0.24, phase: 0.5 };
+  segmentedBar(ctx, 28, 140, 180, 12, 0.6, HUD_INK.health, { segments: 10, bite });
+  segmentedBar(ctx, 28.4, 160.3, 180, 8, 0.6, HUD_INK.warning, { segments: 10, bite });
+}
+
+/**
  * Paint one of every kind of mark the HUD is made of on its canvas while the title still hides it,
  * and wipe them. The browser builds a shader for each kind the first time it meets one, which holds
  * the whole page for up to a second: here, and not in the middle of the title's launch.
@@ -102,6 +128,7 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   ctx.fillRect(50, 170, 80, 80);
   ctx.restore();
   warmRareMarks(ctx, metal);
+  warmAlarms(ctx);
   // Taking the picture sends the marks to the graphics card; wiped unseen, they would never go.
   createImageBitmap(canvas).then(
     (picture) => picture.close(),

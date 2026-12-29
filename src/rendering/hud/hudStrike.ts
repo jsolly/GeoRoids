@@ -154,135 +154,24 @@ export class HudStrike {
     const leaving = Math.max(0, (age - (LASTS_MS[strike.kind] - LEAVE_MS)) / LEAVE_MS);
     labels.reserve(viewport.width / 2, y, viewport.width, band);
     ctx.save();
-    this.part(ctx, bodies, viewport, y, gap, band);
+    partBand(ctx, bodies, viewport, y, gap, band);
     if (moves) {
       const wiped = Math.min(1, age / WIPE_MS);
-      this.band(ctx, strike, viewport.width, y, band * (1 - leaving ** 2), wiped, 1 - leaving, age);
-      this.words(ctx, strike.kind, line, corner, age, leaving);
+      paintBand(
+        ctx,
+        strike.kind,
+        viewport.width,
+        y,
+        band * (1 - leaving ** 2),
+        wiped,
+        1 - leaving,
+        age
+      );
+      paintWords(ctx, strike.kind, line, corner, age, leaving);
     } else {
       ctx.globalAlpha = Math.min(1, age / WIPE_MS) * (1 - leaving);
-      this.band(ctx, strike, viewport.width, y, band, 1, 1, 0);
-      this.words(ctx, strike.kind, line, null, Number.POSITIVE_INFINITY, 0);
-    }
-    ctx.restore();
-  }
-
-  /** Leave a round gap in the band for each body that has flown into it, so it never hides one. */
-  private part(
-    ctx: CanvasRenderingContext2D,
-    bodies: readonly { x: number; y: number }[],
-    viewport: { width: number; height: number },
-    level: number,
-    radius: number,
-    band: number
-  ): void {
-    for (const { x, y } of bodies) {
-      if (Math.abs(y - level) < radius + band / 2) {
-        ctx.beginPath();
-        ctx.rect(0, 0, viewport.width, viewport.height);
-        ctx.moveTo(x + radius, y);
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.clip('evenodd');
-      }
-    }
-  }
-
-  /** A red band between two hot lines, cut on the slant, its ends out past the screen or faded. */
-  private band(
-    ctx: CanvasRenderingContext2D,
-    { kind }: Strike,
-    width: number,
-    y: number,
-    height: number,
-    wiped: number,
-    alpha: number,
-    age: number
-  ): void {
-    if (height < 1) {
-      return;
-    }
-    const top = y - height / 2;
-    const slant = height * 0.5;
-    const head = (width + slant * 2) * wiped - slant;
-    ctx.save();
-    ctx.globalAlpha *= alpha;
-    ctx.beginPath();
-    ctx.moveTo(-slant, top);
-    ctx.lineTo(head + slant, top);
-    ctx.lineTo(head, top + height);
-    ctx.lineTo(-slant, top + height);
-    ctx.closePath();
-    ctx.clip();
-    // Solid behind the words and thinner toward the sides, so what flies there still shows.
-    const fill = ctx.createLinearGradient(0, 0, width, 0);
-    const [middle, ends] = kind === 'hull' ? [0.9, 0.55] : [0.86, 0];
-    fill.addColorStop(0, hexToRgba(BAND_INK, ends));
-    fill.addColorStop(0.22, hexToRgba(BAND_INK, kind === 'hull' ? 0.8 : middle * 0.7));
-    fill.addColorStop(0.5, hexToRgba(BAND_INK, middle));
-    fill.addColorStop(0.78, hexToRgba(BAND_INK, kind === 'hull' ? 0.8 : middle * 0.7));
-    fill.addColorStop(1, hexToRgba(BAND_INK, ends));
-    ctx.fillStyle = fill;
-    ctx.fillRect(0, top, width, height);
-    if (kind === 'hull') {
-      // Hazard slashes run outward along both sides.
-      const step = height * 0.62;
-      const run = ((age / 420) % 1) * step;
-      ctx.fillStyle = 'rgba(20, 0, 6, 0.42)';
-      ctx.beginPath();
-      for (const side of [-1, 1]) {
-        for (let from = width * 0.42 + run; from < width / 2 + slant * 2; from += step) {
-          const x = width / 2 + side * from;
-          ctx.moveTo(x + slant / 2, top);
-          ctx.lineTo(x + slant / 2 + step * 0.46, top);
-          ctx.lineTo(x - slant / 2 + step * 0.46, top + height);
-          ctx.lineTo(x - slant / 2, top + height);
-          ctx.closePath();
-        }
-      }
-      ctx.fill();
-    }
-    const edge = ctx.createLinearGradient(0, 0, width, 0);
-    edge.addColorStop(0, `rgba(255, 214, 220, ${kind === 'hull' ? 0.7 : 0})`);
-    edge.addColorStop(0.5, 'rgba(255, 244, 245, 1)');
-    edge.addColorStop(1, `rgba(255, 214, 220, ${kind === 'hull' ? 0.7 : 0})`);
-    ctx.fillStyle = edge;
-    const line = kind === 'hull' ? 3 : 2;
-    ctx.fillRect(0, top, width, line);
-    ctx.fillRect(0, top + height - line, width, line);
-    ctx.restore();
-  }
-
-  private words(
-    ctx: CanvasRenderingContext2D,
-    kind: Strike['kind'],
-    { words, x, y, wide, fit, size }: StrikeLine,
-    corner: { x: number; y: number } | null,
-    age: number,
-    leaving: number
-  ): void {
-    const landed = Math.max(0, Math.min(1, (age - SLAM_AT_MS) / SLAM_MS));
-    if (landed <= 0) {
-      return;
-    }
-    // The hull's words end in the corner that keeps the warning; a crewmate's just go.
-    const flown = kind === 'hull' && corner !== null ? leaving ** 2 : 0;
-    const scale = fit * (1 + 0.7 * (1 - landed) ** 2) * (1 - 0.72 * flown);
-    ctx.save();
-    ctx.font = valueFont(size, 900);
-    ctx.globalAlpha *= landed * (1 - (flown > 0 ? leaving ** 4 : leaving));
-    ctx.translate(x + ((corner?.x ?? x) - x) * flown, y + ((corner?.y ?? y) - y) * flown);
-    ctx.scale(scale, scale);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = size * 0.16;
-    ctx.strokeStyle = 'rgba(20, 0, 6, 0.85)';
-    let left = -wide / 2;
-    for (const word of words) {
-      ctx.strokeText(word.text, left, size * 0.04);
-      ctx.fillStyle = word.ink;
-      ctx.fillText(word.text, left, size * 0.04);
-      left += ctx.measureText(word.text).width + size * WORD_GAP;
+      paintBand(ctx, strike.kind, viewport.width, y, band, 1, 1, 0);
+      paintWords(ctx, strike.kind, line, null, Number.POSITIVE_INFINITY, 0);
     }
     ctx.restore();
   }
@@ -291,6 +180,126 @@ export class HudStrike {
     this.strike = null;
     this.armed = false;
   }
+}
+
+/** Leave a round gap in the band for each body that has flown into it, so it never hides one. */
+export function partBand(
+  ctx: CanvasRenderingContext2D,
+  bodies: readonly { x: number; y: number }[],
+  viewport: { width: number; height: number },
+  level: number,
+  radius: number,
+  band: number
+): void {
+  for (const { x, y } of bodies) {
+    if (Math.abs(y - level) < radius + band / 2) {
+      ctx.beginPath();
+      ctx.rect(0, 0, viewport.width, viewport.height);
+      ctx.moveTo(x + radius, y);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.clip('evenodd');
+    }
+  }
+}
+
+/** A red band between two hot lines, cut on the slant, its ends out past the screen or faded. */
+export function paintBand(
+  ctx: CanvasRenderingContext2D,
+  kind: Strike['kind'],
+  width: number,
+  y: number,
+  height: number,
+  wiped: number,
+  alpha: number,
+  age: number
+): void {
+  if (height < 1) {
+    return;
+  }
+  const top = y - height / 2;
+  const slant = height * 0.5;
+  const head = (width + slant * 2) * wiped - slant;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.beginPath();
+  ctx.moveTo(-slant, top);
+  ctx.lineTo(head + slant, top);
+  ctx.lineTo(head, top + height);
+  ctx.lineTo(-slant, top + height);
+  ctx.closePath();
+  ctx.clip();
+  // Solid behind the words and thinner toward the sides, so what flies there still shows.
+  const fill = ctx.createLinearGradient(0, 0, width, 0);
+  const [middle, ends] = kind === 'hull' ? [0.9, 0.55] : [0.86, 0];
+  fill.addColorStop(0, hexToRgba(BAND_INK, ends));
+  fill.addColorStop(0.22, hexToRgba(BAND_INK, kind === 'hull' ? 0.8 : middle * 0.7));
+  fill.addColorStop(0.5, hexToRgba(BAND_INK, middle));
+  fill.addColorStop(0.78, hexToRgba(BAND_INK, kind === 'hull' ? 0.8 : middle * 0.7));
+  fill.addColorStop(1, hexToRgba(BAND_INK, ends));
+  ctx.fillStyle = fill;
+  ctx.fillRect(0, top, width, height);
+  if (kind === 'hull') {
+    // Hazard slashes run outward along both sides.
+    const step = height * 0.62;
+    const run = ((age / 420) % 1) * step;
+    ctx.fillStyle = 'rgba(20, 0, 6, 0.42)';
+    ctx.beginPath();
+    for (const side of [-1, 1]) {
+      for (let from = width * 0.42 + run; from < width / 2 + slant * 2; from += step) {
+        const x = width / 2 + side * from;
+        ctx.moveTo(x + slant / 2, top);
+        ctx.lineTo(x + slant / 2 + step * 0.46, top);
+        ctx.lineTo(x - slant / 2 + step * 0.46, top + height);
+        ctx.lineTo(x - slant / 2, top + height);
+        ctx.closePath();
+      }
+    }
+    ctx.fill();
+  }
+  const edge = ctx.createLinearGradient(0, 0, width, 0);
+  edge.addColorStop(0, `rgba(255, 214, 220, ${kind === 'hull' ? 0.7 : 0})`);
+  edge.addColorStop(0.5, 'rgba(255, 244, 245, 1)');
+  edge.addColorStop(1, `rgba(255, 214, 220, ${kind === 'hull' ? 0.7 : 0})`);
+  ctx.fillStyle = edge;
+  const line = kind === 'hull' ? 3 : 2;
+  ctx.fillRect(0, top, width, line);
+  ctx.fillRect(0, top + height - line, width, line);
+  ctx.restore();
+}
+
+export function paintWords(
+  ctx: CanvasRenderingContext2D,
+  kind: Strike['kind'],
+  { words, x, y, wide, fit, size }: StrikeLine,
+  corner: { x: number; y: number } | null,
+  age: number,
+  leaving: number
+): void {
+  const landed = Math.max(0, Math.min(1, (age - SLAM_AT_MS) / SLAM_MS));
+  if (landed <= 0) {
+    return;
+  }
+  // The hull's words end in the corner that keeps the warning; a crewmate's just go.
+  const flown = kind === 'hull' && corner !== null ? leaving ** 2 : 0;
+  const scale = fit * (1 + 0.7 * (1 - landed) ** 2) * (1 - 0.72 * flown);
+  ctx.save();
+  ctx.font = valueFont(size, 900);
+  ctx.globalAlpha *= landed * (1 - (flown > 0 ? leaving ** 4 : leaving));
+  ctx.translate(x + ((corner?.x ?? x) - x) * flown, y + ((corner?.y ?? y) - y) * flown);
+  ctx.scale(scale, scale);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.16;
+  ctx.strokeStyle = 'rgba(20, 0, 6, 0.85)';
+  let left = -wide / 2;
+  for (const word of words) {
+    ctx.strokeText(word.text, left, size * 0.04);
+    ctx.fillStyle = word.ink;
+    ctx.fillText(word.text, left, size * 0.04);
+    left += ctx.measureText(word.text).width + size * WORD_GAP;
+  }
+  ctx.restore();
 }
 
 /**

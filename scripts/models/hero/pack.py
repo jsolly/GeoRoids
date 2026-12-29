@@ -1,8 +1,9 @@
 """The hero mesh files: each built part on its own, quantised, split into byte planes and gzipped.
 
 `src/rendering/hangar/hero/heroMeshes.ts` reads one back. Layout: a little-endian uint32 with the
-length of a JSON table, the table, then the part's streams in turn. Its corners are stored as
-positions from the part's low corner, folded (octahedral) normals, a byte each for material, tone, open sky,
+length of a JSON table, the table, then the part's streams in turn. First the places its corners stand
+at, each once and measured from the part's low corner, and which place each corner takes: a hard edge
+has several corners at one place. Then for every corner its folded (octahedral) normals, a byte each for material, tone, open sky,
 edge distance and lamp spill, then the plate they lie on: where along and across it, its length and width, and
 how worn it is; every stream is stored as steps from the corner before, which gzip packs well.
 """
@@ -19,7 +20,7 @@ from kit import Baked
 #: One step of the edge byte, model units: distances past 255 steps count as no edge near.
 EDGE_STEP = 0.0002
 #: One step of a position, model units: under a third of a pixel at the closest the stage comes.
-PLACE_STEP = 0.00009
+PLACE_STEP = 0.00018
 #: One step along or across a plate, model units: half the width of the seams cut by it.
 PLATE_STEP = 0.0005
 #: Steps across the folded normal's square.
@@ -83,6 +84,16 @@ def _planes(values: np.ndarray, width: int) -> bytes:
     return b"".join(((zigzag >> (8 * b)) & 255).astype(np.uint8).tobytes() for b in range(width))
 
 
+def _back(references: list[int]) -> bytes:
+    """References as steps back from the newest thing: 0 is one not seen before."""
+    seen, back = 0, []
+    for i in references:
+        back.append(seen - i)
+        seen = max(seen, i + 1)
+    steps = np.array(back, np.uint32)
+    return b"".join(((steps >> (8 * b)) & 255).astype(np.uint8).tobytes() for b in range(3))
+
+
 def pack(parts: dict[str, Baked], target: Path) -> None:
     """Write each part into the folder `target`, and clear out the parts that are no longer built."""
     target.mkdir(exist_ok=True)
@@ -108,7 +119,10 @@ def _packed(name: str, part: Baked) -> bytes:
     folded = np.round((_fold(normal) * 0.5 + 0.5) * NORMAL_STEPS).astype(np.int64)
     byte = lambda v: np.round(np.clip(v, 0, 1) * 255).astype(np.int64)  # noqa: E731
     shade = lambda v: np.round(np.clip(v, 0, 1) * SHADES).astype(np.int64)  # noqa: E731
-    streams = [_planes(whole[:, k], 2) for k in range(3)]
+    known: dict[tuple[int, int, int], int] = {}
+    stands = [known.setdefault((x, y, z), len(known)) for x, y, z in whole.tolist()]
+    places = np.array(list(known), np.int64)
+    streams = [_planes(places[:, k], 2) for k in range(3)] + [_back(stands)]
     streams += [_planes(folded[:, k], 2) for k in range(2)]
     streams += [
         _planes(v, 1)
@@ -123,19 +137,14 @@ def _packed(name: str, part: Baked) -> bytes:
     for spot in (part.along, part.across, part.length, part.width):
         streams.append(_planes(np.round(spot[used] / PLATE_STEP).astype(np.int64), 2))
     streams.append(_planes(shade(part.worn[used]), 1))
-    # Triangles as steps back from the newest corner: 0 is a corner not seen before.
-    seen, back = 0, []
-    for i in index.reshape(-1).tolist():
-        back.append(seen - i)
-        seen = max(seen, i + 1)
-    steps = np.array(back, np.uint32)
-    streams += [((steps >> (8 * b)) & 255).astype(np.uint8).tobytes() for b in range(3)]
+    streams.append(_back(index.reshape(-1).tolist()))
     table = {
         "edgeStep": EDGE_STEP,
         "placeStep": PLACE_STEP,
         "plateStep": PLATE_STEP,
         "normalSteps": NORMAL_STEPS,
         "shades": SHADES,
+        "places": len(places),
         "corners": len(used),
         "triangles": len(index),
         "low": [round(float(v), 6) for v in low],

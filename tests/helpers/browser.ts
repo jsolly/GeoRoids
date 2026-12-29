@@ -5,6 +5,7 @@ import { HANG_GUARD_MS } from './hang-guard';
 // The Playwright wiring every browser scenario shares.
 
 const PHONE = { width: 390, height: 844 } as const;
+const PHONE_ON_ITS_SIDE = { width: PHONE.height, height: PHONE.width } as const;
 const DESKTOP = { width: 1280, height: 900 } as const;
 /** Two windows side by side on one desktop screen, for a scenario that draws two pages a frame. */
 const HALF_DESKTOP = { width: 640, height: 720 } as const;
@@ -27,7 +28,7 @@ export function launchLoopbackBrowser(): Promise<Browser> {
   });
 }
 
-export type Device = 'desktop' | 'half-desktop' | 'phone';
+export type Device = 'desktop' | 'half-desktop' | 'phone' | 'phone on its side';
 
 /** What a visitor's browser keeps once its pages close: the guest key and settings. */
 export type Kept = Awaited<ReturnType<BrowserContext['storageState']>>;
@@ -48,8 +49,14 @@ export async function newVisitor(
 ): Promise<BrowserContext> {
   const visitor = { ...EVERY_MACHINE, ...(keeps === undefined ? {} : { storageState: keeps }) };
   const context = await browser.newContext(
-    device === 'phone'
-      ? { ...visitor, viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }
+    device === 'phone' || device === 'phone on its side'
+      ? {
+          ...visitor,
+          viewport: device === 'phone' ? PHONE : PHONE_ON_ITS_SIDE,
+          isMobile: true,
+          hasTouch: true,
+          deviceScaleFactor: 1,
+        }
       : {
           ...visitor,
           viewport: device === 'half-desktop' ? HALF_DESKTOP : DESKTOP,
@@ -287,6 +294,10 @@ interface SteppedWorld {
  * page between frames (a key, a click, a touch) goes through `act`. So which world frame takes a
  * page's key or pose, in what order, and which page frame shows a world frame, is the same on
  * every run.
+ *
+ * With `perPicture` over 1 the pages paint only every that many frames, as a slower device does,
+ * while the clock and the world still pass every one of them. It is for a scenario of a long drawn
+ * sequence, whose length is fixed in seconds and whose every painted frame is dear.
  */
 export class Frames {
   private played = 0;
@@ -310,7 +321,7 @@ export class Frames {
     }
   }
 
-  /** Plays exactly `count` frames on every page and in the world. */
+  /** Plays exactly `count` 60 Hz frames on every page and in the world, in whole paints. */
   async play(count: number): Promise<void> {
     if (count % this.perPicture !== 0) {
       throw new Error(`${count} frames are no whole number of pictures of ${this.perPicture}`);

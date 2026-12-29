@@ -1,7 +1,7 @@
 <script lang="ts">
   import BanIcon from '@lucide/svelte/icons/ban';
   import CableIcon from '@lucide/svelte/icons/cable';
-  import ChevronsRightIcon from '@lucide/svelte/icons/chevrons-right';
+  import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
   import FlameIcon from '@lucide/svelte/icons/flame';
   import LockIcon from '@lucide/svelte/icons/lock';
   import LockOpenIcon from '@lucide/svelte/icons/lock-open';
@@ -19,12 +19,12 @@
   let {
     view,
     mountActions,
-    onequip,
+    ontools,
     onhangar,
   }: {
     view: ActionControlsView;
     mountActions: (elements: TouchActionElements) => () => void;
-    onequip: (toolId: HaulerUtilityId | ScoutUtilityId) => void;
+    ontools: () => void;
     onhangar: () => void;
   } = $props();
   /** Each tool's key: a one-word label that fits it, and an icon. */
@@ -57,8 +57,7 @@
   let LockStateIcon = $derived(
     view.contourLock.active ? LockIcon : view.contourLock.blocked ? BanIcon : LockOpenIcon
   );
-  let equippedIndex = $derived(view.tools.findIndex((tool) => tool.selected));
-  let equipped = $derived(view.tools[equippedIndex] ?? view.tools[0]);
+  let equipped = $derived(view.tools.find((tool) => tool.selected) ?? view.tools[0]);
   let AbilityIcon = $derived(
     view.ability.name === 'Build furnace'
       ? FlameIcon
@@ -67,37 +66,15 @@
   let abilityWord = $derived(
     FOR_NOW[view.ability.name] ?? TOOL_PADS[equipped?.id ?? 'mineral_scan'].label
   );
-  /** The next owned tool after the equipped one, wrapping; null when there is nothing to switch to. */
-  let nextTool = $derived.by(() => {
-    const count = view.tools.length;
-    for (let step = 1; step < count; step++) {
-      const tool = view.tools[(Math.max(0, equippedIndex) + step) % count];
-      if (tool?.available && !tool.selected) {
-        return tool;
-      }
-    }
-    return null;
-  });
-  function cycleTool(): void {
-    // The chip keeps naming the equipped tool until the ship confirms the switch.
-    if (nextTool) {
-      onequip(nextTool.id);
-    }
-  }
   /**
-   * A browser makes no click of a tap while another finger is down, and in flight one usually is:
-   * it steers. So the hangar pad opens as its own finger lifts, and swallows the click a lone tap
-   * would send after it, which would land on the hangar.
+   * The phone's tool pad does what it says: what the tool does for now, such as letting go of the rock
+   * on the cable, or with nothing in hand the tool picker.
    */
-  function tapHangar(event: TouchEvent & { currentTarget: HTMLElement }): void {
-    event.preventDefault();
-    const pad = event.currentTarget.getBoundingClientRect();
-    const over = Array.from(event.changedTouches).some(
-      ({ clientX: x, clientY: y }) =>
-        x >= pad.left && x <= pad.right && y >= pad.top && y <= pad.bottom
-    );
-    if (over && !view.ability.unavailable) {
-      onhangar();
+  function pressToolPad(): void {
+    if (view.ability.contextual) {
+      ability?.click();
+    } else {
+      ontools();
     }
   }
 </script>
@@ -180,8 +157,7 @@
       <LockStateIcon aria-hidden="true" /><span class="pad-label">Lock</span>{@render key('Shift')}
     </Button>
     {#if view.touchMode && equipped}
-      {@const pad = TOOL_PADS[equipped.id]}
-      <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this pad shows the tool and its charge, and a tap switches to the next owned one. -->
+      <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this pad shows the tool and its charge, and a tap opens the picker. While the tool has something in hand it says what comes next, as the desktop key does, and does it. -->
       <Button
         id="equipment-chip"
         variant="outline"
@@ -194,15 +170,19 @@
           },
         ]}
         style={`--action-energy: ${view.ability.energy}`}
-        onclick={cycleTool}
-        disabled={view.ability.unavailable || nextTool === null}
-        aria-label={nextTool
-          ? `Equipment: ${equipped.name}. Tap to switch to ${nextTool.name}.`
-          : `Equipment: ${equipped.name}.`}
+        onclick={pressToolPad}
+        disabled={view.ability.unavailable}
+        aria-haspopup={view.ability.contextual ? undefined : 'dialog'}
+        aria-label={view.ability.contextual
+          ? view.ability.name
+          : `Ship tools. Equipped: ${equipped.name}.`}
       >
-        <pad.icon aria-hidden="true" />
+        <AbilityIcon aria-hidden="true" />
         <span class="pad-label">
-          {pad.label}{#if nextTool}<ChevronsRightIcon class="pad-cycle" aria-hidden="true" />{/if}
+          {abilityWord}{#if !view.ability.contextual}<ChevronUpIcon
+              class="pad-more"
+              aria-hidden="true"
+            />{/if}
         </span>
         <span class="pad-charge" aria-hidden="true"></span>
       </Button>
@@ -212,7 +192,6 @@
       variant="outline"
       class={['hud-slab hangar-key', { 'is-idle': view.ability.unavailable }]}
       onclick={onhangar}
-      ontouchend={view.touchMode ? tapHangar : undefined}
       disabled={view.ability.unavailable}
       aria-label={view.touchMode ? `Hangar. Flying with ${view.fitted}.` : 'Hangar'}
       aria-keyshortcuts={view.touchMode ? undefined : 'H'}
@@ -252,19 +231,14 @@
     /* Half the open lane, the margin and the gap come off the left half (hudLayout.ts). */
     grid-template-columns: repeat(2, minmax(48px, min(76px, calc((50vw - 59px) / 2))));
   }
-  /* `DESKTOP.dock` in hudLayout.ts holds both of these sizes. */
+  /* One HUD unit is `--hud-scale` pixels, so the keys grow with the panels on a large screen:
+     `DESKTOP.dock` in hudLayout.ts holds these sizes. */
   .is-desktop .action-dock {
-    --tile-w: 94px;
-    --tile-h: 58px;
-    left: max(16px, env(safe-area-inset-left, 0px));
-    bottom: max(16px, env(safe-area-inset-bottom, 0px));
-    grid-template-columns: repeat(2, var(--tile-w));
-  }
-  @media (min-width: 1360px) and (min-height: 860px) {
-    .is-desktop .action-dock {
-      --tile-w: 108px;
-      --tile-h: 66px;
-    }
+    --unit: calc(var(--hud-scale, 1) * 1px);
+    left: calc(16 * var(--unit));
+    bottom: calc(16 * var(--unit));
+    gap: calc(8 * var(--unit));
+    grid-template-columns: repeat(2, calc(94 * var(--unit)));
   }
   .action-dock > :global(button) {
     --hud-cut: 9px;
@@ -295,13 +269,41 @@
   /* A desktop tile is wider: the picture over the word on the left, the key in the right corner. */
   .is-desktop .action-dock > :global(button) {
     align-items: flex-start;
-    gap: 5px;
-    height: var(--tile-h);
-    padding: 0 10px 4px 12px;
+    gap: calc(5 * var(--unit));
+    height: calc(58 * var(--unit));
+    padding: 0 calc(10 * var(--unit)) calc(4 * var(--unit)) calc(12 * var(--unit));
   }
-  /* A danger or a goal is behind the keys: their glass clears, what is on it stays. */
+  /*
+   * A danger, a goal or a crewmate is behind the keys: their glass goes to half strength, and the
+   * picture and the word on each keep a dark ground of their own, cut close to them as the canvas
+   * panels cut theirs (`writeOn`). No blur: see the lit key below.
+   */
   .action-dock.is-seen-through > :global(button) {
-    background: rgb(6 10 22 / 22%);
+    --ground: rgb(4 8 20 / 94%);
+    background: rgb(6 10 22 / 50%);
+  }
+  .action-dock.is-seen-through > :global(button > svg) {
+    border-radius: 50%;
+    background: var(--ground);
+    box-shadow: 0 0 0 3px var(--ground);
+  }
+  .action-dock.is-seen-through .pad-label {
+    text-shadow:
+      0 -1.5px var(--ground),
+      0 1.5px var(--ground),
+      -1.5px 0 var(--ground),
+      1.5px 0 var(--ground),
+      0 -3px var(--ground),
+      2.1px -2.1px var(--ground),
+      3px 0 var(--ground),
+      2.1px 2.1px var(--ground),
+      0 3px var(--ground),
+      -2.1px 2.1px var(--ground),
+      -3px 0 var(--ground),
+      -2.1px -2.1px var(--ground);
+  }
+  .action-dock.is-seen-through .dock-kbd {
+    background: var(--ground);
   }
   /* Refits happen between flights, so the hangar takes the far corner over the brake. */
   .action-dock > :global(button.hangar-key) {
@@ -321,6 +323,10 @@
     height: 24px;
     stroke-width: 2.2;
   }
+  .is-desktop .action-dock > :global(button > svg) {
+    width: calc(25 * var(--unit));
+    height: calc(25 * var(--unit));
+  }
   .pad-label {
     display: inline-flex;
     align-items: center;
@@ -331,9 +337,9 @@
     line-height: 1;
   }
   .is-desktop .pad-label {
-    font-size: 14px;
+    font-size: calc(14 * var(--unit));
   }
-  .pad-label :global(.pad-cycle) {
+  .pad-label :global(.pad-more) {
     width: 12px;
     height: 12px;
     margin-right: -4px;
@@ -341,33 +347,23 @@
   }
   .dock-kbd {
     position: absolute;
-    top: 9px;
-    right: 9px;
-    min-width: 21px;
-    padding: 3px 5px;
+    top: calc(9 * var(--unit));
+    right: calc(9 * var(--unit));
+    min-width: calc(21 * var(--unit));
+    padding: calc(3 * var(--unit)) calc(5 * var(--unit));
     border: 1px solid rgb(148 163 184 / 45%);
     border-bottom-width: 2px;
-    border-radius: 4px;
+    /* Square like the tile it sits in. A solid box with both a border and round corners is a shader
+       of its own, and these were the only ones in play: they held it 0.2 s as a ship landed. */
+    border-radius: 0;
     background: rgb(3 7 18 / 72%);
     color: #dbe4f0;
     font-family: var(--font-display);
-    font-size: 13px;
+    font-size: calc(13 * var(--unit));
     font-weight: 700;
     letter-spacing: 0;
     line-height: 1;
     text-align: center;
-  }
-  @media (min-width: 1360px) and (min-height: 860px) {
-    .is-desktop .action-dock > :global(button > svg) {
-      width: 28px;
-      height: 28px;
-    }
-    .is-desktop .pad-label {
-      font-size: 16px;
-    }
-    .dock-kbd {
-      font-size: 14px;
-    }
   }
   .pad-charge {
     position: absolute;

@@ -62,11 +62,9 @@ export class MapFog {
       this.bake(columns, rows, view);
       this.baked = key;
     }
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    // Plain smoothing looks the same here. 'high' asks the browser for a cubic shader nothing else
+    // in play uses, and building it froze the first map a pilot opened for half a second.
     ctx.drawImage(this.canvas, 0, 0, columns * TEXEL, rows * TEXEL);
-    ctx.restore();
     return recharted;
   }
 

@@ -4,8 +4,11 @@
  * twin calls, so both backends share one model.
  */
 
+import { TERRAIN } from '../../../shared/terrainConfig';
 import { BURST_LIGHT_GLSL } from '../scene/burstLights';
+import { FIREBALL_GLSL, FIREBALL_VERTEX_GLSL } from '../scene/fireballs';
 import {
+  CAST_SHADOW_GLSL,
   CONTOUR_INK,
   CONTOUR_LOCK_GLSL,
   CONTOUR_LOCK_LOOK,
@@ -15,22 +18,29 @@ import {
   FLOOR_LIGHT_NEAR_GLSL,
   FLOOR_MATERIAL_GLSL,
   HAZE_GLSL,
+  IDLE_LIGHT_GLSL,
+  LIT_DETAIL,
   RELIEF_GLSL,
   STAR_DUST_GLSL,
 } from '../scene/floorLook';
-import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL, FLOOR_SURGE_INK_GLSL } from '../scene/floorSurge';
+import {
+  FLOOR_HEAVE,
+  FLOOR_SURGE,
+  FLOOR_SURGE_GROUND_GLSL,
+  FLOOR_SURGE_INK_GLSL,
+} from '../scene/floorSurge';
 import { HEADLIGHT, HEADLIGHT_GLSL, HEADLIGHT_HALF_WIDTH } from '../scene/headlights';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import {
+  CINDER_GLSL,
   GLINT_WINK_GLSL,
   PARTICLE_KIND,
   PARTICLE_MOTION_GLSL,
   SPARK_STRETCH,
 } from '../scene/particles';
-import { PUFF_ACROSS, PUFF_DOWN, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
+import { PUFF_ACROSS, PUFF_DOWN, PUFF_FLUNG, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
-import { ROCK_CRACK_GLSL } from '../scene/rockCracks';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
 import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
@@ -95,10 +105,13 @@ flat out vec4 v_tail;
 flat out float v_focused;
 flat out float v_rail;
 flat out uint v_near; // the floor lights that reach this segment
+flat out float v_level;
+out float v_idle; // the slow light travelling along it
 ${CONTOUR_RAIL_GLSL}
 ${CONTOUR_LOCK_GLSL}
 ${FLOOR_LIGHT_NEAR_GLSL}
 ${FLOOR_SURGE_INK_GLSL}
+${IDLE_LIGHT_GLSL}
 void main() {
   vec2 a = i_segment.xy;
   vec2 b = i_segment.zw;
@@ -109,6 +122,7 @@ void main() {
   float halfWidth = i_style.x * u_widthScale;
   float glow = i_style.y * u_widthScale;
   vec2 levelRail = contourRowLevelRail(i_tail.w);
+  v_level = levelRail.x;
   bool onRail = abs(levelRail.x - u_focusLine.x) < 0.25 && abs(levelRail.y - u_focusLine.y) < 0.5;
   float focused = u_focusLine.z > 0.0 && onRail ? 1.0 : 0.0;
   float lockMax = 0.0;
@@ -126,7 +140,7 @@ void main() {
     glow = max(glow, ${glslFloat(CONTOUR_INK.indexGlow)} * u_widthScale);
   }
   float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
-    + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.3 + u_pixel * 1.5;
+    + glow * haloGrowth(lockMax) * 2.3 + u_pixel * 1.5;
   // A contour runs on into its next segment within a few degrees, so its quad only has to fill
   // the wedge between them; any other line needs room for the whole glow past its end.
   float past = u_floorLit > 0.5 ? reach * 0.16 + u_pixel : reach;
@@ -134,10 +148,13 @@ void main() {
   v_local = vec2(along, a_corner.y * reach);
   vec2 world = a + t * along + n * a_corner.y * reach;
   v_near = 0u;
+  v_idle = 0.0;
   if (u_floorLit > 0.5) {
-    v_near = floorLightsNear((a + b) * 0.5, len * 0.5 + past + reach + ${glslFloat(FLOOR_SURGE.bowMost)});
+    v_idle = idleLight(world, levelRail.x);
+    v_near = floorLightsNear((a + b) * 0.5, t, vec2(len * 0.5 + past, reach) + ${glslFloat(FLOOR_SURGE.bowMost)}
+      + (u_heaving ? ${glslFloat(FLOOR_HEAVE.most)} : 0.0), 1.0);
     // The ink bows with the ground under it, column by column along the strip.
-    world += surgeBow(surgeUv(a + t * clamp(along, 0.0, len)));
+    world += movedBy(surgeUv(a + t * clamp(along, 0.0, len)));
   }
   v_world = world;
   v_length = len;
@@ -158,6 +175,8 @@ flat in vec4 v_tail;
 flat in float v_focused;
 flat in float v_rail;
 flat in uint v_near;
+flat in float v_level;
+in float v_idle;
 uniform float u_pixel;
 uniform float u_widthScale;
 uniform float u_glowAlpha;
@@ -183,13 +202,21 @@ void main() {
   float pocket = 1.0;
   vec3 swell = vec3(0.0);
   if (u_floorLit > 0.5) {
-    vec3 n = u_floorMap.w > 0.0
-      ? reliefSampleNormal(sampleReliefFast(u_floor, v_world, u_floorMap))
-      : vec3(0.0, 0.0, 1.0);
+    vec3 n = vec3(0.0, 0.0, 1.0);
+    if (u_floorMap.w > 0.0) {
+      vec4 relief = sampleReliefFast(u_floor, v_world, u_floorMap);
+      n = reliefSampleNormal(relief);
+      // Crowded lines step back; a rail the lock lights starts from its whole ink.
+      alpha *= mix(keptInk(v_level, ${glslFloat(TERRAIN.CONTOUR_INTERVAL)} / max(length(relief.yz), 1e-6) / u_widthScale), 1.0, v_focused);
+      if (alpha <= 0.0) { outColor = vec4(0.0); return; }
+    }
     pocket = litInkOn(v_near, v_world, n, color, alpha);
     swell = texture(u_surge, surgeUv(v_world)).rgb;
   }
-  float halfWidth = v_style.x;
+  if (v_idle > 0.01) {
+    alpha = min(1.0, alpha * (1.0 + ${glslFloat(CONTOUR_INK.idle.gain)} * v_idle));
+  }
+  float halfWidth = v_style.x + ${glslFloat(CONTOUR_INK.idle.widen)} * v_idle * u_widthScale;
   float glowRadius = max(v_style.y, 1e-4);
   float swollen = max(swell.r, max(swell.g, swell.b));
   if (swollen > 1e-3) {
@@ -211,9 +238,9 @@ void main() {
     vec3 focusColor = mix(u_focusColor, ${glslVec3(CONTOUR_LOCK_LOOK.block.color)}, danger);
     float cssHalf = halfWidth / u_widthScale;
     float cssGlow = glowRadius / u_widthScale;
-    glowGain = lockedInk(lock, focusColor, color, alpha, cssHalf, cssGlow);
+    glowGain = lockedInk(lock, focusColor, danger, color, alpha, cssHalf, cssGlow);
     // However white its core burns, the rail's halo keeps the pilot's color.
-    halo = mix(color, focusColor, min(1.0, lock));
+    halo = mix(color, focusColor, max(danger, min(1.0, lock)));
     halfWidth = cssHalf * u_widthScale;
     glowRadius = cssGlow * u_widthScale;
     // A lit rail burns on under the hull it holds.
@@ -308,7 +335,7 @@ void main() {
 const ROCK_ROW = `layout(location = 0) in vec4 i_a; // x, y, size, lift
 layout(location = 1) in vec4 i_b; // form row, seed, flash, alpha
 layout(location = 2) in vec4 i_c; // hit x, y, z (view axes), squash
-layout(location = 3) in vec4 i_d; // mineral, core glow, damage, heat
+layout(location = 3) in vec4 i_d; // mineral, core glow, damage, heat (under zero: dim litter)
 layout(location = 4) in vec4 i_e; // struck x, y, z (first blow, body axes), scorch
 layout(location = 5) in vec4 i_f; // turn, body to view
 // A point of the rock's view to the world. Pressed flatter along the blow: only ever inward.
@@ -336,7 +363,8 @@ out vec2 v_local;
 void main() {
   v_form = int(i_b.x + 0.5);
   v_turn = i_f;
-  v_alpha = i_b.w * mix(${glslFloat(ROCK_SHADOW.small)}, 1.0, smoothstep(${glslFloat(ROCK_SHADOW.smallFrom)}, ${glslFloat(ROCK_SHADOW.smallTo)}, i_a.z));
+  v_alpha = i_b.w * mix(${glslFloat(ROCK_SHADOW.small)}, 1.0, smoothstep(${glslFloat(ROCK_SHADOW.smallFrom)}, ${glslFloat(ROCK_SHADOW.smallTo)}, i_a.z))
+    * step(0.0, i_d.w); // litter casts none
   v_cast = u_shadowDir * (i_a.w + ${glslFloat(ROCK_SHADOW.reach)});
   // As long as the two discs the shadow fills, one near the foot and one cast, and no wider.
   float far = length(v_cast);
@@ -422,7 +450,6 @@ ${ROCK_HASH_GLSL}
 ${ROCK_MINERAL_GLSL}
 ${ROCK_FORM_GLSL}
 ${ROCK_FACE_GLSL}
-${ROCK_CRACK_GLSL}
 ${BURST_LIGHT_GLSL}
 ${ROCK_PIXEL_GLSL}
 void main() {
@@ -433,7 +460,8 @@ void main() {
                        v_e.xyz, v_world, v_a.z);
   float cover = lit.a;
   if (cover <= 0.0) { discard; }
-  vec3 light = lit.rgb;
+  // Heat under zero is litter gone cold: it only dims.
+  vec3 light = lit.rgb * (1.0 + min(v_d.w, 0.0));
   // A half-covered pixel of a rim brighter than white must still read as half.
   light *= mix(1.0 / max(1.0, max(light.r, max(light.g, light.b))), 1.0, cover);
   outColor = vec4(light * cover, cover) * v_b.w;
@@ -599,11 +627,15 @@ flat out float v_stretch;
 flat out vec2 v_axis;
 out vec2 v_puff; // where on the tile of puffs
 flat out vec2 v_away; // the way it was thrown
+flat out vec4 v_film; // a fireball's frame, the share of the next, and how much of each its quad spans
+flat out vec2 v_cast; // which blast it plays, and its mirroring
 uniform bool u_low; // the puffs, which lie under every body, or all the rest
 ${PARTICLE_MOTION_GLSL}
+${CINDER_GLSL}
+${FIREBALL_VERTEX_GLSL}
 void main() {
   float age = u_time - p_b.x;
-  bool low = p_d.x == ${PARTICLE_KIND.dust}.0 || p_d.x == ${PARTICLE_KIND.blaze}.0;
+  bool low = p_d.x == ${PARTICLE_KIND.dust}.0 || p_d.x == ${PARTICLE_KIND.blaze}.0 || p_d.x == ${PARTICLE_KIND.fireball}.0;
   if (age < 0.0 || age > p_b.y || p_b.y <= 0.0 || low != u_low) { ${OFFSCREEN} }
   float progress = age / p_b.y;
   float drag = p_d.y;
@@ -615,18 +647,42 @@ void main() {
     position += normal * particleCurl(p_d.z, p_d.w, age, progress);
     velocity += normal * particleSwing(p_d.z, p_d.w, age, p_b.y);
   }
+  float streak = ${glslFloat(SPARK_STRETCH)};
+  if (p_d.x == ${PARTICLE_KIND.cinder}.0) {
+    float swerve = cinderSwerve(p_d.w, progress);
+    vec2 flown = position - p_a.xy;
+    position = p_a.xy + cos(swerve) * flown + sin(swerve) * vec2(-flown.y, flown.x);
+    velocity = cos(2.0 * swerve) * velocity + sin(2.0 * swerve) * vec2(-velocity.y, velocity.x);
+    streak *= cinderStreak(p_d.w);
+  }
   float size = particleSize(p_b.z, p_b.w, progress);
   vec2 axis = vec2(1.0, 0.0);
   vec2 extent = vec2(size);
   v_stretch = 1.0;
-  if (p_d.x == ${PARTICLE_KIND.spark}.0) {
+  v_film = vec4(0.0);
+  v_cast = vec2(0.0);
+  if (p_d.x == ${PARTICLE_KIND.fireball}.0) {
+    vec3 role = fireballCast(p_d.w);
+    vec4 film = fireballFrame(role.x, progress);
+    float reach = mix(film.z, film.w, film.y);
+    axis = vec2(cos(role.y), sin(role.y));
+    extent = vec2(size * reach);
+    v_film = vec4(film.xy, reach / film.zw);
+    v_cast = role.xz;
+  } else if (p_d.x == ${PARTICLE_KIND.spark}.0 || p_d.x == ${PARTICLE_KIND.cinder}.0) {
     float speed = length(velocity);
     axis = speed > 1e-3 ? velocity / speed : vec2(1.0, 0.0);
-    extent = vec2(size + speed * ${glslFloat(SPARK_STRETCH)}, size);
+    extent = vec2(size + speed * streak, size);
     v_stretch = extent.x / extent.y;
   } else {
     float spin = p_d.w * 6.2831853 + age * (fract(p_d.w * 7.0) - 0.5) * 1.5;
     axis = vec2(cos(spin), sin(spin));
+    if (low && length(p_a.zw) > ${glslFloat(PUFF_FLUNG.from)}) {
+      // A puff flung out of a burst is drawn out along its way while it flies, and rounds as it stops.
+      axis = normalize(p_a.zw);
+      float flung = clamp((length(velocity) - ${glslFloat(PUFF_FLUNG.from)}) / ${glslFloat(PUFF_FLUNG.full)}, 0.0, 1.0);
+      extent = size * vec2(1.0 + ${glslFloat(PUFF_FLUNG.longer)} * flung, 1.0 - ${glslFloat(PUFF_FLUNG.thinner)} * flung);
+    }
   }
   vec2 side = vec2(-axis.y, axis.x);
   v_axis = axis;
@@ -650,9 +706,12 @@ flat in float v_stretch;
 flat in vec2 v_axis;
 in vec2 v_puff;
 flat in vec2 v_away;
+flat in vec4 v_film;
+flat in vec2 v_cast;
 uniform sampler2D u_puffs;
 out vec4 outColor;
 ${PUFF_GLSL}
+${FIREBALL_GLSL}
 ${GLINT_WINK_GLSL}
 void main() {
   float kind = v_kind.x;
@@ -668,6 +727,12 @@ void main() {
     float m = max(0.0, 1.0 - length(vec2(ahead, v_uv.y / wide)));
     m *= m * (1.0 - t) * (1.0 - t) * 1.7;
     c = mix(vec3(1.0, 0.93, 0.8), v_color.rgb, clamp(t * 2.5 + smoothstep(0.0, 0.5, f), 0.0, 1.0)) * m * (1.0 - f) * v_color.a;
+  } else if (kind == ${PARTICLE_KIND.cinder}.0) {
+    // Sharp at its head and thinning out behind, white before it cools to its color.
+    vec2 q = vec2(max(abs(v_uv.x) * v_stretch - (v_stretch - 1.0), 0.0), v_uv.y);
+    float m = max(0.0, 1.0 - length(q));
+    float tail = mix(0.12, 1.0, smoothstep(-1.0, 0.9, v_uv.x));
+    c = mix(v_color.rgb, vec3(1.5, 1.42, 1.25), exp(-4.5 * f)) * m * m * tail * (1.0 - f * f) * v_color.a;
   } else if (kind == ${PARTICLE_KIND.fire}.0) {
     float m = smoothstep(1.0, 0.0, r);
     m *= m * (0.8 + 0.2 * sin(v_uv.x * 7.0 + v_kind.w * 40.0) * sin(v_uv.y * 6.0 + v_kind.w * 23.0));
@@ -685,6 +750,19 @@ void main() {
     vec2 n = heap.rg * 2.0 - 1.0;
     n = v_axis * n.x + side * n.y;
     vec4 light = puffAt(n, heap.b, heap.a, f, kind == ${PARTICLE_KIND.blaze}.0 ? 1.0 : 0.0, v_color.rgb, v_away) * v_color.a;
+    c = light.rgb;
+    a = light.a;
+  } else if (kind == ${PARTICLE_KIND.fireball}.0) {
+    vec2 at = v_uv * vec2(v_cast.y, 1.0);
+    vec3 body;
+    vec3 next;
+    vec2 slant;
+    vec2 slantNext;
+    fireballTexel(v_cast.x, v_film.x, at * v_film.z, body, slant);
+    fireballTexel(v_cast.x, v_film.x + 1.0, at * v_film.w, next, slantNext);
+    slant = mix(slant, slantNext, v_film.y) * vec2(v_cast.y, 1.0);
+    slant = v_axis * slant.x + vec2(-v_axis.y, v_axis.x) * slant.y;
+    vec4 light = fireballAt(mix(body, next, v_film.y), slant, f, v_color.rgb) * v_color.a;
     c = light.rgb;
     a = light.a;
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
@@ -759,7 +837,9 @@ void main() {
 }`;
 
 /** The composite covers the screen in this many tiles, each lit only by the floor lights that reach it. */
-export const COMPOSITE_TILES = { across: 20, down: 12 } as const;
+export const COMPOSITE_TILES = { across: 24, down: 24 } as const;
+/** Past this share of its reach a floor light adds less to the ground than a screen can show. */
+const GROUND_LIGHT_SEEN = 0.92;
 
 export const COMPOSITE_VERTEX = `${HEADER}
 uniform vec4 u_world;    // view center x, y, visible world width, height
@@ -773,7 +853,7 @@ void main() {
   vec2 tile = vec2(float(gl_InstanceID % ${COMPOSITE_TILES.across}), float(gl_InstanceID / ${COMPOSITE_TILES.across}));
   v_uv = (tile + vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1))) / tiles;
   vec2 middle = u_world.xy + ((tile + 0.5) / tiles - 0.5) * vec2(u_world.z, -u_world.w);
-  v_near = floorLightsNear(middle, length(u_world.zw / tiles) * 0.5);
+  v_near = floorLightsNear(middle, vec2(1.0, 0.0), u_world.zw / tiles * 0.5, ${glslFloat(GROUND_LIGHT_SEEN)});
   v_clouds = hazeNoise(u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w));
   gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);
 }`;
@@ -802,7 +882,6 @@ uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
 uniform vec2 u_sheenDrift; // where the light over the flats has slid to, in turns of its tiles
 uniform float u_hush;      // how far the ground steps back for a ridden rail (ContourFocus.hush)
-uniform vec2 u_dustStreak; // the dust's speed streak, half-length vector in world units
 uniform bool u_smooth; // the scene is multisampled, which smooths only the edges of its triangles
 out vec4 outColor;
 ${SHADING_GLSL}
@@ -812,6 +891,7 @@ ${FLOOR_MATERIAL_GLSL}
 ${STAR_DUST_GLSL}
 ${FLOOR_LIGHT_GLSL}
 ${FLOOR_SURGE_GROUND_GLSL}
+${CAST_SHADOW_GLSL}
 ${POST_GLSL}
 float seenLight(vec4 c) {
   float light = dot(c.rgb, vec3(0.3, 0.55, 0.15));
@@ -835,6 +915,8 @@ vec4 smoothed(vec2 uv, vec4 middle) {
   return (texture(u_scene, uv + way * 0.1667) + texture(u_scene, uv - way * 0.1667)) * 0.3
     + (texture(u_scene, uv + way * 0.5) + texture(u_scene, uv - way * 0.5)) * 0.2;
 }
+// Too little light to show the stones and layers that only light brings out.
+bool faint(vec3 light) { return max(light.r, max(light.g, light.b)) <= 0.004; }
 void main() {
   vec2 seen = sceneUv(v_uv * u_sceneRect.xy);
   vec4 scene = texture(u_scene, seen);
@@ -844,28 +926,45 @@ void main() {
   vec3 n = vec3(0.0, 0.0, 1.0);
   if (scene.a < 0.999) {
     vec3 lit = vec3(0.0);
-    vec3 ground = floorColor;
+    vec3 unshaded = floorColor;
+    vec2 ground = world;
+    vec4 relief = vec4(0.0);
     Terrace at = Terrace(vec2(0.0), 1e6, 1e6, 0.0, u_dustScale.x);
     if (u_floorMap.w > 0.0) {
       Swell swell = swellAt(v_uv);
-      vec2 ground = world - bowOf(swell.slope);
-      vec4 relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
+      ground = groundUnder(swell, world, v_uv, u_world.zw);
+      relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
       n = swellNormal(swell, reliefSampleNormal(relief));
       floorColor = shadeRelief(relief, ground, v_clouds, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, ground, u_sheenDrift);
       float glare = max(0.0, max(floorColor.r, max(floorColor.g, floorColor.b)) - ${glslFloat(CONTOUR_LOCK_LOOK.hush.from)});
+      if (u_cast.z > 0.0) {
+        floorColor *= 1.0 - ${glslFloat(FLOOR_LIGHT.cast.dark)} * castShade(ground, relief.x);
+      }
       floorColor /= 1.0 + glare * u_hush * ${glslFloat(CONTOUR_LOCK_LOOK.hush.press)};
       at = terraceRound(relief.x, relief.yz, u_dustScale.x);
       lit = surgeGround(swell, u_floor, u_floorMap, relief, ground, n, at, floorColor);
+      if (!faint(lit)) {
+        lit *= 1.0 + litGravel(ground, swell.low, u_dustScale.x) * ${glslFloat(LIT_DETAIL.gain)};
+      }
+      unshaded = floorColor;
     }
-    vec3 dust = starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
+    vec3 dust = starDust(world, u_world.xy, u_dustScale.x, u_dustScale.y);
     if (v_near != 0u) {
-      // Floor lights pool their color on the relief; bodies sit in a soft contact shadow.
+      // Floor lights pool their color on the relief, and bodies press it down round them.
       float shade;
-      lit += groundLight(v_near, world, n, at, floorColor, shade);
-      floorColor *= 1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade;
-      lit *= 1.0 - ${glslFloat(FLOOR_LIGHT.litShadow)} * shade;
+      vec2 from;
+      vec3 pools = groundLight(v_near, world, n, at, floorColor, shade, from);
+      if (!faint(pools)) {
+        pools *= 1.0 + litGravel(world, from, u_dustScale.x) * ${glslFloat(LIT_DETAIL.gain)};
+      }
+      lit += pools;
+      floorColor *= 1.0 - shade;
+      lit *= 1.0 - ${glslFloat(FLOOR_LIGHT.litShade)} * shade;
     }
-    floorColor = litGround(lit, ground, floorColor, at) + dust;
+    if (u_floorMap.w > 0.0 && !faint(lit)) {
+      lit *= 1.0 + litStrata(relief, ground, u_dustScale.x);
+    }
+    floorColor = groundUnderCeiling(litGround(lit, unshaded, floorColor, at)) + dust;
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));

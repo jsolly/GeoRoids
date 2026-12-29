@@ -10,7 +10,7 @@ import { asteroidMapInk } from './resourceMapMark';
  * silhouette on both maps: a pilot is an arrow, ore is a cut gem in its mineral's color, danger is
  * a red triangle, and a furnace is a campfire (`furnaceMapMark.ts`).
  */
-export const MAP_KEYLINE = 'rgba(2, 5, 14, 0.92)';
+const MAP_KEYLINE = 'rgba(2, 5, 14, 0.92)';
 
 function tracePilotArrow(
   ctx: DrawingContext,
@@ -68,17 +68,23 @@ export function drawPilotMark(
     ctx.lineWidth = 1;
     ctx.stroke();
   } else {
-    // The wing turned away from the upper-left light falls into shade.
+    // The wing toward the upper-left light is lit near white, which finds the arrow in grey too,
+    // and the one turned away falls into shade.
     const cos = Math.cos(bearing);
     const sin = Math.sin(bearing);
-    const wing = Math.sin(bearing - Math.PI / 4) < 0 ? 0.82 : -0.82;
-    ctx.beginPath();
-    ctx.moveTo(x + cos * size, y + sin * size);
-    ctx.lineTo(x + (-0.8 * cos - wing * sin) * size, y + (-0.8 * sin + wing * cos) * size);
-    ctx.lineTo(x - 0.38 * cos * size, y - 0.38 * sin * size);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(0, 0, 24, 0.34)';
-    ctx.fill();
+    const shaded = Math.sin(bearing - Math.PI / 4) < 0 ? 0.82 : -0.82;
+    for (const [wing, light] of [
+      [-shaded, 'rgba(255, 255, 255, 0.42)'],
+      [shaded, 'rgba(0, 0, 24, 0.24)'],
+    ] as const) {
+      ctx.beginPath();
+      ctx.moveTo(x + cos * size, y + sin * size);
+      ctx.lineTo(x + (-0.8 * cos - wing * sin) * size, y + (-0.8 * sin + wing * cos) * size);
+      ctx.lineTo(x - 0.38 * cos * size, y - 0.38 * sin * size);
+      ctx.closePath();
+      ctx.fillStyle = light;
+      ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -229,19 +235,48 @@ export function drawSatelliteMark(ctx: DrawingContext, x: number, y: number, siz
   ctx.restore();
 }
 
-/** Remains worth nothing: two grey halves of a hull that has come apart. */
-export function drawRemainsGlyph(ctx: DrawingContext, x: number, y: number, size: number): void {
+/** A hull snapped in two along a ragged crack, its halves already apart; the nose is up. */
+const WRECK_HALVES = [
+  [
+    [-0.2, -0.95],
+    [-1, 0.7],
+    [-0.42, 0.52],
+    [-0.12, 0.12],
+    [-0.4, -0.12],
+  ],
+  [
+    [0.22, -0.68],
+    [0.04, -0.16],
+    [0.32, 0.08],
+    [0.1, 0.58],
+    [1, 0.95],
+  ],
+] as const;
+
+/**
+ * A wreck, `size` to the farther half's wing: in the pilot's color where a crewmate was just
+ * destroyed, in grey for remains worth nothing.
+ */
+export function drawHullWreck(
+  ctx: DrawingContext,
+  x: number,
+  y: number,
+  size: number,
+  ink = '#8EA0B8'
+): void {
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(x - size * 0.9, y + size * 0.7);
-  ctx.lineTo(x - size * 0.35, y - size * 0.6);
-  ctx.lineTo(x - size * 0.05, y + size * 0.4);
-  ctx.closePath();
-  ctx.moveTo(x + size * 0.15, y - size * 0.75);
-  ctx.lineTo(x + size * 0.95, y + size * 0.1);
-  ctx.lineTo(x + size * 0.25, y + size * 0.6);
-  ctx.closePath();
-  fillCut(ctx, '#8EA0B8');
+  for (const half of WRECK_HALVES) {
+    for (const [index, [hx, hy]] of half.entries()) {
+      if (index === 0) {
+        ctx.moveTo(x + hx * size, y + hy * size);
+      } else {
+        ctx.lineTo(x + hx * size, y + hy * size);
+      }
+    }
+    ctx.closePath();
+  }
+  fillCut(ctx, ink);
   ctx.restore();
 }
 

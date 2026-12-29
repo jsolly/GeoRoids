@@ -102,14 +102,15 @@ function contourDirection(
 /**
  * One tick along the rail at `speed` px, wherever the speed came from: live
  * flight, a hull a tow cable holds back, and the step the server judges a pose by.
- * Integrate the bend in bounded substeps; return the actual displacement as velocity.
+ * Integrate the bend in bounded substeps; return the actual displacement as velocity. A look far
+ * down the rail takes long strides in few `steps`.
  */
 export function contourRailVelocity(
   position: Position,
   state: ContourLockState,
-  speed: number
+  speed: number,
+  steps = Math.min(16, Math.max(1, Math.ceil(speed)))
 ): Velocity | null {
-  const steps = Math.min(16, Math.max(1, Math.ceil(speed)));
   const dt = 1 / steps;
   let cursor = { ...position };
   for (let step = 0; step < steps; step++) {

@@ -35,6 +35,8 @@ export interface PlayfieldGeometry {
   readonly noticeX: number;
   readonly noticeY: number;
   /** The radar tip's top edge. */
+  /** Screen pixels per HUD unit, which the page's own keys grow by as well. */
+  readonly hudScale: number;
   readonly tipY: number;
   readonly mapX: number;
   /** The radar's top and size, so desktop can make the radar itself the map control. */
@@ -300,6 +302,7 @@ class CanvasManager {
       mobileControlsTop: (hud.topClusterBottom + 10) * scale,
       noticeX: hud.notice.centerX * scale,
       noticeY: hud.notice.y * scale,
+      hudScale: scale,
       tipY: hud.tipY * scale,
       mapX: miniMap.x * scale,
       radarY: miniMap.y * scale,
@@ -374,6 +377,11 @@ class CanvasManager {
 
   private get presentationZoom(): number {
     return this.zoom * this.cameraZoom;
+  }
+
+  /** Settles once the world has every picture it draws with, or has given up on it. */
+  whenReady(): Promise<void> {
+    return this.world?.filmed ?? Promise.resolve();
   }
 
   getRendererBackend(): 'canvas' | 'webgl2' {

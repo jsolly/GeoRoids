@@ -168,16 +168,6 @@ export function tickShipImpactFlash(ship: ShipImpactFlashState): void {
   }
 }
 
-export function calculateHealthAfterDamage(
-  currentHealth: number,
-  damage: number,
-  maxHealth: number
-): number {
-  const afterDamage = currentHealth - damage;
-  // Clamp between 0 and maxHealth
-  return Math.min(maxHealth, Math.max(0, afterDamage));
-}
-
 export function calculateLaserStartPosition(
   shipPosition: Position,
   shipAngle: number,

@@ -1,7 +1,7 @@
 /**
  * A crew hull as four small pictures: what `shipBake.ts` writes and both world renderers light
- * (`shipLight.ts`). It stands apart from the baker, which loads the hangar's whole hero model,
- * so that only the bake worker and the hangar ever do.
+ * (`shipLight.ts`). It stands apart from the baker, which reads the play models,
+ * so that only the bake worker ever does.
  */
 
 import type { ShipLoadout } from '../../../shared/loadout';
@@ -49,7 +49,8 @@ export interface ShipBake {
   /** How far fore the hull reaches. */
   readonly nose: number;
   /**
-   * Farthest planar reach at rolls spread evenly over -`HULL_ROLL` to `HULL_ROLL`: its own, or
+   * Farthest planar reach at rolls spread evenly over -`HULL_ROLL` to `HULL_ROLL`, with the
+   * nozzles swung as far as they go: its own, or
    * its stock hull's when that is greater, so every fit of a kit is drawn at one scale.
    */
   readonly reach: Float32Array;
@@ -61,8 +62,32 @@ export interface ShipBake {
  * height for a little more slides the spine and pods across the wings, so the ship plainly leans.
  */
 export const HULL_DEPTH = 1.1;
+/**
+ * The side a roll raises comes toward the eye and the side it drops goes away: drawn size gained per
+ * model unit of that height. The inside wing of a turn narrows and the outside one widens.
+ */
+export const HULL_LOOM = 0.48;
 /** The deepest roll `ShipBake.reach` covers: 25 degrees, the art canon's limit for a hull. */
 export const HULL_ROLL = (25 * Math.PI) / 180;
 
+/**
+ * The main nozzles swing on a joint `hinge` model units along the hull, those `inner` to `outer` from
+ * the spine: `HullRow.gimbal` is how far across a bell `GIMBAL_LENGTH` behind the joint has moved.
+ */
+export const GIMBAL: Readonly<
+  Record<ShipKitId, readonly [hinge: number, inner: number, outer: number]>
+> = { scout: [-0.64, 0, 0.29], hauler: [-0.7, 0.42, 0.82] };
+export const GIMBAL_LENGTH = 0.25;
+/** The farthest across a nozzle's lip swings, in model units. */
+export const GIMBAL_MOST = 0.03;
+/** How far across the nozzle at (x, y) of a kit has swung. */
+export function gimbalAt(kitId: ShipKitId, gimbal: number, x: number, y: number): number {
+  const [hinge, inner, outer] = GIMBAL[kitId];
+  const out = Math.abs(y);
+  return out < inner || out > outer
+    ? 0
+    : gimbal * Math.min(1, Math.max(0, (hinge - x) / GIMBAL_LENGTH));
+}
+
 /** The Hauler's cargo lids: one plane in the pilot's colour, until a load's crates cover it. */
-export const HAULER_DECK = { x0: -0.571, x1: -0.269, half: 0.219 } as const;
+export const HAULER_DECK = { x0: -0.555, x1: -0.265, half: 0.225 } as const;

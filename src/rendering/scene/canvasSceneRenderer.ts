@@ -10,12 +10,12 @@ import { burstLightOn } from './burstLights';
 import { CanvasHulls } from './canvasHulls';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
+import { FIREBALL_PICTURE, fireballPose, paintFireball } from './fireballs';
 import {
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
   type ContourInkStyle,
   contourInk,
-  type DustLayer,
   type DustStar,
   dustShift,
   dustStarAt,
@@ -24,6 +24,8 @@ import {
   type FloorLightSample,
   floorLightAt,
   inkKeyShade,
+  keptInk,
+  levelSpacing,
   litInk,
   lockedInk,
   type RailLight,
@@ -43,6 +45,9 @@ import { meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
 import { placeVertex, turnVertex } from './meshPlacement';
 import {
+  cinderHeat,
+  cinderStreak,
+  cinderSwerve,
   glintWink,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
@@ -116,8 +121,13 @@ const LOCK_GLOW_RINGS = 6;
 const SURGE_CSS = 4;
 /** Only swells at least this wide (world units) light the ink: a wake's many narrow ones light the ground alone. */
 const SURGE_INK_RADIUS = 60;
+/**
+ * The share of a light thrown over the ground that the twin lays on it. The GL composite holds each
+ * light to what the dark ground under it can show; the twin adds light flat, so it lays on less.
+ */
+const GROUND_SHOWS = 0.4;
 /** How much of the surge's light lands on ordinary lit ground, faces turned to it and away averaged. */
-const SURGE_GROUND = (FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1) * 0.5;
+const SURGE_GROUND = (FLOOR_SURGE.ground + FLOOR_SURGE.relief * 0.1) * 0.5 * GROUND_SHOWS;
 /** The twin works out each headlight beam at this many points along it, and half as many across. */
 const HEADLIGHT_POINTS = 96;
 const beamSample = { light: 0, shade: 0 };
@@ -167,6 +177,9 @@ export class CanvasSceneRenderer {
   /** The shaded relief of each patch as a picture, one pixel per sample. */
   private readonly floorPictures = new WeakMap<ShadedRelief, HTMLCanvasElement>();
   private readonly puffPictures = new Map<string, HTMLCanvasElement>();
+  private readonly blastPictures = new Map<string, HTMLCanvasElement>();
+  private blastScratch: HTMLCanvasElement | null = null;
+  private blastFilm: CanvasImageSource | null = null;
 
   /** The surge's light, gathered at low resolution so overlapping swells never stack. */
   private surgePicture: HTMLCanvasElement | null = null;
@@ -214,6 +227,7 @@ export class CanvasSceneRenderer {
       this.paintHeadlights(ctx, frame);
       this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
+      this.hulls.paintPools(ctx, frame);
       this.paintShadows(ctx, frame);
       this.paintParticles(ctx, frame, pixel, 'dust');
       this.paintVignette(ctx, frame, VIGNETTE_BODY_SHARE);
@@ -272,56 +286,31 @@ export class CanvasSceneRenderer {
 
   /** The deep star dust the GL composite lays per pixel, painted per visible lattice cell. */
   private paintStarDust(ctx: SceneCanvasContext, frame: SceneFrame, scale: number): void {
-    for (const layer of STAR_DUST.layers) {
-      this.paintDustLayer(ctx, frame, scale, layer);
-    }
-  }
-
-  private paintDustLayer(
-    ctx: SceneCanvasContext,
-    frame: SceneFrame,
-    scale: number,
-    layer: DustLayer
-  ): void {
     const view = frame.view;
-    const { cell } = layer;
+    const { cell } = STAR_DUST;
     const halfWidth = view.width / (2 * view.zoom);
     const halfHeight = view.height / (2 * view.zoom);
     const cssWorld = 1 / view.zoom;
     const devicePixel = 1 / scale;
-    const shiftX = dustShift(layer, view.centerX);
-    const shiftY = dustShift(layer, view.centerY);
-    const streakX = frame.dustStreak[0] * layer.streak;
-    const streakY = frame.dustStreak[1] * layer.streak;
-    const streak = Math.hypot(streakX, streakY);
+    const shiftX = dustShift(view.centerX);
+    const shiftY = dustShift(view.centerY);
     const x0 = Math.floor((view.centerX - shiftX - halfWidth) / cell);
     const x1 = Math.floor((view.centerX - shiftX + halfWidth) / cell);
     const y0 = Math.floor((view.centerY - shiftY - halfHeight) / cell);
     const y1 = Math.floor((view.centerY - shiftY + halfHeight) / cell);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
-        if (!dustStarAt(layer, cx, cy, dust)) {
+        if (!dustStarAt(cx, cy, dust)) {
           continue;
         }
         const [r, g, b] = dust.warm ? STAR_DUST.warm : STAR_DUST.cool;
         const size = Math.max(dust.radius * 2 * cssWorld, devicePixel);
-        // Sub-pixel stars keep their light as coverage, like the GL core; a streak spreads it.
+        // Sub-pixel stars keep their light as coverage, like the GL core.
         const coverage = Math.min(1, (dust.radius * 2 * cssWorld) / devicePixel);
-        const spread = size / (size + 2 * streak);
-        const style = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage * spread));
         const x = dust.x + shiftX;
         const y = dust.y + shiftY;
-        if (streak > 0) {
-          ctx.strokeStyle = style;
-          ctx.lineWidth = size;
-          ctx.beginPath();
-          ctx.moveTo(x - streakX, y - streakY);
-          ctx.lineTo(x + streakX, y + streakY);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = style;
-          ctx.fillRect(x - size / 2, y - size / 2, size, size);
-        }
+        ctx.fillStyle = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage));
+        ctx.fillRect(x - size / 2, y - size / 2, size, size);
       }
     }
   }
@@ -335,7 +324,7 @@ export class CanvasSceneRenderer {
       const x = rows[o] as number;
       const y = rows[o + 1] as number;
       const reach = rows[o + 2] as number;
-      const strength = (rows[o + 3] as number) * FLOOR_LIGHT.groundGlow;
+      const strength = (rows[o + 3] as number) * FLOOR_LIGHT.groundGlow * GROUND_SHOWS;
       const glow = ctx.createRadialGradient(x, y, 0, x, y, reach);
       for (const [at, share] of GROUND_FALLOFF) {
         glow.addColorStop(
@@ -464,7 +453,7 @@ export class CanvasSceneRenderer {
     }
   }
 
-  /** Bodies sit in a soft contact shadow that darkens the floor and its ink under them. */
+  /** Every body presses the floor and its ink dark round it; where two meet they add up a little here. */
   private paintContactShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
     const rows = frame.floorLights;
     for (let i = 0; i < frame.floorLightCount; i++) {
@@ -475,13 +464,11 @@ export class CanvasSceneRenderer {
       }
       const x = rows[o] as number;
       const y = rows[o + 1] as number;
+      const depth = rows[o + 8] as number;
       const shadow = ctx.createRadialGradient(x, y, 0, x, y, radius);
       for (const [at, share] of GROUND_FALLOFF) {
         // (1 - d²/R²)² is the square root of the ground falloff.
-        shadow.addColorStop(
-          at,
-          `rgba(0,0,0,${(FLOOR_LIGHT.shadow * Math.sqrt(share)).toFixed(3)})`
-        );
+        shadow.addColorStop(at, `rgba(0,0,0,${(depth * Math.sqrt(share)).toFixed(3)})`);
       }
       ctx.fillStyle = shadow;
       ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
@@ -513,8 +500,13 @@ export class CanvasSceneRenderer {
       for (const segment of segments) {
         const x = (segment.ax + segment.bx) / 2;
         const y = (segment.ay + segment.by) / 2;
+        let crowd = 1;
         if (frame.floor) {
           reliefNormal(reliefAt(frame.floor, x, y, segmentRelief), segmentNormal);
+          crowd = keptInk(layer.index, levelSpacing(segmentRelief) / widthScale);
+          if (crowd < 0.02) {
+            continue;
+          }
         } else {
           segmentNormal[0] = 0;
           segmentNormal[1] = 0;
@@ -531,7 +523,7 @@ export class CanvasSceneRenderer {
           }
           lightInk.alpha = Math.min(1, lightInk.alpha * (1 + FLOOR_SURGE.inkGain * swell));
         }
-        lightInk.alpha *= kept;
+        lightInk.alpha *= kept * crowd;
         const [r, g, b] = lightInk.color;
         const { ax, ay, bx, by } = segment;
         lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
@@ -577,7 +569,7 @@ export class CanvasSceneRenderer {
         const own = focus.color[c] as number;
         railColor[c] = own + ((CONTOUR_LOCK_LOOK.block.color[c] as number) - own) * danger;
       }
-      lockedInk(ink, lock, railColor, lit);
+      lockedInk(ink, lock, railColor, danger, lit);
       const [r, g, b] = lit.color;
       const glowGain = 1 + (CONTOUR_LOCK_LOOK.glowGain - 1) * Math.min(1, lock);
       ctx.beginPath();
@@ -587,7 +579,7 @@ export class CanvasSceneRenderer {
       }
       const glow = (lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.9) / LOCK_GLOW_RINGS;
       // As in the GL shader, the halo keeps the rail's color however white its core burns.
-      const held = Math.min(1, lock);
+      const held = Math.max(danger, Math.min(1, lock));
       ctx.strokeStyle = colorStyle(
         r + ((railColor[0] as number) - r) * held,
         g + ((railColor[1] as number) - g) * held,
@@ -939,11 +931,19 @@ export class CanvasSceneRenderer {
           y += sway;
         }
       }
+      const kind = d[o + 12] as number;
+      const seed = d[o + 15] as number;
+      const swerve = kind === PARTICLE_KIND.cinder ? cinderSwerve(seed, progress) : 0;
+      if (swerve !== 0) {
+        const fx = x - (d[o] as number);
+        const fy = y - (d[o + 1] as number);
+        x = (d[o] as number) + Math.cos(swerve) * fx - Math.sin(swerve) * fy;
+        y = (d[o + 1] as number) + Math.cos(swerve) * fy + Math.sin(swerve) * fx;
+      }
       const size = Math.max(
         pixel,
         particleSizeAt(d[o + 6] as number, d[o + 7] as number, progress)
       );
-      const kind = d[o + 12] as number;
       const r = d[o + 8] as number;
       const g = d[o + 9] as number;
       const b = d[o + 10] as number;
@@ -954,9 +954,13 @@ export class CanvasSceneRenderer {
         paintPuff(ctx, x, y, size, pixel, [r, g, b, a * fade * Math.min(1, progress / 0.12) * 0.8]);
         continue;
       }
+      if (kind === PARTICLE_KIND.fireball) {
+        this.paintBlast(ctx, x, y, size, seed, progress, [r, g, b]);
+        continue;
+      }
       if (layer === 'dust') {
         const picture = this.puffPicture(
-          Math.floor((((d[o + 15] as number) * 13) % 1) * PUFF_ACROSS * PUFF_DOWN),
+          Math.floor(((seed * 13) % 1) * PUFF_ACROSS * PUFF_DOWN),
           Math.min(PUFF_STAGES - 1, Math.floor(progress * PUFF_STAGES)),
           kind === PARTICLE_KIND.blaze ? 1 : 0,
           [r, g, b]
@@ -990,8 +994,24 @@ export class CanvasSceneRenderer {
         ctx.lineTo(x - sx, y - sy);
         ctx.lineTo(x + sx - px, y + sy - py);
         ctx.fill();
+      } else if (kind === PARTICLE_KIND.cinder) {
+        const reach = Math.exp(-drag * age) * SPARK_STRETCH * cinderStreak(seed);
+        const cos = Math.cos(2 * swerve) * reach;
+        const sin = Math.sin(2 * swerve) * reach;
+        const heat = cinderHeat(progress);
+        ctx.lineWidth = size;
+        ctx.strokeStyle = colorStyle(
+          r + (1.5 - r) * heat,
+          g + (1.42 - g) * heat,
+          b + (1.25 - b) * heat,
+          a * fade
+        );
+        ctx.beginPath();
+        ctx.moveTo(x - vx * cos + vy * sin, y - vy * cos - vx * sin);
+        ctx.lineTo(x + vx * cos - vy * sin, y + vy * cos + vx * sin);
+        ctx.stroke();
       } else if (kind === PARTICLE_KIND.glint) {
-        const wink = glintWink(d[o + 15] as number, progress) * (1 - progress ** 2) * a;
+        const wink = glintWink(seed, progress) * (1 - progress ** 2) * a;
         ctx.lineWidth = Math.max(pixel, size * 0.12);
         ctx.strokeStyle = colorStyle(r, g, b, wink);
         ctx.beginPath();
@@ -1012,6 +1032,56 @@ export class CanvasSceneRenderer {
       }
     }
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** The film every fireball is played from; until it comes a blast is only its sparks and pieces. */
+  takeFireballs(film: CanvasImageSource): void {
+    this.blastFilm = film;
+  }
+
+  /** A fireball `f` of the way through its life, reaching `size` at most; each frame it needs is painted once. */
+  private paintBlast(
+    ctx: SceneCanvasContext,
+    x: number,
+    y: number,
+    size: number,
+    seed: number,
+    f: number,
+    hue: readonly [number, number, number]
+  ): void {
+    if (!this.blastFilm) {
+      return;
+    }
+    const pose = fireballPose(seed, f);
+    const key = `${pose.key} ${hue.join(' ')}`;
+    let picture = this.blastPictures.get(key);
+    if (!picture) {
+      picture = this.createCanvas();
+      picture.width = FIREBALL_PICTURE;
+      picture.height = FIREBALL_PICTURE;
+      this.blastScratch ??= this.createCanvas();
+      this.blastScratch.width = FIREBALL_PICTURE;
+      this.blastScratch.height = FIREBALL_PICTURE;
+      const scratch = this.blastScratch.getContext('2d', { willReadFrequently: true });
+      const paint = picture.getContext('2d');
+      if (!scratch || !paint) {
+        return;
+      }
+      const image = paint.createImageData(FIREBALL_PICTURE, FIREBALL_PICTURE);
+      paintFireball(this.blastFilm, image.data, scratch, pose, [...hue]);
+      paint.putImageData(image, 0, 0);
+      if (this.blastPictures.size >= BLAST_PICTURES_KEPT) {
+        this.blastPictures.clear();
+      }
+      this.blastPictures.set(key, picture);
+    }
+    const reach = size * pose.reach;
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.translate(x, y);
+    ctx.rotate(pose.turn);
+    ctx.drawImage(picture, -reach, -reach, reach * 2, reach * 2);
+    ctx.restore();
   }
 
   /** One puff at one stage of its life, painted once for each color it comes in. */
@@ -1072,6 +1142,8 @@ export class CanvasSceneRenderer {
 /** Steps of each channel of a puff's color, and how many painted puffs are kept (16 KB each). */
 const PUFF_HUES = 12;
 const PUFF_PICTURES_KEPT = 512;
+/** How many painted frames of fireballs are kept (50 KB each): a few blasts' worth. */
+const BLAST_PICTURES_KEPT = 160;
 
 /** Puffs under this radius in device pixels are plain dots: too small to show a soft edge. */
 const SOFT_PUFF_PIXELS = 4;

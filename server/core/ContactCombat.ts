@@ -20,8 +20,9 @@ import {
   restingRock,
 } from '../../shared/physics/rockStep';
 import {
-  contactEndsRide,
+  contactStrikes,
   hullRams,
+  hullShoulders,
   IMPULSE_ONLY,
   resolvePoseContact,
   rockIsAnchored,
@@ -75,6 +76,8 @@ interface PendingRam {
   asteroidId: string;
   damage: number;
   breaks: boolean;
+  /** A rail rider knocked the rock off its line and rides on (`hullShoulders`). */
+  shouldered: boolean;
 }
 
 /** How much of the speed they close at a blow against `rock` turns round into `hull`'s, at most 2. */
@@ -227,6 +230,10 @@ export class ContactCombat {
    * share of the blow at once, so later poses meet the knocked rock, and the
    * damage and any break wait for the next frame.
    *
+   * A hull whose pose is still on its rail shoulders a light rock aside (`hullShoulders`): the rock
+   * takes its share, and the ride goes on. Any other rock it strikes ends the ride with a kick,
+   * whether or not the pose owns up to it.
+   *
    * A pose within `SHIP_CONTACT.POSE_SKIN` of a rock counts when it names that
    * rock among its bounces: the contact its browser resolved against a rock it
    * predicted a few px off. A pose inside a rock it does not name met one its
@@ -273,7 +280,7 @@ export class ContactCombat {
         }
       }
     );
-    // The hull's velocity before the pose; each rock it meets changes it in turn.
+    // The hull's velocity as it came; each rock it meets changes it in turn.
     const hull = this.poseHull;
     const velocity = { x: incoming.x, y: incoming.y };
     for (const rock of candidates) {
@@ -295,11 +302,14 @@ export class ContactCombat {
       const meeting = this.meet(actor, rock.id, share, true);
       const fresh = !meeting.rammed;
       meeting.rammed = true;
+      const riding = actor.contourLock !== null;
+      const shouldered = riding && hullShoulders(hull, body);
       // A contact the browser missed left no bounce in the pose: the hull's
-      // share, the change this rock made to the velocity the server held
-      // before the pose, reaches it as a kick instead, which ends a rail ride
-      // too (`PlayerMotionReconciliation`).
-      if (fresh && met === 'missed') {
+      // share, the change this rock made to the velocity it came with,
+      // reaches it as a kick instead, which ends a rail ride too
+      // (`PlayerMotionReconciliation`). An honest page ends the ride itself in
+      // the pose that names a rock too heavy to shoulder.
+      if (fresh && !shouldered && (riding || met === 'missed')) {
         this.inputs.motion.kick(actor.id, this.inputs.serverNow(), {
           x: velocity.x - share.x,
           y: velocity.y - share.y,
@@ -323,6 +333,7 @@ export class ContactCombat {
         asteroidId: rock.id,
         damage: hullImpactDamage(contact.deltaA),
         breaks: rockBreaksOnImpact(rock, contact.deltaB),
+        shouldered,
       });
     }
     return fastest;
@@ -427,13 +438,19 @@ export class ContactCombat {
     this.pendingRams = [];
     for (const ram of pending) {
       if (ram.damage > 0) {
-        const result = this.directedHit(ram.shipId, 'asteroid', ram.damage);
+        const result = this.directedHit(ram.shipId, 'asteroid', ram.damage, ram.shouldered);
         if (result) {
           results.push(result);
         }
       }
       if (ram.breaks && !destroyed.has(ram.asteroidId)) {
-        this.breakRock(ram.asteroidId, ram.shipId, breaks, destroyed);
+        this.breakRock(
+          ram.asteroidId,
+          ram.shipId,
+          breaks,
+          destroyed,
+          ram.shouldered ? 'shoulder' : 'collision'
+        );
       }
     }
   }
@@ -487,18 +504,20 @@ export class ContactCombat {
         continue;
       }
       this.inputs.impacts.record(contact, 'ship', 'rock');
-      if (contactEndsRide(contact)) {
+      const riding = ship.contourLock !== null || Boolean(ship.contourTransit);
+      const shouldered = riding && hullShoulders(this.first, this.second);
+      if (contactStrikes(contact) && !shouldered) {
         this.inputs.motion.releaseContourLock(ship.id, now);
       }
       const damage = hullImpactDamage(contact.deltaA);
       if (damage > 0) {
-        const result = this.directedHit(ship.id, 'asteroid', damage);
+        const result = this.directedHit(ship.id, 'asteroid', damage, shouldered);
         if (result) {
           results.push(result);
         }
       }
       if (!destroyed.has(rock.id) && rockBreaksOnImpact(rock, contact.deltaB)) {
-        this.breakRock(rock.id, ship.id, breaks, destroyed);
+        this.breakRock(rock.id, ship.id, breaks, destroyed, shouldered ? 'shoulder' : 'collision');
       }
     }
   }
@@ -598,7 +617,7 @@ export class ContactCombat {
     for (const smash of smashes) {
       for (const asteroidId of [smash.cargoId, smash.otherId]) {
         if (!destroyed.has(asteroidId)) {
-          this.breakRock(asteroidId, smash.scorerId, breaks, destroyed, true);
+          this.breakRock(asteroidId, smash.scorerId, breaks, destroyed, 'collision', true);
         }
       }
     }
@@ -687,17 +706,24 @@ export class ContactCombat {
     scorerId: string,
     breaks: AppliedAsteroidHit[],
     destroyed: Set<string>,
+    cause: 'collision' | 'shoulder',
     smash = false
   ): void {
-    const applied = this.inputs.mining.apply(asteroidId, scorerId, 'collision');
+    const applied = this.inputs.mining.apply(asteroidId, scorerId, cause);
     if (applied.applied && applied.outcome === 'destroyed') {
       destroyed.add(asteroidId);
       breaks.push(smash ? { ...applied, smash: true } : applied);
     }
   }
 
-  public directedHit(targetId: string, attackerId: string, damage: number): CombatBroadcast | null {
-    const outcome = this.inputs.damage.apply(targetId, attackerId, damage);
+  /** Harm to one hull. It ends a rail ride, unless its pilot `ridesOn` past the rock that did it. */
+  public directedHit(
+    targetId: string,
+    attackerId: string,
+    damage: number,
+    ridesOn = false
+  ): CombatBroadcast | null {
+    const outcome = this.inputs.damage.apply(targetId, attackerId, damage, ridesOn);
     if (!outcome.applied) {
       return null;
     }

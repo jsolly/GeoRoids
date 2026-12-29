@@ -1,4 +1,4 @@
-import { GAME } from '../../shared/constants/gameplay';
+import { DAMAGE, GAME } from '../../shared/constants/gameplay';
 import { consumeTickAccumulator, GAME_TICK_MS } from '../../shared/gameClock';
 import { isTowCableUtility } from '../../shared/shipUtilities';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
@@ -241,8 +241,8 @@ export class GameController {
       setLaunchHold(true);
       updateMovementLock();
 
-      // Connect before joining the server-owned world.
-      await this.networkManager.connect();
+      // Connect before joining the server-owned world, with everything the first break draws at hand.
+      await Promise.all([this.networkManager.connect(), canvasManager.whenReady()]);
       if (generation !== this.joinGeneration) {
         return undefined;
       }
@@ -341,6 +341,8 @@ export class GameController {
           ...(roid.material ? { material: roid.material } : {}),
           size: roid.r,
           own: event.breakerId === this.networkManager.getLocalPlayerId(),
+          tough: roid.maxHealth > DAMAGE.LASER_HIT,
+          fragment: roid.fragment !== undefined,
           ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
           ...(event.cause === 'smash' ? { smash: true } : {}),
           ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),

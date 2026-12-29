@@ -28,6 +28,10 @@ export const PARTICLE_KIND = {
   blaze: 7,
   /** A sliver that winks as it turns: a small four-pointed star. */
   glint: 8,
+  /** The one body of fire metal and rubble go up in (`fireballs.ts`), under every body. Its size is the farthest it gets. */
+  fireball: 9,
+  /** A spark struck off a rock: white-hot, then its color, swerving as it slows. */
+  cinder: 10,
 } as const;
 export type ParticleKind = (typeof PARTICLE_KIND)[keyof typeof PARTICLE_KIND];
 
@@ -68,7 +72,9 @@ export function particlePositionAt(x0: number, v0: number, drag: number, age: nu
 
 /** Whether particles of `kind` hang over the floor, under every body. */
 export function particleLiesLow(kind: number): boolean {
-  return kind === PARTICLE_KIND.dust || kind === PARTICLE_KIND.blaze;
+  return (
+    kind === PARTICLE_KIND.dust || kind === PARTICLE_KIND.blaze || kind === PARTICLE_KIND.fireball
+  );
 }
 
 /** How brightly a glint shines this far through its life: dark most of the time, then a flash. */
@@ -92,6 +98,32 @@ export function particleCurlAt(curl: number, seed: number, age: number, progress
   return curl * Math.sin(age * CURL_RATE + seed * 6.2831853) * progress;
 }
 
+/**
+ * Sparks off a rock (`cinder`) swerve as the air takes hold of them, each its own way by its seed: the
+ * way flown turns by this many radians in all, and so, twice as far, does the way the streak points.
+ */
+const CINDER_SWERVE = 1.1;
+/** How long a streak is against a plain spark's, from the shortest to the longest. */
+const CINDER_STREAK = [0.45, 1.5] as const;
+
+export function cinderSwerve(seed: number, progress: number): number {
+  return (seed - 0.5) * CINDER_SWERVE * progress;
+}
+export function cinderStreak(seed: number): number {
+  return CINDER_STREAK[0] + (CINDER_STREAK[1] - CINDER_STREAK[0]) * ((seed * 7) % 1) ** 2;
+}
+/** How much of a cinder is still white-hot. */
+export function cinderHeat(progress: number): number {
+  return Math.exp(-4.5 * progress);
+}
+export const CINDER_GLSL = `
+float cinderSwerve(float seed, float progress) {
+  return (seed - 0.5) * ${CINDER_SWERVE.toFixed(4)} * progress;
+}
+float cinderStreak(float seed) {
+  float share = fract(seed * 7.0);
+  return ${CINDER_STREAK[0].toFixed(4)} + ${(CINDER_STREAK[1] - CINDER_STREAK[0]).toFixed(4)} * share * share;
+}`;
 /** How fast that sway carries it sideways, world units per second: the way a curling spark leans. */
 export function particleSwingAt(curl: number, seed: number, age: number, life: number): number {
   const phase = age * CURL_RATE + seed * 6.2831853;

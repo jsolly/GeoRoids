@@ -7,6 +7,14 @@ import { breakDebris, isRockFragment } from '../../shared/physics/fragments';
 import type { AsteroidHitCause, AsteroidHitOutcome } from './AsteroidManager';
 import type { AppliedAsteroidHit, AsteroidMiningInputs } from './types';
 
+/**
+ * Whether a broken rock pays its breaker. A break fragment is debris, and a rock shouldered off a
+ * contour rail is only out of the way: a ride is no way to mine.
+ */
+function breakPays(rock: Parameters<typeof isRockFragment>[0], cause: AsteroidHitCause): boolean {
+  return cause !== 'shoulder' && !isRockFragment(rock);
+}
+
 /** Owns authoritative mining damage and the consequences of an asteroid hit. */
 export class AsteroidMining {
   constructor(private readonly inputs: AsteroidMiningInputs) {}
@@ -23,13 +31,14 @@ export class AsteroidMining {
     miningDamage = this.damageFor(playerId)
   ): AsteroidHitOutcome {
     const result =
-      cause === 'collision'
-        ? this.inputs.rocks.destroyFromCollision(asteroidId)
-        : this.inputs.rocks.registerLaserHit(asteroidId, playerId, miningDamage);
+      cause === 'laser'
+        ? this.inputs.rocks.registerLaserHit(asteroidId, playerId, miningDamage)
+        : this.inputs.rocks.destroyFromCollision(asteroidId);
 
-    // A break fragment is debris: shattering it pays nothing and drops nothing.
     if (result.outcome === 'destroyed' && !isRockFragment(result.destroyed)) {
       this.inputs.deliveries.releaseTowsAttachedTo(asteroidId);
+    }
+    if (result.outcome === 'destroyed' && breakPays(result.destroyed, cause)) {
       if (cause === 'laser' && result.destroyed.contourRider) {
         this.inputs.loot.spawnTap(
           result.destroyed.position,
@@ -107,7 +116,7 @@ export class AsteroidMining {
       asteroidId,
       playerId,
       points:
-        result.outcome === 'destroyed' && !isRockFragment(result.destroyed)
+        result.outcome === 'destroyed' && breakPays(result.destroyed, cause)
           ? pointsForRoidSize(result.destroyed.size)
           : 0,
       newAsteroids: result.newAsteroids,

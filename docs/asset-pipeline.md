@@ -31,8 +31,8 @@ older than its requirements file.
 | --- | --- | --- | --- | --- |
 | Headless Blender (`bpy`) | 5.3.1 on CPython 3.13 | GPL-3.0 (tool only; models made here are ours) | Authoring low-poly models offline | `scripts/models/` build scripts |
 | librosa | 1.1.0 | ISC | Onset detection in captured audio | the judging harness's `onsets.mjs` |
-| scipy, soundfile, numpy | 1.18.1, 0.14.0, 2.5.5 | BSD-3-Clause | Filters, envelopes, true peak and WAV I/O for sound analysis | the same, and ad-hoc analysis |
-| ffmpeg | the system package (6.1 on Ubuntu 24.04) | LGPL-2.1+ / GPL-2.0+ | Clip muxing, spectrograms, filmstrips | the judging harness |
+| scipy, soundfile, numpy | 1.18.1, 0.14.0, 2.5.5 | BSD-3-Clause | Filters, envelopes, true peak and WAV I/O for sound analysis; simulating the fireballs | the same, ad-hoc analysis and `scripts/effects/` |
+| ffmpeg | the system package (6.1 on Ubuntu 24.04) | LGPL-2.1+ / GPL-2.0+ | Clip muxing, spectrograms, filmstrips, packing the fireballs | the judging harness and `scripts/effects/` |
 | ImageMagick | the system package (6.9 on Ubuntu 24.04) | ImageMagick licence | Image crops, montages and comparisons | manual review |
 | WebGL2 shader check | Chromium from the repository's Playwright | BSD-3-Clause / Apache-2.0 | Compiling and linking every program the renderer builds | `npm run check:shaders` (gate and CI's `scenario-tests` lane) |
 
@@ -76,6 +76,12 @@ older than its requirements file.
   each into a file of its own in `src/rendering/hangar/hero/meshes/` (`pack.py`
   owns the layout, `heroMeshes.ts` reads it). A new part also needs its line in
   `loadHeroMeshes.ts`.
+- `scripts/models/play/` models the hulls ships wear in play. It needs numpy and no Blender: run
+  `bash scripts/asset-tools/run.sh blender scripts/models/play/build.py` (about half a minute), which writes every part into
+  `src/rendering/scene/play-hulls.bin` (`playHulls.ts` reads it). A part is a few slabs and
+  bodies from `kit.py`, each with a coat named in `COATS` (`shipBake.ts`), and `sculpt.py` gives it its surface.
+  Keep the file under 400 KB. Judge it at play size with
+  the [blur test](../georoids-art/style-guide.md#crew-hulls), never enlarged.
 - Panels, seams, doors, chips and soot are the shader's work (`heroLight.ts`), so
   they cost no triangles. A piece takes panels with `plated=True`, which stores
   where each corner lies on its plate, and `worn=` (0 to 1) says how far its paint
@@ -84,6 +90,9 @@ older than its requirements file.
   both ships as they are fitted (`shipPartNames`) and lets the rest follow after
   its first picture; the hangar asks for all of them. Keep the folder under 3 MB,
   and look at what a change does to one ship's own files as well.
+- While the ships load, the title shows a still of its own hero shot
+  (`src/rendering/stage/stills/`). After a change to the title's ships, pads or
+  view, take them again with `npm run title:stills` and look at them.
 - The output feeds the renderer's own mesh format, so the WebGL2 renderer and
   the Canvas 2D twin draw the same facets and drawn bounds still match hit
   sizes.
@@ -102,10 +111,26 @@ older than its requirements file.
 - Keep assets small and served same-origin; no CDN. Shipped assets are CC0 or
   made here.
 
+## Simulated fireballs
+
+- `scripts/effects/fireballs.py` simulates the two blasts that broken metal and
+  rubble go up in and films each from straight above. Rebuild them with
+  `bash scripts/asset-tools/run.sh sound scripts/effects/fireballs.py --cells 224`
+  (about 25 minutes on four cores; `--cells 112` drafts in two, and `--shots`
+  keeps the raw frames so they can be packed again without a new simulation).
+  It writes `src/rendering/scene/fireballs/fireballs.webp` and its layout,
+  `fireballs.json`; commit both.
+- The sheet holds data, not color: 32 frames a blast of how open the smoke is to
+  the light, how hot, how deep, and which sides are lit more. Both renderers color
+  it (`src/rendering/scene/fireballs.ts`), turned and mirrored for each break.
+- The sheet stays under 400 KB. A game does not start until it is on the
+  graphics card or has failed to load, so the first break never waits for it.
+
 ## Sound analysis
 
-The sound venv is for judging, not for making sounds: the game's sounds stay
-synthesized by `scripts/sounds/` in TypeScript. The judging harness
+For sound the venv is for judging, not for making: the game's sounds are
+rendered by `scripts/sounds/` in TypeScript, from code and a few recorded drum
+hits ([recorded drums](sounds.md#recorded-drums)). The judging harness
 (`.gauntlet/aaa-2-5d/harness/`, removed when the overhaul lands) logs when each
 sound starts from the page itself (`<clip>.cues.json` beside each clip), and
 its `onsets.mjs` cross-checks a clip with librosa onsets. Use scipy and
@@ -126,4 +151,5 @@ spectrogram.
   facet shading, with unclear licences; Blender scripts give exact low-poly
   control.
 - **Recorded sample packs:** the CC0 pack tested was no better than our
-  synthesized sounds, and the others are unreachable or not CC0.
+  synthesized effects, and the others are unreachable or not CC0. Single drum hits are the
+  exception: a struck skin and a real cymbal beat every synthesized one we tried.

@@ -49,7 +49,7 @@ import { prepareTerrain } from '../physics/terrain/terrainSession';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
 import { crewCallsigns } from '../rendering/crewCallsigns';
 import { warmHud } from '../rendering/hud/hudWarmUp';
-import { hullScale } from '../rendering/scene/shipScene';
+import { drawnHull } from '../rendering/scene/shipScene';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
@@ -140,7 +140,7 @@ function readLaunchArrival(): StageArrival | null {
     scale: view.scale,
     anchorX: view.x / window.innerWidth,
     anchorY: view.y / window.innerHeight,
-    hull: hullScale(ship),
+    hull: drawnHull(ship)?.scale ?? null,
   };
 }
 
@@ -447,11 +447,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       readInPlay: () => isPlayViewOn(),
       readTouchMode: shouldUseTouchControls,
       onActionState: notifyPresentation,
-      onShipLongPress: () => {
-        if (!disposed) {
-          openShipTools(isPlayViewOn());
-        }
-      },
     });
     const openMap = () => {
       if (!disposed && isPlayViewOn()) {
@@ -639,6 +634,11 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       downloadPhoneCollection() {
         return disposed || !phone ? Promise.resolve(null) : phone.download();
       },
+      openShipTools() {
+        if (!disposed) {
+          openShipTools(isPlayViewOn());
+        }
+      },
       closeShipTools() {
         if (!disposed) {
           closeGameOverlay('ship-tools');
@@ -671,9 +671,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
       },
       equipShipTool(id) {
-        // From the tool picker, the hangar, or the phone Tool chip while flying.
         const overlay = getOpenGameOverlay();
-        if (disposed || (overlay !== null && overlay !== 'ship-tools' && overlay !== 'hangar')) {
+        if (disposed || (overlay !== 'ship-tools' && overlay !== 'hangar')) {
           return;
         }
         equipShipTool(id);

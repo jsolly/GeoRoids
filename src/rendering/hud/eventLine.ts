@@ -2,12 +2,22 @@ import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { eventIcon } from './hudIcons';
 import type { HudLayout } from './hudLayout';
 import type { HudEvent } from './hudModel';
-import { drawValue, fitText, HUD_INK, type HudRect, paintPanel, valueFont } from './hudStyle';
+import {
+  backIcon,
+  drawValue,
+  fitText,
+  type Glass,
+  HUD_INK,
+  type HudRect,
+  paintPanel,
+  valueFont,
+  writeOn,
+} from './hudStyle';
 
 const EVENT_INK = HUD_INK.warning;
 const CHIP = {
   desktop: { height: 32, icon: 8, name: 15, clock: 18, pad: 11 },
-  phone: { height: 22, icon: 6, name: 0, clock: 14.5, pad: 7 },
+  phone: { height: 23, icon: 6.5, name: 0, clock: 15.5, pad: 8 },
 } as const;
 const TOAST_PX = { desktop: 16, phone: 13 } as const;
 
@@ -21,14 +31,14 @@ function measured(ctx: CanvasRenderingContext2D, text: string, px: number, weigh
 
 /**
  * Where the world event's chip stands, out of the way of anything falling on the ship: over the
- * radar on a desktop, and on a phone in the build order's own row, or under it while it is open.
+ * radar on a desktop, and on a phone under the pilot panel, whatever its height.
  * Null while there is no event.
  */
 export function eventChipRect(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
   event: HudEvent | undefined,
-  objective: HudRect
+  pilot: HudRect
 ): HudRect | null {
   if (!event) {
     return null;
@@ -39,11 +49,9 @@ export function eventChipRect(
     measured(ctx, event.clock, look.clock, 800) +
     (look.name > 0 ? measured(ctx, event.name, look.name, 700) + 7 : 0);
   const width = Math.ceil(words + look.icon * 2 + look.pad * 2 + 6);
-  const right = slot.x + slot.width;
-  const under = compact && objective.x + objective.width + 5 > right - width;
   return {
-    x: right - width,
-    y: under ? objective.y + objective.height + 5 : slot.y,
+    x: compact ? pilot.x : slot.x + slot.width - width,
+    y: compact ? pilot.y + pilot.height + 5 : slot.y,
     width,
     height: look.height,
   };
@@ -79,7 +87,7 @@ export function drawEventChip(
   rect: HudRect | null,
   slideIn: number,
   now: number,
-  clear: number
+  glass: Glass
 ): void {
   if (!event || !rect) {
     return;
@@ -90,14 +98,18 @@ export function drawEventChip(
   ctx.save();
   ctx.globalAlpha = 1 - (1 - slideIn) ** 3;
   const beat = event.active ? 0.5 + 0.5 * Math.sin(now / 260) : 0;
-  paintPanel(ctx, rect, { rim: EVENT_INK, cut: height * 0.3, clear });
-  eventIcon(ctx, event.icon, x + look.pad + look.icon, cy, look.icon * (1 + 0.1 * beat), EVENT_INK);
-  if (look.name > 0) {
-    const nameX = x + look.pad + look.icon * 2 + 6;
-    drawValue(ctx, event.name, nameX, cy + 0.5, look.name, EVENT_INK, 'left', 700);
-  }
-  const right = x + width - look.pad;
-  drawValue(ctx, event.clock, right, cy + 0.5, look.clock, '#FFF3E0', 'right', 800);
+  paintPanel(ctx, rect, { rim: EVENT_INK, cut: height * 0.3, glass });
+  writeOn(glass, () => {
+    const iconX = x + look.pad + look.icon;
+    backIcon(ctx, iconX, cy, look.icon * 1.35);
+    eventIcon(ctx, event.icon, iconX, cy, look.icon * (1 + 0.1 * beat), EVENT_INK);
+    if (look.name > 0) {
+      const nameX = x + look.pad + look.icon * 2 + 6;
+      drawValue(ctx, event.name, nameX, cy + 0.5, look.name, EVENT_INK, 'left', 700);
+    }
+    const right = x + width - look.pad;
+    drawValue(ctx, event.clock, right, cy + 0.5, look.clock, '#FFF3E0', 'right', 800);
+  });
   if (event.remaining !== null) {
     ctx.fillStyle = EVENT_INK;
     ctx.fillRect(x + 6, y + height - 3, (width - 12) * event.remaining, 2);

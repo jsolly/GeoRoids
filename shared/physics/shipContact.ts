@@ -1,6 +1,7 @@
 import type {
   AsteroidBoost,
   AsteroidPhenomenon,
+  ContourLockState,
   Position,
   ShipKitId,
   Velocity,
@@ -50,6 +51,11 @@ export const SHIP_CONTACT = {
    * over a few ticks instead of throwing the ship.
    */
   HULL_PUSH_PER_TICK: 2,
+  /**
+   * The heaviest rock a rail rider shoulders aside, as a share of its own hull's mass
+   * (`hullShoulders`). A hull that rams one at rest square on still keeps two fifths of its speed.
+   */
+  SHOULDER_MASS_SHARE: 0.75,
 } as const;
 
 /**
@@ -72,12 +78,32 @@ export const FLOWN_HULL_SEPARATION: Separation = {
 export const IMPULSE_ONLY: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
 
 /**
- * Whether a resolved contact ends a rail ride: only one that struck a blow does. A hull whose rail
- * is already carrying it clear of the rock it touches rides on. The browser's own hull contacts,
- * its promise that a Contour Lock will hold, and both of the server's ship-on-rock paths ask this.
+ * Whether a resolved contact struck a blow: a hull that is already being carried clear of the rock
+ * it touches takes none.
  */
-export function contactEndsRide(contact: ContactResult): boolean {
+export function contactStrikes(contact: ContactResult): boolean {
   return contact.impulse > 0;
+}
+
+/**
+ * Whether a hull on a contour rail knocks `rock` off its line and rides on: one clearly lighter than
+ * the hull. Any heavier rock it strikes ends the ride, and so does one fixed in place, however
+ * small. Masses are those of `body.ts`, so a heavier kit or loadout shoulders bigger rocks. The
+ * browser's own hull contacts, its look down the rail (`rideAhead`) and both of the server's
+ * ship-on-rock paths ask this.
+ */
+export function hullShoulders(hull: ContactBody, rock: ContactBody): boolean {
+  return rock.invMass > 0 && hull.invMass <= SHIP_CONTACT.SHOULDER_MASS_SHARE * rock.invMass;
+}
+
+/**
+ * The speed a rail rider flying at `flown` keeps along its rail once the blows it shouldered have
+ * left it at `struck`. The rail holds it to its line, so only the part along the line counts, and a
+ * blow that would have thrown it back stops it.
+ */
+export function shoulderedSpeed(flown: Velocity, struck: Velocity): number {
+  const speed = Math.hypot(flown.x, flown.y);
+  return speed > 0 ? Math.max(0, (struck.x * flown.x + struck.y * flown.y) / speed) : 0;
 }
 
 /**
@@ -95,16 +121,12 @@ type PoseContact = 'none' | 'bounced' | 'missed';
  * forward (`src/network/prediction/rockMotion.ts`), so both arrive at the
  * same knocked rock.
  *
- * `velocity` holds the hull's velocity before the pose on the way in (the
- * velocity the server last accepted) and its velocity after this rock's share
- * of the blow on the way out; `rock` stands where it was on the tick the pose
+ * `velocity` holds the hull's velocity as it met the rock on the way in (`velocityAtRocks`) and its
+ * velocity after this rock's share of the blow on the way out; `rock` stands where it was on the tick the pose
  * was flown for, and takes its share in its velocity and spin. Neither body
  * moves. `ship` is the pilot's kit and mounted modules, which set its mass, and
  * `hull` is scratch.
  *
- * The blow is always resolved from that velocity before the pose, never from
- * the velocity the pose reports: the pose is the pilot's own claim, and the
- * speed this returns widens what the server lets the hull fly next.
  * `bounced` says whether the pose names this rock among those its browser
  * bounced the hull off (`PlayerMovementUpdate.bounced`); such a contact still
  * counts inside `SHIP_CONTACT.POSE_SKIN` of the rock, since the browser
@@ -137,10 +159,24 @@ export function resolvePoseContact(
     // Inside the skin the hull counts as just touching.
     Math.max(radius, distance - rock.radius + 0.01)
   );
-  if (!resolveContact(hull, rock, IMPULSE_ONLY, out) || !contactEndsRide(out)) {
+  if (!resolveContact(hull, rock, IMPULSE_ONLY, out) || !contactStrikes(out)) {
     return 'none';
   }
   return bounced ? 'bounced' : 'missed';
+}
+
+/**
+ * The velocity a flown pose met its rocks with: off a rail the one `before` the pose, since the pose
+ * reports the velocity its bounces left, which is its pilot's own claim and widens what the server
+ * lets the hull fly next. On a rail a blow changes no velocity until the next step, so the pose's own
+ * is the one it flew to the rock with; the server has checked it against the step it covered, and a
+ * hull that rides on is let fly no faster for its blows.
+ */
+export function velocityAtRocks(
+  pose: { velocity: Velocity; contourLock?: ContourLockState | null | undefined },
+  before: Velocity
+): Velocity {
+  return pose.contourLock ? pose.velocity : before;
 }
 
 /** Whether a hull rams rocks at all. Protection lets a hull pass, except on a rail or a bridge. */

@@ -12,7 +12,7 @@ import { hexToRgba } from '../../utils/colorUtils';
 export const HUD_INK = {
   text: PALETTE.HUD,
   muted: PALETTE.HUD_MUTED,
-  label: '#8EA0B8',
+  label: '#A9B8CC',
   danger: PALETTE.DANGER,
   warning: '#FDBA74',
   health: PALETTE.HEALTH,
@@ -122,19 +122,96 @@ function cachedGradient(
 }
 
 /** What a slab's glass keeps of its body while something the pilot must see is behind it. */
-const CLEAR_GLASS = 0.2;
+const CLEAR_GLASS = 0.5;
 
-/** The strength of a slab's body at `clear`, 0 (solid) to 1 (a danger or a goal behind it). */
-export function glassAlpha(clear: number): number {
-  return 1 - (1 - CLEAR_GLASS) * Math.max(0, Math.min(1, clear));
+/** The outline of something behind a pane, traced on the HUD's own canvas in its own color. */
+export interface Silhouette {
+  ink: string;
+  trace: (ctx: CanvasRenderingContext2D) => void;
+}
+
+/** A pane as `seeThrough.ts` finds it: how far it has cleared, 0 (solid) to 1, and for what. */
+export interface Glass {
+  clear: number;
+  behind: readonly Silhouette[];
+}
+
+export const SOLID: Glass = { clear: 0, behind: [] };
+
+/** Draw what is behind a pane over its glass, inside whatever the caller has clipped to. */
+export function drawBehind(ctx: CanvasRenderingContext2D, { clear, behind }: Glass): void {
+  if (clear <= 0) {
+    return;
+  }
+  ctx.save();
+  ctx.globalAlpha *= clear;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (const { ink, trace } of behind) {
+    ctx.beginPath();
+    trace(ctx);
+    ctx.strokeStyle = 'rgba(3, 6, 16, 0.85)';
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** 0..1 how much of its own ground everything written carries: nothing on solid glass. */
+let backing = 0;
+const BACKING_INK = '4, 8, 20';
+
+/**
+ * Write on a pane: on clear glass each word, figure, gauge and icon stands on a dark ground of its
+ * own at full strength, so what passes under the pane never shows through what is written on it.
+ */
+export function writeOn({ clear }: Glass, write: () => void): void {
+  backing = clear;
+  try {
+    write();
+  } finally {
+    backing = 0;
+  }
+}
+
+function backingInk(): string {
+  return `rgba(${BACKING_INK}, ${(0.95 * backing).toFixed(3)})`;
+}
+
+/** The ground of an icon `r` across from its middle. */
+export function backIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  if (backing <= 0) {
+    return;
+  }
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = backingInk();
+  ctx.fill();
+}
+
+/** The ground of a word in the font and alignment already set. */
+function backText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  px: number
+): void {
+  if (backing <= 0) {
+    return;
+  }
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(5, px * 0.42);
+  ctx.strokeStyle = backingInk();
+  ctx.strokeText(text, x, y);
 }
 
 interface PanelOptions {
-  /**
-   * 0..1 how clear the body goes for a danger or a goal behind it (`seeThrough.ts`). Its edges and
-   * everything written on it stay.
-   */
-  clear?: number;
+  /** How clear the body goes, and what it clears for. Its edges and what is written on it stay. */
+  glass?: Glass;
   /** Identity color of the lower-right rim. */
   rim: string;
   cut?: number;
@@ -155,20 +232,20 @@ const GLINT_SHARE = 0.32;
 
 /**
  * Paints one lit HUD slab: drop shadow, a body lit from the upper left, a bright bevel on the lit
- * edges, and a rim on the shaded edges. It is solid until a danger or a goal passes behind it; a
- * crewmate behind one is marked at its edge (`edgeMarkers.ts`).
+ * edges, and a rim on the shaded edges. It is solid until a danger, a goal or a crewmate passes
+ * behind it; then its body goes to half strength and shows the outline of what is there.
  */
 export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options: PanelOptions) {
   const { x, y, width: w, height: h } = rect;
   const cut = options.cut ?? Math.min(12, h * 0.28);
-  const { flipped = false } = options;
+  const { flipped = false, glass = SOLID } = options;
   const near = flipped ? 0 : cut;
   const far = flipped ? cut : 0;
 
   ctx.save();
   // A slab sliding in or out fades as one piece.
   const presence = ctx.globalAlpha;
-  ctx.globalAlpha = presence * glassAlpha(options.clear ?? 0);
+  ctx.globalAlpha = presence * (1 - (1 - CLEAR_GLASS) * glass.clear);
   // Short shadow down and right, away from the key light.
   chamferPath(ctx, x + 3, y + 4, w, h, cut, flipped);
   ctx.fillStyle = 'rgba(0, 0, 6, 0.42)';
@@ -208,6 +285,7 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
     ctx.fillStyle = gradient;
     ctx.fillRect(x, y, w, h);
   }
+  drawBehind(ctx, glass);
   ctx.restore();
 
   ctx.lineJoin = 'round';
@@ -324,8 +402,8 @@ interface BarOptions {
   /** For a share just won rather than lost: whole cells in this color. */
   trailInk?: string;
   /**
-   * The share a blow on its way would take off the end of the fill, blinking between dim and bright
-   * red by `phase` (0..1): never so dim that it reads as hull already lost.
+   * The share a blow on its way would take off the end of the fill: still there, so its cells stay
+   * and are only hatched in red, pulsing by `phase` (0..1). A solid red cell is one already lost.
    */
   bite?: { share: number; phase: number } | null;
   /** 0..1 white flash over the filled cells. */
@@ -357,6 +435,10 @@ export function segmentedBar(
   const pulse = options.pulse ?? 0;
   const flash = options.flash ?? 0;
   ctx.save();
+  if (backing > 0) {
+    ctx.fillStyle = backingInk();
+    ctx.fillRect(x - 2.5, y - 2.5, w + 5, h + 5);
+  }
   const presence = ctx.globalAlpha;
   for (let index = 0; index < segments; index++) {
     const cx = x + index * (cell + gap);
@@ -395,13 +477,41 @@ export function segmentedBar(
       if (from < amount) {
         const x0 = cx + cell * from;
         const w0 = cell * (amount - from);
-        ctx.fillStyle = '#12030A';
-        ctx.fillRect(x0, y, w0, h);
-        ctx.fillStyle = hexToRgba(HUD_INK.danger, 0.55 + 0.45 * bite.phase);
-        ctx.fillRect(x0, y, w0, h);
+        hatch(ctx, x0, y, w0, h, 0.6 + 0.4 * bite.phase);
       }
     }
   }
+  ctx.restore();
+}
+
+/** Red slashes over what is only at risk, dimming it without hiding it. */
+function hatch(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  strength: number
+): void {
+  const stripe = Math.max(2.4, h * 0.26);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(18, 3, 10, 0.5)';
+  ctx.fillRect(x, y, w, h);
+  ctx.beginPath();
+  // Laid out from the screen's own corner, so the slashes run on unbroken from cell to cell.
+  const first = Math.floor((x - h - y) / (stripe * 2)) * stripe * 2 + y;
+  for (let foot = first; foot < x + w + h; foot += stripe * 2) {
+    ctx.moveTo(foot, y + h);
+    ctx.lineTo(foot + stripe, y + h);
+    ctx.lineTo(foot + stripe + h, y);
+    ctx.lineTo(foot + h, y);
+    ctx.closePath();
+  }
+  ctx.fillStyle = hexToRgba(HUD_INK.danger, strength);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -445,16 +555,17 @@ export function drawLabel(
   const caps = text.toUpperCase();
   ctx.font = labelFont(px);
   setTracking(ctx, 0.14);
-  ctx.fillStyle = ink;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
+  backText(ctx, caps, x, y, px);
+  ctx.fillStyle = ink;
   ctx.fillText(caps, x, y);
   const width = ctx.measureText(caps).width;
   setTracking(ctx, 0);
   return width;
 }
 
-/** A value on a panel: the slab behind it keeps it legible, so it paints once. */
+/** A value on a panel: the slab behind it keeps it legible, or its own ground on clear glass. */
 export function drawValue(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -468,6 +579,7 @@ export function drawValue(
   ctx.font = valueFont(px, weight);
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
+  backText(ctx, text, x, y, px);
   ctx.fillStyle = ink;
   ctx.fillText(text, x, y);
   return ctx.measureText(text).width;
@@ -609,6 +721,12 @@ export function chevron(
   ctx.lineTo(...point(-0.3, 0));
   ctx.lineTo(...point(-0.7, -0.75));
   ctx.closePath();
+  if (backing > 0) {
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = backingInk();
+    ctx.stroke();
+  }
   ctx.fillStyle = ink;
   ctx.fill();
 }

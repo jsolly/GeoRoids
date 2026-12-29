@@ -26,6 +26,9 @@ const QUARTER_SECOND = 15;
  */
 const SEEN_WITHIN_FRAMES = 60;
 
+/** The wait for a new ship and its spawn shield take under four seconds; five are ample. */
+const BACK_WITHIN_FRAMES = 300;
+
 /** A second and a half of braking: a pilot holding the brake from cruise is at rest by then. */
 const BRAKE_TO_REST_FRAMES = 90;
 
@@ -39,6 +42,10 @@ const CREWMATE =
 /** How the HUD words a downed crewmate: a rescue call in place of the hull, still with the way there. */
 const DOWNED_CREWMATE =
   /^(?<name>.+?), (?<color>[a-z ]+), needs rescue, (?<amount>[\d.]+) (?<unit>m|km) (?<compass>[a-z-]+)$/u;
+
+/** How the HUD words a crewmate whose ship was just destroyed: the way to where it fell, and the wait. */
+const LOST_CREWMATE =
+  /^(?<name>.+?), (?<color>[a-z ]+), destroyed (?<amount>[\d.]+) (?<unit>m|km) (?<compass>[a-z-]+), back in (?<seconds>\d)s$/u;
 
 test('A pilot can see another pilot in the universe and watch them steer right, and only while they hold the key', async ({
   game,
@@ -226,6 +233,82 @@ test('A pilot can read from the HUD that a downed crewmate needs rescue, how far
     const rounding = shown?.['unit'] === 'km' ? 50 : 5;
     expect(Math.abs(metres - truth.range)).toBeLessThanOrEqual(rounding + 1);
     expect(truth.compass).toContain(shown?.['compass']);
+
+    partner.wire.assertHealthy();
+    expect(await observer.seen.decodeFailures()).toEqual([]);
+    expect(observer.errors).toEqual([]);
+  } finally {
+    await partner.wire.close();
+    await observer.context.close();
+  }
+});
+
+test('A downed pilot reads one distance to the crewmate who could save them, on the rescue panel and in the roster', async ({
+  crewGame: game,
+  browser,
+}) => {
+  const observer = await openGame(browser, game, 'desktop', 23);
+  const frames = new Frames([observer.page], game);
+  const partner = await crewmateOverWire(game, 'Lyra');
+  try {
+    await frames.act(() => joinAs(observer.page, 'Observer'));
+    const self = await observer.seen.pilotId();
+    game.place(self, { x: 1500, y: 300 });
+    game.place(partner.id, { x: 1500, y: 570 });
+    game.wreck(self);
+    const panel = observer.page.getByRole('region', { name: 'Hull down' });
+    await frames.until(() => panel.isVisible(), 'the rescue panel opens', SEEN_WITHIN_FRAMES);
+    await frames.play(SEEN_WITHIN_FRAMES);
+
+    const row = CREWMATE.exec((await crewReadout(observer.page))[0] ?? '')?.groups;
+    expect(row).toMatchObject({ name: 'Lyra', amount: '270', unit: 'm' });
+    expect(await panel.getByText('270 m', { exact: true }).isVisible()).toBe(true);
+
+    partner.wire.assertHealthy();
+    expect(observer.errors).toEqual([]);
+  } finally {
+    await partner.wire.close();
+    await observer.context.close();
+  }
+});
+
+test('A pilot can read from the HUD that a crewmate was just destroyed, where they fell and when they are back, though their new ship already stands elsewhere', async ({
+  game,
+  browser,
+}) => {
+  const observer = await openGame(browser, game, 'desktop', 22);
+  const frames = new Frames([observer.page], game);
+  const partner = await crewmateOverWire(game, 'Lyra');
+  const row = async () => (await crewReadout(observer.page))[0] ?? '';
+  try {
+    await frames.act(() => joinAs(observer.page, 'Observer'));
+    const self = await observer.seen.pilotId();
+    // The observer holds still, so the way to the place holds still too.
+    await frames.act(() => observer.page.keyboard.down('KeyS'));
+    game.place(self, { x: 1500, y: 300 });
+    game.place(partner.id, { x: 1500, y: 700 });
+    await frames.until(
+      async () => (await row()).includes('400 m south'),
+      "the observer's HUD shows the partner to the south",
+      SEEN_WITHIN_FRAMES
+    );
+
+    game.wreck(partner.id);
+    await frames.until(
+      async () => LOST_CREWMATE.test(await row()),
+      "the observer's HUD says the partner was destroyed",
+      SEEN_WITHIN_FRAMES
+    );
+    const lost = LOST_CREWMATE.exec(await row())?.groups;
+    expect(lost).toMatchObject({ name: 'Lyra', amount: '400', unit: 'm', compass: 'south' });
+    expect(Number(lost?.['seconds'])).toBeLessThanOrEqual(4);
+
+    await frames.until(
+      async () => CREWMATE.test(await row()),
+      "the observer's HUD has the partner back with a whole hull",
+      BACK_WITHIN_FRAMES
+    );
+    expect(CREWMATE.exec(await row())?.groups).toMatchObject({ name: 'Lyra', hull: '100' });
 
     partner.wire.assertHealthy();
     expect(await observer.seen.decodeFailures()).toEqual([]);

@@ -374,3 +374,32 @@ test('A Hauler at Town Square is offered the way in, not while a rock is on thei
     await context.close();
   }
 });
+
+test('A Hauler on a phone with a rock on the cable reads Release on the tool pad, and one tap there lets the rock go', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, seen, errors } = await openGame(browser, game, 'phone', 38);
+  const frames = new Frames([page], game);
+  const pad = page.locator('#equipment-chip');
+  const says = (word: string) => pad.getByText(word, { exact: true }).isVisible();
+  try {
+    await frames.act(() => joinAs(page, 'Ada', 'hauler'));
+    const id = await seen.pilotId();
+    await frames.act(() => page.keyboard.down('KeyS'));
+    game.place(id, BERTH);
+    game.leaveBouldersAt(IN_REACH);
+    await frames.play(CAUGHT_FRAMES);
+    expect(await says('Tow')).toBe(true);
+
+    await frames.act(() => page.keyboard.press('KeyE'));
+    await frames.until(() => says('Release'), 'the pad offers to let the rock go', CAUGHT_FRAMES);
+    expect(await pad.getAttribute('aria-label')).toBe('Release rock');
+
+    await frames.act(() => pad.tap());
+    await frames.until(() => says('Tow'), 'the rock is off the cable', PAID_FRAMES);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

@@ -6,7 +6,7 @@ import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { PALETTE } from '../../constants';
 import type { Roid } from '../../entities/roid/Roid';
 import { hexToRgba } from '../../utils/colorUtils';
-import { drawGemMark, MAP_KEYLINE } from './mapGlyphs';
+import { drawGemMark } from './mapGlyphs';
 
 /** How many deposits wear a gem at once; a running Mineral Scan reveals a few more. */
 const GEMS = { desktop: 6, phone: 3, scanDesktop: 9, scanPhone: 5 } as const;
@@ -21,16 +21,31 @@ const GROW_MS = 220;
 /** Surge rocks and probed deposits call the crew together, so they always take a gem first. */
 const SUMMONS_SCORE = 1e6;
 
-/** A dot grows with its rock, between a fragment's and a colossal rock's. */
-const DOT = { least: 2, perUnit: 0.034, most: 5.6 } as const;
+/** A dot grows with its rock, between a fragment's and a colossal rock's; never past half a crew arrow. */
+const DOT = {
+  desktop: { least: 1.6, perUnit: 0.026, most: 4.2 },
+  phone: { least: 1.3, perUnit: 0.02, most: 3.2 },
+} as const;
+/** Dots with less than this between them run together into one patch. */
+const TOUCHING_PX = 0.8;
 /** The minerals' inks a shade deeper: a few pixels of the pale ones all read as white. */
-const DOT_INK: Record<AsteroidMaterial, string> = {
+const WANTED_INK: Record<AsteroidMaterial, string> = {
   ice: '#67E8F9',
   metal: '#FACC15',
   rubble: '#FB923C',
   crystal: '#C084FC',
 };
-const BARE_INK = '#A9B8CF';
+/**
+ * The same inks at two fifths of their strength over the dial's glass, mixed beforehand, so dots
+ * that overlap are one flat shape and never brighter where they meet.
+ */
+const QUIET_INK: Record<AsteroidMaterial | 'bare', string> = {
+  ice: '#2F6377',
+  metal: '#6A5F2C',
+  rubble: '#6A4A35',
+  crystal: '#53477F',
+  bare: '#4A5A72',
+};
 
 export interface RadarMarkArea {
   x: number;
@@ -59,6 +74,8 @@ interface RockView {
   screen: RadarBounds;
   /** Rocks that already stand on the dial as a red triangle. */
   called: ReadonlySet<string>;
+  /** The ore the crew's goal asks for: the only plain dots in full color. */
+  wanted: AsteroidMaterial | null;
 }
 
 interface Gem {
@@ -75,6 +92,10 @@ interface Dot {
   r: number;
 }
 
+interface RockDot extends Dot {
+  kind: AsteroidMaterial | 'bare';
+}
+
 /** What the dial last painted: every rock on it, and how many of those are on the screen. */
 interface RadarCount {
   rocks: number;
@@ -82,20 +103,20 @@ interface RadarCount {
 }
 
 /**
- * The radar's rocks. Every rock in range, and every rock on screen whether in range or not, is one
- * crisp dot in its mineral's color, sized by the rock. The few known deposits most worth flying to
- * wear a gem in place of their dot. A rock near a first-tier mark steps aside to its rim, so nothing
+ * The radar's rocks, the quietest thing on it. Every rock in range, and every rock on screen whether
+ * in range or not, is a small flat dot in its mineral's color at two fifths of its strength, sized by
+ * the rock; dots that touch run together into one patch in the color most of it has. Full color is
+ * kept for the ore the crew's goal asks for, and for the few scanned deposits most worth flying to,
+ * which wear a gem. A rock near a first-tier mark steps aside to the rim of its clearing, so nothing
  * on screen is ever missing from the dial.
  */
 export class RadarRocks {
   private readonly gems = new Map<string, Gem>();
-  private readonly dots = new Map<string, Dot[]>();
   private chosenAt = Number.NEGATIVE_INFINITY;
   private drawnAt = 0;
 
   reset(): void {
     this.gems.clear();
-    this.dots.clear();
     this.chosenAt = Number.NEGATIVE_INFINITY;
   }
 
@@ -119,9 +140,9 @@ export class RadarRocks {
         this.gems.delete(id);
       }
     }
-    for (const dots of this.dots.values()) {
-      dots.length = 0;
-    }
+    const quiet: RockDot[] = [];
+    const wanted: RockDot[] = [];
+    const size = DOT[view.compact ? 'phone' : 'desktop'];
     const count: RadarCount = { rocks: 0, onScreen: 0 };
     const cut: Array<Dot & { material: AsteroidMaterial }> = [];
     for (const roid of roids) {
@@ -140,7 +161,7 @@ export class RadarRocks {
         continue;
       }
       const gem = this.gems.get(roid.id);
-      const dot = Math.min(DOT.most, DOT.least + roid.r * DOT.perUnit);
+      const dot = Math.min(size.most, size.least + roid.r * size.perUnit);
       const r = gem ? dot + (gemSize(gem.worth, view.compact) - dot) * gem.grown : dot;
       const at = placeRock(dx * view.scale, dy * view.scale, r, view, reserved);
       this.drawSummons(ctx, roid, at);
@@ -148,15 +169,15 @@ export class RadarRocks {
         cut.push({ ...at, material: gem.material });
         continue;
       }
-      const ink = roid.material ? DOT_INK[roid.material] : BARE_INK;
-      const group = this.dots.get(ink);
-      if (group) {
-        group.push(at);
-      } else {
-        this.dots.set(ink, [at]);
-      }
+      const kind = roid.material ?? 'bare';
+      (kind === view.wanted ? wanted : quiet).push({ ...at, kind });
     }
-    this.drawDots(ctx);
+    for (const patch of patches(quiet)) {
+      fillPatch(ctx, patch, QUIET_INK[mostly(patch)]);
+    }
+    if (view.wanted !== null) {
+      fillDiscs(ctx, wanted, WANTED_INK[view.wanted]);
+    }
     for (const { x, y, r, material } of cut) {
       drawGemMark(ctx, x, y, r, material);
     }
@@ -173,20 +194,6 @@ export class RadarRocks {
       const phase = (age % SURVEY_PROBE.PULSE_MS) / SURVEY_PROBE.PULSE_MS;
       drawRing(ctx, x, y, r + 2 + phase * 5, hexToRgba(PALETTE.LOCAL, 1 - phase));
     }
-  }
-
-  /** The dots in one pass: a shared dark keyline, a fill per mineral, and a lit upper-left glint. */
-  private drawDots(ctx: CanvasRenderingContext2D): void {
-    const all = [...this.dots.values()].flat();
-    fillDiscs(ctx, all, MAP_KEYLINE, (dot) => ({ ...dot, r: dot.r + 1.1 }));
-    for (const [ink, dots] of this.dots) {
-      fillDiscs(ctx, dots, ink, (dot) => dot);
-    }
-    fillDiscs(ctx, all, 'rgba(255, 255, 255, 0.5)', ({ x, y, r }) => ({
-      x: x - r * 0.3,
-      y: y - r * 0.34,
-      r: r * 0.36,
-    }));
   }
 
   private choose(roids: readonly Roid[], view: RockView): void {
@@ -296,18 +303,66 @@ function gemSize(worth: number, compact: boolean): number {
   return Math.min(compact ? 7 : 8.4, Math.max(compact ? 5.2 : 5.4, size));
 }
 
-function fillDiscs(
-  ctx: CanvasRenderingContext2D,
-  dots: readonly Dot[],
-  ink: string,
-  shape: (dot: Dot) => Dot
-): void {
+/** The dots in groups that touch: a crowd of rocks is one place on the dial, not a heap of beads. */
+function patches(dots: readonly RockDot[]): RockDot[][] {
+  const left = new Set(dots);
+  const found: RockDot[][] = [];
+  for (const seed of dots) {
+    if (!left.delete(seed)) {
+      continue;
+    }
+    const patch = [seed];
+    // It grows while it is walked, until no dot left over touches any in it.
+    for (const dot of patch) {
+      for (const other of left) {
+        if (touching(dot, other)) {
+          left.delete(other);
+          patch.push(other);
+        }
+      }
+    }
+    found.push(patch);
+  }
+  return found;
+}
+
+function touching(a: Dot, b: Dot): boolean {
+  return Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r + TOUCHING_PX;
+}
+
+/** What most of a patch is made of, by the ground each mineral covers. */
+function mostly(patch: readonly RockDot[]): RockDot['kind'] {
+  const ground = new Map<RockDot['kind'], number>();
+  for (const { kind, r } of patch) {
+    ground.set(kind, (ground.get(kind) ?? 0) + r * r);
+  }
+  return [...ground].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? 'bare';
+}
+
+/** One flat shape: the discs, and a bridge as wide as the smaller one between each two that touch. */
+function fillPatch(ctx: CanvasRenderingContext2D, patch: readonly RockDot[], ink: string): void {
+  fillDiscs(ctx, patch, ink);
+  ctx.strokeStyle = ink;
+  ctx.lineCap = 'butt';
+  for (const [index, a] of patch.entries()) {
+    for (const b of patch.slice(index + 1)) {
+      if (touching(a, b)) {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineWidth = Math.min(a.r, b.r) * 1.7;
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+function fillDiscs(ctx: CanvasRenderingContext2D, dots: readonly Dot[], ink: string): void {
   if (dots.length === 0) {
     return;
   }
   ctx.beginPath();
-  for (const dot of dots) {
-    const { x, y, r } = shape(dot);
+  for (const { x, y, r } of dots) {
     ctx.moveTo(x + r, y);
     ctx.arc(x, y, r, 0, Math.PI * 2);
   }

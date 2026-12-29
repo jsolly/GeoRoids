@@ -153,6 +153,8 @@ export class RockTarget {
     panels: readonly HudRect[],
     /** The top of the playfield under the HUD's top panels. */
     top: number,
+    /** Your own ship, whose shots come in along the line between the two. */
+    gun: { x: number; y: number },
     compact: boolean,
     now: number
   ): void {
@@ -206,7 +208,7 @@ export class RockTarget {
 
     ctx.restore();
     if (!breaking) {
-      this.readout(ctx, labels, { half, top, alpha, kick, age, ink, compact });
+      this.readout(ctx, labels, { half, top, gun, alpha, kick, age, ink, compact });
     }
   }
 
@@ -217,6 +219,7 @@ export class RockTarget {
     look: {
       half: number;
       top: number;
+      gun: { x: number; y: number };
       alpha: number;
       kick: number;
       age: number;
@@ -224,7 +227,7 @@ export class RockTarget {
       compact: boolean;
     }
   ): void {
-    const { half, alpha, kick, ink, compact } = look;
+    const { half, gun, alpha, kick, ink, compact } = look;
     const { x, y } = screen;
     const barH = compact ? 6 : 7;
     const px = compact ? 13.5 : 14;
@@ -235,6 +238,20 @@ export class RockTarget {
     const height = barH + 6 + px + 3;
     const above = { x, y: y - half - 6 - height / 2 };
     const below = { x, y: y + half + 6 + height / 2 };
+    // From higher up the screen the shots come in over the rock: the words lean off their line.
+    const out = half * 0.6 + width / 2;
+    const lean = (side: number) => ({ x: x + side * out, y: above.y });
+    const away = gun.x > x ? -1 : 1;
+    const shotOver = gun.y < above.y && Math.abs(gun.x - x) < Math.abs(gun.y - y);
+    const over = shotOver ? [lean(away), lean(-away)] : [above, lean(away), lean(-away)];
+    const beside = [away, -away].map((side) => ({ x: x + side * (half + 8 + width / 2), y }));
+    // Above the rock, unless the top panels would sit over it. A thumb and its stick come from below
+    // on a phone, so the words never go there.
+    const spots = compact
+      ? [...over, ...beside]
+      : above.y - height / 2 > look.top
+        ? [above, below]
+        : [below, above];
     const drained = look.age < TRAIL_MS ? 0 : Math.min(1, (look.age - TRAIL_MS) / 260);
     const trail = this.left + (this.trail - this.left) * (1 - drained);
     const { left } = this;
@@ -243,8 +260,7 @@ export class RockTarget {
       rank: LABEL_RANK.rockReadout,
       width: width + 6,
       height,
-      // Above the rock, unless the top panels would sit over it.
-      spots: above.y - height / 2 > look.top ? [above, below] : [below, above],
+      spots,
       paint: (target, cx, cy) => {
         target.globalAlpha *= alpha;
         const line = cy - height / 2 + px / 2 + 1;

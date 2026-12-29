@@ -2668,8 +2668,10 @@ function engineLoop(heavy: boolean): Stereo {
 }
 
 /**
- * The Hauler's weight, under its engine while it pushes: big pistons at 45-90 Hz, seven strokes a
- * second, each with a knock at 200-500 Hz that a phone can play and a loose plate rattling after it.
+ * The Hauler's weight, under its engine while it pushes: big pistons, seven strokes a second, each
+ * a thump falling from 160 to 85 Hz, a knock at 200-500 Hz that a phone can play and a loose plate rattling
+ * after it. It plays for as long as the ship flies, so it stays out of the sub: held at 45 Hz it was
+ * 40% of all the sound in a cruise, and the score's kick and every impact had to be heard over it.
  */
 function engineHeftLoop(): Stereo {
   const seconds = 2;
@@ -2682,11 +2684,12 @@ function engineHeftLoop(): Stereo {
   };
   // Every other stroke is the heavier one, over fourteen strokes: a gait, not a buzz.
   const gait = (t: number) => (Math.floor(t * 7) % 2 === 0 ? 1 : 0.7);
+  const pistonHz = (t: number) => 85 + 75 * Math.exp(-((t * 7) % 1) * 7);
   const piston = sum(render, [
-    [oscillator(render, 45, 'sine', 0), 0.8],
-    [oscillator(render, 90, 'saw', 0.1), 0.35],
+    [oscillator(render, pistonHz, 'sine', 0), 0.8],
+    [oscillator(render, pistonHz, 'saw', 0.1), 0.3],
   ]);
-  filter(piston, 'lowpass', 190, 0.8);
+  filter(piston, 'lowpass', 320, 0.8);
   shape(piston, (t) => stroke(2)(t) * gait(t));
   place(bus, saturate(piston, 2.4), 0, 1, 0);
   const knock = noise(render, rng, 'pink');
@@ -2697,8 +2700,8 @@ function engineHeftLoop(): Stereo {
   filter(plate, 'bandpass', 1450, 3);
   shape(plate, (t) => stroke(11)(t + 0.05) * (0.4 + 0.6 * gait(t)));
   mixStereo(bus, widen(plate, 0.9, 14121), 0, 0.16);
-  filter(bus.left, 'highpass', 36, 0.7, 0, 2);
-  filter(bus.right, 'highpass', 36, 0.7, 0, 2);
+  filter(bus.left, 'highpass', 70, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 70, 0.7, 0, 2);
   return crossfadeLoop(bus, seconds);
 }
 

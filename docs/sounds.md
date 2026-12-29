@@ -56,7 +56,7 @@ everything above 34 Hz, material bodies keep their punch above
 70 Hz, and every other one-shot (a chip's voice and knock, crack, burst, debris, shots, tow launch,
 pickups, the interface) is cut at 110 Hz, so a crew's chips never pile
 up a sub block for the break to climb over. The engine loops sit above 75 Hz (Hauler) and 95 Hz (Scout),
-the Hauler's pistons above 36 Hz and only as deep as its thrust asks, and
+the Hauler's pistons above 70 Hz (held at 45 Hz they were two fifths of all the sound in a cruise), and
 the tow strain, a worn rock's groan and the scrape above 110-140 Hz; only the
 drag of a towed rock reaches down to 38 Hz.
 The break's boom falls from 106 Hz to 44 Hz over about a second, driven
@@ -205,7 +205,7 @@ one blow, and splitting the sound to follow it made two events on a slow frame.
 Only the mineral's `shatter` follows them, by 14 ms, so the crack is heard clean first. A blow is a spike, not a block: distortion squares off
 whatever envelope went into it, so each driven layer is shaped again after it
 (`blow` in `sfx.ts`), full for 35-50 ms and then falling. Over all of it stands the `impact-front`: a hit's first 20 ms are
-3 to 6 dB louder than the 100 ms after them, and from there it only falls. A smash adds its drop, a second, brighter burst, the blast and the
+3 to 7 dB louder than the 100 ms after them, and from there it only falls. A smash adds its drop, a second, brighter burst, the blast and the
 roll, which starts 220 ms in as the blow lets go of the ceiling, and it goes on breaking: a third burst with a front of its own at 330 ms, the
 rock's fall from 420 ms and a second, lower blast at 700 ms, so it is the deepest and longest sound in the game as well as the loudest.
 
@@ -289,7 +289,7 @@ stingers. They are rendered and budgeted; wire them by calling `playCue` or `pla
 | Riding a contour rail | loop | `contour-hum`, a magnetic hum on the rail's chord shimmering eight times a second with sparse electric ticks, for as long as the lock holds, rising in pitch, level and brightness with the hull's share of the rail's top speed, swelling as the ride charges over its first two seconds and straining upward through a bend |
 | Boost Coupling ignition | `boost` | Rocket ignition with a rising tail |
 | Scout scan | `scan` | Sweeping sonar ping |
-| Engine | loop | One loop per hull class: a plasma thrum on the hull's note (Scout 110 Hz, Hauler 55 Hz: an A, reached at full speed under thrust, so a cruise is in tune with the score). The Scout is a smooth flutter under a turbine's whistle at 2.5 kHz; the Hauler chugs, seven strokes a second, and the pilot's own has a second loop under it, `engine-heft`: big pistons at 45-90 Hz, each with a knock at 300 Hz a phone can play, that swell with thrust and a loaded line and fall away the moment the brake is on, so either hull is known by its engine alone. All of it sits over a trace of air and roar; level, pitch and brightness follow thrust and speed, lean up as a turn is made (a turn held on settles to a quarter of that within a second, so a long curve never sings over the score, and the hands' small corrections are evened out over a tenth of a second) and dig in on a contour lock, every new demand (throttle, turn, lock) past those of the last second or two makes it surge before it settles within a second, and on a straight it hunts a little, like a turbine holding its speed, and a brake drops it to a low, dull idle, so the hands are always heard. It is a purr under the score, never a held note or a bed of noise; a taut tow line drags it down (up to 18% lower and 4 dB quieter), so the cable's strain is the voice of a haul |
+| Engine | loop | One loop per hull class: a plasma thrum on the hull's note (Scout 110 Hz, Hauler 55 Hz: an A, reached at full speed under thrust, so a cruise is in tune with the score). The Scout is a smooth flutter under a turbine's whistle at 2.5 kHz; the Hauler chugs, seven strokes a second, and the pilot's own has a second loop under it, `engine-heft`: big pistons, each a thump falling from 160 to 85 Hz with a knock at 300 Hz a phone can play, that swell with thrust and a loaded line and fall away the moment the brake is on, so either hull is known by its engine alone. All of it sits over a trace of air and roar; level, pitch and brightness follow thrust and speed, lean up as a turn is made (a turn held on settles to a quarter of that within a second, so a long curve never sings over the score, and the hands' small corrections are evened out over a tenth of a second) and dig in on a contour lock, every new demand (throttle, turn, lock) past those of the last second or two makes it surge before it settles within a second, and on a straight it hunts a little, like a turbine holding its speed, and a brake drops it to a low, dull idle, so the hands are always heard. It is a purr under the score, never a held note or a bed of noise; a taut tow line drags it down (up to 18% lower and 4 dB quieter), so the cable's strain is the voice of a haul |
 | Flight air | loop | `flight-air`, a wide two-band rush of air and a thin hiss: silent at rest, then a rush under the engine that rises with the square of the hull's speed and leans in through a turn |
 | Hard bank | `bank-whoosh` | Air folding over the hull: a band of noise sweeping up and back down, with a low push; 4 takes of different shapes (a flick, a long lean, a low heave, a bright slice). A turn past 80% of a full-rate turn (the nose's or the flight path's) at more than 50% of top speed throws one, under the pilot's own hits, placed 160 units off the side the hull turns toward, so it pans with the bank; it re-arms once the turn eases under 45% (a steady curve holds about 30%), at most one every 5 s, louder for a harder and faster turn, so a steady orbit is one whoosh and not a train |
 | Engine relight | `thrust-burst` | A chuff of burning gas, a low-mid thump and a hiss tailing into the running engine, when thrust returns after a brake held at least 0.22 s; 3 takes |
@@ -349,7 +349,7 @@ bass never returns ahead of the hit.
 ## Mix
 
 ```text
-world loops ───────── beds ─ carve ──────────────────────┐
+world loops ───────── beds ─ carve ─────────────── width ─┐
 world effects ─────── sfx ────────────────────────────────┤
 air past the hull ─── air ──────────────────────── width ─┤
 score ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ─ width ┤
@@ -459,9 +459,11 @@ clips. `carve`, a broad dip at 320 Hz (Q 0.7; 8 dB on the world's loops, 4 dB
 on the score), keeps their low-mid hum out of the band where an impact's body
 speaks; `weight`, a 4 dB shelf under 90 Hz on the
 master, gives the whole mix its sub-bass floor ahead of the limiter. `width` raises whatever
-differs between the two channels of the score, its accents and the air of flying by 90% above 220 Hz.
-The world's effects never pass it: an impact's attack and its sub stay in the middle of their own place, and only
-its tail spreads, by as much as it was rendered with. The sides sit about 4 dB under the middle in open space and 9 dB under it in a fight,
+differs between the two channels of the score, its accents, the world's loops and the air of flying by 90% above 220 Hz.
+The world's one-shots never pass it: an impact's attack and its sub stay in the middle of their own place, and only
+its tail spreads, by as much as it was rendered with. The kit is stored in mono, so `src/audio/overheads.ts` gives it
+sides of its own: three short echoes of what it plays over 700 Hz, added to one side and taken from the other, which leave the kick and
+every body in the middle. The sides sit about 4 dB under the middle in open space and 6 to 9 dB under it at work, on a tow and in a fight,
 inside the reference games' 3-10 dB, and nothing in the middle changes, so the
 mix still folds down to one speaker cleanly.
 
@@ -583,7 +585,8 @@ looks every 250 ms otherwise. Four readings move the levels inside a section:
 **Decoded music stays under 80 MB.** A decoded phrase is about 17 MB, so `src/audio/scoreShelf.ts` holds three at most: the
 one playing, the one that follows it (decoded only once its own predecessor has rung out) and the
 one danger would open with. Flight's stingers take about 25 MB more; the title and the launch's swell are let go when flight begins.
-The first section is fetched under the title and play never waits for it. Once a section sounds, the other
+A phrase's three layers are decoded one after another, because the browser copies each back on the page's own thread and three at
+once held a frame. The first section is fetched under the title and play never waits for it. Once a section sounds, the other
 phrases' files (10 MB in all) come in behind it one at a time and are kept compressed. A phrase that cannot be loaded is logged as an error and asked for again after 16 s;
 until then the section playing plays on, repeating its last phrase if its own next one is missing.
 

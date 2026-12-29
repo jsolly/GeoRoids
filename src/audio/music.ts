@@ -33,6 +33,7 @@ import {
 } from './audioRuntime';
 import type { Mixer } from './mixer';
 import { registerMusicThreatListener, resetMusicThreats } from './musicThreat';
+import { connectOverheads } from './overheads';
 import { type DecodedAsset, readyAsset, releaseAsset, requestAsset } from './sampleBank';
 import {
   chordInPhrase,
@@ -74,8 +75,8 @@ import { planBoundPlayback } from './spatialAudio';
  * these are what a player hears change: open space is the floor, work stands over it, and danger over both.
  */
 const SECTION_LEVEL: Record<ScoreSection, number> = {
-  explore: 0.34,
-  home: 0.36,
+  explore: 0.38,
+  home: 0.39,
   work: 0.38,
   haul: 0.33,
   danger: 0.6,
@@ -663,7 +664,11 @@ function enterSection(
   const fader = (layer: ScoreLayer): GainNode => {
     const gain = context.createGain();
     gain.gain.value = levels[layer];
-    gain.connect(out);
+    if (layer === 'kit') {
+      connectOverheads(context, gain, out);
+    } else {
+      gain.connect(out);
+    }
     return gain;
   };
   deck = {

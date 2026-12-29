@@ -1,7 +1,7 @@
 /**
  * The mix graph every GeoRoids sound passes through.
  *
- *   world beds (loops) ─ beds ─ carve ────────────────────────┐
+ *   world beds (loops) ─ beds ─ carve ────────────────────── width ─┐
  *   world effects ──────── sfx ────────────────────────────────┤
  *   air past the hull ──── air ──────────────────────────────── width ─┤
  *   score ─ layers ─ music ─ breath ─ lows ─ settled ─ side-chain ─ carve ─ width ┤
@@ -122,8 +122,8 @@ const SIDECHAIN_SMOOTH_HZ = 3;
 const WEIGHT_HZ = 90;
 const WEIGHT_DB = 4;
 /**
- * Stereo width: whatever differs between the two channels of the score, its accents and the air of flying
- * is raised by this share over `WIDTH_HZ`, so the pads and the rooms spread round the pilot. The world's effects
+ * Stereo width: whatever differs between the two channels of the score, its accents, the world's loops and the air
+ * of flying is raised by this share over `WIDTH_HZ`, so the pads, the engines, a tow line and the rooms spread round the pilot. The world's one-shots
  * never pass it: a hit belongs where it lands, and its attack and its sub in the middle of
  * their own place. Their tails carry the width they were rendered with.
  */
@@ -521,7 +521,7 @@ export function createMixer(context: AudioContext): Mixer {
   bedsDuck.connect(bedsCarve);
   bedsCarve.connect(bedsOpen);
   bedsOpen.connect(heldBeds);
-  heldBeds.connect(muffleFilter);
+  heldBeds.connect(spread);
   const small = hasSmallSpeakers();
   const voiced = small
     ? [
@@ -573,7 +573,9 @@ export function createMixer(context: AudioContext): Mixer {
     limiter,
     trim,
     clip,
+    guard,
     muffleFilter,
+    spread,
     sfx,
     air,
     focus,

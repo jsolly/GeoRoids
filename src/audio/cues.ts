@@ -162,10 +162,10 @@ const BIG_BREAK_INTENSITY = Math.sqrt(BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE);
  * Breaks in a row (`progress`) climb: burst, crack and boom a little, the chime up its chord.
  */
 const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
-  { asset: 'impact-front', gainDb: 6, sizePitch: [2, -2], sizeGainDb: [0, 3] },
+  { asset: 'impact-front', gainDb: 8, sizePitch: [2, -2], sizeGainDb: [0, 3] },
   { asset: 'impact-crack', gainDb: 6, wearPitch: [0, 3] },
-  { asset: mineral('burst'), gainDb: 1, sizePitch: [2, -4], wearPitch: [0, 4] },
-  { asset: 'break-boom', gainDb: -1, sizePitch: [4, -3], sizeGainDb: [-1, 1], wearPitch: [0, 2] },
+  { asset: mineral('burst'), gainDb: 0, sizePitch: [2, -4], wearPitch: [0, 4] },
+  { asset: 'break-boom', gainDb: -3, sizePitch: [4, -3], sizeGainDb: [-1, 0], wearPitch: [0, 2] },
   {
     asset: mineral('shatter'),
     gainDb: 6,
@@ -178,7 +178,7 @@ const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
     tuned: ({ material }) => material === 'crystal',
   },
   { asset: mineral('collapse'), gainDb: 0, delayMs: 60, sizePitch: [4, -4], sizeGainDb: [-3, 2] },
-  { asset: 'boom', gainDb: -3, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-5, 2] },
+  { asset: 'boom', gainDb: -6, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-5, 2] },
 ];
 
 /**

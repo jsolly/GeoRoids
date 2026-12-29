@@ -73,8 +73,6 @@ export interface HullRow {
   cargoLamp: number;
   /** 0..1 running lights. */
   glow: number;
-  /** 0..1: how far it has gone dim, a partner's hull lying under the pilot's own. */
-  yields: number;
   /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
   mark: number;
 }

@@ -76,7 +76,7 @@ export const HULL_ROLL = (25 * Math.PI) / 180;
  */
 export const GIMBAL: Readonly<
   Record<ShipKitId, readonly [hinge: number, inner: number, outer: number]>
-> = { scout: [-0.64, 0, 0.29], hauler: [-0.7, 0.42, 0.82] };
+> = { scout: [-0.63, 0, 0.21], hauler: [-0.6, 0.52, 0.95] };
 export const GIMBAL_LENGTH = 0.25;
 /** The farthest across a nozzle's lip swings, in model units. */
 export const GIMBAL_MOST = 0.03;
@@ -89,5 +89,29 @@ export function gimbalAt(kitId: ShipKitId, gimbal: number, x: number, y: number)
     : gimbal * Math.min(1, Math.max(0, (hinge - x) / GIMBAL_LENGTH));
 }
 
+/** Rolls `ShipBake.reach` holds, evenly from -`HULL_ROLL` to `HULL_ROLL`. */
+export const HULL_ROLLS = 33;
+/** How far past its solid a hull rolled right over is drawn, model units: about two texels. */
+const OVERSHOOT = 0.01;
+
+/**
+ * How far from the hull's middle a corner of it is drawn at the roll `step` of `HULL_ROLLS`. A rolled
+ * hull's edge is found by eye along the sight line (`shipLight.ts`), which overshoots the solid a little.
+ * A nozzle counts where it swings farthest out, so no turn carries one past the hit circle.
+ */
+export function rolledReach(
+  kitId: ShipKitId,
+  step: number,
+  x: number,
+  flat: number,
+  z: number
+): number {
+  const roll = ((step / (HULL_ROLLS - 1)) * 2 - 1) * HULL_ROLL;
+  const swung = gimbalAt(kitId, Math.sign(flat) * GIMBAL_MOST, x, flat);
+  const y = (flat + swung) * Math.cos(roll) - z * Math.sin(roll) * HULL_DEPTH;
+  const near = 1 + HULL_LOOM * Math.sin(roll) * y;
+  return Math.hypot(x, y) * near + (OVERSHOOT * Math.abs(roll)) / HULL_ROLL;
+}
+
 /** The Hauler's cargo lids: one plane in the pilot's colour, until a load's crates cover it. */
-export const HAULER_DECK = { x0: -0.555, x1: -0.265, half: 0.225 } as const;
+export const HAULER_DECK = { x0: -0.54, x1: -0.225, half: 0.21 } as const;

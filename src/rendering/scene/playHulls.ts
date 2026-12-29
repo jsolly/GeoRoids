@@ -1,60 +1,61 @@
 /**
- * The hulls ships wear in play, modelled for 75 to 230 pixels in `scripts/models/play/`: a few large
- * planes a ship, every fitted part a block with an outline of its own and a sculpted surface. The hangar's hero models
- * (`rendering/hangar/`) are the same ships seen close; their signature blocks sit in the same places.
+ * The hulls ships wear in play: the hangar's own hero models (`rendering/hangar/`) seen from straight
+ * above, one picture a part, with the detail too small for a hull of 75 to 230 pixels left out.
+ * `scripts/models/play/` draws them from the hero's meshes, so the two are always the same ship.
  *
- * All parts come in one small file. `loadPlayHulls.ts` fetches it, `shipBake.ts` draws it.
+ * All parts come in one small file. `loadPlayHulls.ts` fetches it, `shipBake.ts` puts them together.
  */
 
 import { kitSlots } from '../../../shared/loadout';
-import { HULL_MAP, type HullMount, type ShipFit } from './shipPictures';
-
-/** One part, in the axes of the screen with the ship heading right: x forward, y to starboard, z up. */
-export interface PlayPart {
-  /** x, y, z of every corner. */
-  readonly places: Float32Array;
-  /** The coat of every corner, as its place in `coats`. */
-  readonly coat: Uint8Array;
-  readonly coats: readonly string[];
-  readonly index: Uint16Array;
-  readonly surface: PlaySurface;
-  readonly bells: readonly HullMount[];
-  readonly guns: readonly HullMount[];
-}
+import type { CoatName } from './playCoats';
+import { HULL_HIGH, HULL_LOW, HULL_MAP, type HullMount, type ShipFit } from './shipPictures';
 
 /**
- * A part's surface as `scripts/models/play/sculpt.py` made it, on the texels of the hull's pictures:
- * rows of `columns` of them from (`column`, `row`): the lean of the surface toward x and y, none at
- * half of `leanLevels`, and the tone of its coat, as painted at half of `toneLevels`, less in seams
- * and soot, more where it is rubbed.
+ * One part, in the axes of the screen with the ship heading right: x forward, y to starboard, z up.
+ * Its picture is rows of `columns` texels of the hull's pictures from (`column`, `row`).
  */
-interface PlaySurface {
+export interface PlayPart {
+  /** 0..1 of the texel it covers. */
+  readonly cover: Float32Array;
+  /** Its place in `coats`. */
+  readonly coat: Float32Array;
+  /** Heights of its highest face and of its underside. */
+  readonly top: Float32Array;
+  readonly low: Float32Array;
+  /** How far the face leans that way, and the tone of its coat: 1 as painted, less in a seam, more where it is rubbed. */
+  readonly leanX: Float32Array;
+  readonly leanY: Float32Array;
+  readonly tone: Float32Array;
   readonly column: number;
   readonly row: number;
   readonly columns: number;
-  readonly leanX: Uint8Array;
-  readonly leanY: Uint8Array;
-  readonly tone: Uint8Array;
-  readonly leanLevels: number;
-  readonly toneLevels: number;
+  /** The coats `coat` counts in. */
+  readonly coats: readonly CoatName[];
+  readonly bells: readonly HullMount[];
+  readonly guns: readonly HullMount[];
+  /** How far fore it reaches, and how far out at every roll (`rolledReach`). */
+  readonly nose: number;
+  readonly reach: readonly number[];
 }
 
 type MountRow = readonly [x: number, y: number, z: number, radius: number];
 interface PartTable {
-  readonly placeStep: number;
-  /** The levels a lean and a tone come in. */
-  readonly leanLevels: number;
-  readonly toneLevels: number;
-  readonly coats: readonly string[];
+  readonly levels: {
+    readonly lean: number;
+    readonly tone: number;
+    readonly height: number;
+    readonly cover: number;
+  };
+  readonly coats: readonly CoatName[];
   readonly parts: Readonly<
     Record<
       string,
       {
-        readonly corners: number;
-        readonly triangles: number;
         readonly surface: readonly [column: number, row: number, columns: number, rows: number];
         readonly bells: readonly MountRow[];
         readonly guns: readonly MountRow[];
+        readonly nose: number;
+        readonly reach: readonly number[];
       }
     >
   >;
@@ -64,16 +65,7 @@ const parts = new Map<string, PlayPart>();
 
 const mountOf = ([x, y, z, radius]: MountRow): HullMount => ({ x, y, z, radius });
 
-/** Three columns of steps woven into x, y, z rows. */
-function woven(columns: readonly ArrayLike<number>[], step: number): Float32Array {
-  const [first] = columns as [ArrayLike<number>];
-  return Float32Array.from(
-    { length: first.length * 3 },
-    (_, i) => ((columns[i % 3] as ArrayLike<number>)[Math.floor(i / 3)] as number) * step
-  );
-}
-
-/** Undo `steps` in `scripts/models/play/build.py`: add each texel to what its neighbours foretell. */
+/** Undo `stepped` in `scripts/models/play/build.ts`: add each texel to what its neighbours foretell. */
 function unstepped(steps: Uint8Array, columns: number): Uint8Array {
   for (let o = 0; o < steps.length; o++) {
     const left = o % columns > 0 ? (steps[o - 1] as number) : 0;
@@ -98,52 +90,51 @@ function doubled(starboard: Uint8Array, columns: number): Uint8Array {
   return whole;
 }
 
-/** Take in the file `scripts/models/play/build.py` writes, already unzipped. */
+/** Take in the file `scripts/models/play/build.ts` writes, already unzipped. */
 export function unpackPlayHulls(file: ArrayBuffer): void {
   const headLength = new DataView(file).getUint32(0, true);
   const head = new TextDecoder().decode(new Uint8Array(file, 4, headLength));
-  const table = JSON.parse(head) as PartTable;
+  const { levels, coats, parts: table } = JSON.parse(head) as PartTable;
+  const height = (HULL_HIGH - HULL_LOW) / levels.height;
   let at = 4 + headLength;
   const take = (bytes: number) => {
     at += bytes;
-    return file.slice(at - bytes, at);
+    return new Uint8Array(file, at - bytes, bytes);
   };
-  const { coats, placeStep, leanLevels, toneLevels } = table;
-  for (const [name, { corners, triangles, surface, bells, guns }] of Object.entries(table.parts)) {
-    const places = [0, 1, 2].map(() => new Int16Array(take(corners * 2)));
-    const coat = new Uint8Array(take(corners));
-    const index = new Uint16Array(take(triangles * 3 * 2));
+  for (const [name, { surface, bells, guns, nose, reach }] of Object.entries(table)) {
     const [column, row, columns, rows] = surface;
     // A part that is the same on both sides came as its starboard half.
     const half = row === HULL_MAP / 2;
-    const picture = () => {
-      const held = unstepped(new Uint8Array(take(columns * rows)), columns);
-      return half ? doubled(held, columns) : held;
+    const plane = (from: number, step: number) => {
+      const held = unstepped(take(columns * rows), columns);
+      return Float32Array.from(
+        half ? doubled(held, columns) : held,
+        (value) => from + value * step
+      );
     };
-    const [leanX, leanY, tone] = [picture(), picture(), picture()];
-    if (half) {
-      for (let o = 0; o < leanY.length / 2; o++) {
-        leanY[o] = leanLevels - (leanY[o] as number);
-      }
-    }
-    parts.set(name, {
-      places: woven(places, placeStep),
-      coat,
+    const part = {
+      cover: plane(0, 1 / levels.cover),
+      coat: plane(0, 1),
+      top: plane(HULL_LOW, height),
+      low: plane(HULL_LOW, height * 4),
+      leanX: plane(-1, 2 / levels.lean),
+      leanY: plane(-1, 2 / levels.lean),
+      tone: plane(0, 2 / levels.tone),
+      column,
+      row: half ? row - rows : row,
+      columns,
       coats,
-      index,
-      surface: {
-        column,
-        row: half ? row - rows : row,
-        columns,
-        leanX,
-        leanY,
-        tone,
-        leanLevels,
-        toneLevels,
-      },
       bells: bells.map(mountOf),
       guns: guns.map(mountOf),
-    });
+      nose,
+      reach,
+    };
+    if (half) {
+      for (let o = 0; o < part.leanY.length / 2; o++) {
+        part.leanY[o] = -(part.leanY[o] as number);
+      }
+    }
+    parts.set(name, part);
   }
 }
 

@@ -2124,3 +2124,8 @@ features, no new parts, no repaint. Leave the hero models, cards' numbers, slot 
 If time is left: larger, higher-contrast percentages on the cards; a preview that hovers unpowered until FIT
 clamps it; current hull shown when the ship arrives damaged. **Known limits already accepted:** the thin
 Equipment tab, camera cuts between slots, and the wait at the doors on a crowded machine.
+
+## The hangar after its round 11
+
+STOP. The round before this one was the piece's last. Change nothing, commit nothing, start nothing,
+and return at once, saying that the piece is closed.

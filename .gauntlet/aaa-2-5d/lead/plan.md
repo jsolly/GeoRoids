@@ -1727,7 +1727,7 @@ Not yours: engine sound under the music (the sound piece has it).
 
 ## Contour rides after the first build (2026-12-29)
 
-Shouldering, the clearer way, the warning and the held press work (c20dbb90, in review). The median
+Shouldering, the clearer way, the warning and the held press work (c20dbb90, approved). The median
 unsteered ride in the belt went from 0.99 s to 1.68 s; the target was 5 s. The builder measured why:
 about 96 rocks lie within 1000 px, and no choice of line gets past 2.8 s. Thinning the rocks along the
 lines was offered. **Not chosen:** rocks drift, so clear lanes do not last, and the belt gets poorer for miners.
@@ -1749,6 +1749,20 @@ lines was offered. **Not chosen:** rocks drift, so clear lanes do not last, and 
    slows the ride smoothly to a crawl and the ship stays locked; letting go builds the speed up again. A tap
    on S still reverses. Sparks and sound belong to the floor and sound pieces.
 7. **A Scout's shouldered blow** costs 25 to 50 of 100 hull: halve it, for both kits.
+
+Added after the first review, which played 60 live rides and approved the build:
+
+1. **No ride that is dead at birth.** Half the unsteered belt rides ended in about half a second on a heavy
+   rock already at the hull. A press whose best ride, pushes counted, would last under about 1 s takes the
+   next clearer way in reach, and with none it is refused and says why.
+2. **Backwards needs a real gain.** With the nose square to the line, 0.25 s of extra ride is enough to send
+   a ship backwards today. Ask at least 1.5 s more for a turn of over 90 degrees; keep 0.25 s otherwise.
+   Give the number a scenario that fails without it.
+3. **Some shouldered rocks live.** Nearly all shatter now, so the rock flying off is never seen. A rock
+   the hull barely outweighs should usually survive and tumble clear.
+4. **A crewmate coming the other way** on the same line turns it red as a heavy rock does.
+5. **No dead rock at the rider's nose.** At 150 to 300 ms the page bumps a rock it already broke for up to
+   30 frames. Stop it. A Hauler can also push one rock along the rail for 2 s: let it slide off within 0.5 s.
 
 *Target on the same 190 rides:* median at least 5 s for both kits, half as many rides under 1 s, and still at
 least a third of rides ended by a heavy rock within 20 s. The frame rule holds: only rocks near a

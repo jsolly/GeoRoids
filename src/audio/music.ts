@@ -81,19 +81,19 @@ const SECTION_LEVEL: Record<ScoreSection, number> = {
   danger: 0.6,
 };
 /**
- * How much of a section is its drums, over the balance it was rendered with: while the pilot fires and tows the world
- * fills the same highs the hats live in, so there the drums come up and the band makes the room.
+ * How much of a section is its drums, over the balance it was rendered with. While the pilot fires and tows the world
+ * fills the same highs the hats live in, so there the drums come up most and the band makes the room.
  */
 const KIT_LEAN: Record<ScoreSection, number> = {
-  explore: 1,
-  home: 1,
+  explore: 1.3,
+  home: 1.2,
   work: 2.4,
   haul: 1.5,
   danger: 1.5,
 };
 const BAND_LEAN: Record<ScoreSection, number> = {
-  explore: 1,
-  home: 1,
+  explore: 0.93,
+  home: 0.95,
   work: 0.72,
   haul: 0.8,
   danger: 0.85,

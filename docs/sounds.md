@@ -549,8 +549,8 @@ Each phrase is stored as three files that start on the same sample and ring on f
 `bed` (bass, harmony, tune and air) and `lift` (what the band adds as the moment asks for more).
 
 **The drums carry the pulse.** `score.ts` writes the kit as bars of sixteen characters, a dot for a rest and 1 to 9 for how hard
-the stroke lands, with a few milliseconds of late or loose timing per voice. Working, hauling and in danger the kit is brought up over the
-balance its section was rendered with and the band makes the room (`KIT_LEAN`, `BAND_LEAN` in `music.ts`), and its hats are written a good deal harder, because the pilot's own shots and breaks fill
+the stroke lands, with a few milliseconds of late or loose timing per voice. The kit is brought up over the balance its section was rendered with,
+most of all when working, hauling and in danger, and the band makes the room (`KIT_LEAN`, `BAND_LEAN` in `music.ts`), and its hats are written a good deal harder, because the pilot's own shots and breaks fill
 the same highs the hats live in. Every pass of a section keeps one breather, a phrase of eight bars without its kit (`BREATHER` in `scoreSheet.ts`).
 
 **No section repeats itself exactly for at least three minutes.** `planPhrase` counts the phrases a section has

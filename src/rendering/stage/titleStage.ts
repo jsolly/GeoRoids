@@ -219,8 +219,8 @@ function skipsLaunch(event: Event): boolean {
  * browser builds its programs: the menu answers from the moment it shows. `cards` takes both
  * pictures' URLs at once, and again after a refit. Until the stage is there this only keeps what the
  * menu last asked of it; a pilot who launches first sees the ship off as soon as it stands. Play's
- * own hulls (`shipBake.worker.ts`) are baked after it: side by side each would take twice as long, and
- * the ship on its pad is wanted first.
+ * own hulls (`shipBake.worker.ts`) are baked after it: side by side they slow each other, and the
+ * ship on its pad is wanted first.
  */
 export function mountTitleStage(
   canvas: HTMLCanvasElement,

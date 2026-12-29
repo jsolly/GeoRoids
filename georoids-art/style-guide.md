@@ -673,7 +673,7 @@ play uses it.
 - **A swap stays on stage.** The old module lets go and is hoisted out at the top; before it is gone
   the new one swings in from the open side at the right, hangs a moment off its mount and is pulled
   home with a clunk, a flash at the joint, sparks and a small kick. One already held up to compare
-  only stands aside while the old one leaves. Nothing arrives or leaves behind a panel, and the
+  has the old one's place, so it only draws back and is pulled home. Nothing arrives or leaves behind a panel, and the
   stage is never empty. The rest stay out; only seating the modules closes the ship.
 - **Light, never a wash.** What is pointed at, held up or just seated is shown by light that falls on
   its own paint: a lit edge, a bar of light crossing it, a hot glow at the joint. Its colors stay

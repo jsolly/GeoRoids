@@ -109,15 +109,15 @@ const HANGAR_MOTION = {
   hoverEaseMs: 100,
   /**
    * A swap, all of it inside the clear stage: the old part lets go of its mount and is hoisted out
-   * at the top, and before it is gone the new one swings in from the open side at the right. One that was held
-   * up for comparison is already there: it stands aside that way, `swapAside` of the clear width,
-   * while the old one leaves, and comes back. It hangs `swapHang` model units off its mount for a
+   * at the top, and before it is gone the new one swings in from the open side at the right. One held
+   * up for comparison has already taken the old one's place, which stays gone: it only draws back
+   * that way, `swapAside` of the clear width. It hangs `swapHang` model units off its mount for a
    * beat, then the mount pulls it in with a clunk, a flash at the joint and a kick of the camera.
    */
   swapOutMs: 380,
   swapInDelayMs: 70,
   swapInMs: 560,
-  swapAside: 0.5,
+  swapAside: 0.14,
   swapHang: 0.13,
   swapSwing: 0.5,
   /** The share of its way at which it hangs there, and the clamp takes hold. */
@@ -394,7 +394,7 @@ interface PartState {
   /** A swap in progress: 1 flying in to its station, -1 leaving for good. */
   swap: 0 | 1 | -1;
   swapAt: number;
-  /** It was already held up on its mount when it was fitted. */
+  /** It had already taken the old part's place, held up to compare, when it was fitted. */
   inHand: boolean;
   /** Held up for comparison: the fitted part whose mount this one borrows, and since when. */
   over: PartState | null;
@@ -607,12 +607,11 @@ export class HangarStage {
         if (!reduced) {
           state.releaseAt = now;
           state.swap = 1;
-          state.inHand = this.heldUpOver(old.part) === part;
+          state.inHand = old.state.yielded === 1 && this.heldUpOver(old.part) === part;
           state.swapAt = now + (state.inHand ? 0 : HANGAR_MOTION.swapInDelayMs);
-          leaving.push({
-            part: old.part,
-            state: { ...old.state, swap: -1, swapAt: now, yielded: 0 },
-          });
+          if (!state.inHand) {
+            leaving.push({ part: old.part, state: { ...old.state, swap: -1, swapAt: now } });
+          }
           const slot = mountOf(part);
           const at = state.swapAt + HANGAR_MOTION.swapInMs;
           state.seatAt = at;

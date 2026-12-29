@@ -1724,3 +1724,32 @@ the light to find.
 *Check:* engines idle, 100% size, desktop and phone, beside the mockup crop at the same size. It must
 look like a lit object with the trail hidden. The two contrast figures stay in their bands.
 Not yours: engine sound under the music (the sound piece has it).
+
+## Contour rides after the first build (2026-12-29)
+
+Shouldering, the clearer way, the warning and the held press work (c20dbb90, in review). The median
+unsteered ride in the belt went from 0.99 s to 1.68 s; the target was 5 s. The builder measured why:
+about 96 rocks lie within 1000 px, and no choice of line gets past 2.8 s. Thinning the rocks along the
+lines was offered. **Not chosen:** rocks drift, so clear lanes do not last, and the belt gets poorer for miners.
+
+**Chosen: the wave parts the belt.** The lock already sends a wave of light over the ground. Make it real.
+
+1. **At the lock,** the wave shoves loose rocks near the rail ahead sideways, off the line. One push per rock,
+   by the laws of momentum: small ones fly, middling ones slide clear, the heaviest barely stir.
+2. **During the ride** a pulse goes out ahead about once a second, and each is stronger than the last for the
+   first four seconds. The push is a velocity change at one tick, never a force every frame, so a snapshot
+   carries it once and every pilot sees the same.
+3. **The heavy ones stay the danger.** A rock too heavy to be moved clear still turns the line red and ends the
+   ride. The warning counts what the coming pulses will do.
+4. **What it is not:** no damage, no points, no loot, no push on rocks in tow, on a furnace, held by a
+   partner's cable or beside a ship within its own hull length. Pushed rocks follow the ram rules after it.
+   Server owns it; the rider's page predicts it; other pages ease it like a ram.
+5. **Co-op payoff:** a rider ahead clears the way for a partner in tow.
+6. **Brake on a locked line** does nothing today, while the phone lights both keys. Holding Brake (or S)
+   slows the ride smoothly to a crawl and the ship stays locked; letting go builds the speed up again. A tap
+   on S still reverses. Sparks and sound belong to the floor and sound pieces.
+7. **A Scout's shouldered blow** costs 25 to 50 of 100 hull: halve it, for both kits.
+
+*Target on the same 190 rides:* median at least 5 s for both kits, half as many rides under 1 s, and still at
+least a third of rides ended by a heavy rock within 20 s. The frame rule holds: only rocks near a
+rider are looked at, through the spatial index.

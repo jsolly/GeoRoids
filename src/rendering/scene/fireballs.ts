@@ -22,7 +22,7 @@ export const FIREBALL_SHEET = { width: ACROSS * SIZE, height: BLOCK * BLASTS } a
 
 const LOOK = {
   /** Heat in a full texel, how much brighter the first instant burns and how fast that goes. */
-  heat: 11,
+  heat: 13,
   flash: 3.2,
   flashFor: 0.045,
   /** Strength of the flame, how much of the rock's own fire color each step of heat keeps, and its brightest. */
@@ -37,6 +37,9 @@ const LOOK = {
   /** How hard the light slants across the billows, and how dark their clefts are. */
   slant: 0.95,
   cleft: 1.5,
+  /** Smoke gathers in those clefts and dims the fire in them by this much, over this stretch of its life. */
+  veil: 0.8,
+  veiled: [0.03, 0.22],
   /** Fire inside lights the smoke over it. */
   inner: 0.5,
   /** How much depth of smoke is solid, and how solid old smoke stays. */
@@ -111,6 +114,7 @@ void fireballTexel(float blast, float frame, vec2 p, out vec3 body, out vec2 sla
 vec4 fireballAt(vec3 body, vec2 slant, float f, vec3 hue) {
   float hot = body.y * body.y * ${glslFloat(LOOK.heat)} * (1.0 + ${glslFloat(LOOK.flash)} * exp(-f / ${glslFloat(LOOK.flashFor)}));
   float lit = clamp((pow(body.x, ${glslFloat(LOOK.cleft)}) + ${glslFloat(LOOK.slant)} * dot(slant, ${glslVec2(KEY_WAY)})), 0.0, 1.0);
+  hot *= 1.0 - ${glslFloat(LOOK.veil)} * smoothstep(${glslFloat(LOOK.veiled[0])}, ${glslFloat(LOOK.veiled[1])}, f) * (1.0 - smoothstep(0.1, 0.7, lit));
   float gone = smoothstep(${glslFloat(LOOK.goesFrom)}, 1.0, f);
   float left = body.z - gone * (${glslFloat(LOOK.eats)} + ${glslFloat(LOOK.torn)} * (0.5 - body.x));
   float cover = smoothstep(0.0, ${glslFloat(LOOK.solid)} + 0.5 * gone, left) * mix(1.0, ${glslFloat(LOOK.thin)}, smoothstep(0.2, 0.7, f));
@@ -137,8 +141,10 @@ function fireballAt(
   hue: Readonly<Rgb>,
   out: Rgb
 ): number {
-  const hot = heat * heat * LOOK.heat * (1 + LOOK.flash * Math.exp(-f / LOOK.flashFor));
   const lit = Math.min(1, Math.max(0, open ** LOOK.cleft + LOOK.slant * slant));
+  const veil = LOOK.veil * ramp(LOOK.veiled[0], LOOK.veiled[1], f) * (1 - ramp(0.1, 0.7, lit));
+  const hot =
+    heat * heat * LOOK.heat * (1 + LOOK.flash * Math.exp(-f / LOOK.flashFor)) * (1 - veil);
   const gone = ramp(LOOK.goesFrom, 1, f);
   const left = depth - gone * (LOOK.eats + LOOK.torn * (0.5 - open));
   const cover = ramp(0, LOOK.solid + 0.5 * gone, left) * (1 + (LOOK.thin - 1) * ramp(0.2, 0.7, f));

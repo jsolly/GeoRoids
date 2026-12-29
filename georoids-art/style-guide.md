@@ -254,7 +254,7 @@ Metal and rubble go up in one body of **fire** (`fireballs.ts`), never a heap of
 and played back, turned and mirrored so no two look alike. It is white for its first frames, then yellow, then deep
 red as a crust closes over it from outside in, with fire still down in its clefts, then charcoal smoke that is torn away from
 its thin edges and drifts with the pieces for about half its life. Its top left is lit and its underside dark
-throughout. An ordinary rock's lasts about a second and a colossal one's just over two, with up to three lesser blasts breaking out
+throughout, and after the first white frames smoke gathers in its folds, so the fire always has dark creases in it. An ordinary rock's lasts about a second and a colossal one's just over two, with up to three lesser blasts breaking out
 from under the great one.
 
 The cloud of ice, crystal and plain rock is a heap of 13 to 54 puffs of different sizes (`puffs.ts`), never one flat body or a

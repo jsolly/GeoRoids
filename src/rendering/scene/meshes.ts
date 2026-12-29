@@ -22,6 +22,7 @@ import {
   type Point2,
   pillowHeightAt,
 } from './meshGeometry';
+import { ROLY_MESHES, type RolyMeshId, rolyPolyMesh } from './rolyPolyMesh';
 
 const MESH_IDS = [
   'eo-landsat-7',
@@ -46,6 +47,7 @@ const MESH_IDS = [
   'spider-stripe',
   'spider-chevrons',
   'spider-spots',
+  ...ROLY_MESHES,
 ] as const;
 export type MeshId = (typeof MESH_IDS)[number];
 
@@ -692,6 +694,8 @@ function buildMesh(
     body = hearthKerbMesh(builder);
   } else if (id === 'court-panel') {
     body = courtPanelMesh(builder);
+  } else if (id.startsWith('roly-')) {
+    body = rolyPolyMesh(builder, id as RolyMeshId);
   } else {
     body = spiderBodyMesh(builder, id.slice('spider-'.length) as SpiderMarking);
   }

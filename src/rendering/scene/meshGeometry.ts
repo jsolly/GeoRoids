@@ -35,6 +35,11 @@ export const MESH_MATERIAL = {
   slate: 8,
   /** Identity-colored light that stays lit at a low glow: the blades of the Ricochet Court. */
   trim: 9,
+  /**
+   * Identity-colored shell of a small animal, on a body that casts the shadow for it. It has a rim
+   * on the side away from the key (`shellRim`), and its tone reaches further than a body's.
+   */
+  shell: 10,
 } as const;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 

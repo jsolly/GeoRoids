@@ -219,6 +219,26 @@ const MATERIAL_GLOSS: Readonly<Record<number, number>> = {
   8: MATERIAL_LOOK.slateGloss,
 };
 
+/** The rim along the flank of a shell turned from the key: how bright, and how far toward white. */
+const SHELL = { material: 10, rim: 1.5, white: 0.35 } as const;
+
+/** Add a shell's rim to `out`; every other material keeps the light it has. */
+export function addShellRim(
+  material: number,
+  normal: readonly [number, number, number, number],
+  identity: Readonly<Rgb>,
+  out: Rgb
+): void {
+  if (material !== SHELL.material) {
+    return;
+  }
+  const away = Math.max(normal[0] * RIM_DIRECTION[0] + normal[1] * RIM_DIRECTION[1], 0);
+  const rim = SHELL.rim * away * (1 - Math.max(normal[2], 0));
+  for (const c of CHANNELS) {
+    out[c] += rim * (identity[c] + (1 - identity[c]) * SHELL.white);
+  }
+}
+
 export interface ResolvedSurface {
   base: Rgb;
   gloss: number;
@@ -280,6 +300,11 @@ export function resolveSurface(
 }
 
 export const MATERIAL_GLSL = `
+vec3 shellRim(float material, vec3 n, vec3 identity) {
+  if (material != ${glslFloat(SHELL.material)}) { return vec3(0.0); }
+  float away = max(dot(n.xy, RIM_DIRECTION), 0.0);
+  return ${glslFloat(SHELL.rim)} * away * (1.0 - max(n.z, 0.0)) * mix(identity, vec3(1.0), ${glslFloat(SHELL.white)});
+}
 void resolveSurface(float material, float jitter, vec3 identity, float albedo, float gloss, float glow,
                     out vec3 base, out float surfaceGloss, out vec3 emissive) {
   float tone = ${glslFloat(SHADING.facetJitterFloor)} + jitter;

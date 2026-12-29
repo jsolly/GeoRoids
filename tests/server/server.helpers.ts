@@ -52,6 +52,7 @@ import type {
   PlayerProjectileState,
   PlayerShotAcknowledgement,
   Position,
+  RolyPolyState,
   ServerEntityData,
   ServerGameSnapshot,
   TowEvent,
@@ -807,6 +808,15 @@ export function rockIn(frame: AppliedFrame, id: string): AsteroidData {
   const row = frame.state.asteroids.find((asteroid) => asteroid.id === id);
   if (!row) {
     throw new Error(`The frame shows no rock ${id}`);
+  }
+  return row;
+}
+
+/** The roly-poly `id` as a frame shows it, or the first it shows. */
+export function rolyPolyIn(frame: AppliedFrame, id?: string): RolyPolyState {
+  const row = frame.state.rolyPolys?.find((animal) => id === undefined || animal.id === id);
+  if (!row) {
+    throw new Error(`The frame shows no roly-poly ${id ?? ''}`);
   }
   return row;
 }

@@ -117,7 +117,7 @@ older than its requirements file.
 - The sheet stays under 400 KB. No game waits for it: until it lands, metal and
   rubble go up in a plain burst of burning puffs. A download that fails is logged
   as an error and tried again until it lands, however slow the line
-  (`src/rendering/scene/pictures.ts`).
+  (`src/rendering/scene/pictureDownloads.ts`).
 
 ## Baked rock skin
 

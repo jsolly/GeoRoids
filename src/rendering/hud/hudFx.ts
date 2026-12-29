@@ -2,8 +2,10 @@ import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
 import { playPayoutLanded } from '../../audio/worldSounds';
 import { formatPoints } from '../../utils/formatPoints';
+import { canvasManager } from '../canvasSurface';
 import { HULL_CRITICAL, localHit } from '../localHit';
 import { payoutMoment } from '../payoutMoment';
+import { drawWordRing } from './contourRings';
 import { pointsIcon } from './hudIcons';
 import { type HudLabels, LABEL_RANK } from './hudLabels';
 import type { HudModel, HudObjective, HudRequirement } from './hudModel';
@@ -34,8 +36,6 @@ const STAMP_MS = 150;
 const SHARE_MS = 1500;
 /** The figure's flight on its arc into the credits counter. */
 const FLY_MS = 440;
-/** From this share of its way the figure melts into the counter's star. */
-const POUR_FROM = 0.86;
 /** The counter's punch after the figure lands; the roll itself is `HudMotion`'s. */
 const CREDIT_FLASH_MS = 760;
 /** The counter stays large this long after a landing, and grows and shrinks over the swell. */
@@ -119,6 +119,8 @@ interface Payout {
   stand: { x: number; y: number };
   /** Screen point it left from, so the arc does not follow the camera after take-off. */
   from: { x: number; y: number };
+  /** The ring round its words: how far it reaches from the figure's middle. */
+  ring: { rx: number; ry: number; dy: number };
 }
 
 interface OreMote {
@@ -147,6 +149,29 @@ type OrderCell = (kind: HudRequirement['kind']) => { x: number; y: number } | nu
 interface PanelAnchors {
   points: { x: number; y: number };
   ore: { x: number; y: number };
+  /** The panels a payout may meet: its figure is down to a coin before it does. */
+  panels: readonly HudRect[];
+  /** The build order, which a payout bound for the counter passes at the screen's edge. */
+  goal: HudRect;
+}
+
+/** Room between a payout's words and the ring that closes on them. */
+const RING_ROOM = { desktop: { x: 30, y: 14 }, phone: { x: 14, y: 9 } } as const;
+/** The ring closes on a payout over this long. */
+const RING_MS = 420;
+/** What a payout has shrunk to as it crosses the panels: no larger than the counter's own star. */
+const COIN_R = { desktop: 9, phone: 7 } as const;
+
+/** How far a point is from the nearest of `panels`; 0 on one. */
+function clearanceOf({ x, y }: { x: number; y: number }, panels: readonly HudRect[]): number {
+  return Math.min(
+    ...panels.map((panel) =>
+      Math.hypot(
+        Math.max(0, panel.x - x, x - panel.x - panel.width),
+        Math.max(0, panel.y - y, y - panel.y - panel.height)
+      )
+    )
+  );
 }
 
 let pendingDelivery: PendingDelivery | null = null;
@@ -217,6 +242,29 @@ function bezier(
   const u = 1 - t;
   out.x = u * u * ax + 2 * u * t * cx + t * t * bx;
   out.y = u * u * ay + 2 * u * t * cy + t * t * by;
+}
+
+/** From this far under the build order a payout leans toward the edge it passes it by. */
+const LEAN = 90;
+
+/**
+ * Keeps gold bound for the `star` off the build order's words where that stands in the way: it slides
+ * along the screen's edge beside the panel, `room` clear of it, and turns in once it is past.
+ */
+function passGoal(
+  at: { x: number; y: number },
+  star: { x: number; y: number },
+  goal: HudRect,
+  room: number
+): void {
+  if (goal.y < star.y || goal.x > star.x) {
+    return;
+  }
+  const foot = goal.y + goal.height;
+  const near =
+    at.y > foot ? 1 - (at.y - foot) / LEAN : Math.min(1, (at.y - star.y) / (goal.y - star.y));
+  const lean = Math.max(0, near);
+  at.x += (Math.min(at.x, goal.x - room) - at.x) * lean * lean * (3 - 2 * lean);
 }
 
 /** Keeps a block of words, `across` to each side of `point`, `up` over it and `down` under it, in `safe`. */
@@ -334,6 +382,8 @@ export class HudFx {
     ship: { x: 0, y: 0 },
   };
   private alarmAt = Number.NEGATIVE_INFINITY;
+  private panels: readonly HudRect[] = [];
+  private goal: HudRect = { x: 0, y: 0, width: 0, height: 0 };
   private readonly downed = new Set<string>();
 
   /** Watch the frame's model for payouts and alarms. */
@@ -497,6 +547,7 @@ export class HudFx {
       spot: -1,
       stand: { x: Number.NaN, y: Number.NaN },
       from: { x: Number.NaN, y: Number.NaN },
+      ring: { rx: 0, ry: 0, dy: 0 },
     };
     this.share(this.gathering, now);
   }
@@ -640,6 +691,8 @@ export class HudFx {
     compact: boolean,
     now: number
   ): void {
+    this.panels = anchors.panels;
+    this.goal = anchors.goal;
     ctx.save();
     this.drawMotes(ctx, project, anchors.ore, now);
     this.requestOreTally(ctx, labels, project, compact, now);
@@ -696,8 +749,16 @@ export class HudFx {
       across = Math.max(across, ctx.measureText(payoutCaption(beat)).width / 2 + 10);
     }
     // The block runs from its slammed word, or the figure's own top, down to the caption.
-    const up = big * 0.5 + (beat.furnace && tier.word !== null ? big * 0.2 + stampPx(compact) : 0);
-    const down = big * 0.5 + (beat.furnace ? captionPx(tier, compact) * 1.35 : 0);
+    const room = compact ? RING_ROOM.phone : RING_ROOM.desktop;
+    const over =
+      big * 0.42 + (beat.furnace && tier.word !== null ? big * 0.2 + stampPx(compact) : 0);
+    const under = big * 0.42 + (beat.furnace ? captionPx(tier, compact) * 1.35 : 0);
+    beat.ring.rx = across + room.x;
+    beat.ring.ry = (over + under) / 2 + room.y;
+    beat.ring.dy = (under - over) / 2;
+    const up = over + room.y;
+    const down = under + room.y;
+    across += room.x;
     project(p0, beat.origin);
     const spots = payoutSpots(p0, hulls, across, up, down, compact ? LIFT.phone : LIFT.desktop);
     for (const spot of spots) {
@@ -745,17 +806,13 @@ export class HudFx {
     const bumpAge = now - beat.lastRise;
     const bump =
       beat.lastRise > beat.born && bumpAge < BUMP_MS ? 0.16 * (1 - bumpAge / BUMP_MS) : 0;
-    const ink = beat.material ? asteroidMapInk(beat.material) : HUD_INK.points;
     const tier = rewardTier(beat.amount);
     this.halo(ctx, p0.x, p0.y, big * 1.25 * tier.size, 0.32 + bump);
-    this.burst(ctx, p0.x, p0.y, big, Math.min(1, age / 520), ink);
+    this.closeRing(ctx, beat, age, bump, compact);
     if (beat.furnace) {
       const spray = 1 - (1 - Math.min(1, age / SPRAY_MS)) ** 3;
       this.stream(ctx, p0.x, p0.y, big, spray, null, 0, coinCount(tier, compact), compact, now);
       this.nuggets(ctx, p0.x, p0.y, big, spray, null, 0, tier, compact, now);
-    }
-    if (bump > 0) {
-      this.burst(ctx, p0.x, p0.y, big * 0.8, 1 - bumpAge / BUMP_MS, ink);
     }
     // Counted out as it bursts; an installment that joins later shows at once, with its punch.
     const countFor = Math.max(COUNT_UP_MS, tier.hold * COUNT_UP_SHARE);
@@ -790,7 +847,7 @@ export class HudFx {
     ctx: CanvasRenderingContext2D,
     project: WorldToScreen,
     flyer: Payout,
-    { points: anchor }: PanelAnchors,
+    { points: anchor, goal }: PanelAnchors,
     cell: OrderCell,
     hulls: readonly HudHull[],
     safe: HudRect,
@@ -818,6 +875,7 @@ export class HudFx {
     for (let ghost = 6; ghost >= 1; ghost--) {
       const back = Math.max(0, eased - ghost * 0.04);
       bezier(along, ax, ay, cx, cy, anchor.x, anchor.y, back);
+      passGoal(along, anchor, goal, compact ? COIN_R.phone : COIN_R.desktop);
       ctx.globalAlpha = 0.6 * (1 - ghost / 7);
       ctx.fillStyle = ghost % 2 === 0 ? '#FFF8E1' : HUD_INK.points;
       ctx.beginPath();
@@ -830,19 +888,64 @@ export class HudFx {
       this.stream(ctx, ax, ay, big, 1, anchor, t, coinCount(tier, compact), compact, now);
       this.nuggets(ctx, ax, ay, big, 1, cell, t, tier, compact, now);
     }
+    const coin = compact ? COIN_R.phone : COIN_R.desktop;
     bezier(along, ax, ay, cx, cy, anchor.x, anchor.y, eased);
-    // It shrinks toward the counter's own size and pours into the counter's star over its last
-    // stretch, so the two figures never overprint; the counter's punch takes over from it.
+    passGoal(along, anchor, goal, coin);
+    // The ring draws in on the figure as it nears the panels and has shrunk it to a coin before it
+    // meets one, so no payout ever prints over a word there: the coin alone runs on to the star.
     const size = big + (counterPx * 1.1 - big) * eased;
-    const solid = 1 - Math.max(0, (eased - POUR_FROM) / (1 - POUR_FROM));
-    this.figure(
+    ctx.font = valueFont(size, 800);
+    const text = `+${formatPoints(flyer.amount)}`;
+    const half = ctx.measureText(text).width / 2 + size * 0.4;
+    const free = Math.min(1, clearanceOf(along, this.panels) / half);
+    const leaving = Math.min(1, eased / 0.3);
+    const whole = 1 - (1 - free) * leaving;
+    const drawn = Math.min(1, eased / 0.5);
+    const rx = flyer.ring.rx + (half + 8 - flyer.ring.rx) * drawn;
+    const ry = flyer.ring.ry + (size * 0.75 - flyer.ring.ry) * drawn;
+    ctx.globalAlpha = 1;
+    drawWordRing(
       ctx,
-      `+${formatPoints(flyer.amount)}`,
-      along.x,
-      along.y,
-      size * (0.4 + 0.6 * solid),
-      solid
+      {
+        x: along.x,
+        y: along.y + flyer.ring.dy * (1 - drawn),
+        rx: coin + Math.max(0, rx - coin) * whole,
+        ry: coin + Math.max(0, ry - coin) * whole,
+      },
+      0,
+      'gold',
+      compact ? 1.8 : 2.4
     );
+    if (whole < 0.35) {
+      pointsIcon(ctx, along.x, along.y, coin * (1 - whole));
+    }
+    this.figure(ctx, text, along.x, along.y, size * whole, Math.min(1, whole * 2.5));
+  }
+
+  /** The payout's ring: its pieces come in from all round, close on the words and stay whole. */
+  private closeRing(
+    ctx: CanvasRenderingContext2D,
+    { ring: { rx, ry, dy } }: Payout,
+    age: number,
+    bump: number,
+    compact: boolean
+  ): void {
+    const still = !canvasManager.camera.allowsMotion();
+    const t = still ? 1 : Math.min(1, age / RING_MS);
+    const open = (1 - t) ** 2;
+    const size = 1 + 0.45 * open + bump * 0.4;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, age / 120);
+    drawWordRing(
+      ctx,
+      { x: p0.x, y: p0.y + dy, rx: rx * size, ry: ry * size },
+      open,
+      'gold',
+      compact ? 2 : 2.8,
+      // It flares as it closes, then burns on.
+      still ? 0.5 : 0.5 + 0.5 * Math.max(0, 1 - Math.abs(age - RING_MS) / 260)
+    );
+    ctx.restore();
   }
 
   /**
@@ -969,9 +1072,16 @@ export class HudFx {
           anchor.y,
           eased
         );
+        if (ore === null) {
+          passGoal(p2, anchor, this.goal, 4);
+        }
         px = p2.x;
         py = p2.y;
         size *= 1 - 0.35 * eased;
+        if (clearanceOf(p2, this.panels) === 0) {
+          // Over a panel's words they are sparks.
+          size *= 0.5;
+        }
       }
       if (ore === null) {
         pointsIcon(ctx, px, py, size);
@@ -1042,41 +1152,6 @@ export class HudFx {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
-  }
-
-  /** A ring and rays thrown out as the payout appears, in the delivered mineral's color. */
-  private burst(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    size: number,
-    t: number,
-    ink: string
-  ) {
-    if (t >= 1) {
-      return;
-    }
-    const fade = 1 - t;
-    ctx.lineCap = 'round';
-    ctx.globalAlpha = 0.8 * fade;
-    ctx.beginPath();
-    ctx.arc(x, y, size * (0.5 + 1.2 * t), 0, Math.PI * 2);
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2 + 4 * fade;
-    ctx.stroke();
-    ctx.globalAlpha = 0.95 * fade;
-    ctx.strokeStyle = '#FFF8E1';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2 + 0.2;
-      const inner = size * (0.6 + 1.0 * t);
-      const outer = inner + size * (i % 2 === 0 ? 0.45 : 0.25) * fade + 3;
-      ctx.moveTo(x + Math.cos(a) * inner, y + Math.sin(a) * inner);
-      ctx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer);
-    }
-    ctx.stroke();
-    ctx.globalAlpha = 1;
   }
 
   private figure(

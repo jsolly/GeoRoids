@@ -121,16 +121,13 @@ function cachedGradient(
   return gradient;
 }
 
-/** What a slab's glass keeps of its body while something the pilot must see is behind it. */
-const CLEAR_GLASS = 0.5;
-
 /** The outline of something behind a pane, traced on the HUD's own canvas in its own color. */
 export interface Silhouette {
   ink: string;
   trace: (ctx: CanvasRenderingContext2D) => void;
 }
 
-/** A pane as `seeThrough.ts` finds it: how far it has cleared, 0 (solid) to 1, and for what. */
+/** A pane as `seeThrough.ts` finds it: what is behind it, and how far that shows, 0..1. */
 export interface Glass {
   clear: number;
   behind: readonly Silhouette[];
@@ -138,13 +135,24 @@ export interface Glass {
 
 export const SOLID: Glass = { clear: 0, behind: [] };
 
+/** The keys' cut corners and their plate, as `ActionControls.svelte` has them. */
+const KEY_CUT = 9;
+const KEY_GROUND = '#0A1120';
+
+/** What an outline keeps of its strength behind a pane that has something to say of its own. */
+export const BEHIND = 0.5;
+
 /** Draw what is behind a pane over its glass, inside whatever the caller has clipped to. */
-export function drawBehind(ctx: CanvasRenderingContext2D, { clear, behind }: Glass): void {
+export function drawBehind(
+  ctx: CanvasRenderingContext2D,
+  { clear, behind }: Glass,
+  strength: number
+): void {
   if (clear <= 0) {
     return;
   }
   ctx.save();
-  ctx.globalAlpha *= clear;
+  ctx.globalAlpha *= clear * strength;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   for (const { ink, trace } of behind) {
@@ -160,36 +168,67 @@ export function drawBehind(ctx: CanvasRenderingContext2D, { clear, behind }: Gla
   ctx.restore();
 }
 
-/** 0..1 how much of its own ground everything written carries: nothing on solid glass. */
-let backing = 0;
-const BACKING_INK = '4, 8, 20';
+/** The paints of a slab's own face, one over the other. */
+type Ground = readonly CanvasGradient[];
+
+/** The slab being cleared under what is written on it, or null while the writing itself is painted. */
+let clearing: Ground | null = null;
 
 /**
- * Write on a pane: on clear glass each word, figure, gauge and icon stands on a dark ground of its
- * own at full strength, so what passes under the pane never shows through what is written on it.
+ * Write on a pane. While an outline shows on it, the ground under every word, figure, gauge and icon
+ * is first painted again in the slab's own paint, wider than the mark: the outline stops short of
+ * what is written and never crosses it, and nothing marks where it was cut. `write` runs once for
+ * that, painting nothing but ground, and then as it is.
  */
-export function writeOn({ clear }: Glass, write: () => void): void {
-  backing = clear;
-  try {
-    write();
-  } finally {
-    backing = 0;
+export function writeOn(
+  ctx: CanvasRenderingContext2D,
+  { clear }: Glass,
+  ground: Ground,
+  write: () => void
+): void {
+  if (clear > 0) {
+    clearing = ground;
+    ctx.save();
+    // The slab is solid, so whatever paints behind it leaves no mark; `clearGround` paints over.
+    ctx.globalCompositeOperation = 'destination-over';
+    try {
+      write();
+    } finally {
+      clearing = null;
+      ctx.restore();
+    }
   }
+  write();
 }
 
-function backingInk(): string {
-  return `rgba(${BACKING_INK}, ${(0.95 * backing).toFixed(3)})`;
+/** Whether only the ground is being laid (`writeOn`), so a mark that adds light can wait its turn. */
+export function layingGround(): boolean {
+  return clearing !== null;
+}
+
+/** Paint the slab's face again over the path or the words `paint` lays down, in each of its paints. */
+function clearGround(ctx: CanvasRenderingContext2D, paint: (face: CanvasGradient) => void): void {
+  if (clearing === null) {
+    return;
+  }
+  const { globalAlpha, globalCompositeOperation } = ctx;
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  for (const face of clearing) {
+    paint(face);
+  }
+  ctx.globalAlpha = globalAlpha;
+  ctx.globalCompositeOperation = globalCompositeOperation;
 }
 
 /** The ground of an icon `r` across from its middle. */
 export function backIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  if (backing <= 0) {
-    return;
-  }
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = backingInk();
-  ctx.fill();
+  clearGround(ctx, (face) => {
+    ctx.beginPath();
+    ctx.arc(x, y, r + 4, 0, Math.PI * 2);
+    ctx.fillStyle = face;
+    ctx.fill();
+  });
 }
 
 /** The ground of a word in the font and alignment already set. */
@@ -200,17 +239,33 @@ function backText(
   y: number,
   px: number
 ): void {
-  if (backing <= 0) {
+  clearGround(ctx, (face) => {
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(9, px * 0.7);
+    ctx.strokeStyle = face;
+    ctx.strokeText(text, x, y);
+  });
+}
+
+/**
+ * The ground under one of the page's own keys while something passes behind it: as solid as the key,
+ * with the outline on it, so the key can open its blank side over this (`ActionControls.svelte`).
+ */
+export function paintKeyGround(ctx: CanvasRenderingContext2D, key: HudRect, glass: Glass): void {
+  if (glass.clear <= 0) {
     return;
   }
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(5, px * 0.42);
-  ctx.strokeStyle = backingInk();
-  ctx.strokeText(text, x, y);
+  ctx.save();
+  chamferPath(ctx, key.x, key.y, key.width, key.height, KEY_CUT);
+  ctx.clip();
+  ctx.fillStyle = KEY_GROUND;
+  ctx.fillRect(key.x, key.y, key.width, key.height);
+  drawBehind(ctx, glass, BEHIND);
+  ctx.restore();
 }
 
 interface PanelOptions {
-  /** How clear the body goes, and what it clears for. Its edges and what is written on it stay. */
+  /** What is behind it, drawn as an outline on its face (`writeOn` keeps that off the words). */
   glass?: Glass;
   /** Identity color of the lower-right rim. */
   rim: string;
@@ -232,10 +287,14 @@ const GLINT_SHARE = 0.32;
 
 /**
  * Paints one lit HUD slab: drop shadow, a body lit from the upper left, a bright bevel on the lit
- * edges, and a rim on the shaded edges. It is solid until a danger, a goal or a crewmate passes
- * behind it; then its body goes to half strength and shows the outline of what is there.
+ * edges, and a rim on the shaded edges. It is always solid; a danger, a goal or a crewmate behind it
+ * shows as an outline at half strength. Returns the face it was painted with, for `writeOn`.
  */
-export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options: PanelOptions) {
+export function paintPanel(
+  ctx: CanvasRenderingContext2D,
+  rect: HudRect,
+  options: PanelOptions
+): Ground {
   const { x, y, width: w, height: h } = rect;
   const cut = options.cut ?? Math.min(12, h * 0.28);
   const { flipped = false, glass = SOLID } = options;
@@ -244,32 +303,31 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
 
   ctx.save();
   // A slab sliding in or out fades as one piece.
-  const presence = ctx.globalAlpha;
-  ctx.globalAlpha = presence * (1 - (1 - CLEAR_GLASS) * glass.clear);
   // Short shadow down and right, away from the key light.
   chamferPath(ctx, x + 3, y + 4, w, h, cut, flipped);
   ctx.fillStyle = 'rgba(0, 0, 6, 0.42)';
   ctx.fill();
 
   chamferPath(ctx, x, y, w, h, cut, flipped);
-  ctx.fillStyle = cachedGradient(ctx, `body:${x}:${y}:${w}:${h}`, () => {
+  const body = cachedGradient(ctx, `body:${x}:${y}:${w}:${h}`, () => {
     const gradient = ctx.createLinearGradient(x, y, x + w * 0.35, y + h);
     gradient.addColorStop(0, HUD_INK.bodyTop);
     gradient.addColorStop(1, HUD_INK.bodyBottom);
     return gradient;
   });
+  ctx.fillStyle = body;
   ctx.fill();
-  ctx.globalAlpha = presence;
 
   // A soft sheen across the upper third, the glass catching the key light.
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = cachedGradient(ctx, `sheen:${x}:${y}:${w}:${h}`, () => {
+  const sheen = cachedGradient(ctx, `sheen:${x}:${y}:${w}:${h}`, () => {
     const gradient = ctx.createLinearGradient(x, y, x, y + h * 0.55);
     gradient.addColorStop(0, 'rgba(203, 213, 225, 0.10)');
     gradient.addColorStop(1, 'rgba(203, 213, 225, 0)');
     return gradient;
   });
+  ctx.fillStyle = sheen;
   ctx.fillRect(x, y, w, h * 0.55);
   const sweep = options.sweep ?? -1;
   if (sweep > 0 && sweep < 1) {
@@ -285,7 +343,7 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
     ctx.fillStyle = gradient;
     ctx.fillRect(x, y, w, h);
   }
-  drawBehind(ctx, glass);
+  drawBehind(ctx, glass, BEHIND);
   ctx.restore();
 
   ctx.lineJoin = 'round';
@@ -352,6 +410,7 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
     }
   }
   ctx.restore();
+  return [body, sheen];
 }
 
 /**
@@ -435,10 +494,10 @@ export function segmentedBar(
   const pulse = options.pulse ?? 0;
   const flash = options.flash ?? 0;
   ctx.save();
-  if (backing > 0) {
-    ctx.fillStyle = backingInk();
-    ctx.fillRect(x - 2.5, y - 2.5, w + 5, h + 5);
-  }
+  clearGround(ctx, (face) => {
+    ctx.fillStyle = face;
+    ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
+  });
   const presence = ctx.globalAlpha;
   for (let index = 0; index < segments; index++) {
     const cx = x + index * (cell + gap);
@@ -565,7 +624,7 @@ export function drawLabel(
   return width;
 }
 
-/** A value on a panel: the slab behind it keeps it legible, or its own ground on clear glass. */
+/** A value on a panel: the slab behind it keeps it legible. */
 export function drawValue(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -721,12 +780,12 @@ export function chevron(
   ctx.lineTo(...point(-0.3, 0));
   ctx.lineTo(...point(-0.7, -0.75));
   ctx.closePath();
-  if (backing > 0) {
+  clearGround(ctx, (face) => {
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = backingInk();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = face;
     ctx.stroke();
-  }
+  });
   ctx.fillStyle = ink;
   ctx.fill();
 }

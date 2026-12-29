@@ -1,4 +1,5 @@
 import { logger } from '../../utils/Logger';
+import { drawWordRing, HullRings } from './contourRings';
 import { drawStrikeLines } from './hudStrike';
 import {
   backIcon,
@@ -10,6 +11,7 @@ import {
   drawValue,
   type Glass,
   HUD_INK,
+  paintKeyGround,
   paintPanel,
   ringGauge,
   SOLID,
@@ -94,12 +96,14 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
       },
     ],
   };
+  let face: ReturnType<typeof paintPanel> = [];
   for (const glass of [passing, SOLID]) {
-    paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900, glass });
+    face = paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900, glass });
     drawRadarHousing(ctx, 90, 210, 70, HUD_INK.health, glass);
   }
-  drawBehind(ctx, passing);
-  writeOn(passing, () => {
+  drawBehind(ctx, passing, 1);
+  paintKeyGround(ctx, slab, passing);
+  writeOn(ctx, passing, face, () => {
     backIcon(ctx, 24, 40, 8);
     drawLabel(ctx, 'Hull', 34, 40, 11);
     drawValue(ctx, '100', 180, 40, 18);
@@ -114,6 +118,17 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
   drawHullPlate(ctx, 200, 60, 40, 24, '12', 20);
   drawHullWreck(ctx, 150, 60, 9, HUD_INK.teammate);
   drawStrikeLines(ctx, 120, 240, 90, 40, 2.5);
+  // The rings of contour line: whole and gold, broken and red, and round a hull with pieces gone.
+  drawWordRing(ctx, { x: 120, y: 240, rx: 90, ry: 30 }, 0, 'gold', 2.4);
+  drawWordRing(ctx, { x: 120, y: 240, rx: 90, ry: 30 }, 0.5, 'alarm', 2.4);
+  const rings = new HullRings();
+  for (const [share, at] of [
+    [0.3, 0],
+    [0.12, 200],
+    [0.12, 500],
+  ] as const) {
+    rings.draw(ctx, 200, 240, 22, share, false, true, at);
+  }
   segmentedBar(ctx, 28, 60, 180, 8, 0.6, HUD_INK.health, { segments: 10, trail: 0.8, flash: 0.5 });
   drawLabel(ctx, 'Hull', 28, 40, 11);
   drawValue(ctx, '100', 180, 40, 18);

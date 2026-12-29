@@ -3,6 +3,7 @@ import { hexToRgba } from '../../utils/colorUtils';
 import { vividCallsign } from '../crewCallsigns';
 import { crewLosses } from '../crewLosses';
 import { HULL_CRITICAL } from '../localHit';
+import { crackAt, drawWordRing, type RingSpan } from './contourRings';
 import type { HudLabels } from './hudLabels';
 import type { HudLayout } from './hudLayout';
 import { HULL_WORN, type HudModel } from './hudModel';
@@ -14,8 +15,13 @@ const LASTS_MS = { hull: 860, crew: 1700 } as const;
 const WIPE_MS = 90;
 const SLAM_AT_MS = 45;
 const SLAM_MS = 120;
-/** The last stretch, in which the lines close and the hull's words fly to the panel. */
+/** The last stretch, in which the lines close, or the hull's ring gathers round the ship. */
 const LEAVE_MS = 200;
+/** The hull's ring holds whole until its words have landed, then breaks open over this long. */
+const BREAK_AT_MS = 170;
+const BREAK_MS = 150;
+/** The hull's ring stands this far off its words, across and up. */
+const RING_ROOM = { desktop: { x: 40, y: 12 }, phone: { x: 13, y: 7 } } as const;
 /** Where the words' middle may stand, in shares of the screen's height: the first clear of every ship. */
 const LEVELS = [0.27, 0.35, 0.2] as const;
 /** The same across the screen's width: aside, when a ship or a rock is on the middle of it. */
@@ -63,10 +69,11 @@ interface StrikeLine {
 const WORD_GAP = 0.32;
 
 /**
- * The HUD's two loudest calls, each made once as it happens: your own hull turning critical, struck
- * across the upper third for under a second before the warning goes back to its corner, and a
- * crewmate destroyed, smaller and with their name. Bold words between two thin lines, and nothing
- * filled in behind them, so the field they cross stays in sight. One hull strike stands for the whole scare:
+ * The HUD's two loudest calls, each made once as it happens. Your own hull turning critical is a ring
+ * of contour line (`contourRings.ts`) that closes on the words, breaks with them and gathers round
+ * your ship, where the same broken rings then say what is left. A crewmate destroyed is smaller:
+ * their name between two thin lines. Nothing is filled in behind either, so the field they cross
+ * stays in sight. One hull strike stands for the whole scare:
  * there is no second until the hull has recovered. The hull's always takes the place of a crewmate's.
  * It lies under the marks of a coming blow.
  */
@@ -117,12 +124,10 @@ export class HudStrike {
     labels: HudLabels,
     layout: HudLayout,
     viewport: { width: number; height: number },
-    /** Where the hull's figure stands on the pilot panel. */
-    corner: { x: number; y: number },
     /** Every crewmate and called danger on the screen: the words keep clear of them all the way. */
     bodies: readonly { x: number; y: number }[],
     /** The pilot's own hull: a low screen leaves no room over it, so the words open to one side. */
-    own: { x: number; y: number },
+    own: { x: number; y: number; r: number },
     /** The rocks in view, asked for once as the words open: they stand where they cross the least of them. */
     rocks: () => readonly { x: number; y: number; r: number }[],
     /** Off with the Motion switch or the system's reduced motion: it only lights and fades. */
@@ -139,8 +144,15 @@ export class HudStrike {
     const words = strikeWords(strike);
     ctx.font = valueFont(px, 900);
     const wide = wordsWidth(ctx, words, px);
-    const fit = Math.min(1, (viewport.width - 28) / wide);
-    const half = (wide * fit) / 2;
+    const fit = Math.min(
+      1,
+      (viewport.width - 28 - (strike.kind === 'hull' ? RING_ROOM.phone.x * 2 : 0)) / wide
+    );
+    const wordHalf = (wide * fit) / 2;
+    const room = RING_ROOM[layout.compact ? 'phone' : 'desktop'];
+    const ringed = strike.kind === 'hull';
+    const half = wordHalf + (ringed ? room.x : 0);
+    const tall = band / 2 + (ringed ? room.y : 0);
     const { width, height } = viewport;
     if (strike.at?.width !== width || strike.at.height !== height) {
       const place = clearPlace(
@@ -153,23 +165,27 @@ export class HudStrike {
         [...bodies, own],
         rocks(),
         half,
-        band / 2
+        tall
       );
       strike.at = { ...place, width, height };
       strike.side = null;
     }
     const { y } = strike.at;
     const gap = layout.compact ? 34 : 44;
-    const x = giveWay(strike, strike.at, bodies, half, band / 2, gap, viewport.width);
+    const x = giveWay(strike, strike.at, bodies, half, tall, gap, viewport.width);
     const line = { words, x, y, wide, fit, size: px };
     const leaving = Math.max(0, (age - (LASTS_MS[strike.kind] - LEAVE_MS)) / LEAVE_MS);
-    // The hull's lines cross the screen; a crewmate's end a little past the words, and on a narrow
-    // screen short of the marks at its edges.
-    const past = Math.min(40, (viewport.width / 2 - half) * 0.25);
-    const reach = strike.kind === 'hull' ? viewport.width / 2 : half + past;
-    const thick = strike.kind === 'hull' ? 2.5 : 2;
-    labels.reserve(x, y, half * 2, band);
+    labels.reserve(x, y, half * 2, tall * 2);
     ctx.save();
+    if (ringed) {
+      const span = { x, y, rx: half, ry: tall };
+      this.breakRing(ctx, line, span, own, layout.compact ? 2 : 2.8, moves, age, leaving);
+      ctx.restore();
+      return;
+    }
+    // The lines end a little past the words, and on a narrow screen short of the marks at its edges.
+    const reach = half + Math.min(40, (viewport.width / 2 - half) * 0.25);
+    const thick = 2;
     if (moves) {
       const wiped = Math.min(1, age / WIPE_MS);
       const run = reach * (1 - (1 - wiped) ** 2);
@@ -177,46 +193,92 @@ export class HudStrike {
       ctx.globalAlpha *= 1 - leaving;
       drawStrikeLines(ctx, x, y, run, band * (1 - leaving ** 2), thick);
       ctx.restore();
-      this.words(ctx, strike.kind, line, corner, age, leaving);
+      this.words(ctx, line, age, leaving);
     } else {
       ctx.globalAlpha = Math.min(1, age / WIPE_MS) * (1 - leaving);
       drawStrikeLines(ctx, x, y, reach, band, thick);
-      this.words(ctx, strike.kind, line, null, Number.POSITIVE_INFINITY, 0);
+      this.words(ctx, line, Number.POSITIVE_INFINITY, 0);
     }
     ctx.restore();
   }
 
-  private words(
+  /** The hull's ring: it closes on the words, snaps with them and goes to the ship it is about. */
+  private breakRing(
     ctx: CanvasRenderingContext2D,
-    kind: Strike['kind'],
-    { words, x, y, wide, fit, size }: StrikeLine,
-    corner: { x: number; y: number } | null,
+    line: StrikeLine,
+    { x, y, rx, ry }: RingSpan,
+    own: { x: number; y: number; r: number },
+    width: number,
+    moves: boolean,
     age: number,
     leaving: number
+  ): void {
+    if (!moves) {
+      ctx.globalAlpha = Math.min(1, age / WIPE_MS) * (1 - leaving);
+      drawWordRing(ctx, { x, y, rx, ry }, 1, 'alarm', width);
+      this.words(ctx, line, Number.POSITIVE_INFINITY, 0, 1);
+      return;
+    }
+    const closing = Math.min(1, age / BREAK_AT_MS);
+    const size = 1.5 - 0.5 * (1 - (1 - closing) ** 3);
+    const broken = Math.max(0, Math.min(1, (age - BREAK_AT_MS) / BREAK_MS));
+    const open = 1 - (1 - broken) ** 3;
+    const gone = leaving * leaving;
+    const span = {
+      x: x + (own.x - x) * gone,
+      y: y + (own.y - y) * gone,
+      rx: rx * size + (own.r - rx * size) * gone,
+      ry: ry * size + (own.r - ry * size) * gone,
+    };
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, age / WIPE_MS) * (1 - leaving ** 4);
+    drawWordRing(ctx, span, open * (1 - gone), 'alarm', width, 1 - 0.4 * open);
+    ctx.restore();
+    this.words(ctx, line, age, leaving, open);
+  }
+
+  private words(
+    ctx: CanvasRenderingContext2D,
+    { words, x, y, wide, fit, size }: StrikeLine,
+    age: number,
+    leaving: number,
+    /** 0..1 how far the words have snapped along the ring's own line; -1 for words that stay whole. */
+    snapped = -1
   ): void {
     const landed = Math.max(0, Math.min(1, (age - SLAM_AT_MS) / SLAM_MS));
     if (landed <= 0) {
       return;
     }
-    // The hull's words end in the corner that keeps the warning; a crewmate's just go.
-    const flown = kind === 'hull' && corner !== null ? leaving ** 2 : 0;
-    const scale = fit * (1 + 0.7 * (1 - landed) ** 2) * (1 - 0.72 * flown);
+    const scale = fit * (1 + 0.7 * (1 - landed) ** 2);
     ctx.save();
     ctx.font = valueFont(size, 900);
-    ctx.globalAlpha *= landed * (1 - (flown > 0 ? leaving ** 4 : leaving));
-    ctx.translate(x + ((corner?.x ?? x) - x) * flown, y + ((corner?.y ?? y) - y) * flown);
+    ctx.globalAlpha *= landed * (1 - leaving);
+    ctx.translate(x, y);
     ctx.scale(scale, scale);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = size * 0.16;
     ctx.strokeStyle = 'rgba(20, 0, 6, 0.85)';
-    let left = -wide / 2;
-    for (const word of words) {
-      ctx.strokeText(word.text, left, size * 0.04);
-      ctx.fillStyle = word.ink;
-      ctx.fillText(word.text, left, size * 0.04);
-      left += ctx.measureText(word.text).width + size * WORD_GAP;
+    const write = () => {
+      let left = -wide / 2;
+      for (const word of words) {
+        ctx.strokeText(word.text, left, size * 0.04);
+        ctx.fillStyle = word.ink;
+        ctx.fillText(word.text, left, size * 0.04);
+        left += ctx.measureText(word.text).width + size * WORD_GAP;
+      }
+    };
+    if (snapped <= 0) {
+      write();
+    } else {
+      for (const side of [-1, 1] as const) {
+        ctx.save();
+        clipToCrack(ctx, wide / 2, size, side);
+        ctx.translate(side * size * 0.045 * snapped, side * size * 0.035 * snapped);
+        write();
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -269,6 +331,25 @@ function strikeWords({ kind, name, ink }: Strike): StrikeWord[] {
       ];
 }
 
+/** Keeps what is painted next to one side of the crack: over it (-1) or under it (1). */
+function clipToCrack(
+  ctx: CanvasRenderingContext2D,
+  half: number,
+  size: number,
+  side: -1 | 1
+): void {
+  const end = half + size;
+  ctx.beginPath();
+  ctx.moveTo(-end, side * size * 1.2);
+  for (let step = 0; step <= 40; step++) {
+    const at = -end + (end * 2 * step) / 40;
+    ctx.lineTo(at, crackAt(at, half, size));
+  }
+  ctx.lineTo(end, side * size * 1.2);
+  ctx.closePath();
+  ctx.clip();
+}
+
 /** How wide the words stand in the font already set on `ctx`. */
 function wordsWidth(
   ctx: CanvasRenderingContext2D,
@@ -305,9 +386,9 @@ function clearPlace(
   const crossed = (place: { x: number; y: number }) => {
     let across = 0;
     for (const { x, y, r } of rocks) {
-      if (Math.abs(x - place.x) < half + r && Math.abs(y - place.y) < tall + r) {
-        across += r;
-      }
+      // How deep into it the words would stand, so of two places on one large body the outer wins.
+      const deep = Math.min(half + r - Math.abs(x - place.x), tall + r - Math.abs(y - place.y));
+      across += Math.max(0, Math.min(r, deep));
     }
     return across;
   };

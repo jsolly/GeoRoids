@@ -311,36 +311,15 @@
     padding: 0 calc(10 * var(--unit)) calc(4 * var(--unit)) calc(12 * var(--unit));
   }
   /*
-   * A danger, a goal or a crewmate is behind the keys: their glass goes to half strength, and the
-   * picture and the word on each keep a dark ground of their own, cut close to them as the canvas
-   * panels cut theirs (`writeOn`). No blur: see the lit key below.
+   * A danger, a goal or a crewmate is behind the keys. Under the picture, the word and the key's cap a
+   * tile stays solid; only a desktop tile has a blank side, which opens onto the plate and the outline
+   * the canvas paints right under it (`paintKeyGround`).
    */
-  .action-dock.is-seen-through > :global(button) {
-    --ground: rgb(4 8 20 / 94%);
-    background: rgb(6 10 22 / 50%);
-  }
-  .action-dock.is-seen-through > :global(button > svg) {
-    border-radius: 50%;
-    background: var(--ground);
-    box-shadow: 0 0 0 3px var(--ground);
-  }
-  .action-dock.is-seen-through .pad-label {
-    text-shadow:
-      0 -1.5px var(--ground),
-      0 1.5px var(--ground),
-      -1.5px 0 var(--ground),
-      1.5px 0 var(--ground),
-      0 -3px var(--ground),
-      2.1px -2.1px var(--ground),
-      3px 0 var(--ground),
-      2.1px 2.1px var(--ground),
-      0 3px var(--ground),
-      -2.1px 2.1px var(--ground),
-      -3px 0 var(--ground),
-      -2.1px -2.1px var(--ground);
+  .is-desktop .action-dock.is-seen-through > :global(button) {
+    background: linear-gradient(90deg, #0a1120 62%, rgb(10 17 32 / 0%) 78%);
   }
   .action-dock.is-seen-through .dock-kbd {
-    background: var(--ground);
+    background: #0a1120;
   }
   /* Refits happen between flights, so the hangar takes the far corner over the brake. */
   .action-dock > :global(button.hangar-key) {

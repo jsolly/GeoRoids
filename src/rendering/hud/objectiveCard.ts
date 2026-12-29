@@ -9,6 +9,7 @@ import {
   type Glass,
   HUD_INK,
   type HudRect,
+  layingGround,
   paintPanel,
   segmentedBar,
   shortCount,
@@ -213,7 +214,7 @@ export class ObjectiveCard {
     const rect = this.place(slot, compact);
     const m = compact ? PHONE : DESKTOP;
     ctx.save();
-    paintPanel(ctx, rect, {
+    const face = paintPanel(ctx, rect, {
       rim: ACCENT,
       now,
       glass,
@@ -224,7 +225,7 @@ export class ObjectiveCard {
     ctx.clip();
     const middle = rect.y + (compact ? PHONE.lineY : slot.height / 2);
     const textX = rect.x + m.textX;
-    writeOn(glass, () => {
+    writeOn(ctx, glass, face, () => {
       if (now - this.builtAt < BUILT_MS || this.lines.length === 0) {
         const built = this.lines.length === 0 ? 'Order filled' : `${objective.title} built`;
         checkMark(ctx, textX + 5, middle, compact ? 4 : 5, ACCENT);
@@ -286,12 +287,16 @@ export class ObjectiveCard {
     }
     drawValue(ctx, count, countRight, cy + 0.5, countPx, countInk, 'right', 800);
 
+    // An empty gauge has nothing to say yet: the goal over it does.
+    const presence = ctx.globalAlpha;
+    ctx.globalAlpha = presence * (jump.goal > 0 ? 1 : 0.5);
     segmentedBar(ctx, x, top + m.gaugeY, right - x, m.gaugeH, jump.shown, ink, {
       segments: m.segments,
       gap: 2,
       trail: jump.goal,
       trailInk: '#FFFFFF',
     });
+    ctx.globalAlpha = presence;
     sweepLight(ctx, x - 6, top + 2, rect.x + rect.width - x + 4, m.row - 4, ink, fed);
   }
 
@@ -347,7 +352,7 @@ function sweepLight(
   ink: string,
   fed: number
 ): void {
-  if (fed <= 0 || fed >= 1) {
+  if (fed <= 0 || fed >= 1 || layingGround()) {
     return;
   }
   const band = w * 0.8;

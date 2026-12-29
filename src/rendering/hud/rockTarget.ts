@@ -2,6 +2,7 @@ import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
 import type { Roid } from '../../entities/roid/Roid';
 import { hexToRgba } from '../../utils/colorUtils';
+import { noteCrewMining } from './crewWork';
 import { panelCovering } from './edgeMarkers';
 import { type HudLabels, LABEL_RANK } from './hudLabels';
 import { drawFloatingValue, HUD_INK, type HudRect, segmentedBar, valueFont } from './hudStyle';
@@ -38,6 +39,7 @@ const pendingCrewChips = new Map<string, string>();
 /** A crewmate's laser chipped a rock: if it is yours too, you are breaking it together. */
 export function noteCrewChip(rockId: string, pilotId: string): void {
   pendingCrewChips.set(rockId, pilotId);
+  noteCrewMining(pilotId);
 }
 
 /** The local pilot's laser chipped a durable rock: the HUD puts its readout on that rock. */

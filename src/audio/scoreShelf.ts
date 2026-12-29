@@ -65,10 +65,14 @@ async function fetchPhrase(ref: PhraseRef): Promise<ArrayBuffer[]> {
 
 async function decodePhrase(context: BaseAudioContext, ref: PhraseRef): Promise<void> {
   const loaded = await fetchPhrase(ref);
-  // Decoding takes its bytes away, so it is given a copy and the file stays on the shelf.
-  const [kit, bed, lift] = await Promise.all(
-    loaded.map((bytes) => context.decodeAudioData(bytes.slice(0)))
-  );
+  // One layer after another: the browser hands each back by copying it on the page's own thread, and three
+  // at once held a frame of play for 65 to 135 ms.
+  const layers: AudioBuffer[] = [];
+  for (const bytes of loaded) {
+    // Decoding takes its bytes away, so it is given a copy and the file stays on the shelf.
+    layers.push(await context.decodeAudioData(bytes.slice(0)));
+  }
+  const [kit, bed, lift] = layers;
   const stillWanted = wanted.some((other) => keyOf(other) === keyOf(ref));
   if (owner === context && stillWanted && kit && bed && lift) {
     decoded.set(keyOf(ref), { kit, bed, lift });

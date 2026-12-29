@@ -24,7 +24,6 @@ export const UI = {
   /** A downed pilot's own panel, and the key beside a downed crewmate (absent before 2026-12-23). */
   downed: '.rescue-panel',
   revive: '[data-revive]',
-  overlayClose: '[role="dialog"] [aria-label^="Close "]',
 };
 
 /** World anchors that do not move (shared/furnaces.ts). */

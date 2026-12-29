@@ -57,17 +57,16 @@ export function readShipToolsView(): ShipToolsView {
   return Object.freeze({ kitName: getShipKit(kitId).name, tools: Object.freeze(tools) });
 }
 
-/** A long press on the pilot's own ship opens the picker; phones also have the Tool chip, which steps to the next tool. */
-export function openShipTools(inPlay: boolean): boolean {
+/** The phone's tool key opens the picker; a desktop switches tools with its wheel and number keys. */
+export function openShipTools(inPlay: boolean): void {
   if (
     !inPlay ||
     !shouldUseTouchControls() ||
     !canChooseTools(PlayerManager.getInstance().getLocalPlayer())
   ) {
-    return false;
+    return;
   }
   openGameOverlay('ship-tools');
-  return true;
 }
 
 export function equipShipTool(

@@ -5,6 +5,7 @@ import { HANG_GUARD_MS } from './hang-guard';
 // The Playwright wiring every browser scenario shares.
 
 const PHONE = { width: 390, height: 844 } as const;
+const PHONE_ON_ITS_SIDE = { width: PHONE.height, height: PHONE.width } as const;
 const DESKTOP = { width: 1280, height: 900 } as const;
 /** Two windows side by side on one desktop screen, for a scenario that draws two pages a frame. */
 const HALF_DESKTOP = { width: 640, height: 720 } as const;
@@ -27,7 +28,7 @@ export function launchLoopbackBrowser(): Promise<Browser> {
   });
 }
 
-export type Device = 'desktop' | 'half-desktop' | 'phone';
+export type Device = 'desktop' | 'half-desktop' | 'phone' | 'phone on its side';
 
 /** What a visitor's browser keeps once its pages close: the guest key and settings. */
 export type Kept = Awaited<ReturnType<BrowserContext['storageState']>>;
@@ -48,8 +49,14 @@ export async function newVisitor(
 ): Promise<BrowserContext> {
   const visitor = { ...EVERY_MACHINE, ...(keeps === undefined ? {} : { storageState: keeps }) };
   const context = await browser.newContext(
-    device === 'phone'
-      ? { ...visitor, viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }
+    device === 'phone' || device === 'phone on its side'
+      ? {
+          ...visitor,
+          viewport: device === 'phone' ? PHONE : PHONE_ON_ITS_SIDE,
+          isMobile: true,
+          hasTouch: true,
+          deviceScaleFactor: 1,
+        }
       : {
           ...visitor,
           viewport: device === 'half-desktop' ? HALF_DESKTOP : DESKTOP,

@@ -488,7 +488,7 @@
       <ActionControls
         view={view.controls}
         mountActions={startup.runtime.commands.mountTouchActions}
-        onequip={startup.runtime.commands.equipShipTool}
+        ontools={startup.runtime.commands.openShipTools}
         onhangar={openHangar}
       />
       <!-- The radar itself opens the universe map: a click on desktop, a press and hold on a phone. -->

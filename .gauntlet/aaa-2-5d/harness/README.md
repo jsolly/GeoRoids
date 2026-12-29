@@ -848,10 +848,7 @@ own button, which canvas gestures ignore, so it stays down through taps. The
 game only counts a finger lifted within 250 ms as a tap, by the touch events'
 own timestamps, and each CDP touch waits for a busy software-WebGL frame, so a
 tap carries explicit timestamps 40 ms apart, as a touchscreen stamps contact
-times in hardware. The game's 500 ms long press on the ship (the tool picker)
-runs on a real timer, though, so a lift delivered late can still open the
-picker and hold the hull; flight then closes any such overlay with its Close
-button and step reports count it (`strayOverlaysClosed`).
+times in hardware.
 
 In a stepped recording every finger move draws one frame of the page's own before
 the picture is taken. Chromium keeps a move for the next drawn frame, and the one

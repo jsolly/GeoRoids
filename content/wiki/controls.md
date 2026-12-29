@@ -34,7 +34,7 @@ Hold or drag one finger anywhere on the playfield to steer toward it; lift to ke
 
 Tap the playfield for one shot, or tap your own ship to use your equipped tool. For a charged beam, hold two fingers down and lift either one to fire.
 
-Tap the tool pad beside Brake to switch to your next owned tool; while a rock hangs on your cable it reads **Release** and a tap lets it go. Hold a finger still on your own ship for half a second to open the tool picker, which also shows where to find locked tools.
+Tap the tool pad beside Brake to open the tool picker, then tap the tool you want; it also shows where to find locked tools. While a rock hangs on your cable the pad reads **Release** and a tap lets it go, so release a tow before you switch. The picker holds your ship until it closes. Every button answers any finger, so your steering thumb can stay down.
 
 ## Contour Lock
 
@@ -50,7 +50,7 @@ Follow the glowing contour lines for extra speed in either direction; crossing t
 
 ## Tools and menus
 
-Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the tool pad or tool picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief protection, while a bubble surrounds your ship. Each join starts with Tow Cable or Mineral Scan.
+Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the tool pad's picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief protection, while a bubble surrounds your ship. Each join starts with Tow Cable or Mineral Scan.
 
 ## Furnace travel and store
 

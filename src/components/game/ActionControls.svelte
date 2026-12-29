@@ -1,7 +1,7 @@
 <script lang="ts">
   import BanIcon from '@lucide/svelte/icons/ban';
   import CableIcon from '@lucide/svelte/icons/cable';
-  import ChevronsRightIcon from '@lucide/svelte/icons/chevrons-right';
+  import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
   import FlameIcon from '@lucide/svelte/icons/flame';
   import LockIcon from '@lucide/svelte/icons/lock';
   import LockOpenIcon from '@lucide/svelte/icons/lock-open';
@@ -19,12 +19,12 @@
   let {
     view,
     mountActions,
-    onequip,
+    ontools,
     onhangar,
   }: {
     view: ActionControlsView;
     mountActions: (elements: TouchActionElements) => () => void;
-    onequip: (toolId: HaulerUtilityId | ScoutUtilityId) => void;
+    ontools: () => void;
     onhangar: () => void;
   } = $props();
   /** Each tool's key: a one-word label that fits it, and an icon. */
@@ -57,8 +57,7 @@
   let LockStateIcon = $derived(
     view.contourLock.active ? LockIcon : view.contourLock.blocked ? BanIcon : LockOpenIcon
   );
-  let equippedIndex = $derived(view.tools.findIndex((tool) => tool.selected));
-  let equipped = $derived(view.tools[equippedIndex] ?? view.tools[0]);
+  let equipped = $derived(view.tools.find((tool) => tool.selected) ?? view.tools[0]);
   let AbilityIcon = $derived(
     view.ability.name === 'Build furnace'
       ? FlameIcon
@@ -67,48 +66,15 @@
   let abilityWord = $derived(
     FOR_NOW[view.ability.name] ?? TOOL_PADS[equipped?.id ?? 'mineral_scan'].label
   );
-  /** The next owned tool after the equipped one, wrapping; null when there is nothing to switch to. */
-  let nextTool = $derived.by(() => {
-    const count = view.tools.length;
-    for (let step = 1; step < count; step++) {
-      const tool = view.tools[(Math.max(0, equippedIndex) + step) % count];
-      if (tool?.available && !tool.selected) {
-        return tool;
-      }
-    }
-    return null;
-  });
-  function cycleTool(): void {
-    // The chip keeps naming the equipped tool until the ship confirms the switch.
-    if (nextTool) {
-      onequip(nextTool.id);
-    }
-  }
   /**
    * The phone's tool pad does what it says: what the tool does for now, such as letting go of the rock
-   * on the cable, or with nothing in hand the switch to the next tool.
+   * on the cable, or with nothing in hand the tool picker.
    */
   function pressToolPad(): void {
     if (view.ability.contextual) {
       ability?.click();
     } else {
-      cycleTool();
-    }
-  }
-  /**
-   * A browser makes no click of a tap while another finger is down, and in flight one usually is:
-   * it steers. So these pads act as their own finger lifts, and swallow the click a lone tap would
-   * send after it, which over the hangar's pad would land on the hangar.
-   */
-  function tapPad(event: TouchEvent & { currentTarget: HTMLElement }, act: () => void): void {
-    event.preventDefault();
-    const pad = event.currentTarget.getBoundingClientRect();
-    const over = Array.from(event.changedTouches).some(
-      ({ clientX: x, clientY: y }) =>
-        x >= pad.left && x <= pad.right && y >= pad.top && y <= pad.bottom
-    );
-    if (over && !view.ability.unavailable) {
-      act();
+      ontools();
     }
   }
 </script>
@@ -191,7 +157,7 @@
       <LockStateIcon aria-hidden="true" /><span class="pad-label">Lock</span>{@render key('Shift')}
     </Button>
     {#if view.touchMode && equipped}
-      <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this pad shows the tool and its charge, and a tap switches to the next owned one. While the tool has something in hand it says what comes next, as the desktop key does, and does it. -->
+      <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this pad shows the tool and its charge, and a tap opens the picker. While the tool has something in hand it says what comes next, as the desktop key does, and does it. -->
       <Button
         id="equipment-chip"
         variant="outline"
@@ -205,18 +171,16 @@
         ]}
         style={`--action-energy: ${view.ability.energy}`}
         onclick={pressToolPad}
-        ontouchend={(event) => tapPad(event, pressToolPad)}
-        disabled={view.ability.unavailable || !(view.ability.contextual || nextTool)}
+        disabled={view.ability.unavailable}
+        aria-haspopup={view.ability.contextual ? undefined : 'dialog'}
         aria-label={view.ability.contextual
           ? view.ability.name
-          : nextTool
-            ? `Equipment: ${equipped.name}. Tap to switch to ${nextTool.name}.`
-            : `Equipment: ${equipped.name}.`}
+          : `Ship tools. Equipped: ${equipped.name}.`}
       >
         <AbilityIcon aria-hidden="true" />
         <span class="pad-label">
-          {abilityWord}{#if nextTool && !view.ability.contextual}<ChevronsRightIcon
-              class="pad-cycle"
+          {abilityWord}{#if !view.ability.contextual}<ChevronUpIcon
+              class="pad-more"
               aria-hidden="true"
             />{/if}
         </span>
@@ -228,7 +192,6 @@
       variant="outline"
       class={['hud-slab hangar-key', { 'is-idle': view.ability.unavailable }]}
       onclick={onhangar}
-      ontouchend={view.touchMode ? (event) => tapPad(event, onhangar) : undefined}
       disabled={view.ability.unavailable}
       aria-label={view.touchMode ? `Hangar. Flying with ${view.fitted}.` : 'Hangar'}
       aria-keyshortcuts={view.touchMode ? undefined : 'H'}
@@ -376,7 +339,7 @@
   .is-desktop .pad-label {
     font-size: calc(14 * var(--unit));
   }
-  .pad-label :global(.pad-cycle) {
+  .pad-label :global(.pad-more) {
     width: 12px;
     height: 12px;
     margin-right: -4px;

@@ -17,7 +17,8 @@
   /** The rescue window as cells, like every gauge of the HUD: one goes out every tenth of it. */
   const WINDOW_CELLS = Array.from({ length: 10 }, (_, cell) => cell);
   let requestedTarget = $state<string | null>(null);
-  let pointerHeld = false;
+  /** The finger or mouse button holding Revive; the thumb that steers may lift without ending it. */
+  let holdingPointer: number | null = null;
   const active = $derived(view.reviveSeconds !== null);
   const shown = $derived(view.downedSeconds === null && (view.canWithdraw || view.target !== null));
   /** Who is on the way, in one line that only changes when the answer does. */
@@ -43,7 +44,7 @@
   function release() {
     if (requestedTarget || active) {
       requestedTarget = null;
-      pointerHeld = false;
+      holdingPointer = null;
       act({ kind: 'release' });
     }
   }
@@ -59,7 +60,7 @@
       return;
     }
     event.preventDefault();
-    pointerHeld = true;
+    holdingPointer = event.pointerId;
     start();
   }
   function activate(event: MouseEvent) {
@@ -73,8 +74,8 @@
       start();
     }
   }
-  function releasePointer() {
-    if (pointerHeld) {
+  function releasePointer(event: PointerEvent) {
+    if (event.pointerId === holdingPointer) {
       release();
     }
   }

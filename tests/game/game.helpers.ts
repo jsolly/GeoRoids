@@ -530,13 +530,15 @@ export async function showsLatestHeading(
 
 /** Frames the world plays after a crew's volley; the shots are in flight for all of them. */
 const VOLLEY_FRAMES = 30;
+/** World frames to each picture of it: pages that draw 30 a second halve what four of them paint. */
+const VOLLEY_PICTURE = 2;
 
 /**
  * Two pilots join `game` in two desktop windows seeded 7 and 8 and fly two frames without firing. Then
  * each taps fire between the same two frames, the first page first: `Frames.act` waits until the
  * server has read the first page's shot before the second page's key goes down. Returns the
- * shots in flight before the volley and after its first frame, the world's digest after every
- * frame from the volley on, and the pages' console errors.
+ * shots in flight before the volley and after its first picture, the world's digest after every
+ * picture from the volley on, and the pages' console errors.
  */
 export async function crewVolley(browser: Browser, game: GameServer) {
   const first = await openGame(browser, game, 'half-desktop', 7);
@@ -544,7 +546,7 @@ export async function crewVolley(browser: Browser, game: GameServer) {
   try {
     // Each join settles before the next page joins, so the first page's acknowledgement of its
     // join frame and the second page's join reach the server in the same order on every run.
-    const frames = new Frames([first.page, second.page], game);
+    const frames = new Frames([first.page, second.page], game, VOLLEY_PICTURE);
     await frames.act(() => joinAs(first.page, 'First'));
     await frames.act(() => joinAs(second.page, 'Second'));
     const pilots = [await first.seen.pilotId(), await second.seen.pilotId()];
@@ -558,8 +560,8 @@ export async function crewVolley(browser: Browser, game: GameServer) {
     }
     const hashes: string[] = [];
     let shots: Array<{ id: string; ownerId: string }> = [];
-    for (let frame = 0; frame < VOLLEY_FRAMES; frame++) {
-      await frames.play(1);
+    for (let frame = 0; frame < VOLLEY_FRAMES; frame += VOLLEY_PICTURE) {
+      await frames.play(VOLLEY_PICTURE);
       hashes.push(game.worldHash());
       if (frame === 0) {
         shots = game.shots();

@@ -6,7 +6,7 @@ orange fins, a nacelle on each wing, the bell on the spine.
 
 from __future__ import annotations
 
-from kit import CHINED, Mount, Part, Station, bell, body, clipped, disc, level, mark, number, rect, slab, sloped, tube
+from kit import CHINED, Mount, Part, Station, bell, body, clipped, disc, girdle, level, mark, number, pipe, rect, seam, slab, sloped, tube, vent
 
 #: The wing's upper plane falls away toward its tip, so each wing is one plane with its own light.
 WING = sloped(0.1, (-0.3, 0.3), across=-0.1)
@@ -14,7 +14,7 @@ WING = sloped(0.1, (-0.3, 0.3), across=-0.1)
 
 def core(p: Part) -> None:
     # Dark machinery under everything: the ground the bright blocks stand on.
-    slab(p, [(-0.66, -0.2), (-0.5, -0.36), (0.12, -0.32), (0.6, -0.15), (0.6, 0.15), (0.12, 0.32), (-0.5, 0.36), (-0.66, 0.2)], -0.04, level(0.05), "black", 0.02)
+    slab(p, [(-0.66, -0.2), (-0.5, -0.36), (0.12, -0.32), (0.6, -0.15), (0.6, 0.15), (0.12, 0.32), (-0.5, 0.36), (-0.66, 0.2)], -0.04, level(0.05), "works", 0.02)
     # One long body in the pilot's colour: a flat back between two broad shoulders, tapering past the canopy.
     body(
         p,
@@ -27,39 +27,47 @@ def core(p: Part) -> None:
         ],
         CHINED,
         "crew",
-        ends="slate",
+        ends="works",
     )
+    # Two cuts round it, and a dab on each shoulder.
+    girdle(p, -0.24, Station(-0.24, 0.26, 0.03, 0.26), CHINED, "crew")
+    girdle(p, -0.02, Station(-0.02, 0.259, 0.03, 0.265), CHINED, "crew")
+    p.pair(lambda s: mark(s, rect(-0.205, 0.115, -0.15, 0.15), sloped(0.262, (-0.2, 0.11), across=-0.99), "dab"))
+    # A fuel line down each flank to the wing engines.
+    p.pair(lambda s: pipe(s, [(-0.56, 0.24, 0.07), (-0.44, 0.292, 0.09), (-0.04, 0.297, 0.09)], 0.022))
     # The canopy, the brightest thing on the ship, in a dark frame.
     body(
         p,
-        [Station(0.02, 0.09, 0.18, 0.275), Station(0.1, 0.165, 0.18, 0.285), Station(0.32, 0.155, 0.1, 0.25), Station(0.5, 0.095, 0.08, 0.17), Station(0.56, 0.05, 0.08, 0.14)],
+        [Station(0.0, 0.1, 0.18, 0.275), Station(0.08, 0.18, 0.18, 0.285), Station(0.32, 0.172, 0.1, 0.25), Station(0.51, 0.105, 0.08, 0.17), Station(0.57, 0.055, 0.08, 0.14)],
         CHINED,
-        "black",
+        "gunmetal",
     )
     body(
         p,
         [
-            Station(0.06, 0.05, 0.2, 0.28),
-            Station(0.13, 0.115, 0.2, 0.345),
-            Station(0.27, 0.122, 0.18, 0.345),
-            Station(0.42, 0.088, 0.12, 0.265),
-            Station(0.51, 0.04, 0.1, 0.18),
+            Station(0.035, 0.06, 0.2, 0.28),
+            Station(0.11, 0.134, 0.2, 0.345),
+            Station(0.27, 0.142, 0.18, 0.345),
+            Station(0.43, 0.1, 0.12, 0.265),
+            Station(0.525, 0.045, 0.1, 0.18),
         ],
         CHINED,
         "glass",
         smooth=True,
     )
     # Behind it the ship's number, then the dark radiator.
-    number(p, "7", (-0.14, 0), 0.23, level(0.268), "white")
-    slab(p, clipped(-0.47, -0.13, -0.29, 0.13, 0.03), 0.1, level(0.262), "black", 0.02)
+    number(p, "7", (-0.11, 0), 0.17, level(0.268), "white")
+    vent(p, (-0.45, -0.1, -0.275, 0.1), sloped(0.258, (-0.28, 0), along=0.14), 4)
     # A cream nose, thick enough to hold the dish, and the engine's collar behind the body.
     body(p, [Station(0.57, 0.13, 0.0, 0.14), Station(0.73, 0.095, 0.0, 0.11)], CHINED, "cream")
-    body(p, [Station(-0.63, 0.16, 0.0, 0.19), Station(-0.49, 0.2, 0.0, 0.21)], CHINED, "slate")
+    body(p, [Station(-0.63, 0.16, 0.0, 0.19), Station(-0.49, 0.2, 0.0, 0.21)], CHINED, "gunmetal")
 
 
 def _wing(p: Part, plan: list[tuple[float, float]], stripe: list[tuple[float, float]], fin: list[tuple[float, float]], bevel: float = 0.03) -> None:
     slab(p, plan, 0.0, WING, "cream", bevel)
     mark(p, stripe, WING, "crew")
+    # One cut, where the stripe meets the root.
+    seam(p, [stripe[0], stripe[3]], WING, "cream")
     # The orange fin stands on the tip.
     slab(p, fin, 0.0, level(0.19), "amber", 0.03)
 
@@ -132,29 +140,30 @@ def vane(p: Part) -> None:
     p.pair(lambda s: _nacelle(s, "slate", 0.07, 0.1))
 
 
-def _gun(p: Part, half: float, x: float, tip: float) -> None:
-    y = 0.31
-    slab(p, clipped(-0.02, y - half - 0.02, 0.2, y + half + 0.02, 0.02), 0.04, level(0.17), "gunmetal", 0.025)
-    tube(p, ((0.16, half), (x, half)), (y, 0.1), "gunmetal")
+def _gun(p: Part, half: float, tip: float) -> None:
+    # At the wing's root, clear of the nose, so their fire runs in to where the shot is born ahead of it.
+    y = 0.3
+    slab(p, clipped(tip - 0.3, y - half - 0.025, tip - 0.13, y + half + 0.025, 0.02), 0.04, level(0.17), "gunmetal", 0.025)
+    tube(p, ((tip - 0.16, half), (tip, half)), (y, 0.1), "gunmetal")
     p.guns.append(Mount(tip, y, 0.1, half))
 
 
 def cutter(p: Part) -> None:
-    p.pair(lambda s: _gun(s, 0.038, 0.4, 0.4))
+    p.pair(lambda s: _gun(s, 0.036, 0.48))
 
 
 def lance(p: Part) -> None:
-    p.pair(lambda s: _gun(s, 0.032, 0.6, 0.6))
+    p.pair(lambda s: _gun(s, 0.03, 0.62))
 
 
 def stitcher(p: Part) -> None:
-    p.pair(lambda s: _gun(s, 0.062, 0.32, 0.32))
+    p.pair(lambda s: _gun(s, 0.055, 0.42))
 
 
 def _dish(p: Part, half: float, deep: float) -> None:
     """A solid bowl looking ahead: pale face, steel back."""
     tube(p, ((0.7, 0.05), (0.8, 0.05)), (0, 0.05), "steel")
-    slab(p, [(0.78, -0.07), (0.78 + deep, -half), (0.86 + deep, -half), (0.86 + deep, half), (0.78 + deep, half), (0.78, 0.07)], 0.0, sloped(0.12, (0.8, 0), along=-0.2), "white", 0.03)
+    slab(p, [(0.78, -0.07), (0.78 + deep, -half), (0.86 + deep, -half), (0.86 + deep, half), (0.78 + deep, half), (0.78, 0.07)], 0.0, sloped(0.12, (0.8, 0), along=-0.2), "enamel", 0.03)
 
 
 def dish(p: Part) -> None:
@@ -167,4 +176,4 @@ def deep(p: Part) -> None:
 
 
 def quick(p: Part) -> None:
-    slab(p, disc((0.83, 0), 0.105, 10), 0.0, level(0.15), "white", 0.045)
+    slab(p, disc((0.83, 0), 0.105, 10), 0.0, level(0.15), "enamel", 0.045)

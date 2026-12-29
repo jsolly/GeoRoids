@@ -103,7 +103,7 @@ void main() {
   outColor = vec4(0.0, 0.0, 0.0, max(drop * 0.155, contact * 0.2) * u_cast.w);
 }`;
 
-/** The shade round every ship (`shipPool.ts`): one square a hull, each drawn where its own is the deepest. */
+/** The shade round every ship and its fire on the ground (`shipPool.ts`): one square a hull, each drawn where its own shade is the deepest. */
 export const SHIP_POOL_VERTEX = `${HEADER}
 uniform vec4 u_view;
 uniform vec4 u_pools[${HULL_SLOTS}]; // world x, y, hull radius, strength
@@ -121,18 +121,25 @@ export const SHIP_POOL_FRAGMENT = `${HEADER}
 in vec2 v_world;
 flat in int v_pool;
 uniform vec4 u_pools[${HULL_SLOTS}];
+uniform vec3 u_burns[${HULL_SLOTS}]; // cos, sin of the heading, how hard its engines burn
+uniform vec3 u_fires[${HULL_SLOTS}]; // the colour of their light
 uniform int u_poolCount;
 out vec4 outColor;
 ${SHIP_POOL_GLSL}
 float depthOf(vec4 pool) { return poolDepth(distance(v_world, pool.xy), pool.z, pool.w); }
 void main() {
   float own = depthOf(u_pools[v_pool]);
+  float fire = 0.0;
+  vec3 light = vec3(0.0);
   for (int i = 0; i < ${HULL_SLOTS}; i++) {
     if (i >= u_poolCount) { break; }
     float other = i == v_pool ? 0.0 : depthOf(u_pools[i]);
     if (other > own || (other == own && i < v_pool)) { discard; }
+    float burning = poolFire(v_world - u_pools[i].xy, u_pools[i].z, u_burns[i]);
+    fire += burning;
+    light += burning * u_fires[i];
   }
-  outColor = vec4(0.0, 0.0, 0.0, own);
+  outColor = vec4(light * FIRE_LIGHT, shadeUnderFire(own, fire));
 }`;
 
 /** Lay the finished tiles over the composited world, supersampled down, the local hull last. */
@@ -153,6 +160,7 @@ export const HULL_QUAD_FRAGMENT = `${HEADER}
 in vec2 v_uv;
 in vec2 v_screen;
 uniform float u_span;
+uniform float u_dim;  // how much of its light it has lost under another
 uniform vec4 u_rim; // over another hull: a line round it in its pilot's colour, and its width in canvas pixels
 uniform sampler2D u_hull;
 uniform sampler2D u_bloom;
@@ -185,6 +193,6 @@ void main() {
   vec3 glare = texture(u_bloom, v_screen).rgb;
   float strongest = max(glare.r, max(glare.g, glare.b));
   c += mix(glare, strongest * h.rgb / max(max(h.r, max(h.g, h.b)), 0.02), 0.7) * u_bloomGain * 0.35 * h.a;
-  c = screenFinish(c, v_screen, u_aspect);
+  c = screenFinish(c * (1.0 - u_dim), v_screen, u_aspect);
   outColor = vec4(c, h.a);
 }`;

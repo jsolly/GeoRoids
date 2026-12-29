@@ -9,16 +9,23 @@ import type { SceneCanvasContext } from './canvasStyle';
 import { type HullRow, overlaps, type SceneFrame } from './sceneFrame';
 import { type Rgb, SHADOW_DIRECTION, tonemapShoulder } from './shading';
 import type { ShipHull } from './shipHulls';
-import { HullLight } from './shipLight';
+import { HullLight, YIELD_DIM } from './shipLight';
 import { HULL_MAP, HULL_REACH } from './shipPictures';
-import { poolDepth, poolStrength, SHIP_POOL } from './shipPool';
+import {
+  POOL_FIRE_LIGHT,
+  poolDepth,
+  poolFire,
+  poolStrength,
+  SHIP_POOL,
+  shadeUnderFire,
+} from './shipPool';
 
 /** The largest picture a hull is lit into, in pixels a side. */
 const LARGEST = 144;
 /** Pixels a side of a hull's soft shadow. */
 const SHADOW_SIDE = 64;
 /** How it falls from a level hull, model units, its strength, and how far a full bank slides it. */
-const SHADOW = { offset: 0.14, alpha: 0.62, bankSlide: 0.4 } as const;
+const SHADOW = { offset: 0.3, alpha: 0.75, bankSlide: 0.72 } as const;
 /** The closer shadow a hull lays on another it flies over; a line round it in its pilot's colour parts the two. */
 const CONTACT = { offset: 0.1, alpha: 0.9 } as const;
 /** How far in from its outline that line reaches, in pixels of the hull's picture, and its strength. */
@@ -47,8 +54,11 @@ function stateOf(row: HullRow, frame: SceneFrame, side: number): string {
     Math.round(row.angle * 7),
     Math.round(row.bank * 12),
     Math.round(row.sway * 40),
+    Math.round(row.gimbal * 60),
+    Math.round(row.recoil * 2),
     Math.round(row.engine * 4),
     Math.round(row.muzzle * 3),
+    Math.round(row.yields * 4),
     Math.round(row.heat * 3),
     Math.round(row.flash * 3),
     Math.round(row.damage * 8),
@@ -97,7 +107,7 @@ export class CanvasHulls {
 
   constructor(private readonly createCanvas: () => HTMLCanvasElement) {}
 
-  /** Take the painted floor down round every ship: the deepest of the shades that reach a pixel. */
+  /** Take the painted floor down round every ship, the deepest shade that reaches a pixel, and lay their fire on it. */
   paintPools(ctx: SceneCanvasContext, frame: SceneFrame): void {
     const pools = frame.hulls;
     if (pools.length === 0) {
@@ -129,11 +139,25 @@ export class CanvasHulls {
     for (let row = 0; row < height; row++) {
       for (let column = 0; column < width; column++) {
         let depth = 0;
+        let fire = 0;
+        const light: Rgb = [0, 0, 0];
         for (const ship of pools) {
-          const far = Math.hypot(x0 + column * cell - ship.x, y0 + row * cell - ship.y);
-          depth = Math.max(depth, poolDepth(far, ship.radius, poolStrength(ship)));
+          const dx = x0 + column * cell - ship.x;
+          const dy = y0 + row * cell - ship.y;
+          depth = Math.max(depth, poolDepth(Math.hypot(dx, dy), ship.radius, poolStrength(ship)));
+          const burning = poolFire(ship, dx, dy);
+          fire += burning;
+          for (const c of [0, 1, 2] as const) {
+            light[c] += burning * ship.identity[c] * POOL_FIRE_LIGHT;
+          }
         }
-        image.data[(row * width + column) * 4 + 3] = depth * 255;
+        // The canvas keeps colour apart from cover, so light with no shade to lie in brings its own.
+        const cover = Math.min(1, Math.max(shadeUnderFire(depth, fire), ...light));
+        const o = (row * width + column) * 4;
+        for (const c of [0, 1, 2] as const) {
+          image.data[o + c] = cover > 0 ? (light[c] / cover) * 255 : 0;
+        }
+        image.data[o + 3] = cover * 255;
       }
     }
     shade.putImageData(image, 0, 0);
@@ -273,6 +297,7 @@ export class CanvasHulls {
     light.pose(frame, row, unit);
     const [cos, sin] = [Math.cos(row.angle), Math.sin(row.angle)];
     const image = ctx.createImageData(side, side);
+    const kept = 1 - YIELD_DIM * row.yields;
     for (let y = 0; y < side; y++) {
       for (let x = 0; x < side; x++) {
         const wx = (x + 0.5) * unit - HULL_REACH;
@@ -280,7 +305,7 @@ export class CanvasHulls {
         const o = y * side + x;
         const share = light.at(cos * wx + sin * wy, cos * wy - sin * wx, color);
         for (const c of [0, 1, 2] as const) {
-          image.data[o * 4 + c] = tonemapShoulder(color[c]) * 255;
+          image.data[o * 4 + c] = tonemapShoulder(color[c] * kept) * 255;
         }
         image.data[o * 4 + 3] = share * 255;
       }

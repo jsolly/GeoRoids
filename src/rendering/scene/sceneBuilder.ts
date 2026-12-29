@@ -987,6 +987,7 @@ export class SceneBuilder {
         this.streaks.emit(
           frame,
           ship.position,
+          ship.r,
           flightVelocity,
           riding * ridePace(ship),
           this.streamlines.ridden(player.id, time),

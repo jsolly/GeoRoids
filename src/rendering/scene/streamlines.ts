@@ -4,8 +4,8 @@
  * flying along the grain, or a Contour Lock), streamlines, light ribbons, also
  * peel off both wings and trail along the path flown: narrow where they leave the
  * hull, fullest a moment later, then tapering to nothing as they ease apart
- * and fade over a little over half a second. They leave the wing ice white and cool to the
- * violet of contour speed, so they never read as exhaust or as one more contour. A faster ship lays longer,
+ * and fade over a little over half a second. They are thin threads of the pilot's own color, never
+ * half as bright as the engines' fire between them, so the plume leads. A faster ship lays longer,
  * brighter ribbons. Beyond the wingtips the light runs down the contours themselves
  * (`railStreaks.ts`), so nothing trails across a line.
  * They are world-fixed light on the floor, and the young part of each streamline
@@ -31,7 +31,7 @@ import {
   ribbonKnot,
   type SceneFrame,
 } from './sceneFrame';
-import { hexToRgb, type Rgb } from './shading';
+import type { Rgb } from './shading';
 
 const STREAMLINE = {
   /** A sample fades from full to nothing over this many effects-clock seconds. */
@@ -39,42 +39,18 @@ const STREAMLINE = {
   /**
    * Ribbons per side, inner to outer: lateral offset and aft offset in hull radii,
    * how fast the ribbon drifts outward (world units per second of age), peak
-   * alpha and half width (hull radii). `cruise` is how much of it shows in plain
-   * flight at `floorPace`: the two inmost are the engines' slipstream, in the pilot's own color.
+   * alpha and half width (hull radii). All leave behind the wing, clear of the plume, and none
+   * shows ahead of the tail. `cruise` is how much of it shows in plain flight at `floorPace`.
    * Farther out the light keeps to the contours themselves (`RailStreaks`).
    */
   lanes: [
-    {
-      offset: 0.3,
-      aft: 0.85,
-      spread: 5,
-      alpha: 0.5,
-      halfWidth: 0.17,
-      cruise: 3.6,
-    },
-    {
-      offset: 0.5,
-      aft: 0.7,
-      spread: 10,
-      alpha: 0.7,
-      halfWidth: 0.17,
-      cruise: 1.7,
-    },
-    {
-      offset: 1.02,
-      aft: 0.45,
-      spread: 18,
-      alpha: 1,
-      halfWidth: 0.14,
-      cruise: 0.9,
-    },
+    { offset: 0.5, aft: 1.05, spread: 8, alpha: 0.3, halfWidth: 0.055, cruise: 1.7 },
+    { offset: 0.74, aft: 0.95, spread: 14, alpha: 0.34, halfWidth: 0.045, cruise: 1.2 },
+    { offset: 1.02, aft: 0.7, spread: 20, alpha: 0.4, halfWidth: 0.04, cruise: 0.9 },
   ],
   /** A ribbon leaves the hull at this share of its width and reaches full width this old (s). */
   birthWidth: 0.3,
   fullAt: 0.07,
-  /** The white-hot core shows on samples younger than this (s), at most this strong. */
-  hotSeconds: 0.12,
-  hot: 0.32,
   /**
    * Speed (world units per second) at which a ribbon is at full brightness and
    * width; slower ribbons dim and thin toward `slowShare`, faster ones grow to `fastShare`.
@@ -116,16 +92,6 @@ const STREAMLINE = {
   roomy: 1.6,
   /** A bend's room reaches this many path points either side of it, so lanes fade in and out. */
   easePoints: 9,
-  /**
-   * Streamlines burn in a light of their own, apart from the teal rail and the exhaust: ice white
-   * off the wing, cooling to the violet of contour speed along the ribbon, with a share of the
-   * pilot's color so partners' wakes stay theirs.
-   */
-  young: hexToRgb('#CBD2FF'),
-  old: hexToRgb('#7B5CFF'),
-  crewShare: 0.28,
-  /** Share of a ribbon's life over which it has cooled. */
-  coolShare: 0.45,
   /** Ring capacity per pilot: enough samples for a wake's life at 240 Hz. */
   samples: 240,
   /** The most resampled points one wake carries. */
@@ -207,9 +173,7 @@ class Trail {
   head = 0;
   count = 0;
   radius = 1;
-  /** The ribbons' color as they leave the wing and once cooled, and the pilot's own. */
-  young: Rgb = [1, 1, 1];
-  old: Rgb = [1, 1, 1];
+  /** The pilot's own color, which the ribbons wear. */
   hue: Rgb = [1, 1, 1];
   /** What the floor under the wake makes of that color. */
   cast: Rgb = [1, 1, 1];
@@ -314,18 +278,6 @@ class Trail {
     this.lastTime = time;
     this.head = (this.head + 1) % STREAMLINE.samples;
     this.count = Math.min(this.count + 1, STREAMLINE.samples);
-  }
-}
-
-/**
- * The light of the current for a pilot of `color`, into `out`: ice white as it leaves the wing,
- * the violet of contour speed once it has `cooled` (0..1), with a share of the pilot's own.
- */
-export function streamlineColor(color: Readonly<Rgb>, cooled: number, out: Rgb): void {
-  const { young, old, crewShare } = STREAMLINE;
-  for (let c = 0; c < 3; c++) {
-    const flow = (young[c] as number) + ((old[c] as number) - (young[c] as number)) * cooled;
-    out[c] = flow + ((color[c] as number) - flow) * crewShare;
   }
 }
 
@@ -472,14 +424,12 @@ function laneKnot(
   out: RibbonKnot
 ): RibbonKnot {
   const look = STREAMLINE;
-  const { radius, young, old, hue } = trail;
+  const { radius, hue } = trail;
   const age = path.age(k, time);
   const life = Math.max(0, 1 - age / look.lifeSeconds);
   const riding = path.strength[k] as number;
   const wash = lane.cruise * floorPace(path.speed[k] as number);
   const strength = Math.max(riding, wash);
-  // The slipstream wears the pilot's color; the current turns it to its own.
-  const own = 1 - riding / Math.max(1e-6, strength);
   const pace = Math.min(
     look.fastShare,
     Math.max(look.slowShare, (path.speed[k] as number) / look.fullSpeed)
@@ -501,15 +451,10 @@ function laneKnot(
   out.x = (path.x[k] as number) + out.nx * lateral;
   out.y = (path.y[k] as number) + out.ny * lateral;
   out.halfWidth = half;
-  out.heat = Math.max(0, 1 - age / look.hotSeconds) * strength * look.hot;
-  const cooled = Math.min(1, age / (look.lifeSeconds * look.coolShare));
-  const current = (c: 0 | 1 | 2) => {
-    const flow = young[c] + (old[c] - young[c]) * cooled;
-    return flow + (hue[c] - flow) * own;
-  };
-  out.r = current(0);
-  out.g = current(1);
-  out.b = current(2);
+  out.heat = 0;
+  out.r = hue[0];
+  out.g = hue[1];
+  out.b = hue[2];
   const shown = 1 + look.chargeGain * charge;
   // A lane on the inside of a bend dies away before it runs out of room to follow its own curve.
   const eased = Math.min(1, Math.max(0, (room / reach - 1) / (look.roomy - 1)));
@@ -557,8 +502,6 @@ export class StreamlineTrails {
     trail.radius = radius;
     trail.hue = [color[0], color[1], color[2]];
     trail.cast = [floor[0], floor[1], floor[2]];
-    streamlineColor(color, 0, trail.young);
-    streamlineColor(color, 1, trail.old);
     trail.ride(time, strength >= STREAMLINE.chargeFrom);
     trail.push(time, Math.min(1, strength), x, y);
   }
@@ -674,7 +617,7 @@ export class StreamlineTrails {
         if (strength > 0.05 && newerAge < lit && age >= lit) {
           const wake = FLOOR_LIGHT.wake;
           pushFloorLight(frame, x, y, {
-            color: riding > 0.5 ? trail.old : trail.cast,
+            color: trail.cast,
             reach: wake.reach,
             intensity: wake.intensity * (1 - lit / WAKE_SECONDS) * strength,
           });

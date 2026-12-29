@@ -1,8 +1,10 @@
-"""Shapes for the hulls in play: a few large flat planes with a soft edge, nothing finer.
+"""Shapes for the hulls in play: a few large flat planes with a soft edge, and a few marks on them.
 
 Axes are the screen's with the ship heading right: x forward, y to starboard (down), z up, and a hull
-reaches about 1 from its middle. In play that is 40 to 100 pixels, so `FINEST` is the least size
-worth drawing: three pixels on a desktop.
+reaches about 1 from its middle. In play that is 60 to 140 pixels. There are two tiers. The blocks:
+nothing under `FINEST`. The marks on them, two to four pixels wide: a hull has at most eight seams,
+four vents or hatches, four dabs and two pipe runs, and none on its canopy. More than that and the
+blocks dissolve into speckle; none, and the hull is a toy.
 """
 
 from __future__ import annotations
@@ -18,6 +20,9 @@ Ring = Sequence[P2]
 Plane = Callable[[float, float], float]
 
 FINEST = 0.055
+#: Width of a seam between two plates, and of the turned-over lip on either side of it.
+SEAM = 0.022
+LIP = 0.012
 
 
 @dataclass
@@ -153,6 +158,73 @@ def mark(part: Part, ring: Ring, top: Plane, coat: str) -> None:
         part.triangle(*((x, y, top(x, y) + 0.004) for x, y in (ring[a], ring[b], ring[c])), coat)
 
 
+def seam(part: Part, path: Ring, top: Plane, coat: str) -> None:
+    """A cut between two plates of `coat` along `path`: a dark line, and a lip turned over into it either side."""
+    for (ax, ay), (bx, by) in zip(path, path[1:], strict=False):
+        u = unit((bx - ax, by - ay, 0))
+        nx, ny = -u[1], u[0]
+        half = SEAM / 2
+        # Run a hair past each corner, so two legs meet.
+        ax, ay, bx, by = ax - u[0] * half, ay - u[1] * half, bx + u[0] * half, by + u[1] * half
+
+        def at(x: float, y: float, off: float, over: float) -> P3:
+            px, py = x + nx * off, y + ny * off
+            return (px, py, top(px, py) + over)
+
+        part.quad(at(ax, ay, -half, 0.006), at(bx, by, -half, 0.006), at(bx, by, half, 0.006), at(ax, ay, half, 0.006), "seam")
+        for side in (1, -1):
+            lean = unit((-nx * side * 0.9, -ny * side * 0.9, 1))
+            inner, outer = half * side, (half + LIP) * side
+            part.quad(at(ax, ay, inner, 0.005), at(bx, by, inner, 0.005), at(bx, by, outer, 0.005), at(ax, ay, outer, 0.005), coat, [lean] * 4)
+
+
+def girdle(part: Part, x: float, station: Station, shape: Ring, coat: str) -> None:
+    """A seam right round a long body at `x`; `station` is the body's cut there."""
+
+    def cut_at(at: float, over: float) -> Station:
+        return Station(at, station.half + over, station.foot, station.crown + over, station.y)
+
+    half = SEAM / 2
+    body(part, [cut_at(x - half, 0.006), cut_at(x + half, 0.006)], shape, "seam")
+    for side in (1, -1):
+        rim, lip = x + side * half, x + side * (half + LIP)
+        rows = [[(s.x, s.y + u * s.half, s.foot + v * (s.crown - s.foot)) for u, v in shape] for s in (cut_at(rim, 0.005), cut_at(lip, 0.005))]
+        for k in range(len(shape) - 1):
+            a, b, c, d = rows[0][k], rows[1][k], rows[1][k + 1], rows[0][k + 1]
+            flat = facing(a, b, c)
+            part.quad(a, b, c, d, coat, [unit((flat[0] - side * 0.9, flat[1], flat[2]))] * 4)
+
+
+def vent(part: Part, box: tuple[float, float, float, float], top: Plane, slats: int, along: bool = False) -> None:
+    """An opening sunk into a plate, its slats across the hull, or `along` it."""
+    x0, y0, x1, y1 = box
+    mark(part, rect(x0, y0, x1, y1), top, "seam")
+    pitch = ((y1 - y0) if along else (x1 - x0)) / slats
+    for k in range(slats):
+        if along:
+            four = [(x0 + 0.01, y0 + (k + 0.25) * pitch), (x1 - 0.01, y0 + (k + 0.25) * pitch), (x1 - 0.01, y0 + (k + 0.85) * pitch), (x0 + 0.01, y0 + (k + 0.85) * pitch)]
+            lean = unit((0, 0.8, 1))
+        else:
+            four = [(x0 + (k + 0.25) * pitch, y0 + 0.01), (x0 + (k + 0.85) * pitch, y0 + 0.01), (x0 + (k + 0.85) * pitch, y1 - 0.01), (x0 + (k + 0.25) * pitch, y1 - 0.01)]
+            lean = unit((0.8, 0, 1))
+        part.quad(*((x, y, top(x, y) + 0.008) for x, y in four), "works", [lean] * 4)
+
+
+def pipe(part: Part, path: Sequence[P3], radius: float, coat: str = "steel") -> None:
+    """A round pipe along `path`, a dark collar at each joint."""
+    sides = 6
+    for a, b in zip(path, path[1:], strict=False):
+        u = unit((b[0] - a[0], b[1] - a[1], 0))
+        for wide, share, worn in ((radius, 1.0, coat), (radius * 1.45, min(0.45, 0.045 / math.dist(a, b)), "gunmetal")):
+            # The collar sits at the start of its leg, over the pipe.
+            ends = [a, tuple(a[k] + (b[k] - a[k]) * share for k in range(3))]
+            around = [(math.cos(math.pi * k / sides), math.sin(math.pi * k / sides)) for k in range(sides + 1)]
+            normals = [unit((-u[1] * c, u[0] * c, s + 1e-3)) for c, s in around]
+            rows = [[(e[0] - u[1] * c * wide, e[1] + u[0] * c * wide, e[2] + s * wide) for c, s in around] for e in ends]
+            for k in range(sides):
+                part.quad(rows[0][k], rows[1][k], rows[1][k + 1], rows[0][k + 1], worn, [normals[k], normals[k], normals[k + 1], normals[k + 1]])
+
+
 #: Block figures on a grid three wide and five tall, as boxes (column, row, columns, rows) from the top left.
 FIGURES: dict[str, tuple[tuple[float, float, float, float], ...]] = {
     "2": ((0, 0, 3, 1), (2, 1, 1, 1), (0, 2, 3, 1), (0, 3, 1, 1), (0, 4, 3, 1)),
@@ -242,8 +314,12 @@ def tube(part: Part, along: Sequence[P2], at: P2, coat: str) -> None:
 def bell(part: Part, x: float, at: P2, radius: float, long: float, coat: str = "bell") -> None:
     """An engine bell from its throat at `x` back to a lip `radius` wide, with a dark mouth."""
     y, z = at
-    tube(part, ((x - long, radius), (x - long + 0.05, radius)), at, "steel")
-    tube(part, ((x - long + 0.05, radius * 0.94), (x - long * 0.45, radius * 0.74), (x, radius * 0.6)), at, coat)
+    back = x - long
+    tube(part, ((back, radius), (back + 0.045, radius)), at, "steel")
+    tube(part, ((back + 0.045, radius * 0.9), (x - long * 0.45, radius * 0.74), (x, radius * 0.6)), at, coat)
+    # One dark hoop round its waist and a bright one at the throat: the ribs of a real engine.
+    tube(part, ((x - long * 0.62, radius * 0.86), (x - long * 0.62 + 0.03, radius * 0.84)), at, "gunmetal")
+    tube(part, ((x - 0.045, radius * 0.72), (x, radius * 0.72)), at, "steel")
     part.bells.append(Mount(x - long, y, z, radius))
 
 

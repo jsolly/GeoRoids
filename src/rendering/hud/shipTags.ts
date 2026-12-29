@@ -3,19 +3,13 @@ import type { Position } from '../../../shared-types';
 import type { Player } from '../../entities/player/Player';
 import { hexToRgba } from '../../utils/colorUtils';
 import { crewCallsigns } from '../crewCallsigns';
-import { localHit } from '../localHit';
+import { HULL_CRITICAL, localHit } from '../localHit';
 import { coverTouches, partnerHidden } from './edgeMarkers';
 import type { HudDamage } from './hudDamage';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
-import {
-  crewHullInk,
-  HULL_CRITICAL,
-  HULL_FAILING,
-  type HudCrewMember,
-  type HudRescue,
-  hullInk,
-} from './hudModel';
+import { crewHullInk, HULL_FAILING, type HudCrewMember, type HudRescue, hullInk } from './hudModel';
 import { drawHullPlate, HUD_INK, type HudCover, RESCUE_INK } from './hudStyle';
+import { LOSS_FIGURE_MS } from './lossFigure';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
@@ -50,9 +44,10 @@ const CLOSE = { near: 2, far: 4, faint: 0.5 } as const;
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 
 /** The plate under your own ship while its hull is critical: `drop` is from the ring to its middle. */
-export function ownHullPlate(compact: boolean) {
-  return compact ? { px: 18, height: 19, drop: 7 } : { px: 22, height: 23, drop: 8 };
-}
+const OWN_PLATE = {
+  desktop: { px: 22, height: 23, drop: 8 },
+  phone: { px: 18, height: 19, drop: 7 },
+} as const;
 
 interface TagMemory {
   health: number;
@@ -281,9 +276,9 @@ export class ShipTags {
       critical || recent,
       now
     );
-    if (local && critical) {
-      // In the gap the arc leaves under the ship.
-      const { px, height, drop } = ownHullPlate(compact);
+    if (local && critical && now - localHit.at() >= LOSS_FIGURE_MS) {
+      // In the gap the arc leaves under the ship, once what the blow took has been said.
+      const { px, height, drop } = OWN_PLATE[compact ? 'phone' : 'desktop'];
       const text = String(Math.ceil(ship.health));
       const cy = screen.y + ringR + drop;
       drawHullPlate(ctx, screen.x, cy, px * 1.9, height, text, px);

@@ -135,7 +135,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Health | `#4ADE80` | Health bar |
 | Title accent | `#A78BFA` | Title and menus, never in play |
 
-A rock's `material` sets its color. The radar colors every rock's dot by the mineral
+A rock's `material` sets its color. The radar tints every rock's dot by the mineral
 it is made of; whether that rock carries ore stays a scan reveal, on the radar (a gem)
 and in the survey marks.
 
@@ -650,40 +650,53 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   the pilot or knock 150 ore out of the hold) is called before it lands, with one round
   mark beside the body: an arrow at it, the seconds left, and a ring that fills cyan,
   yellow, orange, red. The mark waits at the edge where the body will come in, follows
-  it down, and always stands to one side of its track. What the blow would take blinks
-  at the end of the bar it would come off, and a tone climbs. No sentence says any of
+  it down, and always stands to one side of its track. What the blow would take is hatched
+  and pulses at the end of the bar it would come off, with the amount and a question mark
+  by the figure; solid red there is only what is already lost. A tone climbs. No sentence says any of
   it. Rocks that would only down the pilot together count as one blow, and calls keep
   seconds apart and never open with too little time left to steer, so a thick field
   never cries wolf.
 - **Nothing covers a threat.** Panels, pads and keys keep to the corners, outside the
   eight lanes to the ship, and no plate stands at the top centre while a blow is
   coming. Words and crew markers settle clear of the body, its trail and its path.
-- **Glass clears for a threat or a goal.** A panel is solid until a meteor, a called rock
-  or the furnace a tow is bound for passes behind it. Then its glass alone clears and closes
-  again; the words, the gauges and the rim stay. For anything else a panel's area counts as
-  off the screen, so a partner behind one is marked at its edge.
+- **Glass clears for a threat, a goal or a ship.** A panel is solid until a meteor, a called
+  rock, a crew ship or the furnace a tow is bound for passes behind it. Then its glass alone
+  clears and closes again; the words, the gauges and the rim stay. A panel's area counts as
+  off the screen all the same, so a partner behind one is also marked at its edge.
 - **The edge of the screen flashes once.** It lights on the side a blow came from, in
   proportion to it, and is dark again within half a second. It never stays lit.
+- **One strike a scare.** A hull that turns critical is called once, straight across the
+  upper third, for under a second with the hull alarm, and then lives in its corner. It
+  cannot come again until the hull has recovered. A partner destroyed is called once too,
+  on a smaller band with their name. Its words slide clear of a ship that comes in on them, and
+  the band parts round one that flies into it, so neither a ship nor a name is ever cut.
+  With motion off both only light and fade.
+- **One line a hit.** What a blow took is one line at the ship, hull then ore, small enough
+  to cover no ship; the critical plate and the names of places wait for it and for a payout.
 - **Rank by size.** Hull is the largest thing on the HUD by far, then the goal, then
-  the rest. Secondary text on a desktop is never under 14 units; take a row away before
+  the rest. Credits are small at rest and grow only while they are being paid. Secondary text on a desktop is never under 14 units; take a row away before
   shrinking a word.
 - **Meteors are bodies.** A meteor is a solid, lit, burning rock drawn at its hit
   size with a tapering tail behind its flight, never a ring or an outline.
 - **The radar never lies.** Every rock on screen is on it, always, and every rock in
-  range: one crisp dot in its mineral's color, sized by the rock. Nothing is merged,
-  smudged or left out for room; a dot in the way of a larger mark steps to its rim.
-- **Radar tiers.** Crew, the nearest furnace and threats come first: largest,
-  outlined, never overlapped, pinned to the rim beyond range, and never touching the
-  pilot's own arrow. Then at most six gems (three on a phone), the nearest or most
-  valuable known deposits, then the dots; a rock the HUD calls wears the red triangle.
+  range. None is left out for room; a dot in the way of a larger mark steps to the edge of
+  its clearing.
+- **The radar ranks.** Crew, where one was just lost, the nearest furnace and threats come
+  first: largest, outlined, each in a dark clearing of its own, never overlapped, held inside
+  the rim beyond range, and never touching the pilot's own arrow. Then at most six gems (three
+  on a phone), the nearest or most valuable known deposits; a rock the HUD calls wears the red
+  triangle. Then the ore the goal asks for, as plain dots in full color. Every other rock is a
+  flat dot at two fifths of its mineral's color, with no outline or shine and never over half a
+  crew arrow; dots that touch are one patch in the color most of it has. Judge it in a field of
+  fifty rocks, in color and in grey: both partners and any danger are found in half a second.
   North and the range sit on tabs cast into the bezel, never on the plot or loose beside it.
 - **The range follows the crew.** The dial tightens in fixed steps when the crew is close and
   widens when one leaves, slowly, with the figure lit as it changes. A step is taken
   back only well past the point that caused it, so it never hunts at a limit, and it never
   shows less than the screen does.
 - **One goal at a time.** The build order on the HUD names the next thing to bring,
-  how much is missing and its gauge, always in the same places, and on a phone is an
-  icon and that number until either changes; the universe map lists all of it.
+  how much is missing and its gauge, always in the same places, on a phone too; the
+  universe map lists all of it.
 - **World words.** Every name and figure on the playfield goes through one
   layout that hands out places by rank, so text never prints over text or over a
   ship. A word with no free place waits. A place's name keeps to one side of it
@@ -693,9 +706,12 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   stays, in the place it first took, while they are down, respawning or cut off. A crew
   ship in sight wears its name, and a hull arc while it is hurt
   ([Crew hulls](#crew-hulls)); one past the edge or under a panel wears a disc there in
-  their color instead, never both, with their initial, an arrow and their distance. A
+  their color instead, never both, with two letters of their name, an arrow and their distance. A
   downed one's carries the medic's cross. A partner under a quarter of their hull has the
   whole row, the ring and the name beat red, with the hull they have left at each.
+- **A partner lost is the loudest crew news.** Their row is solid red and counts down to
+  their return, a red cross in a ring of their color marks where they fell on the field and
+  the radar, and one call says it.
 - **Yours is teal and says YOU.** With several ships down at once, your own wreck keeps your
   color and your name for it; the partners' are amber.
 - **A blow on you hushes the crew.** For that beat partners' rings go out, and what it took

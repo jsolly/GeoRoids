@@ -12,7 +12,7 @@ import { hexToRgba } from '../../utils/colorUtils';
 export const HUD_INK = {
   text: PALETTE.HUD,
   muted: PALETTE.HUD_MUTED,
-  label: '#8EA0B8',
+  label: '#A9B8CC',
   danger: PALETTE.DANGER,
   warning: '#FDBA74',
   health: PALETTE.HEALTH,
@@ -324,8 +324,8 @@ interface BarOptions {
   /** For a share just won rather than lost: whole cells in this color. */
   trailInk?: string;
   /**
-   * The share a blow on its way would take off the end of the fill, blinking between dim and bright
-   * red by `phase` (0..1): never so dim that it reads as hull already lost.
+   * The share a blow on its way would take off the end of the fill: still there, so its cells stay
+   * and are only hatched in red, pulsing by `phase` (0..1). A solid red cell is one already lost.
    */
   bite?: { share: number; phase: number } | null;
   /** 0..1 white flash over the filled cells. */
@@ -395,13 +395,41 @@ export function segmentedBar(
       if (from < amount) {
         const x0 = cx + cell * from;
         const w0 = cell * (amount - from);
-        ctx.fillStyle = '#12030A';
-        ctx.fillRect(x0, y, w0, h);
-        ctx.fillStyle = hexToRgba(HUD_INK.danger, 0.55 + 0.45 * bite.phase);
-        ctx.fillRect(x0, y, w0, h);
+        hatch(ctx, x0, y, w0, h, 0.6 + 0.4 * bite.phase);
       }
     }
   }
+  ctx.restore();
+}
+
+/** Red slashes over what is only at risk, dimming it without hiding it. */
+function hatch(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  strength: number
+): void {
+  const stripe = Math.max(2.4, h * 0.26);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(18, 3, 10, 0.5)';
+  ctx.fillRect(x, y, w, h);
+  ctx.beginPath();
+  // Laid out from the screen's own corner, so the slashes run on unbroken from cell to cell.
+  const first = Math.floor((x - h - y) / (stripe * 2)) * stripe * 2 + y;
+  for (let foot = first; foot < x + w + h; foot += stripe * 2) {
+    ctx.moveTo(foot, y + h);
+    ctx.lineTo(foot + stripe, y + h);
+    ctx.lineTo(foot + stripe + h, y);
+    ctx.lineTo(foot + h, y);
+    ctx.closePath();
+  }
+  ctx.fillStyle = hexToRgba(HUD_INK.danger, strength);
+  ctx.fill();
   ctx.restore();
 }
 

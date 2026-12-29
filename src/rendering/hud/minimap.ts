@@ -2,7 +2,7 @@ import { RESOURCES } from '../../../shared/economy';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import { CIVIC_LOTS, pipeHopToParent } from '../../../shared/furnaces';
 import { activeScanners } from '../../../shared/surveyScan';
-import type { Position } from '../../../shared-types';
+import type { AsteroidMaterial, Position } from '../../../shared-types';
 import type { Player } from '../../entities/player/Player';
 import type { Roid } from '../../entities/roid/Roid';
 import type { Ship } from '../../entities/ship/Ship';
@@ -34,18 +34,23 @@ import { asteroidMapInk } from './resourceMapMark';
 
 /**
  * The radar answers three questions in order: where is my crew, where do I go and what will hurt
- * me (first tier, `radarPriority.ts`); then where every rock is and what it is made of, the known
- * deposits worth flying to as gems (`radarRocks.ts`). Every mark means one thing: a rock the HUD is
+ * me (first tier, `radarPriority.ts`), each large and in a dark clearing of its own; then, far quieter,
+ * where every rock is, with the ore the goal asks for in full color and the known deposits worth
+ * flying to as gems (`radarRocks.ts`). Every mark means one thing: a rock the HUD is
  * calling wears the danger triangle instead of its dot. Wrecks, landmarks, loot and every other
  * furnace live on the universe map.
  */
 const MARK = {
-  desktop: { partner: 9, own: 9.5, objective: 7.5, threat: 6.5 },
-  phone: { partner: 8.4, own: 8.4, objective: 6.6, threat: 6 },
+  desktop: { partner: 13, fallen: 11, own: 10, objective: 11, threat: 10 },
+  phone: { partner: 12.2, fallen: 9.8, own: 9, objective: 9.6, threat: 9 },
 } as const;
+/** Dark, empty glass kept round every first-tier mark, so no rock is ever read as part of it. */
+const CLEARING = { desktop: 4, phone: 3 } as const;
+/** A mark beyond the range stands this far inside the rim: a phone's dial is close to the screen's edge. */
+const RIM_INSET = { desktop: 4, phone: 6 } as const;
 const THREAT_CAP = { desktop: 3, phone: 2 } as const;
 /** Spiders closer together than this on the dial are one red triangle, a size larger. */
-const THREAT_MERGE_PX = 18;
+const THREAT_MERGE_PX = 26;
 /** A falling meteor just outside the dial already shows on the bezel. */
 const METEOR_WARNING_REACH = 1.5;
 
@@ -151,8 +156,22 @@ function priorityMarks(
   worldRadius: number
 ): PriorityMark[] {
   const own = MARK[compact ? 'phone' : 'desktop'];
+  const clearing = CLEARING[compact ? 'phone' : 'desktop'];
   const marks: PriorityMark[] = [];
   for (const marker of markers) {
+    if (marker.kind === 'fallen-partner') {
+      marks.push({
+        kind: 'fallen',
+        position: marker.position,
+        size: own.fallen,
+        ground: own.fallen + clearing,
+        ink: vividCallsign(marker.color),
+        heading: 0,
+        urgent: false,
+        optional: false,
+      });
+      continue;
+    }
     if (marker.kind !== 'partner' && marker.kind !== 'downed-partner') {
       continue;
     }
@@ -164,7 +183,7 @@ function priorityMarks(
       kind: 'partner',
       position: marker.position,
       size: own.partner,
-      ground: crewArrowReach(own.partner) + (failing ? 3 : 0),
+      ground: crewArrowReach(own.partner) + clearing,
       ink: downed ? RESCUE_INK : vividCallsign(marker.color),
       // In range the arrow flies the way they fly; on the bezel it points at them.
       heading:
@@ -186,7 +205,7 @@ function priorityMarks(
       kind: 'objective',
       position: goal.position,
       size: own.objective,
-      ground: own.objective + 3.5,
+      ground: own.objective + clearing,
       ink: HUD_INK.furnace,
       heading: 0,
       urgent: laden,
@@ -199,7 +218,7 @@ function priorityMarks(
       kind: 'threat',
       position: threat.position,
       size: own.threat * swell,
-      ground: own.threat * swell + 1,
+      ground: own.threat * swell + clearing,
       ink: HUD_INK.danger,
       heading: 0,
       urgent: threat.urgent,
@@ -331,6 +350,8 @@ export function drawMiniMap(
   markers: readonly HudMarker[],
   /** Whether the pilot is hauling a load or carrying ore, so the furnace calls for it. */
   load: { towing: boolean; laden: boolean },
+  /** The ore the crew's goal asks for next. */
+  wanted: AsteroidMaterial | null,
   /** The stretch of the world on screen, and how far it shows from the ship in plain flight. */
   view: { bounds: RadarBounds; reach: number },
   /** 0..1 how clear the glass is for a danger or a goal behind it. */
@@ -356,6 +377,7 @@ export function drawMiniMap(
   const worldRadius = range.radius(now);
   const scale = radius / worldRadius;
   const own = MARK[compact ? 'phone' : 'desktop'].own;
+  const rim = radius - RIM_INSET[compact ? 'phone' : 'desktop'];
   const scanners = radarScanners(ship, otherPlayers);
   if (scanners.length > 0) {
     drawMineralKey(ctx, layout);
@@ -377,7 +399,7 @@ export function drawMiniMap(
       compact,
       worldRadius
     ),
-    { cx, cy, radius, center, worldRadius, own, tabs: radarTabReach(radius, compact) }
+    { cx, cy, radius, rim, center, worldRadius, own, tabs: radarTabReach(radius, compact) }
   );
   const reserved = [...placed, { x: cx, y: cy, r: own + 1 }];
 
@@ -406,6 +428,7 @@ export function drawMiniMap(
       scanners,
       screen: view.bounds,
       called: new Set(placed.flatMap((mark) => mark.rocks ?? [])),
+      wanted,
     },
     reserved,
     now

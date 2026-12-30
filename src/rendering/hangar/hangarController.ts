@@ -342,6 +342,8 @@ export class HangarStageController {
   private subject: HangarSubject | null = null;
   /** What is left to fit out before the doors part; each step says if this frame may go on to the next. */
   private fitting: Iterator<boolean, void> | null = null;
+  /** The shadow of the ship as it would be with the module held up, worked out while it is looked over: fitting it then costs the page nothing. */
+  private warming: Iterator<void, unknown> | null = null;
   /** What the page last asked for: a stage still being fitted out catches up with it. */
   private readonly asked: {
     exploded: boolean;
@@ -574,11 +576,12 @@ export class HangarStageController {
       return;
     }
     const { subject } = this;
-    this.stage.compare(
+    const held =
       subject?.kind === 'ship' && id !== null
         ? buildHangarModel(subject.kitId, withModule(subject.loadout, id), subject.utility)
-        : null
-    );
+        : null;
+    this.warming = held && workOutGrid(held.shading);
+    this.stage.compare(held);
   }
 
   /** Light a module from outside the stage (its row in the list under the pointer). */
@@ -819,6 +822,9 @@ export class HangarStageController {
       this.renderer.setParts(this.stage.parts, this.model.whole);
     }
     this.renderer.draw(frame, this.density(width, height, now), this.grid.spacing);
+    if (this.warming?.next().done === true) {
+      this.warming = null;
+    }
     this.drawLabels(frame, clear, width, height, dpr, step);
     if (!this.shown && this.model) {
       this.shown = true;

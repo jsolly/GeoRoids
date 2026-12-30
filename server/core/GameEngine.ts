@@ -57,6 +57,7 @@ import { LootManager } from './LootManager';
 import { PilotLedger } from './PilotLedger';
 import { PilotSessionLifecycle } from './PilotSessionLifecycle';
 import { PlayerMotionService } from './PlayerMotionService';
+import { RideWaves } from './RideWaves';
 import { RNGService } from './RNGService';
 import { RockFragments } from './RockFragments';
 import { RockPasts } from './RockPasts';
@@ -112,6 +113,7 @@ export class GameEngine {
   public readonly furnaceDeliveries: FurnaceDeliveryManager;
   private readonly asteroidMining: AsteroidMining;
   public readonly contactCombat: ContactCombat;
+  private readonly rideWaves: RideWaves;
   public readonly civicTransactions: CivicTransactions;
   private readonly townArrivals: TownArrivals;
   private readonly entityManager: EntityManager;
@@ -280,6 +282,7 @@ export class GameEngine {
       commit: (actor, pose, incoming, tick) => {
         this.contactCombat.poseContact(actor, pose, incoming, tick, true);
       },
+      flown: (actor, pose, tick) => this.rideWaves.follow(actor, pose, tick),
     }
   );
   public readonly furnaceTravel: FurnaceTravelManager;
@@ -318,8 +321,8 @@ export class GameEngine {
     );
     if (loaded?.world) {
       this.furnaces.replaceLit(loaded.world.civicModules ?? []);
-      this.exploration.restore(loaded.world.exploration);
     }
+    this.exploration.open(loaded?.world?.exploration);
     this.townArrivals = new TownArrivals({
       actors: () => this.entityManager.getAllEntities(),
       rocks: () => this.asteroidManager.spatialIndex(),
@@ -578,6 +581,12 @@ export class GameEngine {
       frame: () => this.gameTime,
       asteroidHits: this.asteroidHitFeedback,
       impacts: this.impacts,
+    });
+    this.rideWaves = new RideWaves({
+      actors: this.entityManager,
+      rocks: this.asteroidManager,
+      furnaces: this.furnaces,
+      frame: () => this.gameTime,
     });
     this.beltPhysics = new BeltPhysics({
       actors: this.entityManager,
@@ -992,7 +1001,7 @@ export class GameEngine {
   /** Atomic between-tick arrangement for the benchmark process's private control socket. */
   public prepareDiagnosticWorld(scenario: 'traversal' | 'combat'): void {
     this.clearWorldObjects();
-    this.exploration.reset();
+    this.exploration.open();
     this.mapAssets.reset();
     this.clearTown();
     this.rngService.reset();
@@ -1011,7 +1020,7 @@ export class GameEngine {
     this.checkpointer.reset();
     this.asteroidField.restoreRegionalMode();
     this.clearWorldObjects();
-    this.exploration.reset();
+    this.exploration.open();
     this.mapAssets.reset();
     this.clearTown();
     this.playerMotion.reset();

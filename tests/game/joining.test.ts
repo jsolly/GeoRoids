@@ -1,6 +1,7 @@
 import type { Page } from 'playwright';
 import { expect } from 'vitest';
 import {
+  openUniverseMap,
   playfield,
   startScreen,
   universeMapControls,
@@ -23,6 +24,7 @@ import {
   GAME_QUERY,
   joinAs,
   openGame,
+  reportedHeadings,
   reportedHolds,
   runUntilVisible,
   type Seen,
@@ -286,6 +288,114 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
   }
 });
 
+/** The four seconds play waits for a ship that is not drawn yet, to within a frame. */
+const WAITED_FRAMES = 239;
+/** From there past the end of the wait: the ship is drawn 8 ms before it, and up 8 ms after it. */
+const LAST_MOMENT_MS = 20;
+/** What the ship needs to stand on its pad and lift off once it is drawn. */
+const LIFT_OFF_FRAMES = 30;
+
+test('A pilot can type a name and double-click Enter Universe while the title is still being dressed, and a ship drawn just as the wait for it runs out still lifts off', async ({
+  game,
+  browser,
+}) => {
+  const context = await newVisitor(browser, 'desktop');
+  const { promise: dressed, resolve: dress } = Promise.withResolvers<void>();
+  // Everything the title downloads is there; the work of making its ships and cards is not done.
+  await context.route('**/stageKit.worker*.js', async (route) => {
+    await dressed;
+    await route.continue();
+  });
+  const { promise: clicked, resolve: letIn } = Promise.withResolvers<void>();
+  // Play waits for the pilot's own ship, so both clicks land before there is any play to skip to.
+  await context.route('**/shipBake.worker*.js', async (route) => {
+    await clicked;
+    await route.continue();
+  });
+  try {
+    const page = await heldPage(context, 13);
+    const errors = collectErrors(page);
+    // The worker closes once it has handed the ships over to a launch.
+    const { promise: made, resolve: handOver } = Promise.withResolvers<void>();
+    page.on('worker', (worker) => {
+      if (worker.url().includes('stageKit')) {
+        worker.once('close', () => handOver());
+      }
+    });
+    await page.goto(`${game.origin}/${GAME_QUERY}`);
+    await waitForIslands(page);
+    const frames = new Frames([page], game);
+    await frames.play(LOADING_FRAMES);
+    const start = startScreen(page);
+    const ship = page.locator('#title-stage[data-painted]');
+    // The page never stops to do that work itself, so the pilot can type.
+    expect(await ship.count()).toBe(0);
+    await start.pilotName.pressSequentially('Mira');
+    expect(await start.pilotName.inputValue()).toBe('Mira');
+    await frames.act(() => start.join.dblclick());
+    letIn();
+    await playfield(page).waitFor({ state: 'visible' });
+    expect((await game.health()).world.players).toBe(1);
+    // The second click is the same wish as the first, not a skip.
+    expect(await page.locator('#title-stage').getAttribute('hidden')).toBeNull();
+
+    await frames.play(WAITED_FRAMES);
+    dress();
+    await made;
+    await page.clock.runFor(LAST_MOMENT_MS);
+    expect(await ship.count()).toBe(0);
+    expect(await page.locator('#title-stage').getAttribute('hidden')).toBeNull();
+    await frames.until(() => ship.isVisible(), 'the ship lifts off', LIFT_OFF_FRAMES);
+    await page.keyboard.press('KeyS');
+    await ship.waitFor({ state: 'hidden' });
+    await openUniverseMap(page, false);
+    expect(errors).toEqual([]);
+  } finally {
+    letIn();
+    dress();
+    await context.close();
+  }
+});
+
+/** Half a second: the join is answered on the first frame or two. */
+const JOINED_FRAMES = 30;
+
+test('A pilot with Motion off who enters before their ship is built stays on the title until it is, and then is in play', async ({
+  game,
+  browser,
+}) => {
+  const context = await newVisitor(browser, 'desktop');
+  const { promise: built, resolve: build } = Promise.withResolvers<void>();
+  await context.route('**/shipBake.worker*.js', async (route) => {
+    await built;
+    await route.continue();
+  });
+  try {
+    const page = await heldPage(context, 14);
+    const errors = collectErrors(page);
+    await page.goto(`${game.origin}/${GAME_QUERY}`);
+    await waitForIslands(page);
+    const frames = new Frames([page], game);
+    const start = startScreen(page);
+    await page.locator('#preference-motion').click();
+    await start.pilotName.fill('Mira');
+    await frames.act(() => start.pilotName.press('Enter'));
+    await frames.play(JOINED_FRAMES);
+    // They are in the world, but play would show them no ship.
+    expect((await game.health()).world.players).toBe(1);
+    expect(await start.join.isVisible()).toBe(true);
+    expect(await playfield(page).isVisible()).toBe(false);
+
+    build();
+    await playfield(page).waitFor({ state: 'visible' });
+    await openUniverseMap(page, false);
+    expect(errors).toEqual([]);
+  } finally {
+    build();
+    await context.close();
+  }
+});
+
 test('A pilot on a tall screen reads the ship cards larger than on a laptop, with Enter Universe still in view', async ({
   game,
   browser,
@@ -418,6 +528,51 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
     const flown = (await reportedHolds(pilot.page)).slice(parked.length);
     expect(flown.length).toBeGreaterThan(0);
     expect(flown.some((held) => held)).toBe(false);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+/** A second and a half of play: the camera is at rest, or a braked ship has turned to a still thumb. */
+const COME_TO_REST = 90;
+/** The middle of an upright phone, as shares of its width: the pilot's own ship stands in it. */
+const MIDDLE = { left: 0.4, right: 0.6 } as const;
+
+test('A pilot who arrives on an upright phone finds their own ship in the middle of the screen, with Town Square beside it', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'phone', 21);
+  const { page } = pilot;
+  const frames = new Frames([page], game);
+  try {
+    await joinParked(page, frames, 'Juno');
+    await frames.play(COME_TO_REST);
+    const field = await boxOf(playfield(page));
+    const touches = await page.context().newCDPSession(page);
+    // With Brake held the ship stays where it arrived and turns its nose to a thumb: up and to the
+    // left for a thumb over the middle's left edge, and to the right for one over its right edge.
+    await frames.act(() => page.keyboard.down('KeyS'));
+    const noseTo = async (share: number) => {
+      const thumb = { x: field.x + field.width * share, y: field.y + field.height * 0.3 };
+      const touch = (type: 'touchStart' | 'touchEnd') =>
+        touches.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchStart' ? [thumb] : [],
+        });
+      await frames.act(() => touch('touchStart'));
+      await frames.play(COME_TO_REST);
+      const nose = (await reportedHeadings(page)).at(-1) ?? 0;
+      await frames.act(() => touch('touchEnd'));
+      return { up: Math.sin(nose), right: Math.cos(nose) };
+    };
+    const left = await noseTo(MIDDLE.left);
+    const right = await noseTo(MIDDLE.right);
+    expect(left.up).toBeGreaterThan(0.5);
+    expect(right.up).toBeGreaterThan(0.5);
+    expect(left.right).toBeLessThan(0);
+    expect(right.right).toBeGreaterThan(0);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

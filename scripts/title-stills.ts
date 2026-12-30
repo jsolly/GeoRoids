@@ -16,7 +16,7 @@ import { STOCK_LOADOUT } from ${from('shared/loadout.ts')};
 import { loadHeroMeshes } from ${from('src/rendering/hangar/hero/loadHeroMeshes.ts')};
 import { GlStageRenderer } from ${from('src/rendering/stage/glStageRenderer.ts')};
 import { stageFloorLines, stageGrids } from ${from('src/rendering/stage/stageFloor.ts')};
-import { stageModels } from ${from('src/rendering/stage/stageModels.ts')};
+import { stageModels, stageShips } from ${from('src/rendering/stage/stageModels.ts')};
 import { stageStars, TitleStageScene } from ${from('src/rendering/stage/stageScene.ts')};
 
 globalThis.georoidsTitleStill = async (kit, { scale, ...viewport }) => {
@@ -30,7 +30,7 @@ globalThis.georoidsTitleStill = async (kit, { scale, ...viewport }) => {
     premultipliedAlpha: true,
     preserveDrawingBuffer: true,
   });
-  const models = stageModels(STOCK_LOADOUT);
+  const models = stageModels(stageShips(STOCK_LOADOUT));
   const stage = new GlStageRenderer(gl, models, stageFloorLines(), stageGrids(), stageStars());
   stage.draw(new TitleStageScene(kit, models.ships, false).frame(0, viewport), scale);
   const picture = canvas.toDataURL('image/webp', 0.72);

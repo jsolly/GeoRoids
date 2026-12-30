@@ -882,10 +882,11 @@ test('A pilot who takes a rail just before the news of a rock overlapping their 
 
 test('A pilot who rides a rail into a rock drifting across it bounces off on their own screen and is never put back', async () => {
   // The rock crosses the rail fast enough to be somewhere else a tick later, so a server that met
-  // the hull with the rock a tick early would take a near miss for a crash the page never felt.
+  // the hull with the rock a tick early would take a near miss for a crash the page never felt. It
+  // turns up just after a beat of the ride's wave, too near for the next one to shove it clear.
   for (const { oneWay, warmUp, ahead, abeam, size, drift } of [
     { oneWay: ONE_WAY_FRAMES, warmUp: 100, ahead: 100, abeam: -3, size: 30, drift: -1.5 },
-    { oneWay: 2, warmUp: 60, ahead: 280, abeam: -6, size: 20, drift: -0.6 },
+    { oneWay: 2, warmUp: 62, ahead: 140, abeam: 8, size: 20, drift: -0.6 },
   ]) {
     const seed = 43;
     ensureTerrain(seed);
@@ -911,6 +912,7 @@ test('A pilot who rides a rail into a rock drifting across it bounces off on the
 
     const drifting = `drifting ${drift} px a frame`;
     expect(client.diagnostics.report().localContacts, drifting).toBeGreaterThan(0);
+    expect(client.diagnostics.report().kicks, drifting).toBe(0);
     expect(actor(latestFrame(scout), scout.id).health, drifting).toBeGreaterThan(0);
     expect(client.epochs.size, drifting).toBe(1);
   }
@@ -1077,22 +1079,14 @@ test('A pilot who taps the rail control on and off as they shatter a rubble boul
   const start = { x: 2380, y: 940 };
   const heading = 5.7;
   // The boulder comes head on to where the taps have carried the pilot when they meet, a little to
-  // one side, so the pilot scrapes along the pieces instead of parting them.
-  const drift = { x: -2.5, y: 0 };
-  const meeting = { frame: 85, x: 2530, y: 962 };
+  // one side, so the pilot scrapes along the pieces instead of parting them. It turns up between two
+  // beats of the ride's wave, which would shove it clear.
+  const boulder = { frame: 40, at: { x: 2605, y: 1000 }, velocity: { x: -2.5, y: 0 } };
   const world = await testWorld({
     seed: TERRAIN.DEFAULT_SEED,
     scene: {
       pilots: [{ name: 'Scout', kit: 'scout', at: start }],
-      rocks: [
-        {
-          id: 'boulder',
-          material: 'rubble',
-          size: 30,
-          at: { x: meeting.x - drift.x * meeting.frame, y: meeting.y },
-          velocity: drift,
-        },
-      ],
+      rocks: [],
       joinProtection: false,
     },
   });
@@ -1101,6 +1095,10 @@ test('A pilot who taps the rail control on and off as they shatter a rubble boul
   await flyTogether(world, [client], 20, () => face(heading));
   let [taken, dropped] = [0, 0];
   await flyTogether(world, [client], 130, (_, frame) => {
+    if (frame === boulder.frame) {
+      const { at, velocity } = boulder;
+      world.addRock({ id: 'boulder', material: 'rubble', size: 30, at, velocity });
+    }
     if (frame > 30 && frame % 2 === 0) {
       // The engines and the rail change how a ship goes, a step at a time as the server flies them;
       // the control itself never does.
@@ -1919,7 +1917,7 @@ test('A pilot parked beside a rock a crewmate shatters is never hit by a piece f
           { name: 'Parked', kit: 'scout', at: FIELD },
           { name: 'Shooter', kit: 'scout', at: { x: rock.x - 40, y: rock.y + 148 } },
         ],
-        rocks: [{ id: 'rock', material: 'ice', size, at: rock }],
+        rocks: [{ id: 'rock', material: 'ice', size, at: rock, cracked: true }],
         joinProtection: false,
       },
     });

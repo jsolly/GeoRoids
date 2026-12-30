@@ -399,15 +399,23 @@ export function satelliteStatRows(from: SatelliteShape, to: SatelliteShape): Han
   ];
 }
 
-/** An ore pod against another hull's: how much it carries, and how much of that is aboard. */
-export function holdStatRows(kitId: ShipKitId, podKitId: ShipKitId, ore: number): HangarStatRow[] {
+/** An ore pod against another hull's: how much it carries and, in flight, how much is aboard. */
+export function holdStatRows(
+  kitId: ShipKitId,
+  podKitId: ShipKitId,
+  ore: number | null
+): HangarStatRow[] {
   const most = Math.max(cargoCapacity('scout'), cargoCapacity('hauler'));
+  const hold = compareRow(
+    { id: 'holdSize', label: 'Hold', unit: 'ore', sense: 'higher', scale: most, digits: 0 },
+    cargoCapacity(kitId),
+    cargoCapacity(podKitId)
+  );
+  if (ore === null) {
+    return [hold];
+  }
   return [
-    compareRow(
-      { id: 'holdSize', label: 'Hold', unit: 'ore', sense: 'higher', scale: most, digits: 0 },
-      cargoCapacity(kitId),
-      cargoCapacity(podKitId)
-    ),
+    hold,
     compareRow(
       { id: 'holdOre', label: 'Aboard', unit: 'ore', sense: 'higher', scale: most, digits: 0 },
       Math.min(ore, cargoCapacity(kitId)),

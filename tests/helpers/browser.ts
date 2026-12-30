@@ -77,6 +77,8 @@ interface PageWire {
   readonly sent: number;
   /** Messages the page's game sockets delivered to the page. */
   readonly received: number;
+  /** Game sockets the page has seen close. */
+  readonly closed: number;
 }
 
 /**
@@ -117,6 +119,7 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
     tag,
     sent: 0,
     received: 0,
+    closed: 0,
     delayMs: 0,
     sentLog: [] as string[],
     receivedLog: [] as ReceivedMessage[],
@@ -141,6 +144,9 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
       this.game = game;
       if (game) {
         const socket = sockets++;
+        this.addEventListener('close', () => {
+          wire.closed++;
+        });
         this.addEventListener('message', (event) => {
           if (event.isTrusted) {
             wire.received++;
@@ -214,9 +220,10 @@ type WireCounts = PageWire & {
 /** What `page`'s game sockets have carried so far. */
 function pageWire(page: Page): Promise<PageWire> {
   return page.evaluate(() => {
-    const { tag, sent, received } = (globalThis as unknown as { __georoidsWire: WireCounts })
-      .__georoidsWire;
-    return { tag, sent, received };
+    const { tag, sent, received, closed } = (
+      globalThis as unknown as { __georoidsWire: WireCounts }
+    ).__georoidsWire;
+    return { tag, sent, received, closed };
   });
 }
 
@@ -228,6 +235,28 @@ export function delayGameSockets(page: Page, ms: number): Promise<void> {
   return page.evaluate((delay) => {
     (globalThis as unknown as { __georoidsWire: WireCounts }).__georoidsWire.delayMs = delay;
   }, ms);
+}
+
+/**
+ * Restarts the server under `page` with `restart`, and waits until the page has seen its game socket
+ * close, so it counts down to its next try from the same frame on every run.
+ */
+export async function restartUnder(page: Page, restart: () => Promise<void>): Promise<void> {
+  const { closed } = await pageWire(page);
+  await restart();
+  let hung = false;
+  const ceiling = setTimeout(() => {
+    hung = true;
+  }, HANG_GUARD_MS);
+  try {
+    while ((await pageWire(page)).closed === closed) {
+      if (hung) {
+        throw new Error('Timed out: the page sees its connection close');
+      }
+    }
+  } finally {
+    clearTimeout(ceiling);
+  }
 }
 
 /** Every message `page` has sent on its game sockets, in the order it sent them. */

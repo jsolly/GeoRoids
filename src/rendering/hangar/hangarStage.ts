@@ -7,19 +7,21 @@
  * go. Exploding unlatches each mount in turn and sends its parts out along the
  * mount axis with a slight overshoot, each clamp letting go with a flash, a few sparks and a
  * puff of vapour; a module pointed at lifts and lights, and a selected one is framed close by the camera from
- * the side that shows it best. Swapping a module leaves the others floating:
- * the old hardware flies off along its axis and the new one flies in to the
- * station it left, hangs off its mount for a beat and is pulled home with a clunk,
- * a flash and a kick. A module held up for comparison is the real part, with a thin
- * rim and one scan line run over it. Reassembly drives every part home, each seating with a
+ * the side that shows it best. Fitting a module leaves the others floating: the camera frames its
+ * station and its mount on the hull together, the old hardware lets go and is hoisted off, and the
+ * new one runs down its beam and locks home with a clunk, a flash and a kick. It stays there until
+ * the camera turns to another module or the whole open ship. A module held up for comparison is the
+ * real part, with a thin rim and one scan line run over it, while the fitted one waits on the hull.
+ * Reassembly drives every part home, each seating with a
  * flash at its own mount and a spray of sparks that cool, fall and bounce on the
- * deck, and the last one lands with a shake and a shockwave across it. Off their
- * mounts the engines are cold; once the last module seats they fire a one-second
- * test burn in the fitted drive's own color. The bay's lights drop for it while the ship keeps
- * her key and her rim comes up, so she and her flame are the brightest things in the room; mist
- * rolls off the turntable and smoke hangs behind; then the lights come up as she turns back to
- * her three-quarter view and settles to an idle. The
- * hangar opens on a short push in as the turntable brings the ship round.
+ * deck, and the last one lands with a shake and a shockwave across it, the hull dropping on its
+ * struts and coming back up once. Off their mounts the engines are cold; once the last module seats
+ * they fire a one-second test burn, each drive with a plume of its own shape and color. The bay's
+ * lights drop for it while the ship keeps her key and her rim comes up, so she and her flame are
+ * the brightest things in the room; smoke rolls out over the turntable, lit by the engines, and
+ * hangs behind; then the lights come up as she turns back to her three-quarter view and settles to
+ * an idle. The hangar opens on a short push in as the turntable brings the ship round. The bay's
+ * tug and drone leave while the hull is open: nothing moves behind its parts and their labels.
  *
  * Time is passed in by the caller (milliseconds on the page's animation
  * clock), so a frame is a pure function of the timeline and the input.
@@ -28,6 +30,7 @@
 import type { LoadoutSlot, ShipModuleId } from '../../../shared/loadout';
 import { enginePlume } from '../scene/enginePlume';
 import { facetHash, KEY_LIGHT, type Rgb } from '../scene/shading';
+import { type HangarFire, plumeShape } from './hangarFire';
 import {
   buildDrone,
   buildTug,
@@ -80,6 +83,18 @@ const MODULE_VIEWS: Partial<Record<ShipModuleId, ModuleView>> = {
   'scan-quick': { across: -0.45, above: 21 },
 };
 
+/**
+ * Where the camera stands to see a module run home: its station and the mount it leaves empty side
+ * by side, so an axis that points at the camera from the slot's own view lies across this one.
+ */
+const FIT_VIEWS: Record<LoadoutSlot, ModuleView> = {
+  hull: { across: 3.6, above: 38 },
+  engine: { across: -2.1, above: 30 },
+  laser: { across: -0.45, above: 30 },
+  towRig: { across: -1.8, above: 32 },
+  scanner: { across: -1.8, above: 30 },
+};
+
 const HANGAR_MOTION = {
   /** Each part's flight out. Mounts unlatch one after another, port before starboard. */
   explodeMs: 430,
@@ -108,22 +123,39 @@ const HANGAR_MOTION = {
   hoverLiftPx: 30,
   hoverEaseMs: 100,
   /**
-   * A swap: the old part is thrown off this far past its station, and only once it is gone does
-   * the new one fly in from there. It hangs off its mount by `swapHang` of that way for a beat,
-   * then the mount pulls it in with a clunk, a flash at the joint and a kick of the camera.
+   * A fit, all of it inside the clear stage. The camera starts for its new framing; the old part
+   * lets go, thrown `swapThrow` model units off its mount, and is hoisted out at the top; the new
+   * one swings in from the open side at the right to the station, or is there already if it was held
+   * up. It draws back `swapHang` units, then the beam pulls it home with a clunk, a flash at the
+   * joint and a kick of the camera.
    */
-  swapReach: 0.62,
-  swapOutMs: 230,
-  swapInDelayMs: 200,
-  swapInMs: 360,
-  swapHang: 0.17,
-  swapRecoil: 0.035,
+  swapUnlatchMs: 110,
+  swapOutMs: 380,
+  swapThrow: 0.13,
+  swapInDelayMs: 170,
+  swapInMs: 400,
+  swapPullMs: 300,
+  swapHang: 0.07,
+  swapSwing: 0.5,
+  /** It is seen home this long before the camera closes on it, and this long before another is held up. */
+  fitHoldMs: 800,
+  fitGlanceMs: 320,
+  /** Share of the clear rect that a fit, and then the seated module, may fill. */
+  fitFill: 0.84,
+  /** The camera keeps this much of the hull behind the mount in view, model units. */
+  fitHull: 0.3,
+  seatedFill: 0.7,
   dockKickPx: 3.6,
   dockKickMs: 190,
   /** The bay's tug crosses this often, from this far off to this far off, on this line behind the ship. */
   tugMs: 19000,
   tugLane: 5.2,
   tugY: 2.55,
+  /** With the hull open the tug drives on this many times as fast, out of sight, and waits there. */
+  tugHurry: 8,
+  /** The drone flies off over this long, and this far: across, aft and up. */
+  droneLeaveMs: 750,
+  droneLeaves: [2.8, 0.8, 0.7],
   fovDegrees: 36,
   minElevation: (20 * Math.PI) / 180,
   maxElevation: (70 * Math.PI) / 180,
@@ -137,8 +169,9 @@ const HANGAR_MOTION = {
   /** Loose modules ride their fields: how far they bob, and how fast. */
   bob: 0.006,
   bobMs: 900,
-  /** A module held up for comparison takes the fitted one's place in this long. */
+  /** A module held up for comparison comes up in this long, and the fitted one goes home for it in this. */
   ghostMs: 130,
+  yieldMs: 240,
   /** A bright line runs over it once in this long, and on past its far end by `scanPast`. */
   scanMs: 480,
   scanPast: 0.7,
@@ -176,8 +209,6 @@ const HANGAR_MOTION = {
   selectFill: 0.86,
   /** The three-quarter view every subject arrives at. */
   homeYaw: -0.6,
-  /** The view the refit opens to: every mount clear of its neighbours. */
-  openHullYaw: -1.06,
   /** The view a refit closes on: tail quarter toward the player, so the test burn shows. */
   burnYaw: 0.42,
   burnTurnMs: 210,
@@ -196,17 +227,26 @@ const HANGAR_MOTION = {
   igniteHoldMs: 720,
   igniteDecayMs: 260,
   ignitePeak: 1.5,
-  /** A stock drive's plume at its peak, in throat radii. */
-  flareReach: 17,
+  /** A drive's bell, in radii of the light in its throat. */
+  bellWide: 2.6,
+  /** The last seat drops the hull on its struts this far and this fast; it comes back once, this much past. */
+  strutDrop: 0.09,
+  strutDropMs: 60,
+  strutRiseMs: 170,
+  strutSettleMs: 210,
+  strutRebound: 0.24,
   /** What the burn throws on the hull and the deck. */
   burnLight: 15,
   burnReach: 0.75,
   /** The camera stands back this far aft of the engines for it, then pushes in, model units. */
   burnRoom: 0.42,
-  seatLight: 3.4,
+  seatLight: 1.5,
   seatReach: 0.3,
-  /** Smoke rolling off the burn, and how long it takes to thin out. */
+  /** Smoke rolling off the burn: how long it takes to thin out, how thick it is and what light it takes. */
   smokeMs: 2400,
+  smokeCover: 0.55,
+  smokeLight: 1.7,
+  smokeReach: 0.55,
   /**
    * The bay's lights drop to `duskLevel` as the last module seats, so the burn is the light on the
    * deck and the hull, and come up again behind it.
@@ -221,8 +261,9 @@ const HANGAR_MOTION = {
   poolFrom: (42 * Math.PI) / 180,
   poolKey: 0.3,
   poolLight: 0.2,
-  /** The snap drives the mist lying on the turntable out over its lip. */
-  mistMs: 2900,
+  /** The snap drives the smoke lying on the turntable out over its lip. */
+  deckMs: 2900,
+  deckCover: 0.8,
 } as const;
 
 export interface StageView {
@@ -271,6 +312,8 @@ export interface HangarFrame {
   readonly poses: readonly PartPose[];
   readonly glows: readonly StageGlow[];
   readonly glowCount: number;
+  /** The test burn's plumes and smoke, farthest first. */
+  readonly fires: readonly HangarFire[];
   readonly key: KeyView;
   /** Engine throat heat this frame, 1 at a bright idle. */
   readonly heat: number;
@@ -316,18 +359,65 @@ function easeInCubic(t: number): number {
   return t * t * t;
 }
 
+function easeInOut(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
 function easeOutCubic(t: number): number {
   const u = 1 - t;
   return 1 - u * u * u;
 }
 
-/** A swapped-in part's way to its mount, 1 to 0: it slows, hangs off it, then is pulled home. */
-function dockingPath(t: number): number {
-  const hang = HANGAR_MOTION.swapHang;
-  return t < 0.62
-    ? 1 - (1 - hang) * easeOutCubic(t / 0.62)
-    : hang * (1 - easeInCubic((t - 0.62) / 0.38));
+/** Where a part in a swap is: off its place along its mount's axis, across the screen and up it, and turned. */
+interface SwapPlace {
+  /** Model units. */
+  axis: number;
+  /** Shares of the way out of the clear stage to the right, and out at the top. */
+  across: number;
+  rise: number;
+  turn: number;
 }
+
+/** The old part's way out: the clamp throws it off, and the hoist has it. */
+function leavingPath(t: number): SwapPlace {
+  const { swapThrow, swapSwing } = HANGAR_MOTION;
+  const hoist = t * t * (0.35 + 0.65 * t);
+  return {
+    axis: swapThrow * easeOutCubic(Math.min(1, t / 0.4)),
+    across: 0,
+    rise: hoist,
+    turn: -0.6 * swapSwing * hoist,
+  };
+}
+
+/** The new part's way to where the beam takes it: in from the side, or back a little from its station. */
+function arrivingPath(t: number, inHand: boolean): SwapPlace {
+  const { swapHang, swapSwing } = HANGAR_MOTION;
+  if (inHand) {
+    return { axis: -swapHang * (1 - easeInOut(t)), across: 0, rise: 0, turn: 0 };
+  }
+  const far = 1 - easeOutCubic(t);
+  return { axis: 0, across: far, rise: 0.14 * far, turn: swapSwing * far };
+}
+
+/** How far the hull hangs over its rest on its struts, `age` ms after the last seat. */
+function strutTravel(age: number): number {
+  const { strutDrop, strutDropMs, strutRiseMs, strutSettleMs, strutRebound } = HANGAR_MOTION;
+  if (age < 0) {
+    return 0;
+  }
+  if (age < strutDropMs) {
+    return -strutDrop * easeOutCubic(age / strutDropMs);
+  }
+  const rising = (age - strutDropMs) / strutRiseMs;
+  if (rising < 1) {
+    return strutDrop * ((1 + strutRebound) * easeInOut(rising) - 1);
+  }
+  const settling = clamp01((age - strutDropMs - strutRiseMs) / strutSettleMs);
+  return strutDrop * strutRebound * (1 - easeInOut(settling));
+}
+
+const SEATED: SwapPlace = { axis: 0, across: 0, rise: 0, turn: 0 };
 
 function clamp01(t: number): number {
   return Math.min(1, Math.max(0, t));
@@ -347,13 +437,15 @@ interface PartState {
   seatAt: number;
   /** When its clamp last let go of it. */
   releaseAt: number;
-  /** A swap in progress: 1 flying in to its station, -1 leaving for good. */
+  /** A swap in progress: 1 on its way in and home, -1 leaving for good. */
   swap: 0 | 1 | -1;
   swapAt: number;
+  /** It was at its station already, held up to compare, when it was fitted. */
+  inHand: boolean;
   /** Held up for comparison: the fitted part whose mount this one borrows, and since when. */
   over: PartState | null;
   heldAt: number;
-  /** 0..1 how far this part has given its mount to the one held up over it. */
+  /** 0..1 how far this part has gone home, to leave its station to the one held up over it. */
   yielded: number;
 }
 
@@ -366,20 +458,24 @@ type PosedPart = { -readonly [Key in keyof PartPose]: PartPose[Key] };
 const NAME_MARGIN = 10;
 const SPARKS_PER_SEAT = 15;
 const SPARKS_PER_RELEASE = 6;
+/** The last seat's own: more sparks, and bits of scale knocked off the mounts. */
+const SPARKS_LAST = 14;
+const BITS_LAST = 7;
 const VENT_PUFFS = 6;
-const MIST_PUFFS = 72;
+const DECK_PUFFS = 40;
 /** Gravity on a spark, and what it keeps of its speed after the deck, model units and ms. */
 const SPARK_FALL = 0.0000032;
 const SPARK_BOUNCE = 0.38;
-const FLARE_PUFFS = 16;
-const SMOKE_PUFFS = 7;
-export const MAX_GLOWS = 512;
+/** Pieces a bright spark's path is drawn in, so it curves. */
+const SPARK_PIECES = 4;
+const SMOKE_PUFFS = 14;
+export const MAX_GLOWS = 1024;
 /** A spark cools from white through orange to a dull ember. */
 const SPARK_COLOR: Rgb = [1, 0.74, 0.42];
 const EMBER_COLOR: Rgb = [1, 0.3, 0.08];
 const IGNITION_COLOR: Rgb = [0.94, 0.98, 1];
-const SMOKE_COLOR: Rgb = [0.4, 0.44, 0.5];
-const SEAT_COLOR: Rgb = [1, 0.86, 0.6];
+const STEEL_COLOR: Rgb = [0.62, 0.68, 0.76];
+const SEAT_COLOR: Rgb = [1, 0.66, 0.3];
 const WARM_LAMP: Rgb = [1, 0.62, 0.28];
 const COOL_LAMP: Rgb = [0.45, 0.85, 1];
 const POOL_COLOR: Rgb = [0.62, 0.78, 0.9];
@@ -424,6 +520,7 @@ function resting(out: 0 | 1): PartState {
     releaseAt: -Infinity,
     swap: 0,
     swapAt: -Infinity,
+    inHand: false,
     over: null,
     heldAt: -Infinity,
     yielded: 0,
@@ -464,17 +561,23 @@ export class HangarStage {
   parts: readonly StagePart[] = [];
   private states: PartState[] = [];
   private explodedState = false;
-  /** The module the camera last turned to, and whether the player has turned the model since. */
-  private facing: ShipModuleId | null = null;
+  /** The view the camera last turned to, and whether the player has turned the model since. */
+  private facing: string | null = null;
   private byHand = false;
   /** The camera's height with no module chosen: the player's own. */
   private restElevation = HOME_ELEVATION;
   private finalSeatAt = -Infinity;
   /** When the last swapped-in module lands on its mount. */
   private dockAt = -Infinity;
+  /** Until when the camera keeps a fit's station and mount in view; null once it has closed on the module. */
+  private fitUntil: number | null = null;
+  /** What to hold up as soon as the fit that is running has been seen. */
+  private nextCompared: { readonly model: HangarModel | null } | null = null;
   /** Moments to voice, by stage time; `lead` is how much sooner, in real ms, a sound must start. */
   private pending: { at: number; lead?: number; event: StageEvent }[] = [];
   private yaw: number = HANGAR_MOTION.homeYaw;
+  /** The view the refit opens to: every mount clear of its neighbours. */
+  private openYaw: number = HANGAR_MOTION.homeYaw;
   elevation = HOME_ELEVATION;
   private lastTurnAt = -Infinity;
   private lastFrameAt: number | null = null;
@@ -485,6 +588,8 @@ export class HangarStage {
   private yawGoal: number | null = null;
   /** When the turntable brings a freshly closed ship back to her opening view; Infinity for never. */
   private homeAt = Infinity;
+  /** From the last seat until she stands at that view again. */
+  private closing = false;
   /** How far back the next frame starts the camera, as a multiple of its framing; null leaves it. */
   private pullBack: number | null = null;
   /** The opening shot is running, on its own slower ease. */
@@ -516,6 +621,9 @@ export class HangarStage {
   private readonly names: number[] = AXIS_NAME_CORNERS.map(() => 0);
   /** The turntable's idle speed now, as a share of the full drift. */
   private spin = 0;
+  /** Where the bay's tug is on its lane, 0..1, and how far the drone has flown off. */
+  private tugShare = 0.33;
+  private droneGone = 0;
 
   /** `inBay` is false for a still picture of a model alone: no traffic, lamps or steam behind it. */
   constructor(
@@ -529,11 +637,12 @@ export class HangarStage {
 
   /**
    * Mount a new model. A part whose module changed is swapped: the old one
-   * flies off, the new one flies in, and every other part keeps its place.
+   * flies off, the new one runs home from its station, and every other part keeps its place.
    * Returns whether anything swapped.
    */
   setModel(model: HangarModel, now: number): boolean {
     const reduced = this.reducedMotion();
+    this.openYaw = model.openYaw ?? HANGAR_MOTION.homeYaw;
     const before = new Map<string, { part: StagePart; state: PartState }>();
     for (const [index, part] of this.parts.entries()) {
       const state = this.states[index] as PartState;
@@ -542,41 +651,45 @@ export class HangarStage {
       }
     }
     const station = this.explodedState ? 1 : 0;
+    const { swapInDelayMs, swapInMs, swapPullMs } = HANGAR_MOTION;
+    const home = now + swapInDelayMs + swapInMs + swapPullMs;
     const leaving: { part: StagePart; state: PartState }[] = [];
-    let swappedAny = false;
+    const swapped = new Set<LoadoutSlot | null>();
     const states = model.parts.map((part): PartState => {
       const old = before.get(`${part.slot}:${part.side}`);
       if (old && (old.part === part || part.travel === 0)) {
         return old.state;
       }
-      const out = part.travel > 0 ? station : 0;
-      const state = resting(out);
-      if (old) {
-        swappedAny = true;
-        state.hover = old.state.hover;
-        if (!reduced) {
-          state.releaseAt = now;
-          state.swap = 1;
-          state.swapAt = now + HANGAR_MOTION.swapInDelayMs;
-          leaving.push({
-            part: old.part,
-            state: { ...old.state, swap: -1, swapAt: now, yielded: 0 },
-          });
-          const slot = mountOf(part);
-          const at = state.swapAt + HANGAR_MOTION.swapInMs;
-          state.seatAt = at;
-          this.dockAt = at;
-          if (
-            !this.pending.some((next) => next.event.kind === 'dock' && next.event.slot === slot)
-          ) {
-            this.pending.push({ at, event: { kind: 'dock', slot } });
-          }
-        }
+      if (!old) {
+        return resting(part.travel > 0 ? station : 0);
+      }
+      swapped.add(mountOf(part));
+      const state = resting(0);
+      state.hover = old.state.hover;
+      if (!reduced) {
+        const { swapHang, swapUnlatchMs } = HANGAR_MOTION;
+        state.swap = 1;
+        state.inHand = this.heldUpOver(old.part) === part;
+        state.swapAt = now + swapInDelayMs;
+        const from = 1 + swapHang / part.travel;
+        state.run = { from, to: 0, start: state.swapAt + swapInMs, duration: swapPullMs };
+        state.seatAt = home;
+        const swapAt = now + swapUnlatchMs;
+        leaving.push({
+          part: old.part,
+          state: { ...old.state, swap: -1, swapAt, releaseAt: swapAt },
+        });
       }
       return state;
     });
-    if (swappedAny && !reduced) {
-      this.movingUntil = this.dockAt + HANGAR_MOTION.dockKickMs;
+    if (swapped.size > 0) {
+      for (const slot of swapped) {
+        this.pending.push({ at: reduced ? now : home, event: { kind: 'dock', slot } });
+      }
+      this.dockAt = home;
+      if (!reduced) {
+        this.movingUntil = home + HANGAR_MOTION.dockKickMs;
+      }
     }
     this.pending.sort((a, b) => a.at - b.at);
     this.mount([
@@ -587,7 +700,16 @@ export class HangarStage {
         state: resting(0),
       })),
     ]);
-    return swappedAny;
+    if (this.explodedState && swapped.has(this.selected)) {
+      this.stepBack();
+      this.byHand = false;
+      if (!reduced) {
+        this.fitUntil = home + HANGAR_MOTION.fitHoldMs;
+        this.movingUntil = this.fitUntil;
+      }
+      this.faceSubject();
+    }
+    return swapped.size > 0;
   }
 
   /** Put these parts on the stage, each with where it has got to. */
@@ -605,9 +727,20 @@ export class HangarStage {
 
   /**
    * Hold a candidate module up on its mount: `model` is the ship as it would
-   * be with it fitted, or null to put the fitted hardware back.
+   * be with it fitted, or null to put the fitted hardware back. While a fit is still on its way
+   * home it waits.
    */
   compare(model: HangarModel | null): void {
+    const seenAt = this.dockAt + HANGAR_MOTION.fitGlanceMs;
+    if (this.fitUntil !== null && (this.lastFrameAt ?? 0) < seenAt) {
+      this.nextCompared = { model };
+      return;
+    }
+    this.nextCompared = null;
+    this.holdUp(model);
+  }
+
+  private holdUp(model: HangarModel | null): void {
     const cast = this.parts
       .map((part, index) => ({ part, state: this.states[index] as PartState }))
       .filter(({ state }) => state.over === null);
@@ -648,9 +781,12 @@ export class HangarStage {
     this.poses = [];
     this.pending.length = 0;
     this.homeAt = Infinity;
+    this.closing = false;
     this.explodedState = false;
     this.finalSeatAt = -Infinity;
     this.dockAt = -Infinity;
+    this.fitUntil = null;
+    this.nextCompared = null;
     this.selected = null;
     this.facing = null;
     this.hovered = null;
@@ -767,29 +903,77 @@ export class HangarStage {
     if (slot === this.selected) {
       return;
     }
+    const turned = this.byHand;
     this.selected = slot;
     this.stepBack();
     this.facing = null;
     this.byHand = false;
+    this.fitUntil = null;
+    this.nextCompared = null;
+    this.floatAgain(this.lastFrameAt ?? 0);
     if (slot === null || this.leadPart() === null) {
       // Closing the refit clears the choice too, and its own turn must finish.
       if (this.explodedState) {
-        this.glideTo(this.yaw, this.restElevation);
+        this.glideTo(turned ? this.yaw : this.openYaw, this.restElevation);
       }
       return;
     }
     this.faceSubject();
   }
 
-  /** Bring the chosen slot's module, or the one held up over it, round to the view that shows it best. */
-  private faceSubject(): void {
-    const lead = this.leadPart();
-    const id = (lead && (this.heldUpOver(lead) ?? lead))?.moduleId ?? null;
-    if (this.selected === null || lead === null || id === null || id === this.facing) {
+  /** With the hull open, a module just fitted goes back out to its station as the camera turns away from it. */
+  private floatAgain(now: number): void {
+    if (!this.explodedState) {
       return;
     }
-    this.facing = id;
-    const { across, above } = MODULE_VIEWS[id] ?? SLOT_VIEWS[this.selected];
+    for (const [index, part] of this.parts.entries()) {
+      const state = this.states[index] as PartState;
+      if (part.travel === 0 || !this.stands(state) || state.run.to === 1) {
+        continue;
+      }
+      const slot = mountOf(part);
+      this.pending = this.pending.filter(({ event }) => event.kind !== 'dock');
+      const from = Math.min(1, this.progress(state, now));
+      state.swap = 0;
+      state.seatAt = -Infinity;
+      if (this.reducedMotion()) {
+        state.run = { ...resting(1).run };
+        continue;
+      }
+      state.run = { from, to: 1, start: now, duration: HANGAR_MOTION.explodeMs };
+      state.releaseAt = now;
+      this.movingUntil = now + HANGAR_MOTION.explodeMs;
+      if (!this.pending.some(({ event }) => event.kind === 'unlatch' && event.slot === slot)) {
+        this.pending.push({ at: now, event: { kind: 'unlatch', slot, order: 0 } });
+      }
+    }
+  }
+
+  /** The chosen slot's module, or the one held up over it, and how far out the camera looks for it. */
+  private subject(): { part: StagePart; out: number } | null {
+    const lead = this.explodedState ? this.leadPart() : null;
+    if (lead === null) {
+      return null;
+    }
+    const heldUp = this.heldUpOver(lead);
+    const state = this.states[this.parts.indexOf(lead)] as PartState;
+    return { part: heldUp ?? lead, out: heldUp === null ? state.run.to : 1 };
+  }
+
+  /** Bring the chosen slot's module, or the one held up over it, round to the view that shows it best. */
+  private faceSubject(): void {
+    const subject = this.subject();
+    const id = subject?.part.moduleId ?? null;
+    const view = subject?.out === 0 ? 'home' : id;
+    if (this.selected === null || subject === null || id === null || view === this.facing) {
+      return;
+    }
+    this.facing = view;
+    const lead = subject.part;
+    const { across, above } =
+      subject.out === 0
+        ? FIT_VIEWS[this.selected]
+        : (MODULE_VIEWS[id] ?? SLOT_VIEWS[this.selected]);
     // Every engine points aft, wherever on the ship it hangs.
     const [x, y] =
       this.selected === 'engine'
@@ -852,15 +1036,18 @@ export class HangarStage {
     }
     this.explodedState = exploded;
     this.stepBack();
+    this.fitUntil = null;
+    this.nextCompared = null;
     this.pending.length = 0;
     this.homeAt = Infinity;
+    this.closing = false;
     const reduced = this.reducedMotion();
     const ranks = this.staggerRanks();
     let lastEnd = now;
     if (exploded) {
       this.pending.push({ at: now, event: { kind: 'open' } });
       if (this.selected === null) {
-        this.glideTo(HANGAR_MOTION.openHullYaw, this.elevation);
+        this.glideTo(this.openYaw, this.elevation);
       }
     }
     for (const [index, part] of this.parts.entries()) {
@@ -880,6 +1067,8 @@ export class HangarStage {
         start: reduced ? -Infinity : now + delay,
         duration: duration * Math.max(0.35, exploded ? 1 - current : current),
       };
+      // One still on its way in is taken from where it is.
+      state.swap = 0;
       const slot = mountOf(part);
       this.movingUntil = Math.max(this.movingUntil, now + delay + state.run.duration);
       if (exploded) {
@@ -902,6 +1091,7 @@ export class HangarStage {
       if (!reduced && this.parts.some((part) => mountOf(part) === 'engine')) {
         this.turnTo(HANGAR_MOTION.burnYaw);
         this.homeAt = lastEnd + HANGAR_MOTION.homeDelayMs;
+        this.closing = true;
       }
       this.pending.push({ at: lastEnd, lead: SERVO_LEAD_MS, event: { kind: 'servo' } });
       if (!reduced) {
@@ -987,14 +1177,29 @@ export class HangarStage {
     return u < 1 ? -HANGAR_MOTION.settle * Math.sin(Math.PI * u) : 0;
   }
 
+  /** How far out a part stands: home while another is held up at its station, which stands there itself. */
+  private outNow(state: PartState, now: number): number {
+    if (state.over !== null) {
+      return this.explodedState ? 1 : this.progress(state.over, now);
+    }
+    return this.progress(state, now) * (1 - easeInOut(state.yielded));
+  }
+
   /**
    * How far back the camera must stand for one part to touch each edge of the clear rect, in the
    * order right, left, top and bottom; `need` holds the most any part has asked for so far. The
-   * rect's half width and height are `kx` and `ky` at one unit of depth, and `travel` is how far
-   * out the part is.
+   * rect's half width and height are `kx` and `ky` at one unit of depth, `travel` is how far
+   * out the part is, and `yaw` how far the model is turned.
    */
-  private ask(need: Edges, part: StagePart, travel: number, kx: number, ky: number): void {
-    const [cy, sy] = [Math.cos(this.yaw), Math.sin(this.yaw)];
+  private ask(
+    need: Edges,
+    part: Pick<StagePart, 'slot' | 'axis' | 'corners'>,
+    travel: number,
+    kx: number,
+    ky: number,
+    yaw = this.yaw
+  ): void {
+    const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
     const [ce, se] = [Math.cos(this.elevation), Math.sin(this.elevation)];
     const aft = mountOf(part) === 'engine' ? this.burnRoom : 0;
     for (const corner of part.corners) {
@@ -1015,18 +1220,34 @@ export class HangarStage {
   /**
    * The camera's aim and distance: the closest it can stand with every part
    * inside the clear rect where the parts are going, or, for a selected
-   * module, with that module, or the one held up over it, filling most of it.
+   * module, with that module, or the one held up over it, filling most of it. A fit is framed with
+   * its station and its mount both in, and a ship turning home with room for all of the turn.
    */
   private framing(tanX: number, tanY: number): Framing {
-    const lead = this.explodedState ? this.leadPart() : null;
-    const subject = lead === null ? null : (this.heldUpOver(lead) ?? lead);
-    const fill = lead === null ? HANGAR_MOTION.fill : HANGAR_MOTION.selectFill;
+    const subject = this.subject();
+    const fitting = subject !== null && this.fitUntil !== null;
+    const { fill: whole, selectFill, fitFill, seatedFill } = HANGAR_MOTION;
+    const fill =
+      subject === null ? whole : fitting ? fitFill : subject.out === 0 ? seatedFill : selectFill;
     const [kx, ky] = [tanX * fill, tanY * fill];
     const need: Edges = [-Infinity, -Infinity, -Infinity, -Infinity];
-    for (const [index, part] of this.parts.entries()) {
-      const state = this.states[index] as PartState;
-      if (subject === null ? this.stands(state) && part.slot !== 'traffic' : part === subject) {
-        this.ask(need, part, this.explodedState ? part.travel : 0, kx, ky);
+    if (subject) {
+      const { part, out } = subject;
+      this.ask(need, part, part.travel * out, kx, ky);
+      if (fitting) {
+        this.ask(need, part, part.travel, kx, ky);
+        // And the hull round the mount it leaves empty.
+        const mount = { slot: part.slot, axis: part.axis, corners: [part.seam] };
+        this.ask(need, mount, -HANGAR_MOTION.fitHull, kx, ky);
+      }
+    } else {
+      const yaws = this.turnHome();
+      for (const [index, part] of this.parts.entries()) {
+        if (this.stands(this.states[index] as PartState) && part.slot !== 'traffic') {
+          for (const yaw of yaws) {
+            this.ask(need, part, this.explodedState ? part.travel : 0, kx, ky, yaw);
+          }
+        }
       }
     }
     if (!Number.isFinite(need[0])) {
@@ -1036,8 +1257,17 @@ export class HangarStage {
     return this.aimed(
       (kx * (need[0] - need[1])) / 2,
       (ky * (need[2] - need[3])) / 2,
-      Math.max(lead === null ? 1 : 0.8, (need[0] + need[1]) / 2, (need[2] + need[3]) / 2)
+      Math.max(subject === null ? 1 : 0.8, (need[0] + need[1]) / 2, (need[2] + need[3]) / 2)
     );
+  }
+
+  /** The turns the whole ship is framed for: hers now, and all she passes on her way home from a refit. */
+  private turnHome(): readonly number[] {
+    const home = HANGAR_MOTION.homeYaw;
+    if (this.explodedState || !this.closing) {
+      return [this.yaw];
+    }
+    return [0, 0.25, 0.5, 0.75, 1].map((share) => this.yaw + (home - this.yaw) * share);
   }
 
   /** The framing that looks `across` and `rise` from the model's centre. */
@@ -1062,11 +1292,13 @@ export class HangarStage {
       goal.at[1] * se + goal.at[2] * ce
     );
     let distance = mix(glide.from.distance, goal.distance);
-    const lead = this.explodedState ? this.leadPart() : null;
-    if (lead !== null) {
+    const subject = this.subject();
+    if (subject !== null) {
+      const { part } = subject;
       const need: Edges = [-Infinity, -Infinity, -Infinity, -Infinity];
-      const state = this.states[this.parts.indexOf(lead)] as PartState;
-      this.ask(need, lead, lead.travel * Math.max(0, this.progress(state, now)), tanX, tanY);
+      const state = this.states[this.parts.indexOf(part)] as PartState;
+      const out = state.over === null ? Math.max(0, this.progress(state, now)) : 1;
+      this.ask(need, part, part.travel * out, tanX, tanY);
       const hold = easeOutCubic(clamp01((now - glide.start) / HANGAR_MOTION.holdMs));
       const within = (value: number, low: number, high: number) =>
         value + (Math.min(high, Math.max(low, value)) - value) * hold;
@@ -1095,6 +1327,9 @@ export class HangarStage {
     const of = [
       this.explodedState,
       this.selected,
+      this.subject()?.out,
+      this.fitUntil !== null,
+      this.closing,
       this.elevation,
       focus.x,
       focus.y,
@@ -1151,6 +1386,7 @@ export class HangarStage {
     );
     this.lastTurnAt = now;
     this.homeAt = Infinity;
+    this.closing = false;
     this.byHand = true;
     if (this.selected === null) {
       this.restElevation = this.elevation;
@@ -1194,6 +1430,18 @@ export class HangarStage {
     this.lastFrameAt = now;
     this.retire(now);
     const reduced = this.reducedMotion();
+    if (this.fitUntil !== null && now >= this.fitUntil) {
+      // Seen home, the module has the camera close on it.
+      this.fitUntil = null;
+      if (!this.byHand) {
+        this.glideTo(this.yaw, this.elevation);
+      }
+    }
+    if (this.nextCompared !== null && now >= this.dockAt + HANGAR_MOTION.fitGlanceMs) {
+      const { model } = this.nextCompared;
+      this.nextCompared = null;
+      this.holdUp(model);
+    }
     if (this.glide) {
       const share = easeGlide(clamp01((now - this.glide.start) / HANGAR_MOTION.glideMs));
       this.yaw = this.glide.yaw + this.glide.turn * share;
@@ -1213,6 +1461,7 @@ export class HangarStage {
       this.elevation += (this.restElevation - this.elevation) * ease;
       if (Math.abs(this.yawGoal - this.yaw) < 1e-3) {
         this.yawGoal = null;
+        this.closing &&= this.homeAt < Infinity;
       }
       this.lastTurnAt = now;
     }
@@ -1297,6 +1546,10 @@ export class HangarStage {
     const focalPx = height / (2 * tanHalf);
     const unitsPerPx = camera.distance / focalPx;
 
+    // How far a part in a swap goes to be out of sight: past the canvas's right edge, or its top.
+    const exitRight = (width - focus.x - focus.width * 0.05) * unitsPerPx;
+    const exitTop = (focus.y + focus.height * 0.95) * unitsPerPx;
+
     // Shake: a nudge per seat, a real jolt when the last part lands.
     let shakeAmount = 0;
     if (!reduced && !this.explodedState) {
@@ -1330,6 +1583,8 @@ export class HangarStage {
     this.glowCount = 0;
     let lamp = LAMP_OUT;
     const throats: Vec3[] = [];
+    const fires: HangarFire[] = [];
+    const struts = reduced || this.explodedState ? 0 : strutTravel(now - this.finalSeatAt);
     let burning = LAMP_OUT.color;
     const scratch: Vec3 = [0, 0, 0];
     const scratchB: Vec3 = [0, 0, 0];
@@ -1341,16 +1596,16 @@ export class HangarStage {
       if (part.slot === 'traffic') {
         const pose = this.poses[index] as PosedPart;
         if (part === buildTug()) {
-          this.driveTug(now, reduced, pose, toWorld);
+          this.driveTug(now, dt, reduced, pose, toWorld);
         } else {
-          this.flyDrone(now, reduced, pose, toWorld);
+          this.flyDrone(now, dt, reduced, pose, toWorld);
         }
         continue;
       }
       const slot = mountOf(part);
-      const fade = reduced ? 1 : dt / HANGAR_MOTION.ghostMs;
-      if (state.over === null) {
-        state.yielded = clamp01(state.yielded + (held.has(state) ? fade : -fade));
+      if (state.over === null && state.swap !== -1) {
+        const step = reduced ? 1 : dt / HANGAR_MOTION.yieldMs;
+        state.yielded = clamp01(state.yielded + (held.has(state) ? step : -step));
       }
       const lit =
         part.travel > 0 &&
@@ -1359,7 +1614,7 @@ export class HangarStage {
           (this.hoverSlot !== null && this.hoverSlot === slot) ||
           (this.selected !== null && this.selected === slot));
       state.hover += Math.max(-settle, Math.min(settle, (lit ? 1 : 0) - state.hover));
-      const out = part.travel > 0 ? this.progress(state.over ?? state, now) : 0;
+      const out = part.travel > 0 ? this.outNow(state, now) : 0;
       const sinceSeat = now - state.seatAt;
       if (
         !reduced &&
@@ -1381,49 +1636,42 @@ export class HangarStage {
           this.lifting *
           easeOutCubic((state.over ?? state).hover) +
         bob;
-      let away = 0;
+      let place: SwapPlace = SEATED;
       if (state.swap === -1) {
-        away =
-          HANGAR_MOTION.swapReach *
-          easeInCubic(clamp01((now - state.swapAt) / HANGAR_MOTION.swapOutMs));
+        place = leavingPath(clamp01((now - state.swapAt) / HANGAR_MOTION.swapOutMs));
       } else if (state.swap === 1) {
-        const t = (now - state.swapAt) / HANGAR_MOTION.swapInMs;
-        away = HANGAR_MOTION.swapReach * dockingPath(clamp01(t));
-        if (t >= 1) {
+        place = arrivingPath(clamp01((now - state.swapAt) / HANGAR_MOTION.swapInMs), state.inHand);
+        if (now >= state.seatAt) {
           state.swap = 0;
         }
       }
-      if (state.swap === 0 && this.explodedState && sinceSeat >= 0 && !reduced) {
-        // The mount gives a little under the blow.
-        const u = clamp01(sinceSeat / HANGAR_MOTION.settleMs);
-        away = -HANGAR_MOTION.swapReach * HANGAR_MOTION.swapRecoil * Math.sin(Math.PI * u);
-      }
-      // The new part grows out of the far end of its flight; the old one shrinks into it.
-      const shown = state.over === null ? 1 - state.yielded : state.over.yielded;
       const scale =
-        (1 - 0.75 * clamp01((away / HANGAR_MOTION.swapReach) * 1.6 - 0.6)) * easeOutCubic(shown);
-      const offset = part.travel * out + away;
-      const ox = part.axis[0] * offset;
-      const oy = part.axis[1] * offset;
-      const oz = part.axis[2] * offset + lift;
+        state.over === null || reduced
+          ? 1
+          : easeOutCubic(clamp01((now - state.heldAt) / HANGAR_MOTION.ghostMs));
+      const offset = part.travel * out + place.axis;
+      const across = place.across * exitRight;
+      const rise = place.rise * exitTop;
       const pose = this.poses[index] as PosedPart;
       const model = pose.model;
-      // M = R_yaw * T(offset + anchor) * S(scale) * T(-anchor)
-      const ax = part.anchor[0];
-      const ay = part.anchor[1];
-      const az = part.anchor[2];
-      const tx = ox + ax - scale * ax;
-      const ty = oy + ay - scale * ay;
-      const tz = oz + az - scale * az;
+      // M = T(across, up) * R_yaw * T(offset + anchor) * R_turn * S(scale) * T(-anchor)
+      const [ax, ay, az] = part.anchor;
+      const px = part.axis[0] * offset + ax;
+      const py = part.axis[1] * offset + ay;
+      const pz = part.axis[2] * offset + lift + az;
+      const ct = Math.cos(this.yaw + place.turn) * scale;
+      const st = Math.sin(this.yaw + place.turn) * scale;
       model.fill(0);
-      model[0] = cy * scale;
-      model[1] = sy * scale;
-      model[4] = -sy * scale;
-      model[5] = cy * scale;
+      model[0] = ct;
+      model[1] = st;
+      model[4] = -st;
+      model[5] = ct;
       model[10] = scale;
-      model[12] = cy * tx - sy * ty;
-      model[13] = sy * tx + cy * ty;
-      model[14] = tz;
+      model[12] = cy * px - sy * py - (ct * ax - st * ay) + across;
+      model[13] = sy * px + cy * py - (st * ax + ct * ay) + rise * Math.sin(this.elevation);
+      // The legs stand where they are; the hull and all it carries ride on them.
+      const riding = part.slot === 'gear' ? 0 : struts;
+      model[14] = pz - scale * az + rise * Math.cos(this.elevation) + riding;
       model[15] = 1;
       const seatFlash =
         !reduced && sinceSeat >= 0 && sinceSeat < HANGAR_MOTION.seatFlashMs
@@ -1447,49 +1695,38 @@ export class HangarStage {
           throats.push([scratch[0], scratch[1], scratch[2]]);
           burning = plume.flame;
         }
-        if (flare > 0.01 && slot === 'engine') {
-          // The exhaust: a white-hot root, then the drive's own flame with standing shock knots.
-          const drive = plume.life * plume.speed;
-          const mouth = glow.at[0] - Math.min(...part.corners.map((corner) => corner[0]));
-          const reach =
-            glow.radius * HANGAR_MOTION.flareReach * Math.sqrt(drive) * (0.3 + 0.7 * flare);
-          for (let k = 0; k < FLARE_PUFFS; k++) {
-            // The first puffs fill the bell; the flame proper starts at its mouth.
-            const u = Math.max(0, (k - 2.5) / (FLARE_PUFFS - 3));
-            const back = k < 3 ? (mouth * (k + 1)) / 3 : mouth + reach * u;
-            const flicker = 0.86 + 0.14 * Math.sin(now * 0.05 + k * 1.7 + index);
-            const link = k < 3 ? 0 : (reach / (FLARE_PUFFS - 3)) * 0.9;
-            toWorld(model, [glow.at[0] - back, glow.at[1], glow.at[2]], scratchB);
-            const tail = toWorld(
-              model,
-              [glow.at[0] - back - link, glow.at[1], glow.at[2]],
-              [0, 0, 0]
-            );
-            const strength = flare * (1 - u) ** 1.2 * flicker;
-            const knot = 0.7 + 0.3 * Math.cos(u * Math.PI * 8);
-            const wide = glow.radius * plume.width * (3.1 - 1.7 * u);
-            this.addGlow(scratchB, tail, wide, plume.flame, 0.42 * strength);
-            this.addGlow(
-              scratchB,
-              tail,
-              wide * 0.42 * knot,
-              IGNITION_COLOR,
-              1.1 * strength * (1 - u) * knot
-            );
-          }
-        }
         if (slot === 'engine' && !reduced) {
-          this.smoke(now, index, glow.at, glow.radius, plume.flame, (puff, into) =>
-            toWorld(model, puff, into)
-          );
+          const radius = glow.radius * HANGAR_MOTION.bellWide * plume.width;
+          const mouth = Math.min(...part.corners.map((corner) => corner[0]));
+          const aft = (back: number): Vec3 =>
+            toWorld(model, [mouth - back, glow.at[1], glow.at[2]], [0, 0, 0]);
+          const shape = plumeShape(part.moduleId);
+          const reach = radius * shape.long;
+          if (flare > 0.01) {
+            fires.push({
+              kind: 'plume',
+              a: aft(-0.3 * radius),
+              b: aft(reach * (0.45 + 0.55 * flare)),
+              radius,
+              heat: flare * (0.95 + 0.05 * Math.sin(now * 0.05 + index * 1.7)),
+              seed: (index * 0.37) % 1,
+              time: (now - this.finalSeatAt) / 1000,
+              shape,
+              flame: plume.flame,
+            });
+          }
+          this.smoke(now, index, aft, reach, flare, plume.flame, fires);
         }
       }
       if (part.travel === 0) {
         continue;
       }
-      // While out: a light tether from the seam on the hull to the part's own seam.
+      // While out: a light tether from the seam on the hull to the part's own seam. It draws a new part home.
       const tether =
-        state.swap === 0 && state.over === null ? clamp01(out) * (0.55 + 0.45 * state.hover) : 0;
+        state.over !== null || state.swap === -1
+          ? 0
+          : clamp01(state.swap === 1 ? 4 * out * (1 - place.across) : out) *
+            (0.55 + 0.45 * state.hover);
       if (tether > 0.01) {
         scratchB[0] = cy * part.seam[0] - sy * part.seam[1];
         scratchB[1] = sy * part.seam[0] + cy * part.seam[1];
@@ -1518,15 +1755,18 @@ export class HangarStage {
       if (!reduced && sinceSeat >= 0 && sinceSeat < HANGAR_MOTION.sparkMs) {
         toWorld(model, part.seam, scratch);
         if (seatFlash > 0) {
-          this.addGlow(scratch, scratch, 0.085, SEAT_COLOR, 0.9 * seatFlash);
+          this.addGlow(scratch, scratch, 0.06, SEAT_COLOR, 0.4 * seatFlash);
           lamp = brighter(lamp, {
-            at: [scratch[0], scratch[1], scratch[2] + 0.12],
+            at: [scratch[0], scratch[1], scratch[2] + 0.3],
             reach: HANGAR_MOTION.seatReach,
             color: scaled(SEAT_COLOR, HANGAR_MOTION.seatLight * seatFlash),
           });
         }
         const last = state.seatAt >= this.finalSeatAt;
-        this.sparks(scratch, sinceSeat, index * 131, SPARKS_PER_SEAT + (last ? 12 : 0));
+        this.sparks(scratch, sinceSeat, index * 131, SPARKS_PER_SEAT + (last ? SPARKS_LAST : 0));
+        if (last) {
+          this.bits(scratch, sinceSeat, index * 131);
+        }
       }
     }
     if (flare > 0.01 && throats.length > 0) {
@@ -1565,7 +1805,7 @@ export class HangarStage {
       this.workBay(now);
     }
     if (!reduced) {
-      this.mist(sinceFinal, flare, burning);
+      this.deckSmoke(sinceFinal, flare, burning, throats, bay, fires);
     }
     const ringT = !this.explodedState && !reduced ? sinceFinal / HANGAR_MOTION.ringMs : 2;
     const view: StageView = {
@@ -1587,6 +1827,7 @@ export class HangarStage {
       poses: this.poses,
       glows: this.glowPool,
       glowCount: this.glowCount,
+      fires: farthestFirst(fires, view),
       key: this.keyView(view),
       names: this.lightNames(view, dt, !this.explodedState && now >= this.finalSeatAt),
       mood: this.workLamp(reduced ? 0 : now, bay, above),
@@ -1601,88 +1842,128 @@ export class HangarStage {
   }
 
   /**
-   * Sparks off one seat, each its own: a few long bright streaks, many short dull ones. They cool
-   * from white to ember as they fall, bounce once on the deck and roll out.
+   * Sparks off one seat, each its own: a few big bright ones that arc far and bounce, many small dull
+   * ones. They cool from white to ember as they fall.
    */
   private sparks(from: Readonly<Vec3>, age: number, seed: number, count: number): void {
     for (let k = 0; k < count; k++) {
-      const [a, b, c, d] = [5, 7, 11, 13].map((salt) => hash01(seed + k, salt)) as [
-        number,
-        number,
-        number,
-        number,
-      ];
-      const life = HANGAR_MOTION.sparkMs * (0.28 + 0.72 * a * a);
+      const own = (salt: number) => hash01(seed + k, salt);
+      const big = own(5) ** 2.2;
+      const life = HANGAR_MOTION.sparkMs * (0.24 + 0.76 * big);
       const u = age / life;
       if (u >= 1) {
         continue;
       }
-      const angle = b * Math.PI * 2;
-      const speed = 0.0004 + 0.0034 * c ** 2.4;
-      const rise = 0.0002 + 0.0022 * d ** 1.6;
-      const drop = Math.max(0, from[2] - STAGE_FLOOR_Z);
-      const lands = (rise + Math.sqrt(rise * rise + 4 * SPARK_FALL * drop)) / (2 * SPARK_FALL);
-      const rebound = SPARK_BOUNCE * (2 * SPARK_FALL * lands - rise);
-      const position = (t: number): Vec3 => {
-        const after = Math.max(0, t - lands);
-        const along = speed * (Math.min(t, lands) + after * 0.45);
-        return [
-          from[0] + Math.cos(angle) * along,
-          from[1] + Math.sin(angle) * along,
-          after > 0
-            ? STAGE_FLOOR_Z + 0.004 + Math.max(0, rebound * after - SPARK_FALL * after * after)
-            : from[2] + rise * t - SPARK_FALL * t * t,
-        ];
-      };
+      const path = tossed(
+        from,
+        own(7) * Math.PI * 2,
+        0.0003 + 0.0026 * own(11) ** 1.8,
+        0.0003 + 0.0026 * own(13) ** 1.4
+      );
       const cooled = clamp01(u * 1.5);
       const tint = SPARK_COLOR.map(
         (value, channel) => value + ((EMBER_COLOR[channel] as number) - value) * cooled
       ) as Rgb;
-      const shutter = 14 + 46 * hash01(seed + k, 19);
+      // The trail bends with the fall, and thins to its tail.
+      const shutter = 16 + 74 * big;
+      const pieces = big > 0.12 ? SPARK_PIECES : 1;
+      const radius = (0.0018 + 0.0085 * big) * (1 - 0.6 * u);
+      const light = (0.7 + 1.7 * big) * (1 - u) ** 0.7;
+      for (let piece = 0; piece < pieces; piece++) {
+        const share = (piece + 1) / pieces;
+        this.addGlow(
+          path(Math.max(0, age - shutter * (1 - piece / pieces))),
+          path(Math.max(0, age - shutter * (1 - share))),
+          radius * (0.4 + 0.6 * share),
+          tint,
+          light * share
+        );
+      }
+      if (big > 0.3) {
+        const head = path(age);
+        this.addGlow(head, head, radius * 1.7, tint, light);
+      }
+    }
+  }
+
+  /** Flakes of scale knocked off by the last seat: they tumble, glinting, and skip on the deck. */
+  private bits(from: Readonly<Vec3>, age: number, seed: number): void {
+    for (let k = 0; k < BITS_LAST; k++) {
+      const own = (salt: number) => hash01(seed + k, salt);
+      const u = age / (HANGAR_MOTION.sparkMs * (0.7 + 0.3 * own(83)));
+      if (u >= 1) {
+        continue;
+      }
+      const path = tossed(
+        from,
+        own(89) * Math.PI * 2,
+        0.0005 + 0.0009 * own(97),
+        0.0011 + 0.0012 * own(101)
+      );
+      const [x, y, z] = path(age);
+      const spin = own(103) * 6 + age * (0.012 + 0.016 * own(107));
+      const half = 0.009 + 0.012 * own(109);
+      const [across, up] = [Math.cos(spin) * half, Math.sin(spin) * half];
+      const glint = 0.35 + 1.5 * Math.max(0, Math.sin(spin * 2 + 1)) ** 6;
       this.addGlow(
-        position(Math.max(0, age - shutter)),
-        position(age),
-        0.0024 + 0.0052 * hash01(seed + k, 23) * (1 - 0.6 * u),
-        tint,
-        (0.7 + 1.5 * hash01(seed + k, 29)) * (1 - u) ** 0.7
+        [x - across, y, z - up],
+        [x + across, y, z + up],
+        0.006,
+        STEEL_COLOR,
+        glint * (1 - u) ** 0.5
       );
     }
   }
 
-  /** What the test burn leaves: smoke rolling aft and up, lit by the flame until it dies. */
+  /** What the test burn leaves: smoke rolling aft and up off the end of a plume, lit by the flame until it dies. */
   private smoke(
     now: number,
     index: number,
-    from: Readonly<Vec3>,
-    radius: number,
+    aft: (back: number) => Vec3,
+    reach: number,
+    flare: number,
     flame: Readonly<Rgb>,
-    place: (p: Readonly<Vec3>, out: Vec3) => Vec3
+    fires: HangarFire[]
   ): void {
     const since = now - this.finalSeatAt - HANGAR_MOTION.igniteDelayMs;
     if (this.explodedState || since < 0) {
       return;
     }
-    const at: Vec3 = [0, 0, 0];
+    const { smokeMs, smokeCover, igniteRiseMs, igniteHoldMs } = HANGAR_MOTION;
+    const from = aft(0.3 * reach);
     for (let k = 0; k < SMOKE_PUFFS; k++) {
-      const born = (k / SMOKE_PUFFS) * (HANGAR_MOTION.igniteRiseMs + HANGAR_MOTION.igniteHoldMs);
-      const u = (since - born) / HANGAR_MOTION.smokeMs;
+      const born = 60 + (k / SMOKE_PUFFS) * (igniteRiseMs + igniteHoldMs);
+      const u = (since - born) / smokeMs;
       if (u <= 0 || u >= 1) {
         continue;
       }
       const roll = hash01(index * 17 + k, 37) - 0.5;
-      const out = 1 - (1 - u) ** 3;
-      place(
-        [
-          from[0] - radius * (7 + 9 * out),
-          from[1] + radius * roll * (3 + 8 * out),
-          from[2] + radius * (roll + 5.5 * u),
-        ],
-        at
-      );
-      const lit = Math.exp(-u * 7);
-      const tint = SMOKE_COLOR.map((value, c) => value + (flame[c as 0 | 1 | 2] - value) * lit);
-      this.addGlow(at, at, radius * (1.6 + 4.6 * out), tint as Rgb, 0.2 * (1 - u) ** 1.4);
+      const out = easeOutCubic(u);
+      const at = aft(reach * (0.45 + 0.35 * hash01(index * 17 + k, 43)) + 0.08 + 0.42 * out);
+      const radius = (0.05 + 0.18 * out) * (0.75 + 0.5 * hash01(k, index + 47));
+      at[0] += roll * (0.06 + 0.5 * out);
+      at[1] += (hash01(index * 17 + k, 53) - 0.5) * (0.06 + 0.5 * out);
+      at[2] += 0.08 * roll + 0.3 * u;
+      fires.push({
+        kind: 'smoke',
+        a: at,
+        from,
+        radius,
+        cover: smokeCover * Math.min(1, u * 9) * (1 - u) ** 1.5,
+        seed: hash01(index * 17 + k, 41) * 3,
+        turn: roll * 5 * out,
+        ground: STAGE_FLOOR_Z,
+        lit: this.burnOn(at, from, flare, flame),
+        ambient: 0.9,
+      });
     }
+  }
+
+  /** The engines' light on smoke at `at`. */
+  private burnOn(at: Vec3, from: Vec3, flare: number, flame: Readonly<Rgb>): Rgb {
+    const far = Math.hypot(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
+    const { smokeLight, smokeReach } = HANGAR_MOTION;
+    return scaled(flame, (smokeLight * flare) / (1 + (far / smokeReach) ** 2));
   }
 
   /** How bright the bay stands: down at the last seat, held there while the engines burn, then up again. */
@@ -1714,30 +1995,62 @@ export class HangarStage {
     }
   }
 
-  /** The mist on the turntable, driven out by the last seat: it rolls to the lip, spills over and sinks. */
-  private mist(sinceFinal: number, flare: number, flame: Readonly<Rgb>): void {
-    if (this.explodedState || sinceFinal < 0 || sinceFinal > HANGAR_MOTION.mistMs) {
+  /**
+   * The smoke on the turntable, driven out by the last seat's ring: thick, round puffs that roll to
+   * the lip, spill over and sink, bright on the side the engines burn.
+   */
+  private deckSmoke(
+    sinceFinal: number,
+    flare: number,
+    flame: Readonly<Rgb>,
+    throats: readonly Vec3[],
+    bay: number,
+    fires: HangarFire[]
+  ): void {
+    const { deckMs, deckCover, seatFlashMs } = HANGAR_MOTION;
+    if (this.explodedState || sinceFinal < 0 || sinceFinal > deckMs || throats.length === 0) {
       return;
     }
-    const at: Vec3 = [0, 0, 0];
+    const mean = (axis: 0 | 1 | 2) =>
+      throats.reduce((sum, each) => sum + each[axis], 0) / throats.length;
+    // The flame stands aft of the bells, along the model's -x.
+    const from: Vec3 = [
+      mean(0) - Math.cos(this.yaw) * 0.25,
+      mean(1) - Math.sin(this.yaw) * 0.25,
+      mean(2),
+    ];
     const lip = PEDESTAL.radius + 0.06;
-    for (let k = 0; k < MIST_PUFFS; k++) {
-      const u = sinceFinal / (HANGAR_MOTION.mistMs * (0.6 + 0.4 * hash01(k, 59)));
+    const flash = clamp01(1 - sinceFinal / seatFlashMs) ** 2;
+    for (let k = 0; k < DECK_PUFFS; k++) {
+      const size = hash01(k, 67);
+      const u = sinceFinal / (deckMs * (0.62 + 0.38 * hash01(k, 59)));
       if (u >= 1) {
         continue;
       }
-      const angle = ((k + 0.7 * hash01(k, 61)) / MIST_PUFFS) * Math.PI * 2 + 0.25 * u;
-      const reach = 0.42 + (0.95 + 0.3 * hash01(k, 67)) * easeOutCubic(u);
-      const over = clamp01((reach - lip) / 0.18);
-      at[0] = Math.cos(angle) * reach;
-      at[1] = Math.sin(angle) * reach;
-      at[2] = STAGE_FLOOR_Z + 0.035 + 0.04 * u - PEDESTAL.height * 0.8 * over * over;
-      // The flame stands aft, along the model's -x.
-      const aft = clamp01(-Math.cos(angle - this.yaw));
-      const lit = 0.75 * flare * aft;
-      const tint = STEAM_COLOR.map((value, c) => value + (flame[c as 0 | 1 | 2] - value) * lit);
-      const thick = Math.min(1, u * 8) * (1 - u) ** 1.3;
-      this.addGlow(at, at, 0.045 + 0.15 * u, tint as Rgb, (0.2 + 0.25 * lit) * thick);
+      const out = easeOutCubic(u);
+      const angle = ((k + 0.7 * hash01(k, 61)) / DECK_PUFFS) * Math.PI * 2 + 0.25 * u;
+      const reach = 0.36 + (0.85 + 0.42 * hash01(k, 71)) * out;
+      const ground = STAGE_FLOOR_Z - PEDESTAL.height * clamp01((reach - lip) / 0.2) ** 2;
+      const radius = (0.075 + 0.15 * out) * (0.7 + 0.65 * size);
+      const at: Vec3 = [
+        Math.cos(angle) * reach,
+        Math.sin(angle) * reach,
+        ground + radius * (0.55 + 0.3 * u),
+      ];
+      const lit = this.burnOn(at, from, flare, flame);
+      fires.push({
+        kind: 'smoke',
+        a: at,
+        from,
+        radius,
+        cover: deckCover * Math.min(1, u * 10) * (1 - u) ** 1.25,
+        seed: size * 3,
+        // It turns over as it rolls out: clockwise to the right, the other way to the left.
+        turn: -Math.cos(angle) * 2.4 * out,
+        ground,
+        lit: lit.map((value, c) => value + 0.5 * flash * (SEAT_COLOR[c] as number)) as Rgb,
+        ambient: 0.35 + 0.65 * bay,
+      });
     }
   }
 
@@ -1808,13 +2121,21 @@ export class HangarStage {
   /** The bay's tug crosses behind the ship with its load, its headlamps on the floor ahead of it. */
   private driveTug(
     now: number,
+    dt: number,
     reduced: boolean,
     pose: PosedPart,
     toWorld: (model: Float32Array, p: Readonly<Vec3>, out: Vec3) => Vec3
   ): void {
-    const { tugMs, tugLane, tugY } = HANGAR_MOTION;
-    const share = reduced ? 0.8 : (now / tugMs + 0.33) % 1;
-    const x = tugLane * (1 - 2 * share);
+    const { tugMs, tugLane, tugY, tugHurry } = HANGAR_MOTION;
+    const open = this.explodedState;
+    if (reduced) {
+      this.tugShare = open ? 0 : 0.8;
+    } else if (!open || this.tugShare > 0) {
+      const next = this.tugShare + (dt / tugMs) * (open ? tugHurry : 1);
+      // Out of sight at the end of its lane, it starts over; with the hull open it waits there.
+      this.tugShare = next < 1 ? next : 0;
+    }
+    const x = tugLane * (1 - 2 * this.tugShare);
     const floor = STAGE_FLOOR_Z - PEDESTAL.height;
     const [c, s] = [-TUG_SIZE, 0];
     pose.model.set([c, s, 0, 0, -s, c, 0, 0, 0, 0, TUG_SIZE, 0, x, tugY, floor, 1]);
@@ -1841,15 +2162,20 @@ export class HangarStage {
   /** The service drone's round behind the ship, its lamp on the deck and its flank lights blinking. */
   private flyDrone(
     now: number,
+    dt: number,
     reduced: boolean,
     pose: PosedPart,
     toWorld: (model: Float32Array, p: Readonly<Vec3>, out: Vec3) => Vec3
   ): void {
     const t = reduced ? 0 : now / 1000;
+    const { droneLeaveMs, droneLeaves } = HANGAR_MOTION;
+    const leaving = (this.explodedState ? 1 : -1) * (reduced ? 1 : dt / droneLeaveMs);
+    this.droneGone = clamp01(this.droneGone + leaving);
+    const gone = easeInOut(this.droneGone);
     // Low on the far right, clear of the ship's name above it and the panels at the left.
-    const x = 1.42 + 0.26 * Math.sin(t * 0.31 + 0.7);
-    const y = 0.95 + 0.4 * Math.cos(t * 0.23);
-    const z = 0.2 + 0.07 * Math.sin(t * 0.9);
+    const x = 1.42 + 0.26 * Math.sin(t * 0.31 + 0.7) + droneLeaves[0] * gone;
+    const y = 0.95 + 0.4 * Math.cos(t * 0.23) + droneLeaves[1] * gone;
+    const z = 0.2 + 0.07 * Math.sin(t * 0.9) + droneLeaves[2] * gone;
     // It faces the ship, banking into its turns.
     const yaw = Math.atan2(-y, -x);
     const size = 1.35;
@@ -1941,6 +2267,39 @@ export class HangarStage {
     }
     return { toward, right, up, centre: [0, 0, 0], reach: reach * 1.06 };
   }
+}
+
+/** A point thrown from `from`: it falls, bounces twice on the deck, lower each time, and rolls out. */
+function tossed(
+  from: Readonly<Vec3>,
+  angle: number,
+  speed: number,
+  rise: number
+): (t: number) => Vec3 {
+  const deck = STAGE_FLOOR_Z + 0.004;
+  const drop = Math.max(0, from[2] - deck);
+  const lands = (rise + Math.sqrt(rise * rise + 4 * SPARK_FALL * drop)) / (2 * SPARK_FALL);
+  const first = SPARK_BOUNCE * (2 * SPARK_FALL * lands - rise);
+  const second = SPARK_BOUNCE * first;
+  return (t) => {
+    let along = speed * Math.min(t, lands);
+    let z = from[2] + rise * t - SPARK_FALL * t * t;
+    if (t > lands) {
+      const hop = first / SPARK_FALL;
+      const after = t - lands;
+      along += speed * 0.55 * after;
+      const since = after < hop ? after : after - hop;
+      z = deck + Math.max(0, (after < hop ? first : second) * since - SPARK_FALL * since * since);
+    }
+    return [from[0] + Math.cos(angle) * along, from[1] + Math.sin(angle) * along, z];
+  };
+}
+
+/** Smoke hides what is behind it, so the burn is drawn from the far side of the stage to the near one. */
+function farthestFirst(fires: readonly HangarFire[], view: StageView): readonly HangarFire[] {
+  const nearness = ({ a }: HangarFire) =>
+    a[0] * view.back[0] + a[1] * view.back[1] + a[2] * view.back[2];
+  return [...fires].sort((one, other) => nearness(one) - nearness(other));
 }
 
 /** Column-major perspective * lookAt for the stage camera, aimed at `target`. */

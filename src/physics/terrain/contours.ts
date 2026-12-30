@@ -4,6 +4,7 @@ import {
   type Heightfield,
   type SurfacePoint,
   sampleBlock,
+  sampleHeight,
 } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { type ContourSegment, ContourSegments } from './contourSegments';
@@ -155,6 +156,7 @@ export function marchHeightGrid(
       const h01 = heights[corner + dim] as number;
       const x0 = originX + i * cell;
       const x1 = x0 + cell;
+      let middle: number | null = null;
       const to = Math.max(l00, l10, l11, l01);
       for (let li = Math.min(l00, l10, l11, l01) + 1; li <= to; li++) {
         const { height, segments } = levels[li - first] as ContourLevel;
@@ -178,7 +180,13 @@ export function marchHeightGrid(
           sideX[LEFT] = x0;
           sideY[LEFT] = y0 + (y1 - y0) * ((height - h00) / (h01 - h00));
         }
-        const sides = CELL_SEGMENTS[code] as readonly number[];
+        let joins = code;
+        if (code === 5 || code === 10) {
+          // Two high corners face two low ones. The land between them says which pair meets.
+          middle ??= sampleHeight(field, x0 + cell / 2, y0 + cell / 2);
+          joins = middle >= height ? code : 15 - code;
+        }
+        const sides = CELL_SEGMENTS[joins] as readonly number[];
         for (let k = 0; k < sides.length; k += 2) {
           const a = sides[k] as number;
           const b = sides[k + 1] as number;
@@ -295,6 +303,8 @@ function chainSegments(segments: ContourSegments): Chains {
  */
 const TRACE = {
   knotSpacing: 20,
+  /** The least knots round a closed loop: a small ring's stand closer than `knotSpacing`. */
+  ringKnots: 8,
   jointTurn: 0.09,
   bulge: 0.08,
   /**
@@ -309,15 +319,23 @@ const TRACE = {
   /** A shorter span that turns more than `pinchTurn` is a level pinching at a saddle. */
   shortestSpan: 3,
   pinchTurn: 1.6,
+  /**
+   * Two knots turned farther than `pinchTurn` may stand on either flank of a narrow tongue whose tip
+   * no cell of the grid saw. The tracer walks the level round it, `walkStep` world units at a time
+   * and at most `walkSteps`; a walk that never comes to the second knot is a saddle, left as marched.
+   * What the grid saw of the tip it marched as a loop of its own: a loop that lies within `walkedNear`
+   * of such a walk all the way round is that tip again.
+   */
+  walkStep: 4,
+  walkSteps: 500,
+  walkedNear: 3,
   /** The most Newton steps onto the level, and the height error at which a point has arrived. */
   settleSteps: 6,
   settled: 1e-6,
   /** Below this slope the surface has no usable tangent and the line's own chord stands in. */
   flatSlope: 1e-5,
-  /**
-   * A closed loop shorter than this rings a knoll narrower than a hull: a speck, left out.
-   */
-  shortestLoop: 40,
+  /** A closed loop shorter than this has no ledge to see. */
+  shortestLoop: 6,
 } as const;
 
 /** A closed loop shorter than this, about two seconds round, would only spin a locked ship. */
@@ -358,6 +376,43 @@ function angleBetween(ax: number, ay: number, bx: number, by: number): number {
   return Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
 }
 
+/** How long the marched line through `points` `from` to `to` is. */
+function marchedLength(points: Float64Array, from: number, to: number): number {
+  let length = 0;
+  for (let k = from + 1; k < to; k++) {
+    length += lengthOf(
+      (points[k * 2] as number) - (points[k * 2 - 2] as number),
+      (points[k * 2 + 1] as number) - (points[k * 2 - 1] as number)
+    );
+  }
+  return length;
+}
+
+/** One chained line: points `from` to `to`, and whether it ends where it began. */
+interface MarchedLine {
+  from: number;
+  to: number;
+  closed: boolean;
+}
+
+/**
+ * A level's lines in the order they are traced: open lines, then loops from the longest down, so the
+ * land a tongue belongs to is always traced before the loose tip of it.
+ */
+function longestFirst(points: Float64Array, starts: readonly number[]): MarchedLine[] {
+  const lines: MarchedLine[] = [];
+  for (let line = 0; line + 1 < starts.length; line++) {
+    const from = starts[line] as number;
+    const to = starts[line + 1] as number;
+    const meets = (axis: number) =>
+      quantized(points[from * 2 + axis] as number) ===
+      quantized(points[(to - 1) * 2 + axis] as number);
+    lines.push({ from, to, closed: to - from > 3 && meets(0) && meets(1) });
+  }
+  const size = ({ from, to, closed }: MarchedLine) => (closed ? to - from : Infinity);
+  return lines.sort((a, b) => (size(a) === size(b) ? 0 : size(b) - size(a)));
+}
+
 /** One knot's row: x, y, then the unit tangent along the line, then the slope of the ground there. */
 const KNOT = 6;
 
@@ -372,6 +427,10 @@ class RailTracer {
   /** The knots of the line being traced; past them, the middle knot of a split at each depth. */
   private knots = new Float64Array(128 * KNOT);
   private knotCount = 0;
+  /** The knots of the walk round one tongue. */
+  private readonly walked = new Float64Array(TRACE.walkSteps * KNOT);
+  /** x and y of every point walked so far on the level being traced. */
+  private rounded: number[] = [];
   private readonly point: SurfacePoint = { x: 0, y: 0, height: 0, slopeX: 0, slopeY: 0 };
   private along = 0;
   private readonly traced = new ContourSegments();
@@ -388,14 +447,12 @@ class RailTracer {
     this.height = level.height;
     traced.truncate(0);
     const rails: ContourRail[] = [];
+    this.rounded.length = 0;
     const { points, starts } = chainSegments(level.segments);
-    for (let line = 0; line + 1 < starts.length; line++) {
-      const from = starts[line] as number;
-      const to = starts[line + 1] as number;
-      const meets = (axis: number) =>
-        quantized(points[from * 2 + axis] as number) ===
-        quantized(points[(to - 1) * 2 + axis] as number);
-      const closed = to - from > 3 && meets(0) && meets(1);
+    for (const { from, to, closed } of longestFirst(points, starts)) {
+      if (closed && this.alreadyWalked(points, from, to)) {
+        continue;
+      }
       this.placeKnots(points, from, closed ? to - 1 : to, closed);
       const start = traced.length;
       const rail = rails.length;
@@ -443,10 +500,13 @@ class RailTracer {
     if (this.knots.length < room) {
       this.knots = new Float64Array(room * 2);
     }
+    const spacing = closed
+      ? Math.min(TRACE.knotSpacing, marchedLength(points, from, to) / TRACE.ringKnots)
+      : TRACE.knotSpacing;
     let count = 0;
     for (let k = from; k < to; k++) {
       this.crossEdge(points[k * 2] as number, points[k * 2 + 1] as number);
-      if (count > 0 && this.distanceTo(count - 1) < TRACE.knotSpacing) {
+      if (count > 0 && this.distanceTo(count - 1) < spacing) {
         // An open line keeps its very end so neighbouring patches meet there.
         if (closed || k < to - 1 || count < 2) {
           continue;
@@ -459,11 +519,7 @@ class RailTracer {
     const { knots } = this;
     const gap = (a: number, b: number, axis: number) =>
       (knots[b * KNOT + axis] as number) - (knots[a * KNOT + axis] as number);
-    if (
-      closed &&
-      count > 3 &&
-      lengthOf(gap(0, count - 1, 0), gap(0, count - 1, 1)) < TRACE.knotSpacing
-    ) {
+    if (closed && count > 3 && lengthOf(gap(0, count - 1, 0), gap(0, count - 1, 1)) < spacing) {
       count -= 1;
     }
     this.knotCount = count;
@@ -475,6 +531,95 @@ class RailTracer {
       const chord = lengthOf(cx, cy) || 1;
       this.aim(k, cx / chord, cy / chord);
     }
+    this.roundTongues(closed);
+  }
+
+  /** Walk the level round every tongue the knots stand on either side of, and add its knots. */
+  private roundTongues(closed: boolean): void {
+    const spans = this.knotCount - (closed ? 0 : 1);
+    if (this.knotCount < 3) {
+      return;
+    }
+    for (let k = spans - 1; k >= 0; k--) {
+      const next = (k + 1) % this.knotCount;
+      const walked = this.turnBetween(k, next) > TRACE.pinchTurn ? this.walk(k, next) : 0;
+      if (walked === 0) {
+        continue;
+      }
+      const at = (k + 1) * KNOT;
+      const room = (this.knotCount + walked + TRACE.splits) * KNOT;
+      if (this.knots.length < room) {
+        const grown = new Float64Array(room * 2);
+        grown.set(this.knots);
+        this.knots = grown;
+      }
+      this.knots.copyWithin(at + walked * KNOT, at, this.knotCount * KNOT);
+      this.knots.set(this.walked.subarray(0, walked * KNOT), at);
+      this.knotCount += walked;
+      for (let step = 0; step < walked; step++) {
+        this.rounded.push(
+          this.walked[step * KNOT] as number,
+          this.walked[step * KNOT + 1] as number
+        );
+      }
+    }
+  }
+
+  /** Whether the loop through `points` `from` to `to` is the tip of a tongue a line before it went round. */
+  private alreadyWalked(points: Float64Array, from: number, to: number): boolean {
+    const { point, rounded } = this;
+    for (let k = from; k < to; k++) {
+      this.crossEdge(points[k * 2] as number, points[k * 2 + 1] as number);
+      let near = false;
+      for (let at = 0; at < rounded.length && !near; at += 2) {
+        const dx = (rounded[at] as number) - point.x;
+        const dy = (rounded[at + 1] as number) - point.y;
+        near = dx * dx + dy * dy < TRACE.walkedNear * TRACE.walkedNear;
+      }
+      if (!near) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** How far the line turns from row `a` to row `b`. */
+  private turnBetween(a: number, b: number): number {
+    const { knots } = this;
+    const of = (knot: number, column: number) => knots[knot * KNOT + column] as number;
+    const dx = of(b, 0) - of(a, 0);
+    const dy = of(b, 1) - of(a, 1);
+    return angleBetween(of(a, 2), of(a, 3), dx, dy) + angleBetween(dx, dy, of(b, 2), of(b, 3));
+  }
+
+  /**
+   * Follow the level from row `a` to row `b`, uphill always on the same hand. Returns how many knots
+   * between the two it left in `walked`: 0 if it never got there.
+   */
+  private walk(a: number, b: number): number {
+    const { knots, point, walked } = this;
+    let tx = knots[a * KNOT + 2] as number;
+    let ty = knots[a * KNOT + 3] as number;
+    const hand = Math.sign(
+      tx * (knots[a * KNOT + 5] as number) - ty * (knots[a * KNOT + 4] as number)
+    );
+    point.x = knots[a * KNOT] as number;
+    point.y = knots[a * KNOT + 1] as number;
+    for (let step = 0; step < TRACE.walkSteps; step++) {
+      if (this.distanceTo(b) < TRACE.walkStep * 1.5) {
+        return step;
+      }
+      point.x += tx * TRACE.walkStep;
+      point.y += ty * TRACE.walkStep;
+      if (!this.settle(TRACE.walkStep)) {
+        return 0;
+      }
+      const steep = lengthOf(point.slopeX, point.slopeY);
+      tx = (point.slopeY * hand) / steep;
+      ty = (-point.slopeX * hand) / steep;
+      walked.set([point.x, point.y, tx, ty, point.slopeX, point.slopeY], step * KNOT);
+    }
+    return 0;
   }
 
   /**

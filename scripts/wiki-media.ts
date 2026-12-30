@@ -260,9 +260,11 @@ function renderHull(
     wound: 0,
     cargo: 0,
     cargoLamp: 0,
+    glint: 0,
+    glintOn: 0,
     glow: 1,
     beacon: 0.4,
-    yields: 0,
+    own: false,
     mark: -1,
   };
   pushHull(world, row);
@@ -1158,6 +1160,8 @@ function makeTerrainDemo(): Demo {
   const initialGradient = sampleGradient(field, start.x, start.y);
   const state = new Ship({ kitId: 'scout', position: copyPosition(start) });
   state.angle = headingAlongContour(initialGradient.x, initialGradient.y, 0);
+  // Thrust is automatic: without it the rail reads a held brake.
+  state.thrusting = true;
   const gradients: number[] = [Math.hypot(initialGradient.x, initialGradient.y)];
   let sawContourFollow = false;
   let sawNormalCrossing = false;
@@ -1553,6 +1557,7 @@ function makeSurgeDemo(): Demo {
   const origin = { x: 0, y: 0 };
   const rock: AsteroidData = {
     ...makeAsteroid('surge-rock', copyPosition(origin), 34, 'ice', 0.4),
+    health: DAMAGE.LASER_HIT,
     surge: true,
   };
   const placements: Array<{ id: string; kitId: ShipKitId; start: Position; angle: number }> = [
@@ -1715,7 +1720,7 @@ function makeSurgeDemo(): Demo {
       } else if (broken) {
         tag = 'push fades back to cruise · outside pilot untouched';
       } else if (frame >= 4) {
-        tag = 'one laser hit breaks it';
+        tag = 'the last laser hit breaks it';
       }
       drawTag(ctx, tag, 330, 286, PALETTE.HUD_MUTED);
     },

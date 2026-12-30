@@ -1,12 +1,12 @@
 /* @vitest-environment node */
 import { expect, it as test } from 'vitest';
-import { ROID } from '../../shared/constants/gameplay';
+import { DAMAGE, ROID } from '../../shared/constants/gameplay';
 import { testWorld } from './server.helpers';
 
 /** Open field far from Town Square's furnace intake and the landmark belt. */
 const FIELD = { x: -9_000, y: 9_000 };
 
-test('A pilot can break an ice rock with one shot while a crewmate watches, and both are told of one removal, who broke it and one reward', async () => {
+test('A pilot cracks a large ice rock with one shot and breaks it with the next while a crewmate watches, and both see it half worn, then one removal, who broke it and one reward', async () => {
   const rock = { x: FIELD.x + 100, y: FIELD.y };
   const world = await testWorld({
     seed: 53,
@@ -21,6 +21,13 @@ test('A pilot can break an ice rock with one shot while a crewmate watches, and 
   });
   const [first, second] = [world.pilot('First'), world.pilot('Second')];
   const marks = [first.wire.mark(), second.wire.mark()] as const;
+
+  await world.shoot(first, 'wire-first-hit');
+  for (const view of [await first.frame(), await second.frame()]) {
+    const cracked = view.state.asteroids.find((row) => row.id === 'wire-first-hit');
+    expect(cracked).toMatchObject({ health: DAMAGE.LASER_HIT, maxHealth: 2 * DAMAGE.LASER_HIT });
+    expect(view.state.loot.filter((drop) => drop.kind === 'points')).toEqual([]);
+  }
 
   await world.shoot(first, 'wire-first-hit');
   const views = [await first.frame(), await second.frame()];

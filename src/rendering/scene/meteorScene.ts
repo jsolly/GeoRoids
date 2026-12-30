@@ -9,7 +9,7 @@ import { METEOR } from '../../../shared/meteors';
 import type { ImpactEvent, Position } from '../../../shared-types';
 import { PALETTE } from '../../constants';
 import type { FallingMeteor } from '../../network/meteorField';
-import { type CollisionThreat, HEAVY_THREAT } from '../collisionCourse';
+import type { Threat } from '../blowForecast';
 import { bodyShade } from './floorLook';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { hashId, rollTurn } from './rockBodies';
@@ -28,6 +28,8 @@ import {
 import { hexToRgb, type Rgb } from './shading';
 
 const DANGER = hexToRgb(PALETTE.DANGER);
+/** A course that has just cleared goes out in the pilot's own teal. */
+const CLEARED = hexToRgb(PALETTE.LOCAL);
 const FLAME = hexToRgb('#FF5A1F');
 const FLAME_DEEP = hexToRgb('#FF2A2A');
 const EMBER = hexToRgb('#FFC078');
@@ -82,7 +84,7 @@ export class MeteorScene {
   private readonly knotA = ribbonKnot();
   private readonly knotB = ribbonKnot();
   private readonly dash = {
-    color: DANGER,
+    color: DANGER as Readonly<Rgb>,
     halfWidth: 1.8,
     glow: 11,
     alpha: 1,
@@ -115,7 +117,7 @@ export class MeteorScene {
   courses(
     frame: SceneFrame,
     meteors: readonly FallingMeteor[],
-    threats: readonly CollisionThreat[],
+    threats: readonly Threat[],
     ship: { position: Position; r: number }
   ): void {
     for (const meteor of meteors) {
@@ -124,6 +126,7 @@ export class MeteorScene {
       }
     }
     for (const threat of threats) {
+      this.dash.color = threat.cleared ? CLEARED : DANGER;
       if (threat.kind === 'meteor') {
         this.meteorCourse(
           frame,
@@ -136,6 +139,7 @@ export class MeteorScene {
         this.rockCourse(frame, threat, ship);
       }
     }
+    this.dash.color = DANGER;
   }
 
   private meteorCourse(
@@ -164,21 +168,19 @@ export class MeteorScene {
   }
 
   /**
-   * A rock drifts too slowly for its own line to say much. A called one lays the hull's course to
-   * where they meet; every rock on course burns red along the side the hull will meet, and that
-   * glow is all an ordinary one gets, so a thick field stays readable.
+   * A rock drifts too slowly for its own line to say much: it lays the hull's course to where they
+   * meet, and burns red along the side the hull will meet.
    */
   private rockCourse(
     frame: SceneFrame,
-    threat: CollisionThreat,
+    threat: Threat,
     ship: { position: Position; r: number }
   ): void {
     const dx = threat.meet.x - ship.position.x;
     const dy = threat.meet.y - ship.position.y;
     const length = Math.hypot(dx, dy);
-    const heavy = threat.cost >= HEAVY_THREAT ? 1 : 0.6;
-    const alpha = threat.level * heavy * (0.7 + 0.3 * threat.urgency);
-    if (threat.called && length > ship.r * 1.2) {
+    const alpha = threat.level * (0.7 + 0.3 * threat.urgency);
+    if (length > ship.r * 1.2) {
       const ux = dx / length;
       const uy = dy / length;
       this.dash.halfWidth = 1.3 + threat.urgency;

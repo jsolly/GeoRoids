@@ -1,5 +1,10 @@
 import type { ExplorationTile } from '../shared-types';
-import { type ExplorationMap, MAX_EXPLORATION_TILES, validExploration } from './exploration';
+import {
+  type ExplorationMap,
+  MAX_EXPLORATION_TILES,
+  OPENING_CHART,
+  validExploration,
+} from './exploration';
 
 export const EXPLORATION_VERSION = 1;
 const ATLAS_SEGMENT_BYTES = 8192;
@@ -237,7 +242,7 @@ export class AtlasReceiver {
   private readonly ids = new Map<string, number>();
   private partial: PartialTile | undefined;
   private bytes = 2;
-  private encoded: ExplorationTile[] = [];
+  private encoded: ExplorationTile[] = OPENING_CHART;
   private stale = false;
   private syncing = true;
 
@@ -247,7 +252,7 @@ export class AtlasReceiver {
     this.ids.clear();
     this.partial = undefined;
     this.bytes = 2;
-    this.encoded = [];
+    this.encoded = OPENING_CHART;
     this.stale = false;
     this.syncing = true;
   }

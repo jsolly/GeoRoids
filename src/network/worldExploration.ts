@@ -1,5 +1,5 @@
 import { emptySettlement } from '../../shared/economy';
-import { EMPTY_EXPLORATION } from '../../shared/exploration';
+import { OPENING_CHART } from '../../shared/exploration';
 import { FurnaceField } from '../../shared/furnaceField';
 import type { ExplorationTile, MapAsset, SettlementState } from '../../shared-types';
 
@@ -13,7 +13,7 @@ export function setSettlement(value: SettlementState): void {
   settlement = value;
 }
 
-let exploration: ExplorationTile[] = EMPTY_EXPLORATION;
+let exploration: ExplorationTile[] = OPENING_CHART;
 let atlasSyncing = true;
 export function isAtlasSyncing(): boolean {
   return atlasSyncing;
@@ -22,7 +22,7 @@ export function setAtlasSyncing(value: boolean): void {
   atlasSyncing = value;
 }
 export function resetAtlasState(): void {
-  exploration = EMPTY_EXPLORATION;
+  exploration = OPENING_CHART;
   atlasSyncing = true;
 }
 let mapAssets: MapAsset[] = [];
@@ -70,5 +70,4 @@ export function resetWorldExploration(): void {
   settlement = emptySettlement();
   mapAssets = [];
   remains = [];
-  exploration = EMPTY_EXPLORATION;
 }

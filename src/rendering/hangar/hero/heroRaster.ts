@@ -519,6 +519,7 @@ export class HeroRaster {
       highlight: 0,
       flash: 0,
       seat: null,
+      still: null,
     };
     // What the pixel before was in: most share its triangle, and nearly all its part.
     let last = -1;
@@ -560,7 +561,8 @@ export class HeroRaster {
         if (index !== before) {
           // Models are only ever turned, moved and scaled evenly.
           const { model, seat } = scene.poses[index] as RasterPose;
-          surface.seat = seat ?? (scene.parts[index] as RasterPart).seat ?? null;
+          surface.still = (scene.parts[index] as RasterPart).seat ?? null;
+          surface.seat = seat ?? surface.still;
           size = Math.hypot(at(model, 0), at(model, 1), at(model, 2));
           for (let i = 0; i < 9; i++) {
             surface.turn[i] = at(model, Math.floor(i / 3) * 4 + (i % 3)) / size;

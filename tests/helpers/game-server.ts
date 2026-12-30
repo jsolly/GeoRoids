@@ -31,6 +31,9 @@ const DRIFTING_ROCK = { away: 130, size: 40, speed: 6 } as const;
 /** The radius of a boulder a scenario leaves standing. */
 const BOULDER_SIZE = 40;
 
+/** How far ahead of a pilot a rock to shoot stands. */
+const RUBBLE_AHEAD = 160;
+
 /** More damage than any kit's hull holds. */
 const HULL_BREAKING_BLOW = 1000;
 
@@ -72,12 +75,21 @@ export interface GameServer {
   leaveBouldersAt(...places: Position[]): void;
   /** Puts ore in the Town Square furnace's stock, as a rock delivered there does. */
   stockTownFurnace(): void;
+  /** Clears the sky but for one still rubble rock dead ahead of a pilot, close enough to shoot. */
+  leaveRubbleAhead(pilotId: string): void;
+  /** The rocks the scenario left that still stand. */
+  rocksLeft(): string[];
   /** Runs a pilot's recharge out, as waiting for it does. */
   recharge(pilotId: string): void;
   /** Mounts a module on a docked or just launched pilot's ship, as the hangar does. */
   refit(pilotId: string, module: ShipModuleId): void;
   /** Waits until the server has seen every page's sockets close. */
   pagesGone(): Promise<void>;
+  /**
+   * Stops the server as a deploy does, every page's connection with it, and starts the next one at
+   * the same address. Only a game on a saved world (`serveSavedGame`) comes back to it.
+   */
+  restart(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -85,12 +97,19 @@ export interface GameServer {
  * The same game on a saved world whose crew campaign is on (`saveCrewWorld`): a wrecked pilot is
  * downed and can be rescued, where a world without it kills them outright.
  */
-export async function serveCrewGame(): Promise<GameServer> {
-  const directory = await mkdtemp(path.join(tmpdir(), 'georoids-crew-'));
+export function serveCrewGame(): Promise<GameServer> {
+  return serveSavedGame(saveCrewWorld);
+}
+
+/** The same game on a world saved to a file, which outlives its server; `prepare` saves it first. */
+export async function serveSavedGame(
+  prepare: (worldPath: string) => void = () => {}
+): Promise<GameServer> {
+  const directory = await mkdtemp(path.join(tmpdir(), 'georoids-world-'));
   const discard = () => rm(directory, { recursive: true, force: true });
   try {
     const worldPath = path.join(directory, 'world.sqlite');
-    saveCrewWorld(worldPath);
+    prepare(worldPath);
     const game = await serveGame(worldPath);
     return {
       ...game,
@@ -109,16 +128,20 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
   await access(path.join(DIST, 'index.html')).catch((cause: unknown) => {
     throw new Error('dist/ has no built client; run npm run build first', { cause });
   });
-  const server = createServerInstance({
-    port: 0,
-    nodeEnv: 'test',
-    worldPath,
-    loop: 'manual',
-    seed: BROWSER_WORLD_SEED,
-    serveClientFrom: DIST,
-    debugReports: false,
-  });
-  const origin = `http://127.0.0.1:${await server.listening}`;
+  const serve = (port: number) =>
+    createServerInstance({
+      port,
+      nodeEnv: 'test',
+      worldPath,
+      loop: 'manual',
+      seed: BROWSER_WORLD_SEED,
+      serveClientFrom: DIST,
+      debugReports: false,
+    });
+  let server = serve(0);
+  const port = await server.listening;
+  const origin = `http://127.0.0.1:${port}`;
+  let boulders = 0;
   // Counts what each held page's game sockets carried on the server's side, keyed by the tag the
   // page's sockets name (`heldPage` in browser.ts). Prepended, so it wraps a socket's `send`
   // before the server's own connection handler sends it anything.
@@ -128,24 +151,26 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
     wires.set(tag, counts);
     return counts;
   };
-  server.wss.prependListener('connection', (ws, req) => {
-    const url = new URL(req.url ?? '/', origin);
-    const tag = url.searchParams.get('wire');
-    if (url.pathname !== '/ws' || tag === null) {
-      return;
-    }
-    const counts = wireOf(tag);
-    ws.on('message', () => {
-      counts.read++;
-    });
-    const send = ws.send.bind(ws) as (...args: unknown[]) => void;
-    ws.send = ((...args: unknown[]) => {
-      if (ws.readyState === WebSocket.OPEN) {
-        counts.sent++;
+  const countWires = () =>
+    server.wss.prependListener('connection', (ws, req) => {
+      const url = new URL(req.url ?? '/', origin);
+      const tag = url.searchParams.get('wire');
+      if (url.pathname !== '/ws' || tag === null) {
+        return;
       }
-      send(...args);
-    }) as WebSocket['send'];
-  });
+      const counts = wireOf(tag);
+      ws.on('message', () => {
+        counts.read++;
+      });
+      const send = ws.send.bind(ws) as (...args: unknown[]) => void;
+      ws.send = ((...args: unknown[]) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          counts.sent++;
+        }
+        send(...args);
+      }) as WebSocket['send'];
+    });
+  countWires();
   return {
     origin,
     async health() {
@@ -227,9 +252,11 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
     },
     leaveBouldersAt(...places) {
       clearTheSky(server.gameEngine);
-      for (const [index, place] of places.entries()) {
+      for (const place of places) {
+        // A new rock each time, as the world never gives one's name to another.
+        boulders += 1;
         server.gameEngine.asteroidLifecycle.insert(
-          rock(`boulder-${index}`, 'metal', BOULDER_SIZE, place)
+          rock(`boulder-${boulders}`, 'metal', BOULDER_SIZE, place)
         );
       }
     },
@@ -240,6 +267,25 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
         []
       );
     },
+    leaveRubbleAhead(pilotId) {
+      const pilot = server.gameEngine.getPlayer(pilotId);
+      if (!pilot) {
+        throw new Error(`No pilot ${pilotId} to leave a rock ahead of`);
+      }
+      clearTheSky(server.gameEngine);
+      const { angle, position } = pilot;
+      server.gameEngine.asteroidLifecycle.insert(
+        rock('rubble-ahead', 'rubble', BOULDER_SIZE, {
+          x: position.x + Math.cos(angle) * RUBBLE_AHEAD,
+          y: position.y - Math.sin(angle) * RUBBLE_AHEAD,
+        })
+      );
+    },
+    rocksLeft: () =>
+      server.gameEngine.asteroidManager
+        .getAllAsteroids()
+        .map(({ id }) => id)
+        .filter((id) => id === 'rubble-ahead'),
     recharge(pilotId) {
       server.gameEngine.updatePlayer(pilotId, { abilityCooldownFrames: 0 });
     },
@@ -267,6 +313,12 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
       } finally {
         clearTimeout(ceiling);
       }
+    },
+    async restart() {
+      await server.close();
+      server = serve(port);
+      countWires();
+      await server.listening;
     },
     close: () => server.close(),
   };

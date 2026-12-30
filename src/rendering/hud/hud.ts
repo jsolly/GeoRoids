@@ -1,3 +1,4 @@
+import { TOWN_GROUND } from '../../../shared/furnaces';
 import { METEOR } from '../../../shared/meteors';
 import { SPIDER } from '../../../shared/terrainSpider';
 import type { LootData, Position } from '../../../shared-types';
@@ -9,15 +10,17 @@ import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { readFieldHints } from '../../ui/fieldHint';
 import { radarTipUp } from '../../ui/radarTip';
 import type { BlowSources } from '../blowBearing';
+import { blowForecast } from '../blowForecast';
 import { canvasManager } from '../canvasSurface';
-import { collisionCourse } from '../collisionCourse';
 import { crewCallsigns } from '../crewCallsigns';
 import { crewLosses } from '../crewLosses';
 import { HULL_CRITICAL, localHit } from '../localHit';
+import { ownLoss } from '../ownLoss';
 import { flightZoom } from '../playfieldCamera';
+import { HULL_RING_REACH } from './contourRings';
 import { drawCrewHaul, resetCrewHaul } from './crewHaul';
 import { CrewRows, crewRosterHeight, drawCrewRoster } from './crewRoster';
-import { beginEdgeMarkers, drawEdgeMarkers, resetEdgeMarkers } from './edgeMarkers';
+import { beginEdgeMarkers, drawEdgeMarkers, panelCovering, resetEdgeMarkers } from './edgeMarkers';
 import { drawEventChip, drawToast, eventChipRect, toastRect } from './eventLine';
 import { HUD_ARRIVAL, HudArrival } from './hudArrival';
 import { HudDamage } from './hudDamage';
@@ -27,11 +30,11 @@ import { type HudLayout, type HudPanels, RADAR_CROWN } from './hudLayout';
 import { readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
 import { HudStrike } from './hudStrike';
-import { drawBehind, HUD_INK, type HudCover, type HudRect } from './hudStyle';
+import { HUD_INK, type HudCover, type HudRect, paintKeyGround } from './hudStyle';
 import { drawLosses } from './lossFigure';
 import { drawMiniMap, radarScanners, radarShown, resetRadar } from './minimap';
 import { ObjectiveCard } from './objectiveCard';
-import { drawPilotPanel, pilotPanelAnchors, pilotPanelFold, pilotPanelHull } from './pilotPanel';
+import { drawPilotPanel, pilotPanelAnchors, pilotPanelFold } from './pilotPanel';
 import { RockTarget } from './rockTarget';
 import { type MustSee, SeeThrough } from './seeThrough';
 import { ShipTags } from './shipTags';
@@ -76,6 +79,9 @@ const STILL = 0;
 /** Your own ring's radius, as `ShipTags` draws it: the shares of the hull and its least size. */
 const OWN_RING = { share: 1.35, phone: 17, desktop: 20 } as const;
 
+/** A ship this near the page's tip about the radar puts it away, in HUD units. */
+const TIP_ROOM = 48;
+
 /** Names step back for this long after a blow on the pilot, then come back over the rest. */
 const HUSH_MS = 1000;
 const HUSH_END_MS = 1700;
@@ -99,11 +105,11 @@ function mustSee(
       velocity,
       r,
       ink: HUD_INK.danger,
-      danger: collisionCourse.threat(id) !== undefined,
+      danger: blowForecast.threat(id) !== undefined,
     })),
-    ...collisionCourse
+    ...blowForecast
       .threats()
-      .filter(({ id, called }) => called && !meteors.has(id))
+      .filter(({ id }) => !meteors.has(id))
       .map(({ position, velocity, r }) => ({
         position,
         velocity,
@@ -131,6 +137,11 @@ function mustSee(
 /** Whether something the pilot must see is behind the page's own keys, so they clear too. */
 export function keysSeenThrough(): boolean {
   return seeThrough.of('controls').clear > 0;
+}
+
+/** What the call or the line after the pilot's own loss says on the screen now, or null. */
+export function ownLossWords(now: number): string | null {
+  return strike.ownLossWords(now);
 }
 
 /** Forget the HUD's rolling numbers and trails when a session ends. */
@@ -207,8 +218,10 @@ export function drawHud(
   const objective = fx.buildOrder(model.objective, now);
   const laden = model.pilot.tow !== null || model.pilot.cargo > 0;
   buildOrder.observe(objective, model.pilot.tow?.material ?? null, fx.orderKinds(), now);
-  const crash = collisionCourse.imminent();
-  threatMarks.listen(crash, collisionCourse.dodgedAt(), ship.position, now);
+  const crash = blowForecast.next();
+  /** The pilot's own loss is being told: nothing else speaks over it. */
+  const telling = ownLoss.call(now) !== null;
+  threatMarks.listen(crash, blowForecast.dodgedAt(), ship.position, now);
   rockTarget.observe(roids, now);
   if (
     model.pilot.tow !== null ||
@@ -217,6 +230,7 @@ export function drawHud(
     model.events.length > 0 ||
     rockTarget.active() ||
     crash !== undefined ||
+    telling ||
     model.pilot.health / model.pilot.maxHealth < HULL_CRITICAL
   ) {
     noteHudEngaged(now);
@@ -239,6 +253,7 @@ export function drawHud(
     width: layout.roster.width,
     height: crewRosterHeight(layout.roster, crew.length),
   };
+  const listed = new Set(crew.slice(0, layout.roster.maxRows).map(({ id }) => id));
   const fold = pilotPanelFold(layout.compact, motion.towRow());
   Object.assign(pilotRect, layout.pilot);
   pilotRect.height -= fold;
@@ -274,9 +289,9 @@ export function drawHud(
     objective: objectiveRect,
     roster: rosterRect,
     event: eventChipRect(ctx, layout, event, pilotRect),
-    // Nothing sits beside a payout or in the way of a blow: notices wait until it is over.
+    // Nothing sits beside a payout, the pilot's own loss or in the way of a blow: notices wait until it is over.
     notificationY:
-      crash !== undefined || hudPayoffQuiet(now)
+      crash !== undefined || telling || hudPayoffQuiet(now)
         ? null
         : toastRect(ctx, layout, model.toast, hudViewport.width),
     miniMap: radarRect,
@@ -295,7 +310,7 @@ export function drawHud(
     }
   }
   covers.length = 0;
-  covers.push(...layout.lowerCover);
+  covers.push(...layout.keys, layout.radarGlass);
   for (const cover of [
     pilotRect,
     objectiveRect,
@@ -309,14 +324,23 @@ export function drawHud(
       covers.push(cover);
     }
   }
+  const tipGround = {
+    x: radarRight - TIP.width - TIP_ROOM,
+    y: layout.tipY - TIP_ROOM,
+    width: TIP.width + TIP_ROOM * 2,
+    height: TIP.height + TIP_ROOM * 2,
+  };
   const hush = underFire(now);
   const worldScale = canvasManager.presentedWorldScale() / scale;
   const ownRing = Math.max(
     ship.r * worldScale * OWN_RING.share,
     layout.compact ? OWN_RING.phone : OWN_RING.desktop
   );
+  const hullShare = model.pilot.health / model.pilot.maxHealth;
+  // Everything said at the ship stands outside the rings of a critical hull.
+  const ownReach = ownRing * (hullShare < HULL_CRITICAL ? HULL_RING_REACH : 1);
   project(shipAt, ship.position);
-  labels.begin(panels, hush, { ...shipAt, r: ownRing });
+  labels.begin(panels, hush, { ...shipAt, r: ownReach });
 
   const goal = laden ? worldFurnaces.nearest(ship.position) : null;
   seeThrough.observe(
@@ -325,7 +349,7 @@ export function drawHud(
       objective: objectiveRect,
       roster: rosterRect,
       event: shown.event,
-      radar: layout.lowerCover[1] ?? null,
+      radar: layout.radarGlass,
       controls: layout.controls,
     },
     mustSee(others, goal),
@@ -344,20 +368,23 @@ export function drawHud(
       return at;
     });
 
-  const calledOnScreen = collisionCourse
-    .threats()
-    .filter((threat) => threat.called)
-    .map(({ position }) => {
-      const at = { x: 0, y: 0 };
-      project(at, position);
-      return at;
-    });
-  const strikeBodies = [...crewOnScreen, ...calledOnScreen].filter(
+  if (crewOnScreen.some(({ x, y }) => panelCovering(x, y, 0, [tipGround]) !== null)) {
+    // Its words would lie over a ship or the name beside it.
+    noteHudEngaged(now);
+  }
+
+  const dangersOnScreen = blowForecast.threats().map(({ position }) => {
+    const at = { x: 0, y: 0 };
+    project(at, position);
+    return at;
+  });
+  const strikeBodies = [...crewOnScreen, ...dangersOnScreen].filter(
     ({ x }) => x > 0 && x < hudViewport.width
   );
 
-  const rocksOnScreen = () =>
-    roids.map(({ position, r }) => {
+  /** What a strike's words should cross the least of: the rocks, and Town Square with its arms. */
+  const groundOnScreen = () =>
+    [...roids, { position: TOWN_GROUND.position, r: TOWN_GROUND.radius }].map(({ position, r }) => {
       const at = { x: 0, y: 0, r: r * worldScale };
       project(at, position);
       return at;
@@ -367,24 +394,20 @@ export function drawHud(
   try {
     ctx.scale(scale, scale);
     damage.drawPulse(ctx, hudViewport, now);
-    // Under the page's own keys, whose glass goes to half strength over it.
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(layout.controls.x, layout.controls.y, layout.controls.width, layout.controls.height);
-    ctx.clip();
-    drawBehind(ctx, seeThrough.of('controls'));
-    ctx.restore();
+    for (const key of layout.keys) {
+      paintKeyGround(ctx, key, seeThrough.of('controls'));
+    }
     beginEdgeMarkers();
     threatMarks.place(
       labels,
-      collisionCourse.threats(),
+      blowForecast.threats(),
       project,
       ship.position,
       worldScale,
       hudViewport,
       panels,
       crewOnScreen,
-      ownRing,
+      ownReach,
       layout.compact,
       now
     );
@@ -400,7 +423,9 @@ export function drawHud(
         panels,
         covers,
         layout.balance,
+        listed,
         layout.compact,
+        ownLoss.crewPulse(now, moves),
         beat
       );
     }
@@ -446,8 +471,9 @@ export function drawHud(
         model.pilot,
         motion,
         fx,
-        crash,
+        blowForecast.price(now),
         layout.compact,
+        moves,
         now,
         seeThrough.of('pilot')
       );
@@ -468,23 +494,27 @@ export function drawHud(
       seeThrough.of('event')
     );
     drawToast(ctx, layout, model.toast, shown.notificationY, motion.toastIn(now));
-    drawCrewHaul(ctx, layout, hudViewport, objectiveRect, project, crash !== undefined, now);
-    strike.draw(
-      ctx,
-      labels,
-      layout,
-      hudViewport,
-      pilotPanelHull(pilotRect, layout.compact),
-      strikeBodies,
-      shipAt,
-      rocksOnScreen,
-      moves,
-      now
-    );
+    const held = crash !== undefined || telling;
+    drawCrewHaul(ctx, layout, hudViewport, objectiveRect, project, held, now);
+    const drawStrike = () =>
+      strike.draw(
+        ctx,
+        labels,
+        layout,
+        hudViewport,
+        strikeBodies,
+        { ...shipAt, r: ownReach },
+        groundOnScreen,
+        moves,
+        now
+      );
+    if (!telling) {
+      drawStrike();
+    }
     // The marks of a coming blow stand over the panels they wait beside. Crew rings and flying
     // rewards ride above the panels, so a reward visibly lands in the counter; every word on the
     // playfield then takes its place in one layout.
-    threatMarks.draw(ctx, labels, ownRing, layout.compact, now);
+    threatMarks.draw(ctx, labels, ownReach, layout.compact, now);
     if (fielded) {
       tags.draw(
         ctx,
@@ -498,20 +528,24 @@ export function drawHud(
         labels,
         damage,
         hush,
-        layout.compact,
-        now
-      );
-      drawLosses(
-        ctx,
-        labels,
-        project,
-        ship,
-        ownRing,
-        damage.hitBearing(),
         moves,
         layout.compact,
         now
       );
+      if (!telling) {
+        // The call says what the last blow took once it took the ship.
+        drawLosses(
+          ctx,
+          labels,
+          project,
+          ship,
+          ownReach,
+          damage.hitBearing(),
+          moves,
+          layout.compact,
+          now
+        );
+      }
       requestWorldLabels(
         {
           ctx,
@@ -542,7 +576,7 @@ export function drawHud(
             player === local ||
             (at.x > 0 && at.x < hudViewport.width && at.y > 0 && at.y < hudViewport.height)
           ) {
-            hulls.push({ ...at, r: player === local ? ownRing : player.ship.r * worldScale });
+            hulls.push({ ...at, r: player === local ? ownReach : player.ship.r * worldScale });
           }
         }
       }
@@ -559,7 +593,7 @@ export function drawHud(
       ctx,
       labels,
       project,
-      anchors,
+      { ...anchors, panels: [pilotRect, objectiveRect], goal: objectiveRect },
       (kind) => buildOrder.cell(orderSlot, kind, layout.compact),
       (playerId) => others.find((player) => player.id === playerId)?.ship.position ?? null,
       hulls,
@@ -568,6 +602,9 @@ export function drawHud(
       layout.compact,
       now
     );
+    if (telling) {
+      drawStrike();
+    }
     labels.paint(ctx, hudViewport, now);
   } finally {
     ctx.restore();

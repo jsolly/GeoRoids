@@ -81,6 +81,14 @@ export class LockedRail {
   }
 
   /**
+   * How far a light that would reach `most` (world units) from the ship runs along this line: at
+   * most half way round a closed one, so on a small knoll's ring it never lies over itself.
+   */
+  span(most: number): number {
+    return this.loop > 0 ? Math.min(most, this.loop / 2) : most;
+  }
+
+  /**
    * The point `distance` along the rail from the ship (negative: back along it), written to
    * `out`; false when the drawn part of the rail does not reach that far. A search farther out
    * than the last goes on from there, so ask for a run of points from the ship outward.

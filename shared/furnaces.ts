@@ -29,6 +29,12 @@ export function townDockArms(level: number): { readonly count: number; readonly 
   };
 }
 
+/** Town Square's whole ground, its docking arms at their longest: a circle in world units. */
+export const TOWN_GROUND = {
+  position: TOWN_HEARTH.position,
+  radius: TOWN_DECK_RADIUS + DOCK_ARM.length * townDockArms(Number.POSITIVE_INFINITY).modules,
+} as const;
+
 /** Always-lit hearths. Furnace lots start dark and join this set when built. */
 export const FURNACES = [TOWN_HEARTH] satisfies {
   id: string;
@@ -323,14 +329,12 @@ function cityBlockTail(from: Position, to: Position, salt: number): Position[] {
           if (fallback.length === 0) {
             fallback = tail;
           }
-          if (!tailClearsOtherGrates(from, to, tail)) {
-            continue;
-          }
           const bend = tail.reduce(
             (best, point) => Math.max(best, distanceToSegment(point, from, to)),
             0
           );
-          if (bend < chosenBend) {
+          // The grates are asked last: they are most of the work, which holds a page as it opens.
+          if (bend < chosenBend && tailClearsOtherGrates(from, to, tail)) {
             chosen = tail;
             chosenBend = bend;
           }

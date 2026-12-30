@@ -4,9 +4,9 @@
  * falling across the body to a deep tint of its own color with light left in it. They differ in
  * what the faces are made of: cyan ice is dark and clear, near black at its heart, held in a web
  * of fine white veins with a few more sunk deeper in it, and it goes white with frost as it is
- * hurt; gold metal is a hammered nugget, dented all over, that mirrors a sky (`rockLight.ts`), so
- * glints slip over it as it turns; orange rubble is dark, matte and pitted, and blows light the
- * seams in it; violet crystal is a cluster of prisms with light climbing them from the root.
+ * hurt; gold metal is a hammered and torn nugget that mirrors a sky (`rockLight.ts`), so glints
+ * slip along its ledges as it turns; orange rubble is charcoal, warm only where the key catches it,
+ * with molten seams set into it that blows open wider; violet crystal is a cluster of prisms with light climbing them from the root.
  * Damage has its own form in each, and a rock about to go gapes and beats with light. The shapes
  * are cut in `rockForms.ts`. Both world backends read these tables, the WebGL2 shaders through
  * `ROCK_MINERAL_GLSL`, which is string-built from the same numbers.
@@ -59,12 +59,9 @@ interface RockSurface {
   glintExponent: number;
   /** Fine grain darkening the faces: rough stone. */
   grit: number;
-  /** How far a big face keeps its own slope, how far its chips tilt, and how the mass rounds off. */
-  relief: number;
+  /** How far the chips of a big face tilt (stone and metal wear a carved skin instead, `rockRelief.ts`), and how the mass rounds off. */
   chipTilt: number;
   dome: number;
-  /** How deep each chip is dished: hammered metal. */
-  dent: number;
   /** Chips per unit on a middling rock, and how short they are along the grain. */
   chips: number;
   stretch: number;
@@ -100,10 +97,8 @@ const SURFACES: readonly RockSurface[] = [
     glint: 0.12,
     glintExponent: 12,
     grit: 0.35,
-    relief: 0.8,
     chipTilt: 0.42,
     dome: 0.7,
-    dent: 0,
     chips: 3.0,
     stretch: 1,
     burn: 0,
@@ -132,10 +127,8 @@ const SURFACES: readonly RockSurface[] = [
     glint: 0.12,
     glintExponent: 90,
     grit: 0,
-    relief: 0.75,
     chipTilt: 0.3,
     dome: 0.65,
-    dent: 0,
     chips: 2.0,
     stretch: 0.75,
     burn: 0.3,
@@ -148,31 +141,29 @@ const SURFACES: readonly RockSurface[] = [
   // metal
   {
     identity: hexToRgb('#FDE68A'),
-    lit: [1.5, 0.98, 0.32],
-    deep: [0.31, 0.158, 0.01],
+    lit: [0.96, 0.63, 0.16],
+    deep: [0.17, 0.09, 0.018],
     litFrom: 0.36,
     litTo: 0.88,
     veinColor: [1, 0.7, 0.22],
     depth: [1.42, 0.76, 0.1],
     vein: 0.95,
     hairline: 0.3,
-    veinShare: 0.2,
-    hairShare: 0.85,
+    veinShare: 0,
+    hairShare: 0,
     veinWidth: 0.013,
     cleft: 0.8,
     rim: 0.95,
     glint: 0.5,
     glintExponent: 60,
     grit: 0.08,
-    relief: 0.8,
     chipTilt: 0.07,
     dome: 0.5,
-    dent: 0.78,
     chips: 2.2,
     stretch: 1,
-    burn: 0.05,
+    burn: 0,
     bevel: 0.8,
-    fill: [0.23, 0.122, 0.01],
+    fill: [0.075, 0.085, 0.12],
     core: 0,
     pulse: 0,
     halo: 0.3,
@@ -180,31 +171,29 @@ const SURFACES: readonly RockSurface[] = [
   // rubble
   {
     identity: hexToRgb('#FDBA74'),
-    lit: [0.86, 0.31, 0.12],
-    deep: [0.046, 0.022, 0.018],
+    lit: [0.5, 0.33, 0.235],
+    deep: [0.024, 0.019, 0.022],
     litFrom: 0.28,
     litTo: 0.9,
     veinColor: [1, 0.2, 0.025],
     depth: [1.25, 0.42, 0.05],
     vein: 1.12,
     hairline: 0.1,
-    veinShare: 0.07,
-    hairShare: 0.2,
+    veinShare: 0,
+    hairShare: 0,
     veinWidth: 0.019,
     cleft: 0.95,
     rim: 0.85,
     glint: 0,
     glintExponent: 10,
     grit: 0.55,
-    relief: 0.75,
     chipTilt: 0.5,
     dome: 0.8,
-    dent: 0,
     chips: 3.4,
     stretch: 1,
-    burn: 0.24,
-    bevel: 0.35,
-    fill: [0.05, 0.04, 0.085],
+    burn: 0,
+    bevel: 0.8,
+    fill: [0.045, 0.06, 0.105],
     core: 0,
     pulse: 0,
     halo: 0.28,
@@ -228,10 +217,8 @@ const SURFACES: readonly RockSurface[] = [
     glint: 0.4,
     glintExponent: 70,
     grit: 0,
-    relief: 0.9,
     chipTilt: 0.22,
     dome: 0.3,
-    dent: 0,
     chips: 3.6,
     stretch: 0.3,
     burn: 0.2,
@@ -260,10 +247,8 @@ const SURFACES: readonly RockSurface[] = [
     glint: 0.1,
     glintExponent: 12,
     grit: 0.5,
-    relief: 0.75,
     chipTilt: 0.5,
     dome: 0.8,
-    dent: 0,
     chips: 3.4,
     stretch: 1,
     burn: 0.35,
@@ -305,6 +290,8 @@ export const ROCK_LIGHT = {
   thrownFloor: 0.42,
   /** The pit it leaves glows, cooling, for `scorchMs`. */
   scorchMs: 880,
+  /** Radii a blow's light runs through the body while the scorch cools: right through in 0.15 s. */
+  crackSpeed: 12.9,
   scorchSize: 0.02,
   scorchGain: 1.5,
   /** The dent a hard knock leaves, as a share of the rock's radius. */
@@ -343,8 +330,6 @@ export const ROCK_LIGHT = {
   /** Heat (a rock about to give, a shard just thrown) opens every seam and lifts the faces a little. */
   heatVein: 0.9,
   heatLift: 0.45,
-  /** Rough stone's grain is about this many device pixels across. */
-  gritPixels: 2.4,
   /** A rock's halo reaches this many radii (the glow's falloff radius). */
   haloReach: 1.25,
   /** A hit lights a halo this bright round any rock at full flash. */
@@ -450,10 +435,8 @@ const NUMBERS: readonly NumberKey[] = [
   'glint',
   'glintExponent',
   'grit',
-  'relief',
   'chipTilt',
   'dome',
-  'dent',
   'chips',
   'stretch',
   'burn',

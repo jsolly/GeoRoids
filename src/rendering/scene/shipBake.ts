@@ -1,84 +1,40 @@
 /**
- * The ship in play, baked from its own low model (`playHulls.ts`): a few large planes seen from
- * straight above and written into four small pictures, which both world renderers light with
- * `shipLight.ts`. In play a hull is 75 to 230 pixels long. What it shows is its big blocks, which way
- * they face, and the surface sculpted on them (`PlaySurface`): the crown of each plate, its rounded edge, its
- * panel gaps and rivets, and where its paint is rubbed.
+ * The ship in play, put together from the parts it is fitted with (`playHulls.ts`) and written into
+ * four small pictures, which both world renderers light with `shipLight.ts`.
  *
- * It takes about a third of a second, so the browser runs it in a worker
+ * It takes about a quarter of a second, so the browser runs it in a worker
  * (`shipBake.worker.ts`). It reads no clock and draws nothing.
  *
  * Model space is the screen's at heading 0: x forward, y to starboard (down), z up.
  */
 
 import { STOCK_LOADOUT } from '../../../shared/loadout';
-import type { ShipKitId } from '../../../shared-types';
+import { COATS, type Coat } from './playCoats';
 import { type PlayPart, playParts } from './playHulls';
-import type { Rgb } from './shading';
 import {
   FINISH_RANGE,
-  GIMBAL_MOST,
-  gimbalAt,
-  HULL_DEPTH,
   HULL_HIGH,
-  HULL_LOOM,
   HULL_LOW,
   HULL_MAP,
   HULL_REACH,
-  HULL_ROLL,
+  HULL_ROLLS,
   type HullMount,
   type ShipBake,
   type ShipFit,
 } from './shipPictures';
 
-const HULL_ROLLS = 33;
-
-/** Samples along a texel's side. */
-const SAMPLES = 2;
-const GRID = HULL_MAP * SAMPLES;
 /** Texels per model unit. */
 const TEXELS = HULL_MAP / (2 * HULL_REACH);
 
-interface Coat {
-  readonly color: Readonly<Rgb>;
-  /** Share of the pilot's colour in it. */
-  readonly crew: number;
-  readonly gloss: number;
-  readonly metal: number;
-  readonly glass?: number;
-}
-
-/**
- * The coats a hull wears in play, by the names `scripts/models/play/` gives them. Three values and no
- * more: the bright blocks (crew, cream, white, amber), bare metal, and the dark ground between, glass with it.
- */
-const COATS: Readonly<Record<string, Coat>> = {
-  crew: { color: [0, 0, 0], crew: 1, gloss: 0.6, metal: 0 },
-  cream: { color: [0.5, 0.46, 0.39], crew: 0, gloss: 0.4, metal: 0 },
-  white: { color: [0.55, 0.56, 0.57], crew: 0, gloss: 0.4, metal: 0 },
-  enamel: { color: [0.72, 0.73, 0.74], crew: 0, gloss: 0.4, metal: 0 },
-  amber: { color: [0.7, 0.31, 0.035], crew: 0, gloss: 0.5, metal: 0 },
-  dab: { color: [0.85, 0.6, 0.1], crew: 0, gloss: 0.4, metal: 0 },
-  steel: { color: [0.29, 0.31, 0.36], crew: 0, gloss: 1, metal: 1 },
-  copper: { color: [0.5, 0.23, 0.11], crew: 0, gloss: 1, metal: 1 },
-  bell: { color: [0.27, 0.19, 0.17], crew: 0, gloss: 1, metal: 1 },
-  gunmetal: { color: [0.12, 0.135, 0.17], crew: 0, gloss: 0.8, metal: 0.45 },
-  slate: { color: [0.07, 0.08, 0.105], crew: 0, gloss: 0.5, metal: 0.15 },
-  works: { color: [0.055, 0.065, 0.09], crew: 0, gloss: 0.4, metal: 0.15 },
-  seam: { color: [0.032, 0.04, 0.056], crew: 0, gloss: 0.1, metal: 0 },
-  glass: { color: [0.02, 0.05, 0.09], crew: 0, gloss: 1.2, metal: 0, glass: 1 },
-};
 /** Floats of a coat in `Texels.look`: colour, crew share, gloss, metal, glass. */
 const LOOK = 7;
 
 const BAKE = {
-  /** How far past its solid a hull rolled right over is drawn, model units: about two texels. */
-  overshoot: 0.01,
   /** Soot the bells leave on the paint round them: how much of its value it takes. */
-  soot: 0.4,
+  soot: 0.3,
   /** Reach of the open-sky test, in model units, and how much deeper than life its shade is. */
   skyReach: [0.018, 0.034, 0.062, 0.11] as const,
-  skyDepth: 1.7,
+  skyDepth: 2.6,
   /** Nothing is thinner than this, or a sight line down through a rolled hull steps over it. */
   thick: 0.05,
   /** Reach of the bells' and the guns' light over the plating. */
@@ -89,155 +45,63 @@ const BAKE = {
 /** What a coat rubbed right through gains: value on paint and metal, bare primer on paint, cool steel on machinery. */
 const WORN = { lift: 0.6, pale: 0.3, cool: [0.1, 0.13, 0.18] } as const;
 
-/** What the raster keeps at every sample: the highest face, and the lowest point under it. */
-interface Surface {
-  readonly top: Float32Array;
-  readonly low: Float32Array;
-  /** Which part the highest face belongs to, by its place among them. */
-  readonly part: Uint8Array;
-  /** Its coat's floats, as where they start in `COAT_LOOKS`; `NONE` off the hull. */
-  readonly coat: Int16Array;
-}
-const NONE = -1;
-const COAT_NAMES = Object.keys(COATS);
-const COAT_LOOKS: readonly number[] = Object.values(COATS).flatMap(
-  ({ color, crew, gloss, metal, glass = 0 }) => [...color, crew, gloss, metal, glass]
+const LOOKS = new Map(
+  Object.entries<Coat>(COATS).map(([name, { color, crew, gloss, metal, glass = 0 }]) => [
+    name,
+    [...color, crew, gloss, metal, glass],
+  ])
 );
 
-function lookOf(name: string): number {
-  const at = COAT_NAMES.indexOf(name);
-  if (at < 0) {
-    throw new Error(`No hull wears a coat of ${name}`);
-  }
-  return at * LOOK;
-}
-
-function raster(parts: readonly PlayPart[]): Surface {
-  const size = GRID * GRID;
-  const top = new Float32Array(size).fill(-Infinity);
-  const low = new Float32Array(size).fill(Infinity);
-  const part = new Uint8Array(size);
-  const coat = new Int16Array(size).fill(NONE);
-  const scale = TEXELS * SAMPLES;
-  const onGrid = (place: number) => place * scale + GRID / 2 - 0.5;
-  for (const [number, { places, index, coat: worn, coats }] of parts.entries()) {
-    const looks = coats.map(lookOf);
-    for (let i = 0; i < index.length; i += 3) {
-      const [a, b, c] = [index[i], index[i + 1], index[i + 2]].map((k) => (k as number) * 3) as [
-        number,
-        number,
-        number,
-      ];
-      const [ax, ay, za] = [
-        onGrid(places[a] as number),
-        onGrid(places[a + 1] as number),
-        places[a + 2] as number,
-      ];
-      const [bx, by, zb] = [
-        onGrid(places[b] as number),
-        onGrid(places[b + 1] as number),
-        places[b + 2] as number,
-      ];
-      const [cx, cy, zc] = [
-        onGrid(places[c] as number),
-        onGrid(places[c + 1] as number),
-        places[c + 2] as number,
-      ];
-      const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-      if (Math.abs(area) < 1e-9) {
-        continue;
-      }
-      const look = looks[worn[a / 3] as number] as number;
-      const y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy)));
-      const y1 = Math.min(GRID - 1, Math.floor(Math.max(ay, by, cy)));
-      const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx)));
-      const x1 = Math.min(GRID - 1, Math.floor(Math.max(ax, bx, cx)));
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const wa = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / area;
-          const wb = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / area;
-          const wc = 1 - wa - wb;
-          if (wa < 0 || wb < 0 || wc < 0) {
-            continue;
-          }
-          const o = y * GRID + x;
-          const z = wa * za + wb * zb + wc * zc;
-          low[o] = Math.min(low[o] as number, z);
-          if (z > (top[o] as number)) {
-            top[o] = z;
-            part[o] = number;
-            coat[o] = look;
-          }
-        }
-      }
-    }
-  }
-  return { top, low, part, coat };
-}
-
-/** The surface per texel: coverage, and the means of what its covered samples hold. */
+/** The fitted hull per texel: what its highest part there has. */
 interface Texels {
   readonly cover: Float32Array;
   readonly top: Float32Array;
   readonly low: Float32Array;
-  /** What the parts' surfaces hold there, 0 to 1 (`PlaySurface`). */
   readonly leanX: Float32Array;
   readonly leanY: Float32Array;
   readonly tone: Float32Array;
   /** `LOOK` floats a texel. */
   readonly look: Float32Array;
+  /** Which of the hull's parts it belongs to (`hullParts`). */
+  readonly part: Uint8Array;
 }
 
-function gather(surface: Surface, parts: readonly PlayPart[]): Texels {
+/** Lay the parts over one another, the highest on top. */
+function gather(parts: readonly PlayPart[]): Texels {
   const size = HULL_MAP * HULL_MAP;
   const field = () => new Float32Array(size);
-  const cover = field();
-  const means = {
-    top: field(),
-    low: field(),
+  const texels = {
+    cover: field(),
+    top: field().fill(-Infinity),
+    low: field().fill(Infinity),
     leanX: field(),
     leanY: field(),
     tone: field(),
+    look: new Float32Array(size * LOOK),
+    part: new Uint8Array(size),
   };
-  const look = new Float32Array(size * LOOK);
-  const fields = ['top', 'low', 'leanX', 'leanY', 'tone'] as const;
-  const share = 1 / (SAMPLES * SAMPLES);
-  for (let s = 0; s < surface.coat.length; s++) {
-    const worn = surface.coat[s] as number;
-    if (worn === NONE) {
-      continue;
-    }
-    const row = Math.floor(s / GRID / SAMPLES);
-    const column = Math.floor((s % GRID) / SAMPLES);
-    const o = row * HULL_MAP + column;
-    cover[o] = (cover[o] as number) + share;
-    for (const name of ['top', 'low'] as const) {
-      means[name][o] = (means[name][o] as number) + (surface[name][s] as number) * share;
-    }
-    const { surface: sculpted } = parts[surface.part[s] as number] as PlayPart;
-    const at = (row - sculpted.row) * sculpted.columns + column - sculpted.column;
-    const { leanLevels, toneLevels } = sculpted;
-    for (const name of ['leanX', 'leanY', 'tone'] as const) {
-      const level = (sculpted[name][at] as number) / (name === 'tone' ? toneLevels : leanLevels);
-      means[name][o] = (means[name][o] as number) + level * share;
-    }
-    for (let c = 0; c < LOOK; c++) {
-      look[o * LOOK + c] =
-        (look[o * LOOK + c] as number) + (COAT_LOOKS[worn + c] as number) * share;
+  for (const [place, part] of parts.entries()) {
+    const looks = part.coats.map((name) => LOOKS.get(name));
+    for (let at = 0; at < part.cover.length; at++) {
+      const cover = part.cover[at] as number;
+      if (cover <= 0) {
+        continue;
+      }
+      const o =
+        (part.row + Math.floor(at / part.columns)) * HULL_MAP + part.column + (at % part.columns);
+      texels.cover[o] = Math.min(1, (texels.cover[o] as number) + cover);
+      texels.low[o] = Math.min(texels.low[o] as number, part.low[at] as number);
+      if ((part.top[at] as number) <= (texels.top[o] as number)) {
+        continue;
+      }
+      for (const name of ['top', 'leanX', 'leanY', 'tone'] as const) {
+        texels[name][o] = part[name][at] as number;
+      }
+      texels.part[o] = place;
+      texels.look.set(looks[part.coat[at] as number] as readonly number[], o * LOOK);
     }
   }
-  for (let o = 0; o < size; o++) {
-    const covered = cover[o] as number;
-    if (covered > 0) {
-      for (const name of fields) {
-        means[name][o] = (means[name][o] as number) / covered;
-      }
-      for (let c = 0; c < LOOK; c++) {
-        look[o * LOOK + c] = (look[o * LOOK + c] as number) / covered;
-      }
-    }
-  }
-  return { cover, ...means, look };
+  return texels;
 }
 
 /** `values` averaged over a square of `radius` texels each way, three times over: nearly a round blur. */
@@ -303,29 +167,6 @@ function openSky(height: Float32Array, o: number): number {
   return (open / SKY_LOOKS.length) ** BAKE.skyDepth;
 }
 
-/**
- * The hull's farthest planar reach at each of `HULL_ROLLS` rolls. A rolled hull's edge is found by
- * eye along the sight line (`shipLight.ts`), which overshoots the solid by up to `BAKE.overshoot`.
- * Each nozzle counts where it swings farthest out, so no turn carries one past the hit circle.
- */
-function reaches(kitId: ShipKitId, parts: readonly PlayPart[]): Float32Array {
-  return Float32Array.from({ length: HULL_ROLLS }, (_, step) => {
-    const roll = ((step / (HULL_ROLLS - 1)) * 2 - 1) * HULL_ROLL;
-    const [cos, sin] = [Math.cos(roll), Math.sin(roll) * HULL_DEPTH];
-    let most = 0;
-    for (const { places } of parts) {
-      for (let i = 0; i < places.length; i += 3) {
-        const flat = places[i + 1] as number;
-        const swung = gimbalAt(kitId, Math.sign(flat) * GIMBAL_MOST, places[i] as number, flat);
-        const y = (flat + swung) * cos - (places[i + 2] as number) * sin;
-        const near = 1 + HULL_LOOM * Math.sin(roll) * y;
-        most = Math.max(most, ((places[i] as number) ** 2 + y * y) * near * near);
-      }
-    }
-    return Math.sqrt(most) + (BAKE.overshoot * Math.abs(roll)) / HULL_ROLL;
-  });
-}
-
 /** Where the hull ends under a texel: no higher than the parts beside it, so no part hangs loose. */
 function footOf({ low, top, cover }: Texels, o: number): number {
   let foot = Math.min(low[o] as number, (top[o] as number) - BAKE.thick);
@@ -351,7 +192,7 @@ function lampAt(lamps: readonly HullMount[], reach: number, x: number, y: number
 /** Bake one fitted hull. */
 export function bakeShip(fit: ShipFit): ShipBake {
   const parts = playParts(fit);
-  const texels = gather(raster(parts), parts);
+  const texels = gather(parts);
   const { cover, look } = texels;
   const bells = parts.flatMap((part) => part.bells);
   const guns = parts.flatMap((part) => part.guns);
@@ -384,7 +225,7 @@ export function bakeShip(fit: ShipFit): ShipBake {
       const crew = look[own + 3] as number;
       const value = crew * 0.5 + 0.5 * (look[own] as number) + 0.5 * (look[own + 1] as number);
       const painted = Math.min(1, value * 2.5) * (1 - metal);
-      const worked = (texels.tone[o] as number) * 2;
+      const worked = texels.tone[o] as number;
       const rubbed = Math.max(0, worked - 1);
       const soot = 1 - BAKE.soot * fire * (1 - metal);
       const tone = soot * Math.min(1, worked) * (1 + WORN.lift * rubbed * Math.max(painted, metal));
@@ -398,15 +239,17 @@ export function bakeShip(fit: ShipFit): ShipBake {
       finish[at + 1] = byte((look[own + 4] as number) / FINISH_RANGE);
       finish[at + 2] = byte(metal);
       finish[at + 3] = byte(glass);
-      relief[at] = byte(texels.leanX[o] as number);
-      relief[at + 1] = byte(texels.leanY[o] as number);
+      relief[at] = byte((texels.leanX[o] as number) * 0.5 + 0.5);
+      relief[at + 1] = byte((texels.leanY[o] as number) * 0.5 + 0.5);
       light[at] = byte(fire);
       light[at + 1] = byte(lampAt(guns, BAKE.gunReach, x, y));
+      light[at + 2] = texels.part[o] as number;
       light[at + 3] = byte(openSky(height, o));
     }
   }
   bleed([paint, finish, relief, light], cover);
-  const stock = reaches(fit.kitId, playParts({ ...fit, loadout: STOCK_LOADOUT }));
+  // A refit is drawn at its stock hull's scale, or smaller where it reaches out farther.
+  const fitted = [...parts, ...playParts({ ...fit, loadout: STOCK_LOADOUT })];
   return {
     paint,
     finish,
@@ -414,12 +257,10 @@ export function bakeShip(fit: ShipFit): ShipBake {
     light,
     bells,
     guns,
-    nose: Math.max(
-      ...parts.map(({ places }) =>
-        places.reduce((far, x, i) => (i % 3 === 0 ? Math.max(far, x) : far), 0)
-      )
+    nose: Math.max(...parts.map(({ nose }) => nose)),
+    reach: Float32Array.from({ length: HULL_ROLLS }, (_, step) =>
+      Math.max(...fitted.map(({ reach }) => reach[step] as number))
     ),
-    reach: reaches(fit.kitId, parts).map((value, i) => Math.max(value, stock[i] as number)),
   };
 }
 

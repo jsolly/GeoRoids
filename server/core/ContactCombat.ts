@@ -12,18 +12,13 @@ import {
 } from '../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../shared/physics/contact';
 import { rockThereAt } from '../../shared/physics/fragments';
-import { hullImpactDamage, IMPACT, rockBreaksOnImpact } from '../../shared/physics/impact';
-import {
-  carryBlow,
-  type DriftingRock,
-  driftRock,
-  restingRock,
-} from '../../shared/physics/rockStep';
+import { IMPACT } from '../../shared/physics/impact';
+import { carryBlow, restingRock } from '../../shared/physics/rockStep';
 import {
   contactStrikes,
   hullRams,
-  hullShoulders,
   IMPULSE_ONLY,
+  ramOutcome,
   resolvePoseContact,
   rockIsAnchored,
   rockTakesRam,
@@ -35,17 +30,8 @@ import type { AsteroidData, Velocity } from '../../shared-types';
 import { towedCargoId } from './BeltPhysics';
 import type { GameEntity } from './EntityManager';
 import type { PoseKinematics } from './PlayerMotionService';
-import type { RockCourse } from './RockPasts';
+import { driftTo, type RockCourse } from './RockPasts';
 import type { AppliedAsteroidHit, CombatBroadcast, CombatSink, ContactCombatInputs } from './types';
-
-/**
- * Frames before the same two hulls bump again, or the same hull rams the same
- * rock again. A pilot feels a kick only once the snapshot carrying it
- * arrives, so the poses in flight still close on what they met; this keeps
- * one meeting to one blow. A contact inside the window still pushes the rock
- * (its pose renews the window), but deals no second damage or kick.
- */
-const BUMP_COOLDOWN_FRAMES = 45;
 
 /** Whether `actor`'s hull meets rocks now (`hullRams`). */
 function ramsRocks(actor: GameEntity): boolean {
@@ -58,7 +44,7 @@ function ramsRocks(actor: GameEntity): boolean {
 
 /**
  * One hull at one rock, from the first pose that shows them touching until none has for
- * `BUMP_COOLDOWN_FRAMES`. However often they touch meanwhile, one rock can only throw a hull so fast,
+ * `SHIP_CONTACT.MEETING_FRAMES`. However often they touch meanwhile, one rock can only throw a hull so fast,
  * and it is one ram.
  */
 interface Meeting {
@@ -105,18 +91,6 @@ function fastestBounce(hull: ContactBody, velocity: Velocity, rock: ContactBody)
     Math.hypot(velocity.x - (share * wx) / 2, velocity.y - (share * wy) / 2) +
     (share * Math.hypot(wx, wy)) / 2
   );
-}
-
-/** Puts `out` where free drift has a rock on `course` on `tick`. */
-function driftTo(out: DriftingRock, course: RockCourse, tick: number): void {
-  const { position, velocity } = course;
-  out.position.x = position.x;
-  out.position.y = position.y;
-  out.velocity.x = velocity.x;
-  out.velocity.y = velocity.y;
-  out.angularVelocity = course.angularVelocity;
-  out.fragment = course.rock.fragment;
-  driftRock(out, tick - course.frame);
 }
 
 /**
@@ -303,7 +277,7 @@ export class ContactCombat {
       const fresh = !meeting.rammed;
       meeting.rammed = true;
       const riding = actor.contourLock !== null;
-      const shouldered = riding && hullShoulders(hull, body);
+      const { shouldered, damage, breaks } = ramOutcome(hull, body, rock, riding, contact);
       // A contact the browser missed left no bounce in the pose: the hull's
       // share, the change this rock made to the velocity it came with,
       // reaches it as a kick instead, which ends a rail ride too
@@ -331,8 +305,8 @@ export class ContactCombat {
       this.pendingRams.push({
         shipId: actor.id,
         asteroidId: rock.id,
-        damage: hullImpactDamage(contact.deltaA),
-        breaks: rockBreaksOnImpact(rock, contact.deltaB),
+        damage,
+        breaks,
         shouldered,
       });
     }
@@ -505,18 +479,21 @@ export class ContactCombat {
       }
       this.inputs.impacts.record(contact, 'ship', 'rock');
       const riding = ship.contourLock !== null || Boolean(ship.contourTransit);
-      const shouldered = riding && hullShoulders(this.first, this.second);
+      const {
+        shouldered,
+        damage,
+        breaks: shatters,
+      } = ramOutcome(this.first, this.second, rock, riding, contact);
       if (contactStrikes(contact) && !shouldered) {
         this.inputs.motion.releaseContourLock(ship.id, now);
       }
-      const damage = hullImpactDamage(contact.deltaA);
       if (damage > 0) {
         const result = this.directedHit(ship.id, 'asteroid', damage, shouldered);
         if (result) {
           results.push(result);
         }
       }
-      if (!destroyed.has(rock.id) && rockBreaksOnImpact(rock, contact.deltaB)) {
+      if (!destroyed.has(rock.id) && shatters) {
         this.breakRock(rock.id, ship.id, breaks, destroyed, shouldered ? 'shoulder' : 'collision');
       }
     }
@@ -627,18 +604,18 @@ export class ContactCombat {
    * Ship against ship: a gentle bump while two hulls close on each other, no
    * damage and no forced separation, so pilots parked together stay put. Each
    * hull's share reaches its pilot as a kick on the motion row; a pair bumps
-   * once per meeting (`BUMP_COOLDOWN_FRAMES`).
+   * once per meeting (`SHIP_CONTACT.MEETING_FRAMES`).
    */
   private resolveHullBumps(entities: GameEntity[]): void {
     const now = this.inputs.serverNow();
     const frame = this.inputs.frame();
     for (const [pair, at] of this.bumpedAt) {
-      if (frame - at >= BUMP_COOLDOWN_FRAMES) {
+      if (frame - at >= SHIP_CONTACT.MEETING_FRAMES) {
         this.bumpedAt.delete(pair);
       }
     }
     for (const [pair, { at }] of this.meetings) {
-      if (frame - at >= BUMP_COOLDOWN_FRAMES) {
+      if (frame - at >= SHIP_CONTACT.MEETING_FRAMES) {
         this.meetings.delete(pair);
       }
     }

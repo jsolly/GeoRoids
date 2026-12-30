@@ -7,7 +7,14 @@
 import type { ContourSegment } from '../../physics/terrain/contourSegments';
 import type { ContourLevel } from '../../physics/terrain/contours';
 import { BURST_LIGHT_ROW, BURST_LIGHTS } from './burstLights';
-import { type ContourFocus, FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
+import {
+  type ContourFocus,
+  FAR_CALM,
+  type FarCalm,
+  FLOOR_LIGHT,
+  FLOOR_LIGHT_ROW,
+  type FloorRelief,
+} from './floorLook';
 import { HEADLIGHT, HEADLIGHT_ROW } from './headlights';
 import type { MeshEntry } from './meshes';
 import { ParticleRing } from './particles';
@@ -73,20 +80,25 @@ export interface HullRow {
   cargoLamp: number;
   /** 0..1 running lights. */
   glow: number;
-  /** 0..1: how far it has gone dim, a partner's hull lying under the pilot's own. */
-  yields: number;
+  /** Whether the pilot on this screen flies it. */
+  own: boolean;
   /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
   mark: number;
+  /** The one bar of light over parts just fitted: 0..1 of its way along the hull; 0 is none. */
+  glint: number;
+  /** Which parts take it: a bit for each place in `hullParts`. */
+  glintOn: number;
 }
 
-/** Whether two hulls may touch on screen. */
-export function overlaps(a: HullRow, b: HullRow): boolean {
-  return Math.hypot(a.x - b.x, a.y - b.y) < a.reach + b.reach;
+/** How far one hull lies over another, 0 to 1: none until they may touch, whole from half way in. */
+export function crossingOf(a: HullRow, b: HullRow): number {
+  const apart = Math.hypot(a.x - b.x, a.y - b.y) / (a.reach + b.reach);
+  return Math.min(1, Math.max(0, 2 - 2 * apart));
 }
 
 /**
  * x, y, size, lift | form row (`rockForms`), seed, flash, alpha |
- * hit x, y, z (view axes, on the surface), squash | mineral, core glow, damage, heat (under
+ * hit x, y, z (view axes, on the surface), unused | mineral, core glow, damage, heat (under
  * zero: harmless litter, that much dimmer and with no shadow) |
  * struck x, y, z (first blow, body axes), scorch | turn x, y, z, w (body to view).
  */
@@ -96,8 +108,8 @@ export const ROCK_ROW = 24;
  * last two for the distance along the rail and the level and rail (`contourRowKey`).
  */
 export const LINE_ROW = 12;
-/** One ribbon vertex: x, y, across (-1..1 over the width), heat | r, g, b, alpha | along, churn. */
-export const RIBBON_VERTEX = 10;
+/** One ribbon vertex: x, y, across (-1..1 over the width), heat | r, g, b, alpha | along, churn, grounded. */
+export const RIBBON_VERTEX = 11;
 /** A ribbon segment is two triangles. */
 export const RIBBON_SEGMENT_VERTICES = 6;
 
@@ -169,11 +181,22 @@ export class SceneFrame {
   readonly view: SceneView = { centerX: 0, centerY: 0, zoom: 1, width: 1, height: 1 };
   /** Effects-clock seconds; particles are evaluated at this time. */
   time = 0;
+  /** The pilot's own hull: no burst's glow washes over it. Its radius is 0 while there is none. */
+  readonly ownHull = { x: 0, y: 0, radius: 0 };
+  /** Whether the renderer holds the film fireballs are played from; without it a blast is made of puffs. */
+  filmed = false;
   contours: readonly ContourLayer[] = [];
   /** The relief under the visible contours (shaded by `shadeRelief`), or plain void when null. */
   floor: FloorRelief | null = null;
   /** How far the light over the flats has drifted (`sheenDrift`), in turns of its two tiles. */
   readonly sheenDrift: [number, number] = [0, 0];
+  /** How far its contours step back away from the crew. */
+  readonly calm: FarCalm = {
+    crowd: 0,
+    zoom: 1,
+    ships: new Float32Array(FAR_CALM.ships * 2),
+    count: 0,
+  };
   /** How far the slow light along the index lines has run (`idleRun`), in waves. */
   idleRun = 0;
   /**
@@ -242,6 +265,7 @@ export class SceneFrame {
     this.held = CREW_ROOM;
     this.meshCount = 0;
     this.hulls.length = 0;
+    this.ownHull.radius = 0;
     this.droppedHulls = 0;
     this.rockCount = 0;
     this.floorLineCount = 0;
@@ -366,11 +390,8 @@ interface RockLook {
   /** 0..1 hit flash on the face struck at `hit`, a point of the surface in view axes (unit radius). */
   flash?: number;
   hit?: Readonly<Vec3>;
-  /** 0..1: the pit the last blow left, still glowing. */
   /** 1..0 as the pit of a bolt cools; under zero, the dark dent of a knock. */
   scorch?: number;
-  /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
-  squash?: number;
   /** Body direction of the first blow: cracks spread from there (omitted: a seeded fault). */
   struck?: Readonly<Vec3>;
 }
@@ -401,7 +422,7 @@ export function pushRock(
   d[o + 8] = look.hit?.[0] ?? 0.9;
   d[o + 9] = look.hit?.[1] ?? 0;
   d[o + 10] = look.hit?.[2] ?? 0;
-  d[o + 11] = look.squash ?? 0;
+  d[o + 11] = 0;
   d[o + 12] = look.mineral;
   d[o + 13] = look.glow ?? 0;
   d[o + 14] = look.damage ?? 0;
@@ -524,6 +545,8 @@ interface FloorLightLook {
   intensity: number;
   /** How a body presses the ground round it down; none for pure light. */
   shade?: FloorShade;
+  /** How many times the usual light it throws on the ground, against the ink (1). */
+  pool?: number;
 }
 
 /** A body's soft shade on the ground: how far across it is (world units) and how dark at its middle, 0..1. */
@@ -572,6 +595,7 @@ export function pushFloorLight(
   rows[o + 6] = look.color[2];
   rows[o + 7] = look.shade?.radius ?? 0;
   rows[o + 8] = look.shade?.depth ?? 0;
+  rows[o + 9] = look.pool ?? 1;
 }
 
 /** Where a swell's gaussian ends, in radii from its middle line. */
@@ -711,9 +735,11 @@ export interface RibbonKnot {
   along: number;
   /** 0..1: how far the gas has broken up into billows. */
   churn: number;
+  /** 1 for light that lies on the ground and moves with it (`movedGround.ts`), 0 in the air. */
+  grounded: 0 | 1;
 }
 
-export function ribbonKnot(): RibbonKnot {
+export function ribbonKnot(grounded: 0 | 1 = 0): RibbonKnot {
   return {
     x: 0,
     y: 0,
@@ -727,6 +753,7 @@ export function ribbonKnot(): RibbonKnot {
     alpha: 0,
     along: 0,
     churn: 0,
+    grounded,
   };
 }
 
@@ -748,6 +775,7 @@ function writeRibbonVertex(
   d[o + 7] = k.alpha;
   d[o + 8] = k.along;
   d[o + 9] = k.churn;
+  d[o + 10] = k.grounded;
 }
 
 /**
@@ -834,6 +862,7 @@ export function pushRibbonCurve(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot)
     curveTo.alpha = a.alpha + (b.alpha - a.alpha) * t;
     curveTo.along = a.along + (b.along - a.along) * t;
     curveTo.churn = a.churn + (b.churn - a.churn) * t;
+    curveTo.grounded = a.grounded;
     pushRibbonSegment(frame, curveFrom, curveTo);
     Object.assign(curveFrom, curveTo);
   }

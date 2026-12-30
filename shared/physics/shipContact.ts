@@ -1,5 +1,6 @@
 import type {
   AsteroidBoost,
+  AsteroidMaterial,
   AsteroidPhenomenon,
   ContourLockState,
   Position,
@@ -11,6 +12,7 @@ import type { ShipLoadout } from '../loadout';
 import { hullRadiusForKit } from '../shipKits';
 import { type ContactBody, type Separation, shipBodyInto } from './body';
 import { type ContactResult, resolveContact } from './contact';
+import { hullImpactDamage, IMPACT, rockBreaksOnImpact } from './impact';
 
 /**
  * Ship-on-rock contact for a client-flown hull. The browser resolves its own
@@ -56,6 +58,20 @@ export const SHIP_CONTACT = {
    * (`hullShoulders`). A hull that rams one at rest square on still keeps two fifths of its speed.
    */
   SHOULDER_MASS_SHARE: 0.75,
+  /**
+   * Frames before the same two hulls bump again, or the same hull rams the same
+   * rock again. A pilot feels a kick only once the snapshot carrying it
+   * arrives, so the poses in flight still close on what they met; this keeps
+   * one meeting to one blow. A contact inside the window still pushes the rock
+   * (its pose renews the window), but deals no second damage or kick.
+   */
+  MEETING_FRAMES: 45,
+  /**
+   * How fast a rock a rail rider shoulders aside leaves its way sideways, at least, in px a tick. The
+   * rail holds the hull to its line, so a rock met nose to nose would otherwise be driven along the
+   * line in front of it.
+   */
+  SHOULDER_SLIP: 2.6,
 } as const;
 
 /**
@@ -89,11 +105,71 @@ export function contactStrikes(contact: ContactResult): boolean {
  * Whether a hull on a contour rail knocks `rock` off its line and rides on: one clearly lighter than
  * the hull. Any heavier rock it strikes ends the ride, and so does one fixed in place, however
  * small. Masses are those of `body.ts`, so a heavier kit or loadout shoulders bigger rocks. The
- * browser's own hull contacts, its look down the rail (`rideAhead`) and both of the server's
- * ship-on-rock paths ask this.
+ * browser's look down the rail (`rideAhead`) asks this, and so does all that says what a ram did
+ * (`ramOutcome`).
  */
 export function hullShoulders(hull: ContactBody, rock: ContactBody): boolean {
-  return rock.invMass > 0 && hull.invMass <= SHIP_CONTACT.SHOULDER_MASS_SHARE * rock.invMass;
+  return rock.invMass > 0 && massShare(hull, rock) <= SHIP_CONTACT.SHOULDER_MASS_SHARE;
+}
+
+/** What `rock` weighs, as a share of the hull; endless for one fixed in place. */
+function massShare(hull: ContactBody, rock: ContactBody): number {
+  return hull.invMass / rock.invMass;
+}
+
+/** What a blow between a hull and a rock does, beside the momentum they trade. */
+interface RamOutcome {
+  /** A rail rider knocked the rock off its line and rides on (`hullShoulders`). */
+  readonly shouldered: boolean;
+  /** What the hull is charged, before the hold takes its share (`shareBlow`). */
+  readonly damage: number;
+  /** Whether the rock shatters. */
+  readonly breaks: boolean;
+}
+
+/**
+ * What the blow of `contact` between `hull` and `rock`, of `material`, does when the hull is or is
+ * not `riding` a rail. Both of the server's ship-on-rock paths charge it, the browser's own hull
+ * contacts show it and the pilot's forecast (`blowsAhead`) tells it before it lands.
+ */
+export function ramOutcome(
+  hull: ContactBody,
+  rock: ContactBody,
+  material: { material?: AsteroidMaterial },
+  riding: boolean,
+  { deltaA, deltaB }: ContactResult
+): RamOutcome {
+  const harm = hullImpactDamage(deltaA);
+  if (!riding || !hullShoulders(hull, rock)) {
+    return { shouldered: false, damage: harm, breaks: rockBreaksOnImpact(material, deltaB) };
+  }
+  const give = Math.max(1, IMPACT.SHOULDER_GIVE * massShare(hull, rock));
+  return {
+    shouldered: true,
+    damage: harm * IMPACT.SHOULDER_HARM,
+    breaks: rockBreaksOnImpact(material, deltaB / give),
+  };
+}
+
+/**
+ * A rail rider that flew at `flown` has just struck `rock` with its shoulder: see that it slides off
+ * the line to the side it lies on, at `SHOULDER_SLIP` or faster.
+ */
+function slideOff(hull: ContactBody, flown: Velocity, rock: ContactBody): void {
+  const speed = Math.hypot(flown.x, flown.y);
+  if (speed === 0) {
+    return;
+  }
+  const dx = rock.position.x - hull.position.x;
+  const dy = rock.position.y - hull.position.y;
+  const side = flown.x * dy - flown.y * dx < 0 ? -1 : 1;
+  const outX = (-flown.y / speed) * side;
+  const outY = (flown.x / speed) * side;
+  const short = SHIP_CONTACT.SHOULDER_SLIP - (rock.velocity.x * outX + rock.velocity.y * outY);
+  if (short > 0) {
+    rock.velocity.x += outX * short;
+    rock.velocity.y += outY * short;
+  }
 }
 
 /**
@@ -137,7 +213,7 @@ type PoseContact = 'none' | 'bounced' | 'missed';
  */
 export function resolvePoseContact(
   hull: ContactBody,
-  pose: { position: Position },
+  pose: { position: Position; contourLock?: ContourLockState | null | undefined },
   velocity: Velocity,
   ship: { kitId: ShipKitId; loadout?: ShipLoadout | undefined },
   rock: ContactBody,
@@ -159,8 +235,12 @@ export function resolvePoseContact(
     // Inside the skin the hull counts as just touching.
     Math.max(radius, distance - rock.radius + 0.01)
   );
+  const flown = { x: velocity.x, y: velocity.y };
   if (!resolveContact(hull, rock, IMPULSE_ONLY, out) || !contactStrikes(out)) {
     return 'none';
+  }
+  if (pose.contourLock && hullShoulders(hull, rock)) {
+    slideOff(hull, flown, rock);
   }
   return bounced ? 'bounced' : 'missed';
 }

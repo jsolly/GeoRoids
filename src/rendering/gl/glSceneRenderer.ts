@@ -1,7 +1,7 @@
 /**
  * The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
- * most 15 draw calls plus four per hero hull: the floor's surge and heave
- * fields, contours, floor lines, two
+ * most 17 draw calls plus four per hero hull: the floor's surge and heave
+ * fields, the two passes that make them the ground's one motion, contours, floor lines, two
  * shadow passes, rocks, models, air lines, exhaust ribbons, particles, then bright
  * pass, two blur passes and one composite; each hero adds its shadow, its light
  * for the bloom, its tile and the quad that lays the tile over the finished world.
@@ -17,8 +17,10 @@
  */
 
 import { GpuResources } from '../gpuResources';
-import { FIREBALL_SHEET } from '../scene/fireballs';
+import { caughtUp } from '../hangar/hero/glProgram';
+import { FIREBALL_FILM } from '../scene/fireballs';
 import { floorGrainTile, GRAIN_SIZE } from '../scene/floorGrain';
+import { FLOOR_HEAVE } from '../scene/floorHeave';
 import {
   CONTOUR_INK,
   CONTOUR_LOCK_LOOK,
@@ -29,14 +31,16 @@ import {
   type FloorRelief,
   packFloorControls,
 } from '../scene/floorLook';
-import { FLOOR_HEAVE, FLOOR_SURGE } from '../scene/floorSurge';
+import { FLOOR_SURGE } from '../scene/floorSurge';
 import { HEADLIGHT, HEADLIGHT_ROW } from '../scene/headlights';
 import { meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
+import { MOVED_GROUND } from '../scene/movedGround';
 import { PARTICLE_FLOATS } from '../scene/particles';
 import { PUFF_ACROSS, PUFF_DOWN, PUFF_SIZE, puffTile } from '../scene/puffs';
 import { ROCK_FORM_TEXELS } from '../scene/rockCells';
 import { rockForms } from '../scene/rockForms';
+import { FLAT_RELIEF, RELIEF } from '../scene/rockRelief';
 import {
   type ContourLayer,
   LINE_GLOW_ALPHA,
@@ -60,8 +64,10 @@ import {
   CONTOUR_COLUMNS,
   EFFECT_HEIGHT,
   FULLSCREEN_VERTEX,
+  GATHER_MOVED_FRAGMENT,
   HEADLIGHT_FRAGMENT,
   HEADLIGHT_VERTEX,
+  LIMIT_MOVED_FRAGMENT,
   LINE_FRAGMENT,
   LINE_VERTEX,
   MESH_FRAGMENT,
@@ -122,14 +128,11 @@ export interface GlFrameStats {
   heroTiles: number;
 }
 
-/** Vertices of the longest mesh in the frame: the shared instanced draw covers them all. */
-function longestMesh(frame: SceneFrame): number {
-  let longest = 0;
-  for (let i = 0; i < frame.meshCount; i++) {
-    longest = Math.max(longest, frame.meshes[i * MESH_ROW + 5] as number);
-  }
-  return longest;
-}
+/**
+ * Neighbouring meshes share an instanced draw, which covers the longest of them, while none is more
+ * than this many times as long as another: a run of pipe never pays for a whole deck.
+ */
+const MESH_RUN_SPREAD = 4;
 
 /** The strip one contour segment draws: `CONTOUR_COLUMNS` pairs of (share along it, side). */
 function contourStrip(): Float32Array {
@@ -141,8 +144,13 @@ function contourStrip(): Float32Array {
 }
 
 interface Program<Name extends string = string> {
-  program: WebGLProgram;
-  uniforms: Record<Name, WebGLUniformLocation>;
+  readonly program: WebGLProgram;
+  readonly uniforms: Readonly<Record<Name, WebGLUniformLocation>>;
+}
+
+interface MovedTarget {
+  texture: WebGLTexture;
+  fbo: WebGLFramebuffer;
 }
 
 interface Targets {
@@ -169,6 +177,13 @@ interface Targets {
   heaveFbo: WebGLFramebuffer | null;
   heaveWidth: number;
   heaveHeight: number;
+  /** How far the ground has come, `MOVED_GROUND.divisor` times smaller: as gathered, then held in bounds. */
+  moved: {
+    gathered: MovedTarget;
+    held: MovedTarget;
+    width: number;
+    height: number;
+  } | null;
   renderbuffers: WebGLRenderbuffer[];
 }
 
@@ -197,20 +212,28 @@ export class GlSceneRenderer {
     | 'u_lights'
     | 'u_lightCount'
     | 'u_surge'
-    | 'u_surgeView'
-    | 'u_surgeStep'
-    | 'u_heave'
-    | 'u_heaving'
+    | 'u_moved'
+    | 'u_moving'
+    | 'u_ships'
+    | 'u_crowd'
   >;
   private readonly surge: Program<'u_view'>;
+  private readonly gatherMoved: Program<
+    'u_surge' | 'u_heave' | 'u_heaving' | 'u_floor' | 'u_floorMap' | 'u_world'
+  >;
+  private readonly limitMoved: Program<'u_gathered' | 'u_world'>;
   private readonly headlight: Program<'u_view'>;
   private readonly mesh: Program<
     'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir' | 'u_bursts' | 'u_burstCount'
   >;
-  private readonly rock: Program<'u_view' | 'u_forms' | 'u_pixel' | 'u_bursts' | 'u_burstCount'>;
+  private readonly rock: Program<
+    'u_view' | 'u_forms' | 'u_relief' | 'u_pixel' | 'u_bursts' | 'u_burstCount'
+  >;
   private readonly rockShadow: Program<'u_view' | 'u_forms' | 'u_shadowDir'>;
-  private readonly particle: Program<'u_view' | 'u_time' | 'u_low' | 'u_puffs' | 'u_fireballs'>;
-  private readonly ribbon: Program<'u_view'>;
+  private readonly particle: Program<
+    'u_view' | 'u_time' | 'u_low' | 'u_hull' | 'u_puffs' | 'u_fireballs'
+  >;
+  private readonly ribbon: Program<'u_view' | 'u_moved' | 'u_moving'>;
   private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
   private readonly blur: Program<'u_source' | 'u_direction'>;
   private readonly composite: Program<
@@ -233,15 +256,16 @@ export class GlSceneRenderer {
     | 'u_lights'
     | 'u_lightCount'
     | 'u_surge'
-    | 'u_surgeStep'
-    | 'u_heave'
-    | 'u_heaving'
+    | 'u_moved'
+    | 'u_moving'
   >;
   private readonly atlas: WebGLTexture;
   private readonly grain: WebGLTexture;
   private readonly puffs: WebGLTexture;
   /** The film of the fireballs: empty, so none shows, until it has been fetched. */
   private readonly fireballs: WebGLTexture;
+  /** The skin of stone and metal: flat until it has been fetched. */
+  private relief: WebGLTexture;
   private readonly heroes: HeroHulls;
   private readonly contourArray: WebGLVertexArrayObject;
   private readonly contourBuffer: WebGLBuffer;
@@ -338,12 +362,21 @@ export class GlSceneRenderer {
       'u_lights',
       'u_lightCount',
       'u_surge',
-      'u_surgeView',
-      'u_surgeStep',
-      'u_heave',
-      'u_heaving',
+      'u_moved',
+      'u_moving',
+      'u_ships',
+      'u_crowd',
     ]);
     this.surge = this.link(SURGE_VERTEX, SURGE_FRAGMENT, ['u_view']);
+    this.gatherMoved = this.link(FULLSCREEN_VERTEX, GATHER_MOVED_FRAGMENT, [
+      'u_surge',
+      'u_heave',
+      'u_heaving',
+      'u_floor',
+      'u_floorMap',
+      'u_world',
+    ]);
+    this.limitMoved = this.link(FULLSCREEN_VERTEX, LIMIT_MOVED_FRAGMENT, ['u_gathered', 'u_world']);
     this.headlight = this.link(HEADLIGHT_VERTEX, HEADLIGHT_FRAGMENT, ['u_view']);
     this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
       'u_view',
@@ -356,6 +389,7 @@ export class GlSceneRenderer {
     this.rock = this.link(ROCK_VERTEX, ROCK_FRAGMENT, [
       'u_view',
       'u_forms',
+      'u_relief',
       'u_pixel',
       'u_bursts',
       'u_burstCount',
@@ -369,10 +403,15 @@ export class GlSceneRenderer {
       'u_view',
       'u_time',
       'u_low',
+      'u_hull',
       'u_puffs',
       'u_fireballs',
     ]);
-    this.ribbon = this.link(RIBBON_VERTEX_SHADER, RIBBON_FRAGMENT, ['u_view']);
+    this.ribbon = this.link(RIBBON_VERTEX_SHADER, RIBBON_FRAGMENT, [
+      'u_view',
+      'u_moved',
+      'u_moving',
+    ]);
     this.bright = this.link(FULLSCREEN_VERTEX, BRIGHT_FRAGMENT, [
       'u_source',
       'u_texel',
@@ -400,9 +439,8 @@ export class GlSceneRenderer {
       'u_lights',
       'u_lightCount',
       'u_surge',
-      'u_surgeStep',
-      'u_heave',
-      'u_heaving',
+      'u_moved',
+      'u_moving',
     ]);
 
     const atlasData = meshAtlas();
@@ -453,9 +491,11 @@ export class GlSceneRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
-    this.fireballs = owner.texture(FIREBALL_SHEET.width, FIREBALL_SHEET.height, gl.R8);
+    this.fireballs = owner.texture(FIREBALL_FILM.width, FIREBALL_FILM.height, gl.R8);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+    this.relief = this.reliefTexture(FLAT_RELIEF, 1, 1);
 
     const corners = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
@@ -503,7 +543,7 @@ export class GlSceneRenderer {
     );
     this.ribbonArray = owner.vertexArray();
     gl.bindVertexArray(this.ribbonArray);
-    for (const [i, size] of [4, 4, 2].entries()) {
+    for (const [i, size] of [4, 4, 3].entries()) {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, size, gl.FLOAT, false, RIBBON_VERTEX * 4, i * 16);
     }
@@ -564,8 +604,8 @@ export class GlSceneRenderer {
       0,
       0,
       0,
-      FIREBALL_SHEET.width,
-      FIREBALL_SHEET.height,
+      FIREBALL_FILM.width,
+      FIREBALL_FILM.height,
       gl.RED,
       gl.UNSIGNED_BYTE,
       film
@@ -573,8 +613,35 @@ export class GlSceneRenderer {
     gl.activeTexture(gl.TEXTURE0);
   }
 
+  /** Put the carved skin of rocks on the graphics card. */
+  takeRelief(texels: Uint8Array): void {
+    this.owner.releaseTargets([this.relief], [], []);
+    this.relief = this.reliefTexture(texels, RELIEF.size, RELIEF.levels);
+  }
+
+  private reliefTexture(texels: Uint8Array, size: number, levels: number): WebGLTexture {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE7);
+    const texture = this.owner.textureArray(size, RELIEF.layers, gl.RGBA8, levels);
+    const target = gl.TEXTURE_2D_ARRAY;
+    const kind = gl.UNSIGNED_BYTE;
+    gl.texSubImage3D(target, 0, 0, 0, 0, size, size, RELIEF.layers, gl.RGBA, kind, texels);
+    gl.generateMipmap(target);
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.activeTexture(gl.TEXTURE0);
+    return texture;
+  }
+
   isContextLost(): boolean {
     return this.gl.isContextLost();
+  }
+
+  /** Gives way until every program can draw without holding the page (`GpuResources.programsReady`). */
+  programsReady(): Generator<false, void> {
+    return this.owner.programsReady();
   }
 
   stats(): Readonly<GlFrameStats> {
@@ -615,6 +682,7 @@ export class GlSceneRenderer {
           current.bloomB,
           current.surge,
           ...(current.heave ? [current.heave] : []),
+          ...(current.moved ? [current.moved.gathered.texture, current.moved.held.texture] : []),
         ],
         [
           current.sceneFbo,
@@ -622,6 +690,7 @@ export class GlSceneRenderer {
           current.bloomBFbo,
           current.surgeFbo,
           ...(current.heaveFbo ? [current.heaveFbo] : []),
+          ...(current.moved ? [current.moved.gathered.fbo, current.moved.held.fbo] : []),
           ...(current.msaaFbo ? [current.msaaFbo] : []),
         ],
         current.renderbuffers
@@ -691,6 +760,7 @@ export class GlSceneRenderer {
     const heaveHeight = Math.max(1, Math.ceil(config.height / FLOOR_HEAVE.divisor));
     let heave: WebGLTexture | null = null;
     let heaveFbo: WebGLFramebuffer | null = null;
+    let moved: Targets['moved'] = null;
     // A push has a sign, which an eight-bit target cannot hold: there the ground lies still.
     if (this.floatTargets) {
       heave = this.owner.texture(heaveWidth, heaveHeight, format);
@@ -698,6 +768,14 @@ export class GlSceneRenderer {
       heaveFbo = this.owner.framebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, heaveFbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, heave, 0);
+      const width = Math.max(1, Math.ceil(config.width / MOVED_GROUND.divisor));
+      const height = Math.max(1, Math.ceil(config.height / MOVED_GROUND.divisor));
+      moved = {
+        gathered: this.movedTarget(width, height),
+        held: this.movedTarget(width, height),
+        width,
+        height,
+      };
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const colorBytes = config.width * config.height * texelBytes;
@@ -706,7 +784,8 @@ export class GlSceneRenderer {
       config.width * config.height * 4 * Math.max(1, samples) +
       (bloomWidth * bloomHeight * 2 +
         surgeWidth * surgeHeight +
-        (heave ? heaveWidth * heaveHeight : 0)) *
+        (heave ? heaveWidth * heaveHeight : 0) +
+        (moved ? moved.width * moved.height : 0)) *
         texelBytes;
     this.targets = {
       width: config.width,
@@ -730,6 +809,7 @@ export class GlSceneRenderer {
       heaveFbo,
       heaveWidth,
       heaveHeight,
+      moved,
       renderbuffers,
     };
     this.frameStats.samples = samples;
@@ -737,21 +817,29 @@ export class GlSceneRenderer {
     this.targetBytes = bytes;
   }
 
+  private movedTarget(width: number, height: number): MovedTarget {
+    const gl = this.gl;
+    const texture = this.owner.texture(width, height, gl.RG16F);
+    this.linear();
+    const fbo = this.owner.framebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    return { texture, fbo };
+  }
+
   /**
    * Draw `frame` with every draw call issued at least once (an empty instance where the
    * frame has none), so the driver builds every program and pipeline now, behind the
-   * title, instead of stalling the first busy frame of play mid-launch.
+   * title, instead of stalling the first busy frame of play mid-launch. Gives way until it has.
    */
-  warm(frame: SceneFrame, pixelRatio: number): void {
+  *warm(frame: SceneFrame, pixelRatio: number): Generator<false, void> {
     this.warming = true;
     try {
       this.render(frame, pixelRatio);
-      // Nothing shows this canvas behind the title, so nothing else sends its commands on: left in
-      // the queue, all of this work would reach the GPU as the launch first shows play.
-      this.gl.flush();
     } finally {
       this.warming = false;
     }
+    yield* caughtUp(this.gl);
   }
 
   /** Draw one frame. `pixelRatio` is scene-target pixels per CSS pixel at the governed scale. */
@@ -794,6 +882,7 @@ export class GlSceneRenderer {
 
     this.gatherSurge(frame, targets, viewX, viewY);
     this.gatherHeave(frame, targets, viewX, viewY);
+    this.moveGround(frame, targets);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaaFbo ?? targets.sceneFbo);
     gl.viewport(0, 0, sceneWidth, sceneHeight);
@@ -867,25 +956,16 @@ export class GlSceneRenderer {
       lu.u_lightCount as WebGLUniformLocation,
       frame
     );
-    this.bindSurge(
-      targets,
-      view,
-      lu.u_surge as WebGLUniformLocation,
-      lu.u_surgeStep as WebGLUniformLocation
-    );
-    this.bindHeave(
+    this.bindSurge(targets, lu.u_surge as WebGLUniformLocation);
+    this.bindMoved(
       frame,
       targets,
-      lu.u_heave as WebGLUniformLocation,
-      lu.u_heaving as WebGLUniformLocation
+      lu.u_moved as WebGLUniformLocation,
+      lu.u_moving as WebGLUniformLocation
     );
-    gl.uniform4f(
-      lu.u_surgeView as WebGLUniformLocation,
-      view.centerX,
-      view.centerY,
-      view.zoom / view.width,
-      view.zoom / view.height
-    );
+    gl.uniform2fv(lu.u_ships as WebGLUniformLocation, frame.calm.ships);
+    const { crowd, count, zoom } = frame.calm;
+    gl.uniform3f(lu.u_crowd as WebGLUniformLocation, crowd, count, zoom);
     if (this.contourCount > 0) {
       // MAX, not additive: neighbouring capsules overlap at every joint, and summing
       // their glow would bead each line with bright dots. Contours draw first, so
@@ -933,7 +1013,6 @@ export class GlSceneRenderer {
       mu.u_burstCount as WebGLUniformLocation,
       frame
     );
-    const longest = Math.max(least * 3, longestMesh(frame));
     if (rockCount > 0) {
       gl.useProgram(this.rockShadow.program);
       const su = this.rockShadow.uniforms;
@@ -947,9 +1026,7 @@ export class GlSceneRenderer {
     if (meshCount > 0) {
       gl.useProgram(this.mesh.program);
       gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 1);
-      gl.bindVertexArray(this.meshArray);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, longest, meshCount);
-      stats.drawCalls += 1;
+      stats.drawCalls += this.drawMeshes(frame, least);
     }
     stats.drawCalls += this.heroes.drawShadows(frame, viewX, viewY);
 
@@ -968,6 +1045,10 @@ export class GlSceneRenderer {
       gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
       gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
       this.bindForms(ru.u_forms as WebGLUniformLocation);
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.relief);
+      gl.uniform1i(ru.u_relief as WebGLUniformLocation, 7);
+      gl.activeTexture(gl.TEXTURE0);
       setBurstLights(
         gl,
         ru.u_bursts as WebGLUniformLocation,
@@ -981,9 +1062,7 @@ export class GlSceneRenderer {
     if (meshCount > 0) {
       gl.useProgram(this.mesh.program);
       gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 0);
-      gl.bindVertexArray(this.meshArray);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, longest, meshCount);
-      stats.drawCalls += 1;
+      stats.drawCalls += this.drawMeshes(frame, least);
     }
 
     // Air: shots and cables, then particles, at effect height so the local ship stays on top.
@@ -1005,6 +1084,12 @@ export class GlSceneRenderer {
         view.centerY,
         viewX,
         viewY
+      );
+      this.bindMoved(
+        frame,
+        targets,
+        ribbonUniforms.u_moved as WebGLUniformLocation,
+        ribbonUniforms.u_moving as WebGLUniformLocation
       );
       gl.bindVertexArray(this.ribbonArray);
       gl.drawArrays(gl.TRIANGLES, 0, ribbonSegmentCount * RIBBON_SEGMENT_VERTICES);
@@ -1112,17 +1197,12 @@ export class GlSceneRenderer {
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.grain);
     gl.uniform1i(cu.u_grain as WebGLUniformLocation, 3);
-    this.bindSurge(
-      targets,
-      view,
-      cu.u_surge as WebGLUniformLocation,
-      cu.u_surgeStep as WebGLUniformLocation
-    );
-    this.bindHeave(
+    this.bindSurge(targets, cu.u_surge as WebGLUniformLocation);
+    this.bindMoved(
       frame,
       targets,
-      cu.u_heave as WebGLUniformLocation,
-      cu.u_heaving as WebGLUniformLocation
+      cu.u_moved as WebGLUniformLocation,
+      cu.u_moving as WebGLUniformLocation
     );
     this.setLights(
       cu.u_lights as WebGLUniformLocation,
@@ -1191,40 +1271,70 @@ export class GlSceneRenderer {
     this.frameStats.drawCalls += 1;
   }
 
-  /** Bind the surge field to texture unit 5 for the bound program, with the size of its texels. */
-  private bindSurge(
-    targets: Targets,
-    view: Readonly<SceneView>,
-    sampler: WebGLUniformLocation,
-    step: WebGLUniformLocation
-  ): void {
+  /** Whether anything moves the ground this frame. */
+  private groundMoves(frame: SceneFrame, targets: Targets): boolean {
+    return targets.moved !== null && (this.warming || frame.surgeCount + frame.heaveCount > 0);
+  }
+
+  /** Turn the frame's swells and pushes into the one field of how far the ground has come. */
+  private moveGround(frame: SceneFrame, targets: Targets): void {
+    const { moved } = targets;
+    if (!(moved && this.groundMoves(frame, targets))) {
+      return;
+    }
+    const gl = this.gl;
+    const { view } = frame;
+    const across = view.width / view.zoom;
+    const down = view.height / view.zoom;
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, moved.width, moved.height);
+    gl.bindVertexArray(this.emptyArray);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, moved.gathered.fbo);
+    gl.useProgram(this.gatherMoved.program);
+    const gu = this.gatherMoved.uniforms;
+    this.bindFloor(gu.u_floor as WebGLUniformLocation, gu.u_floorMap as WebGLUniformLocation);
+    this.bindSurge(targets, gu.u_surge as WebGLUniformLocation);
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, targets.heave);
+    gl.uniform1i(gu.u_heave as WebGLUniformLocation, 6);
+    gl.uniform1i(gu.u_heaving as WebGLUniformLocation, frame.heaveCount > 0 ? 1 : 0);
+    gl.uniform4f(gu.u_world as WebGLUniformLocation, view.centerX, view.centerY, across, down);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, moved.held.fbo);
+    gl.useProgram(this.limitMoved.program);
+    const mu = this.limitMoved.uniforms;
+    gl.bindTexture(gl.TEXTURE_2D, moved.gathered.texture);
+    gl.uniform1i(mu.u_gathered as WebGLUniformLocation, 6);
+    gl.uniform4f(mu.u_world as WebGLUniformLocation, view.centerX, view.centerY, across, down);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
+    this.frameStats.drawCalls += 2;
+  }
+
+  /** Bind the surge field to texture unit 5 for the bound program. */
+  private bindSurge(targets: Targets, sampler: WebGLUniformLocation): void {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, targets.surge);
     gl.uniform1i(sampler, 5);
-    gl.uniform4f(
-      step,
-      1 / targets.surgeWidth,
-      1 / targets.surgeHeight,
-      (2 * view.width) / (view.zoom * targets.surgeWidth),
-      (2 * view.height) / (view.zoom * targets.surgeHeight)
-    );
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  /** Bind the heave field to texture unit 6 for the bound program, or mark the ground at rest. */
-  private bindHeave(
+  /** Bind how far the ground has come to texture unit 6 for the bound program, or mark it at rest. */
+  private bindMoved(
     frame: SceneFrame,
     targets: Targets,
     sampler: WebGLUniformLocation,
-    heaving: WebGLUniformLocation
+    moving: WebGLUniformLocation
   ): void {
     const gl = this.gl;
-    const pushed = targets.heave !== null && frame.heaveCount > 0;
     gl.activeTexture(gl.TEXTURE6);
-    gl.bindTexture(gl.TEXTURE_2D, targets.heave);
+    gl.bindTexture(gl.TEXTURE_2D, targets.moved?.held.texture ?? null);
     gl.uniform1i(sampler, 6);
-    gl.uniform1i(heaving, pushed ? 1 : 0);
+    gl.uniform1i(moving, this.groundMoves(frame, targets) ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
   }
 
@@ -1265,6 +1375,8 @@ export class GlSceneRenderer {
     gl.uniform4f(pu.u_view as WebGLUniformLocation, centerX, centerY, viewX, viewY);
     gl.uniform1f(pu.u_time as WebGLUniformLocation, frame.time);
     gl.uniform1i(pu.u_low as WebGLUniformLocation, low ? 1 : 0);
+    const { x, y, radius } = frame.ownHull;
+    gl.uniform3f(pu.u_hull as WebGLUniformLocation, x, y, radius);
     // Unit 1, as `bindForms` does: the mesh passes on either side keep the atlas on unit 0.
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.puffs);
@@ -1471,12 +1583,37 @@ export class GlSceneRenderer {
     fragment: string,
     names: readonly Name[]
   ): Program<Name> {
-    const program = this.owner.program(vertex, fragment);
-    const uniforms = {} as Record<Name, WebGLUniformLocation>;
-    for (const name of names) {
-      uniforms[name] = this.owner.uniform(program, name);
+    return this.owner.program(vertex, fragment, names);
+  }
+
+  /** Draw every mesh of the frame, none in fewer than `least` triangles; returns the draw calls. */
+  private drawMeshes(frame: SceneFrame, least: number): number {
+    const gl = this.gl;
+    const { meshes } = frame;
+    const meshCount = Math.max(least, frame.meshCount);
+    gl.bindVertexArray(this.meshArray);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
+    let calls = 0;
+    for (let from = 0; from < meshCount; calls++) {
+      let shortest = meshes[from * MESH_ROW + 5] as number;
+      let longest = shortest;
+      let to = from + 1;
+      for (; to < meshCount; to++) {
+        const next = meshes[to * MESH_ROW + 5] as number;
+        if (Math.max(longest, next) > MESH_RUN_SPREAD * Math.min(shortest, next)) {
+          break;
+        }
+        shortest = Math.min(shortest, next);
+        longest = Math.max(longest, next);
+      }
+      for (let slot = 0; slot < MESH_ROW / 4; slot++) {
+        const at = (from * MESH_ROW + slot * 4) * 4;
+        gl.vertexAttribPointer(slot, 4, gl.FLOAT, false, MESH_ROW * 4, at);
+      }
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, Math.max(least * 3, longest), to - from);
+      from = to;
     }
-    return { program, uniforms };
+    return calls;
   }
 
   private lineArray(

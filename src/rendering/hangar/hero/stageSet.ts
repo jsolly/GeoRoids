@@ -11,7 +11,8 @@ import type { HeroShape } from './heroShape';
 import { HERO, Solid, type Vec3 } from './solid';
 import { stencilLength, stencilText } from './stencil';
 
-const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, stencil } = HERO;
+const { paint, ceramic, steel, mech, light, rubber, copper, amber, slate, lamp, stencil, faded } =
+  HERO;
 const FORE: Vec3 = [1, 0, 0];
 const UP: Vec3 = [0, 0, 1];
 
@@ -184,8 +185,28 @@ function floor(s: Solid, z: number): void {
       amber
     );
   }
-  for (const x of [-0.95, 0.95]) {
-    s.mark([x, 2.9, joint], [0, 1, 0], UP, [2.4, 0.026], ceramic);
+  floorMarks(s, joint + 0.001);
+}
+
+/** The bay's few big marks, crisp and quiet: its number, the lane out and the way to the doors. */
+function floorMarks(s: Solid, z: number): void {
+  const number = 1.25;
+  stencilText(s, '07', [-stencilLength('07', number) / 2, 3.35, z], FORE, UP, number, faded);
+  for (const side of [-1, 1]) {
+    // The lane's edge, broken where the tug turns off it.
+    for (const [from, to] of [
+      [1.75, 2.5],
+      [2.62, 4.1],
+    ] as const) {
+      s.mark([side * 1.32, (from + to) / 2, z], [0, 1, 0], UP, [to - from, 0.1], faded);
+    }
+    // Three broad chevrons toward the doors.
+    for (let k = 0; k < 3; k++) {
+      for (const arm of [-1, 1]) {
+        const x = side * 3.05 + arm * 0.24;
+        s.mark([x, 2.5 + k * 0.55, z], FORE, UP, [0.17, 0.4], faded, arm * -1.15);
+      }
+    }
   }
 }
 
@@ -195,9 +216,30 @@ function backWall(s: Solid, z: number): void {
   // The blast door: two leaves in a hazard-striped frame, a lit seam between them.
   for (const side of [-1, 1]) {
     s.box([side * 0.62, y, z + 0.62], [1.2, 0.14, 1.24], mech, { bevel: 0.03 });
-    for (const level of [0.22, 0.62, 1.02]) {
-      s.box([side * 0.62, y - 0.08, z + level], [1.0, 0.05, 0.26], slate, { bevel: 0.02 });
+    // One big plate between two ribs, half of the bay's number across it.
+    s.box([side * 0.62, y - 0.08, z + 0.63], [1.04, 0.05, 0.78], slate, { bevel: 0.03 });
+    for (const level of [0.13, 1.13]) {
+      s.box([side * 0.62, y - 0.09, z + level], [1.12, 0.09, 0.13], steel, { bevel: 0.025 });
     }
+    s.bolts(
+      [side * 0.18, y - 0.105, z + 0.95],
+      [side * 1.06, y - 0.105, z + 0.95],
+      [0, -1, 0],
+      6,
+      0.014,
+      mech
+    );
+    const digit = side < 0 ? '0' : '7';
+    const tall = 0.6;
+    stencilText(
+      s,
+      digit,
+      [side * 0.62 - stencilLength(digit, tall) / 2, y - 0.1055, z + 0.6 + tall / 2],
+      FORE,
+      [0, -1, 0],
+      tall,
+      faded
+    );
     s.box([side * 1.36, y - 0.06, z + 0.72], [0.22, 0.3, 1.5], steel, { bevel: 0.03 });
     s.within({ at: [side * 1.36, y - 0.212, z + 0.7], turn: [0, 90, 0] }, () => {
       s.hazard([0, 0, 0], FORE, [0, -1, 0], [1.2, 0.12], 14);
@@ -358,17 +400,14 @@ function stores(s: Solid, z: number): void {
       s.box([x, y, z + 0.07], [0.06, 0.34, 0.14], steel, { bevel: 0.012 });
     }
   }
-  s.pipe(
-    [
-      [-2.25, 1.75, z + 0.3],
-      [-1.95, 1.6, z + 0.1],
-      [-1.75, 1.2, z + 0.03],
-      [-1.45, 0.8, z + 0.03],
-    ],
-    0.03,
-    rubber,
-    18
-  );
+  const hose: readonly Vec3[] = [
+    [-2.25, 1.75, z + 0.3],
+    [-1.95, 1.6, z + 0.1],
+    [-1.75, 1.2, z + 0.03],
+    [-1.45, 0.8, z + 0.03],
+  ];
+  s.hoseShadow(hose, 0.03, z + 0.002, HERO.floor);
+  s.pipe(hose, 0.03, rubber, 18);
   for (const [x, y, size, material, level] of [
     [2.6, 1.95, 0.44, paint, 0],
     [3.1, 2.05, 0.4, slate, 0],

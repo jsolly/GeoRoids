@@ -206,6 +206,18 @@ const MATERIAL_LOOK = {
   /** Trims reach full strength at `1 / trimGlowScale` of glow. */
   trimGain: 1.9,
   trimGlowScale: 2.5,
+  /** A settlement's iron, the steel its edges are worn to, and its stone, tinted by the identity color. */
+  ironTint: [0.16, 0.175, 0.215] as Rgb,
+  ironMix: 0.86,
+  ironGloss: 0.75,
+  steelTint: [0.4, 0.44, 0.52] as Rgb,
+  steelMix: 0.8,
+  steelGloss: 1.1,
+  stoneTint: [0.15, 0.155, 0.185] as Rgb,
+  stoneMix: 0.95,
+  stoneGloss: 0.1,
+  /** Dark paint still shines this much in a burst's light; worn iron and stone only soak it up. */
+  burstShine: 0.12,
 } as const;
 
 /** The gloss a material brings of its own, by id; the others take the instance's. */
@@ -217,12 +229,44 @@ const MATERIAL_GLOSS: Readonly<Record<number, number>> = {
   6: 0,
   7: MATERIAL_LOOK.lampGloss,
   8: MATERIAL_LOOK.slateGloss,
+  11: MATERIAL_LOOK.ironGloss,
+  12: MATERIAL_LOOK.steelGloss,
+  13: MATERIAL_LOOK.stoneGloss,
 };
+
+/** The rim along the flank of a shell turned from the key: how bright, and how far toward white. */
+const SHELL = { material: 10, rim: 1.5, white: 0.35 } as const;
+
+/** Add a shell's rim to `out`; every other material keeps the light it has. */
+export function addShellRim(
+  material: number,
+  normal: readonly [number, number, number, number],
+  identity: Readonly<Rgb>,
+  out: Rgb
+): void {
+  if (material !== SHELL.material) {
+    return;
+  }
+  const away = Math.max(normal[0] * RIM_DIRECTION[0] + normal[1] * RIM_DIRECTION[1], 0);
+  const rim = SHELL.rim * away * (1 - Math.max(normal[2], 0));
+  for (const c of CHANNELS) {
+    out[c] += rim * (identity[c] + (1 - identity[c]) * SHELL.white);
+  }
+}
+
+/** What a settlement's plate and stone are cut from, by material id: a tint, and how far it covers the identity color. */
+const WORN_BASE = new Map<number, readonly [tint: Readonly<Rgb>, mix: number]>([
+  [11, [MATERIAL_LOOK.ironTint, MATERIAL_LOOK.ironMix]],
+  [12, [MATERIAL_LOOK.steelTint, MATERIAL_LOOK.steelMix]],
+  [13, [MATERIAL_LOOK.stoneTint, MATERIAL_LOOK.stoneMix]],
+]);
 
 export interface ResolvedSurface {
   base: Rgb;
   gloss: number;
   emissive: Rgb;
+  /** How much of a burst's light it throws back beyond its own color. */
+  shine: number;
 }
 
 /**
@@ -240,9 +284,13 @@ export function resolveSurface(
   out: ResolvedSurface
 ): ResolvedSurface {
   const tone = SHADING.facetJitterFloor + jitter;
+  const worn = WORN_BASE.get(material);
   for (const c of CHANNELS) {
     const id = identity[c];
-    if (material === 1) {
+    if (worn) {
+      out.base[c] = (id + (worn[0][c] - id) * worn[1]) * tone;
+      out.emissive[c] = 0;
+    } else if (material === 1) {
       out.base[c] = (id + (MATERIAL_LOOK.panelTint[c] - id) * MATERIAL_LOOK.panelMix) * tone;
       out.emissive[c] = 0;
     } else if (material === 2) {
@@ -276,10 +324,17 @@ export function resolveSurface(
     }
   }
   out.gloss = MATERIAL_GLOSS[material] ?? gloss;
+  out.shine = worn ? 0 : MATERIAL_LOOK.burstShine;
   return out;
 }
 
 export const MATERIAL_GLSL = `
+vec3 shellRim(float material, vec3 n, vec3 identity) {
+  if (material != ${glslFloat(SHELL.material)}) { return vec3(0.0); }
+  float away = max(dot(n.xy, RIM_DIRECTION), 0.0);
+  return ${glslFloat(SHELL.rim)} * away * (1.0 - max(n.z, 0.0)) * mix(identity, vec3(1.0), ${glslFloat(SHELL.white)});
+}
+float burstShine(float material) { return material < 10.5 ? ${glslFloat(MATERIAL_LOOK.burstShine)} : 0.0; }
 void resolveSurface(float material, float jitter, vec3 identity, float albedo, float gloss, float glow,
                     out vec3 base, out float surfaceGloss, out vec3 emissive) {
   float tone = ${glslFloat(SHADING.facetJitterFloor)} + jitter;
@@ -315,6 +370,13 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 9.0) {
     base = vec3(0.0);
     emissive = identity * ${glslFloat(MATERIAL_LOOK.trimGain)} * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
+${[...WORN_BASE]
+  .map(
+    ([id, [tint, mix]]) => `  } else if (material == ${glslFloat(id)}) {
+    base = mix(identity, ${glslVec3(tint)}, ${glslFloat(mix)}) * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_GLOSS[id] as number)};`
+  )
+  .join('\n')}
   } else {
     base = identity * albedo * tone;
   }

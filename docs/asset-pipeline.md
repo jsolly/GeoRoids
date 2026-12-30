@@ -30,9 +30,9 @@ older than its requirements file.
 | Tool | Version | Licence | For | Used by |
 | --- | --- | --- | --- | --- |
 | Headless Blender (`bpy`) | 5.3.1 on CPython 3.13 | GPL-3.0 (tool only; models made here are ours) | Authoring low-poly models offline | `scripts/models/` build scripts |
-| librosa | 1.1.0 | ISC | Onset detection in captured audio | the judging harness's `onsets.mjs` |
-| scipy, soundfile, numpy | 1.18.1, 0.14.0, 2.5.5 | BSD-3-Clause | Filters, envelopes, true peak and WAV I/O for sound analysis; simulating the fireballs | the same, ad-hoc analysis and `scripts/effects/` |
-| ffmpeg | the system package (6.1 on Ubuntu 24.04) | LGPL-2.1+ / GPL-2.0+ | Clip muxing, spectrograms, filmstrips, packing the fireballs | the judging harness and `scripts/effects/` |
+| librosa | 1.1.0 | ISC | Onset detection in captured audio | ad-hoc analysis |
+| scipy, soundfile, numpy | 1.18.1, 0.14.0, 2.5.5 | BSD-3-Clause | Filters, envelopes, true peak and WAV I/O for sound analysis; simulating the fireballs and carving the rock skin | ad-hoc analysis and `scripts/effects/` |
+| ffmpeg | the system package (6.1 on Ubuntu 24.04) | LGPL-2.1+ / GPL-2.0+ | Clip muxing, spectrograms, filmstrips, packing the fireballs and the rock skin | `scripts/effects/`, ad-hoc analysis |
 | ImageMagick | the system package (6.9 on Ubuntu 24.04) | ImageMagick licence | Image crops, montages and comparisons | manual review |
 | WebGL2 shader check | Chromium from the repository's Playwright | BSD-3-Clause / Apache-2.0 | Compiling and linking every program the renderer builds | `npm run check:shaders` (gate and CI's `scenario-tests` lane) |
 
@@ -62,6 +62,37 @@ older than its requirements file.
   fails in about a second instead of silently dropping the game to the 2D
   twin.
 
+## Shipped assets
+
+Everything the client serves besides code and pages, and where it came from. A
+new asset needs a row here, or a file in a folder that already has one.
+"Repository" means the work was made here and is under the repository's
+Apache-2.0 licence.
+
+| Files | What they are | Made by | Licence |
+| --- | --- | --- | --- |
+| `public/audio/sfx/*.mp3` (272) | Sound effects | `scripts/sounds/`, from code ([sounds](sounds.md)) | Repository |
+| `public/audio/music/*.mp3` (90) | Title theme, flight score and stingers | `scripts/sounds/`, from code and 14 recorded drum hits | Repository; the hits are CC0 1.0, each named with its author in [recorded drums](sounds.md#recorded-drums) |
+| `public/fonts/chakra-petch-latin-{600,700}-normal.woff2` | Chakra Petch, Latin subset, for the title, menus and HUD | [The Chakra Petch Project Authors](https://github.com/m4rc1e/Chakra-Petch) | SIL Open Font License 1.1, served beside them as `chakra-petch-OFL.txt` |
+| `src/rendering/hangar/hero/meshes/*.bin` (39) | Hulls, modules, crew and tug of the title and the hangar | `scripts/models/hero/` | Repository |
+| `src/rendering/scene/play-hulls.bin` | The hulls ships wear in play | `scripts/models/play/build.ts`, from the meshes above | Repository |
+| `src/rendering/scene/fireballs/fireballs.webp` | The two blasts of broken metal and rubble | `scripts/effects/fireballs.py` | Repository |
+| `src/rendering/scene/relief/relief.webp` | The carved skin of gold and stone | `scripts/effects/rock_relief.py` | Repository |
+| `src/rendering/stage/stills/*.webp` (4) | The title's pictures while its ships load | `npm run title:stills`, from the game | Repository |
+| `public/wiki/media/*` (11 GIFs, 11 posters, `manifest.json`) | Field manual demonstrations | [`npm run wiki:media`](wiki-maintenance.md#generate-gifs) | Repository |
+| `public/wiki/uploads/georoids-first-flight.jpg` | Field manual picture and link preview | A 1440x900 desktop frame of play with a graphics card, cut to 1200x675 | Repository |
+| `public/favicon.ico` | Tab icon | In the repository since before the overhaul; no outside source is recorded | Repository |
+
+- Menu and Wiki icons are [Lucide](https://lucide.dev) (ISC), compiled into the
+  client from `@lucide/svelte`.
+- Everything else on screen (rocks, ground, furnaces, spiders, satellites,
+  effects) is geometry and light worked out in code.
+- `georoids-art/`, `scripts/wiki-media-fonts/` (Liberation Sans, SIL Open Font
+  License 1.1) and `scripts/sounds/drums/` are sources and are not served.
+- `npm run assets -- check` compares every sound, Wiki picture and the favicon
+  with [the hash manifest](aws-static-assets.md); after a change to one, run
+  `npm run assets -- inventory` and commit the manifest.
+
 ## Blender models
 
 - Blender is an offline authoring tool. Commit the Python build script under
@@ -76,12 +107,12 @@ older than its requirements file.
   each into a file of its own in `src/rendering/hangar/hero/meshes/` (`pack.py`
   owns the layout, `heroMeshes.ts` reads it). A new part also needs its line in
   `loadHeroMeshes.ts`.
-- `scripts/models/play/` models the hulls ships wear in play. It needs numpy and no Blender: run
-  `bash scripts/asset-tools/run.sh blender scripts/models/play/build.py` (about half a minute), which writes every part into
-  `src/rendering/scene/play-hulls.bin` (`playHulls.ts` reads it). A part is a few slabs and
-  bodies from `kit.py`, each with a coat named in `COATS` (`shipBake.ts`), and `sculpt.py` gives it its surface.
-  Keep the file under 400 KB. Judge it at play size with
-  the [blur test](../georoids-art/style-guide.md#crew-hulls), never enlarged.
+- `scripts/models/play/` turns those same hero parts into the hulls ships wear in play. Run
+  `npx tsx scripts/models/play/build.ts` (a few seconds, no Blender) after any change to a hero hull or module: it sees every part
+  from straight above, drops the detail too small for play (`surface.ts`), and writes
+  `src/rendering/scene/play-hulls.bin`, which `playHulls.ts` reads and `shipBake.ts` puts together. Coats are in
+  `playCoats.ts`. The script refuses a file over 400 KB. Judge it at play size beside the hangar's ship
+  ([crew hulls](../georoids-art/style-guide.md#crew-hulls)), never enlarged.
 - Panels, seams, doors, chips and soot are the shader's work (`heroLight.ts`), so
   they cost no triangles. A piece takes panels with `plated=True`, which stores
   where each corner lies on its plate, and `worn=` (0 to 1) says how far its paint
@@ -96,10 +127,11 @@ older than its requirements file.
 - The output feeds the renderer's own mesh format, so the WebGL2 renderer and
   the Canvas 2D twin draw the same facets and drawn bounds still match hit
   sizes.
-- Vertex budget: every mesh instance pays the atlas's largest vertex count, so
-  keep play hulls at or under about 1,100 vertices, or bucket meshes by vertex
-  count with one draw per bucket. Menu-stage models may be denser in their own
-  draw.
+- Vertex budget: one draw covers a run of meshes of about the same size and
+  every mesh in it pays the longest one's vertex count
+  (`GlSceneRenderer.drawMeshes`), so keep play meshes close in size to their
+  neighbours. Hulls draw apart (`heroHulls.ts`), and menu-stage models may be
+  denser in their own draw.
 - Export GLB with `export_yup=False`, so Blender's Z stays the canon's height
   axis; node names and `module` extras survive the export.
 - The converter culls facets whose normal points down instead of flipping
@@ -123,19 +155,33 @@ older than its requirements file.
 - The sheet holds data, not color: 32 frames a blast of how open the smoke is to
   the light, how hot, how deep, and which sides are lit more. Both renderers color
   it (`src/rendering/scene/fireballs.ts`), turned and mirrored for each break.
-- The sheet stays under 400 KB. A game does not start until it is on the
-  graphics card or has failed to load, so the first break never waits for it.
+- The sheet stays under 400 KB. No game waits for it: until it lands, metal and
+  rubble go up in a plain burst of burning puffs. A download that fails is logged
+  as an error and tried again until it lands, however slow the line
+  (`src/rendering/scene/pictureDownloads.ts`).
+
+## Baked rock skin
+
+- `scripts/effects/rock_relief.py` carves the two tiles that gold and stone wear:
+  a hammered, torn nugget and broken, chipped rubble, each with detail at three
+  sizes. Rebuild them with
+  `bash scripts/asset-tools/run.sh sound scripts/effects/rock_relief.py` (about 40
+  seconds; the same file every time). It writes
+  `src/rendering/scene/relief/relief.webp` and `relief.json`; commit both.
+- The sheet holds data, not color: each tile's slope both ways, how deep a point
+  lies in a cut, and its tone. Every mineral but ice and crystal wears a tile
+  (`src/rendering/scene/rockRelief.ts`). The WebGL2 renderer lights it per pixel; the
+  Canvas 2D twin lays its light and shade over each face.
+- The sheet stays under 300 KB and is one texture. It loads as the fireballs do;
+  until it lands rocks show plain faces.
 
 ## Sound analysis
 
 For sound the venv is for judging, not for making: the game's sounds are
 rendered by `scripts/sounds/` in TypeScript, from code and a few recorded drum
-hits ([recorded drums](sounds.md#recorded-drums)). The judging harness
-(`.gauntlet/aaa-2-5d/harness/`, removed when the overhaul lands) logs when each
-sound starts from the page itself (`<clip>.cues.json` beside each clip), and
-its `onsets.mjs` cross-checks a clip with librosa onsets. Use scipy and
-soundfile for band energy, attack and decay, and true peak beside a
-spectrogram.
+hits ([recorded drums](sounds.md#recorded-drums)). Use librosa for onsets in a
+recorded clip, and scipy and soundfile for band energy, attack and decay, and
+true peak beside a spectrogram.
 
 ## Considered and rejected
 

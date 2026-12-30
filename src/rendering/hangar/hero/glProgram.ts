@@ -106,3 +106,18 @@ export function made<T>(value: T | null): T {
   }
   return value;
 }
+
+/** How long `byTurns` keeps the page before it gives way, in milliseconds. */
+const TURN_MS = 8;
+
+/** Does `each` for all of `items`, giving way a frame whenever that has held the page a while. */
+export function* byTurns<T>(items: Iterable<T>, each: (item: T) => void): Generator<false, void> {
+  let since = performance.now();
+  for (const item of items) {
+    each(item);
+    if (performance.now() - since > TURN_MS) {
+      yield false;
+      since = performance.now();
+    }
+  }
+}

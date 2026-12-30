@@ -105,6 +105,22 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   Epochs are only for teleports and refused poses. A blow the browser missed
   reaches its hull as a kick, on a contour rail too: the hull is thrown off the
   rail where its pilot sees it and flies on, never put back.
+- Keep the wave of a contour ride one change of velocity on one tick, worked out by
+  both sides from the same poses (`waveShove` in `shared/rideWave.ts`): the server
+  for each accepted pose (`RideWaves.follow`), the rider's page for each pose it
+  sent (`RockMotion.repeatPose`), after that pose's own contact. It visits only the
+  rocks the spatial index files near the next stretch of the ride, on one pose a
+  second per rider. A new exemption belongs in `waveSpares`, which both ask
+  (`tests/server/a-ride-parts-the-belt.test.ts`).
+- Keep the red line's look ahead (`rockInTheWay` in
+  `src/network/prediction/beltAhead.ts`) on the belt's own laws: rocks drift, take
+  the beats to come and knock each other about (`resolveContact`) before they meet
+  the rider. A shoved rock often runs into another and comes back; without that
+  step about a quarter of the warnings come too late to act on. It asks only the rocks
+  that pass near the line, and works from contact to contact, not frame by frame.
+  It flies the ride with the engine the hull has, so a held brake is forecast at the
+  crawl (`rideEngine`), as the wave's reach is; only a ride not yet begun is judged
+  with the brake let go.
 - Keep bolts on the clock of the world they fly through (`BoltMotion`). A
   pilot's own bolts fly on the prediction clock, among the rocks predicted for
   that tick; a crewmate's fly at the newest tick heard from the server, not held

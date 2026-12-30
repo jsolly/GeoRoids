@@ -1,5 +1,7 @@
 import { logger } from '../../utils/Logger';
-import { drawStrikeLines, paintWords } from './hudStrike';
+import { drawWordRing, HullRings } from './contourRings';
+import { drawPulseRing } from './edgeMarkers';
+import { drawStrikeLines, paintOre, paintWords, STRIKE_LINES } from './hudStrike';
 import {
   backIcon,
   chevron,
@@ -10,6 +12,7 @@ import {
   drawValue,
   type Glass,
   HUD_INK,
+  paintKeyGround,
   paintPanel,
   ringGauge,
   SOLID,
@@ -66,21 +69,42 @@ function warmRareMarks(ctx: CanvasRenderingContext2D, metal: CanvasGradient): vo
 }
 
 /**
- * The loud calls, whole and part faded, their lines on whole pixels and off them; what a hit bites
+ * The loud calls, whole, snapped and part faded, their lines on whole pixels and off them; what a hit bites
  * out of a bar; and the map's field of rocks, one path of dots too wide and too many for the
  * browser to fill the way it fills an icon.
  */
 function warmAlarms(ctx: CanvasRenderingContext2D): void {
-  const words = [{ text: 'HULL CRITICAL', ink: '#FFFFFF' }];
   for (const alpha of [1, 0.5]) {
     for (const off of [0, 0.13, 0.3, 0.45]) {
       ctx.save();
       ctx.globalAlpha = alpha;
-      drawStrikeLines(ctx, 180 + off, 60 + off, 150 + off, 46, 2.5);
+      for (const lines of Object.values(STRIKE_LINES)) {
+        drawStrikeLines(ctx, 180 + off, 60 + off, 150 + off, 46, 2.5, lines);
+      }
       ctx.restore();
     }
-    const line = { words, x: 180, y: 60, wide: 400, fit: 0.8, size: 52 };
-    paintWords(ctx, 'hull', line, null, 300, 1 - alpha);
+    for (const [text, size] of [
+      ['HULL CRITICAL', 52],
+      ['SHIP LOST', 64],
+    ] as const) {
+      const words = [{ text, ink: '#FFFFFF' }];
+      const line = { words, x: 180, y: 60, wide: 400, fit: 0.8, size };
+      paintWords(ctx, line, 300, 1 - alpha);
+      paintWords(ctx, line, 300, 1 - alpha, 1);
+    }
+    paintOre(ctx, 1234567890, { x: 180, y: 110, size: 34 }, 500, 1 - alpha);
+    drawPulseRing(ctx, 180, 160, 14, HUD_INK.teammate, { light: alpha, out: 0.5, swell: 0 });
+  }
+  // The rings of contour line: whole and gold, broken and red, and round a hull with pieces gone.
+  drawWordRing(ctx, { x: 120, y: 240, rx: 90, ry: 30 }, 0, 'gold', 2.4);
+  drawWordRing(ctx, { x: 120, y: 240, rx: 90, ry: 30 }, 0.5, 'alarm', 2.4);
+  const rings = new HullRings();
+  for (const [share, at] of [
+    [0.3, 0],
+    [0.12, 200],
+    [0.12, 500],
+  ] as const) {
+    rings.draw(ctx, 200, 240, 22, share, false, true, at);
   }
   const bite = { share: 0.24, phase: 0.5 };
   segmentedBar(ctx, 28, 140, 180, 12, 0.6, HUD_INK.health, { segments: 10, bite });
@@ -125,12 +149,14 @@ export function warmHud(ctx: CanvasRenderingContext2D): void {
       },
     ],
   };
+  let face: ReturnType<typeof paintPanel> = [];
   for (const glass of [passing, SOLID]) {
-    paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900, glass });
+    face = paintPanel(ctx, slab, { rim: HUD_INK.health, sweep: 0.5, now: 900, glass });
     drawRadarHousing(ctx, 90, 210, 70, HUD_INK.health, glass);
   }
-  drawBehind(ctx, passing);
-  writeOn(passing, () => {
+  drawBehind(ctx, passing, 1);
+  paintKeyGround(ctx, slab, passing);
+  writeOn(ctx, passing, face, () => {
     backIcon(ctx, 24, 40, 8);
     drawLabel(ctx, 'Hull', 34, 40, 11);
     drawValue(ctx, '100', 180, 40, 18);

@@ -27,8 +27,13 @@ export const TITLE_BARS = 32;
 export const LAUNCH_SWELL_SECONDS = 1.2;
 /** Seconds the pad holds the ship after the ignition while its engines swell, before it tears away. */
 export const LAUNCH_HOLD_SECONDS = 0.45;
-/** The breath held before it lands: the spool and the riser cut out, so the ignition hits silence. */
-export const LAUNCH_HUSH_SECONDS = 0.14;
+/**
+ * The dark before it lands: the spool and the riser cut out this long before the ignition, and only the
+ * coals catching in the bells are heard until it hits.
+ */
+export const LAUNCH_HUSH_SECONDS = 0.38;
+/** Seconds after the ignition that the ship is in the clouds: from the first bank to the landing. */
+export const LAUNCH_CLOUD_SECONDS = [1.1, 3] as const;
 
 /** Seconds after a ship is picked that its pad swings in and stops: the stage's bump, the sound's thump. */
 export const PAD_STOP_SECONDS = 0.48;
@@ -100,7 +105,7 @@ export const SFX_ASSETS = {
   'furnace-swallow': { kind: 'oneShot', variants: 2 },
   'furnace-reward': { kind: 'oneShot', variants: 1 },
   'reward-glitter': { kind: 'oneShot', variants: 2 },
-  'loot-pickup': { kind: 'oneShot', variants: 1 },
+  'loot-pickup': { kind: 'oneShot', variants: 6 },
   'tap-eject': { kind: 'oneShot', variants: 1 },
   'loot-break': { kind: 'oneShot', variants: 4 },
   'satellite-collect': { kind: 'oneShot', variants: 1 },
@@ -113,7 +118,10 @@ export const SFX_ASSETS = {
   'contour-blocked': { kind: 'oneShot', variants: 1 },
   'pass-by': { kind: 'oneShot', variants: 6 },
   'bank-whoosh': { kind: 'oneShot', variants: 4 },
-  'thrust-burst': { kind: 'oneShot', variants: 3 },
+  'thrust-scout': { kind: 'oneShot', variants: 3 },
+  'thrust-hauler': { kind: 'oneShot', variants: 3 },
+  'thrust-cut-scout': { kind: 'oneShot', variants: 2 },
+  'thrust-cut-hauler': { kind: 'oneShot', variants: 2 },
   boost: { kind: 'oneShot', variants: 2 },
   scan: { kind: 'oneShot', variants: 1 },
   'count-tick': { kind: 'oneShot', variants: 2 },
@@ -139,11 +147,16 @@ export const SFX_ASSETS = {
   'furnace-roar': { kind: 'loop', seconds: 2 },
   'flight-air': { kind: 'loop', seconds: 2 },
   'contour-hum': { kind: 'loop', seconds: 2 },
-  // The hangar refit: explode, unlatch, reassemble, a module swapped in, and the bay's room tone.
+  // The hangar refit: explode, unlatch, reassemble, a module swapped in, a ship's weight on the
+  // deck, what an inventory item is made of, and the bay's room tone.
   'hangar-whoosh': { kind: 'oneShot', variants: 2 },
   'hangar-unlatch': { kind: 'oneShot', variants: 3 },
   'hangar-seat': { kind: 'oneShot', variants: 2 },
   'hangar-swap': { kind: 'oneShot', variants: 1 },
+  'hangar-mass': { kind: 'oneShot', variants: 2 },
+  'item-foil': { kind: 'oneShot', variants: 3 },
+  'item-metal': { kind: 'oneShot', variants: 3 },
+  'item-ore': { kind: 'oneShot', variants: 3 },
   'hangar-hum': { kind: 'loop', seconds: 4 },
 } as const satisfies Record<string, AssetSpec>;
 

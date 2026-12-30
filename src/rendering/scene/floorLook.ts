@@ -37,6 +37,7 @@ import { splineSlopes, splineWeights } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { PALETTE } from '../../constants';
 import type { TerrainHeights } from '../../physics/terrain/terrainSession';
+import { GRAIN_SIZE } from './floorGrain';
 import type { FloorShade } from './sceneFrame';
 import { glslFloat, glslVec3, hexToRgb, KEY_LIGHT, type Rgb, SHADOW_DIRECTION } from './shading';
 
@@ -320,6 +321,12 @@ export const FLOOR_LIGHT = {
     stain: 0.88,
   },
   /**
+   * Warm light burns along the lit lips, no farther than `lip` world units down from one. Below, what
+   * it leaves is `dusk`, `cooled` of the way there and `dimmed` darker, so gold over blue ground
+   * never mixes to olive or brown. Danger's red is spared.
+   */
+  warm: { lip: 11, dusk: [0.42, 0.34, 1] as Rgb, cooled: 0.94, dimmed: 0.4 },
+  /**
    * The shadow of a building (`SceneFrame.cast`, GL only), away from the key light: how dark it is,
    * how far it falls where the ground is level with its foot, and how much further it falls on every
    * terrace below that, in world units, so its edge breaks at each step down.
@@ -396,14 +403,83 @@ export const FLOOR_LIGHT = {
     intensity: 1.15,
     shade: { perRadius: 2.4, past: 10, depth: 0.44 },
     iceDepth: 0.86,
+    /** What a glowing mineral pools on the ground besides, per unit of its halo and its core. */
+    poolPerHalo: 2,
+    poolPerCore: 1,
   },
-  hearth: { reach: 300, reachPerRadius: 2, intensity: 1.5 },
+  hearth: { reach: 300, reachPerRadius: 2, intensity: 1.5, pool: 1.8 },
   /**
    * The light a hull leaves behind it, low enough to rake the slopes it passed: reach, and
    * intensity at `floorPace` 1.
    */
   wake: { reach: 185, intensity: 1.5 },
 } as const;
+
+/**
+ * A crowded view keeps its eye on the crew: as the lights in it rise from `from` to `full`, contour
+ * ink farther than `near` CSS pixels from every ship gives up as much as `most` of its light, all
+ * of that by `far`. A ridden or offered rail never does.
+ */
+export const FAR_CALM = {
+  from: 5,
+  full: 13,
+  near: 100,
+  far: 290,
+  most: 0.55,
+  /** How much of its pool on the ground a rock's light gives up in a full crowd, wherever it is. */
+  pools: 0.4,
+  /** The most ships it is measured from, and how fast (a second) the calm follows the crowd. */
+  ships: 8,
+  follow: 3,
+} as const;
+
+/** 0..1: how crowded a view with `lights` lights on its floor is. */
+export function crowdOf(lights: number): number {
+  return smoothstep(FAR_CALM.from, FAR_CALM.full, lights);
+}
+
+/** The ships of a view, from which its far lines are calmed, and how much (0..1) of that applies. */
+export interface FarCalm {
+  crowd: number;
+  /** CSS pixels to a world unit. */
+  zoom: number;
+  /** x, y of each ship. */
+  readonly ships: Float32Array;
+  count: number;
+}
+
+/** The share of its light the ink at a point keeps in a crowd. `FAR_CALM_GLSL` is the same expression. */
+export function farCalmAt(
+  { crowd, zoom, ships, count }: Readonly<FarCalm>,
+  x: number,
+  y: number
+): number {
+  if (crowd <= 0 || count === 0) {
+    return 1;
+  }
+  let nearest = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < count; i++) {
+    const dx = x - (ships[i * 2] as number);
+    const dy = y - (ships[i * 2 + 1] as number);
+    nearest = Math.min(nearest, dx * dx + dy * dy);
+  }
+  return (
+    1 - FAR_CALM.most * crowd * smoothstep(FAR_CALM.near, FAR_CALM.far, Math.sqrt(nearest) * zoom)
+  );
+}
+
+export const FAR_CALM_GLSL = `
+uniform vec2 u_ships[${FAR_CALM.ships}];
+uniform vec3 u_crowd; // how crowded the view is, how many ships there are, and the view's zoom
+float farCalm(vec2 world) {
+  if (u_crowd.x <= 0.0 || u_crowd.y < 0.5) { return 1.0; }
+  float nearest = 1e12;
+  for (int i = 0; i < int(u_crowd.y + 0.5); i++) {
+    vec2 off = world - u_ships[i];
+    nearest = min(nearest, dot(off, off));
+  }
+  return 1.0 - ${glslFloat(FAR_CALM.most)} * u_crowd.x * smoothstep(${glslFloat(FAR_CALM.near)}, ${glslFloat(FAR_CALM.far)}, sqrt(nearest) * u_crowd.z);
+}`;
 
 /** And of a partner's: their color, leaning to the ground's blue, so no line beside them turns pink. */
 const CREW_CAST: Readonly<Rgb> = [0.62, 0.72, 1];
@@ -447,7 +523,7 @@ export function localFloorColor(color: Readonly<Rgb>): Rgb {
   return localFloor;
 }
 
-/** x, y, reach, intensity | r, g, b, shade radius (0: none) | shade depth, and three unused. */
+/** x, y, reach, intensity | r, g, b, shade radius (0: none) | shade depth, pool on the ground, and two unused. */
 export const FLOOR_LIGHT_ROW = 12;
 
 /** The shade of a body of `radius` whose source is described by `look`, `depth` dark. */
@@ -671,6 +747,7 @@ vec3 groundLight(highp uint near, vec2 world, vec3 n, Terrace at, vec3 ground, o
   from = vec2(0.0);
   vec2 glow = vec2(0.0); // all of it, and what level tops throw back
   float weight = 0.0;
+  float lipless = 1.0 - at.cut * exp(-at.toDown / ${glslFloat(FLOOR_LIGHT.warm.lip)});
   for (; near != 0u; near &= near - 1u) {
     int i = nextLight(near);
     vec4 a = u_lights[i * 3];
@@ -679,13 +756,15 @@ vec3 groundLight(highp uint near, vec2 world, vec3 n, Terrace at, vec3 ground, o
     float d2 = dot(d, d);
     float t = max(0.0, 1.0 - d2 / (a.z * a.z));
     if (t <= 0.0) { continue; }
+    float warm = lipless * smoothstep(0.1, 0.5, b.r - b.b) * smoothstep(0.25, 0.45, b.g / max(b.r, 1e-3));
     float lift = a.z * ${glslFloat(FLOOR_LIGHT.height)} + b.w * ${glslFloat(FLOOR_LIGHT.terrace.mast)};
     vec2 low = -d / sqrt(d2 + lift * lift);
-    vec2 f = t * t * t * t * a.w * terraceCatch(at, n, low);
+    vec2 f = t * t * t * t * a.w * u_lights[i * 3 + 2].y * terraceCatch(at, n, low)
+      * (1.0 - ${glslFloat(FLOOR_LIGHT.warm.dimmed)} * warm);
     from += low * f.x * f.x;
     glow += f * ${glslFloat(FLOOR_LIGHT.groundGlow)};
     weight += f.x * f.x;
-    tint += b.rgb * f.x * f.x;
+    tint += mix(b.rgb, ${glslVec3(FLOOR_LIGHT.warm.dusk)}, warm * ${glslFloat(FLOOR_LIGHT.warm.cooled)}) * f.x * f.x;
     if (b.w > 0.0) {
       float s = max(0.0, 1.0 - d2 / (b.w * b.w));
       shade = max(shade, u_lights[i * 3 + 2].x * s * s);
@@ -925,10 +1004,9 @@ export const CONTOUR_LOCK_LOOK = {
   breakSeconds: 0.5,
   /**
    * The lock's hit under the hull: sparks thrown both ways along the rail at this speed (world
-   * units per second) on engage, and on release a slingshot: as many, thrown on ahead at
-   * `slingSpeed`.
+   * units per second), and at `breakSpeed` of it where the rail breaks.
    */
-  burst: { sparks: 36, sparkSpeed: 640, breakSpeed: 0.5, slingSpeed: 960 },
+  burst: { sparks: 36, sparkSpeed: 640, breakSpeed: 0.5 },
   /**
    * Riding a bend grinds sparks and dust off the terrace lip on its outer side: the rail's
    * turn radius (world units) at which they start and at which they pour, how many a second
@@ -1519,15 +1597,16 @@ export interface ShadedRelief {
 }
 
 /** The twin shades this many samples per bake cell along each axis. */
-const TWIN_SUBDIVISION = 4;
+const TWIN_SUBDIVISION = 8;
 const shadedImages = new WeakMap<FloorRelief, ShadedRelief>();
 const bakeSample: ReliefSample = { height: 0, slopeX: 0, slopeY: 0, cavity: 0 };
 const bakeColor: Rgb = [0, 0, 0];
 
 /**
- * The relief shaded once per patch with `shadeRelief`, on a lattice
- * `TWIN_SUBDIVISION` times as fine as the bake, for the Canvas 2D twin, which stretches
- * them as one picture where the GL composite shades per pixel.
+ * The relief shaded once per patch with `shadeRelief`, on a lattice `TWIN_SUBDIVISION` times as fine
+ * as the bake, for the Canvas 2D twin, which stretches them as one picture where the GL composite
+ * shades per pixel. A ledge must lie under its line, so every sample beside one is shaded; on the
+ * open terraces between, every other sample is, and the rest lie between their neighbours.
  */
 export function shadedReliefFor(relief: FloorRelief): ShadedRelief {
   const cached = shadedImages.get(relief);
@@ -1537,16 +1616,45 @@ export function shadedReliefFor(relief: FloorRelief): ShadedRelief {
   const dim = (relief.dim - 1) * TWIN_SUBDIVISION + 1;
   const cell = relief.cell / TWIN_SUBDIVISION;
   const colors = new Uint8Array(dim * dim * 3);
-  for (let j = 0; j < dim; j++) {
+  /** The terrace each shaded sample lies on. */
+  const terraces = new Int32Array(dim * dim);
+  const shade = (i: number, j: number) => {
+    const x = relief.originX + i * cell;
     const y = relief.originY + j * cell;
-    for (let i = 0; i < dim; i++) {
-      const x = relief.originX + i * cell;
-      reliefAt(relief, x, y, bakeSample);
-      shadeRelief(bakeSample, x, y, cell, 1, bakeColor);
-      const k = (j * dim + i) * 3;
-      colors[k] = Math.round(Math.min(1, bakeColor[0]) * 255);
-      colors[k + 1] = Math.round(Math.min(1, bakeColor[1]) * 255);
-      colors[k + 2] = Math.round(Math.min(1, bakeColor[2]) * 255);
+    reliefAt(relief, x, y, bakeSample);
+    shadeRelief(bakeSample, x, y, cell, 1, bakeColor);
+    const at = j * dim + i;
+    terraces[at] = Math.floor(bakeSample.height / TERRAIN.CONTOUR_INTERVAL);
+    for (const c of [0, 1, 2] as const) {
+      colors[at * 3 + c] = Math.round(Math.min(1, bakeColor[c]) * 255);
+    }
+  };
+  for (let j = 0; j < dim; j += 2) {
+    for (let i = 0; i < dim; i += 2) {
+      shade(i, j);
+    }
+  }
+  for (let j = 0; j < dim; j++) {
+    const down = j % 2;
+    for (let i = 1 - down; i < dim; i += 2 - down) {
+      // The shaded samples round it: two along one axis, or four at the corners.
+      const across = i % 2;
+      const [a, b] = [(j - down) * dim + i - across, (j - down) * dim + i + across];
+      const [c, d] = [(j + down) * dim + i - across, (j + down) * dim + i + across];
+      const terrace = terraces[a];
+      if (terraces[b] !== terrace || terraces[c] !== terrace || terraces[d] !== terrace) {
+        shade(i, j);
+        continue;
+      }
+      const at = (j * dim + i) * 3;
+      for (let n = 0; n < 3; n++) {
+        colors[at + n] =
+          ((colors[a * 3 + n] as number) +
+            (colors[b * 3 + n] as number) +
+            (colors[c * 3 + n] as number) +
+            (colors[d * 3 + n] as number)) >>
+          2;
+      }
     }
   }
   const shaded: ShadedRelief = {
@@ -1671,6 +1779,17 @@ vec4 terraceAt(vec4 relief, float footprint, float css) {
 }`;
 
 /**
+ * The two patterns whose light slides over the open ground, added: about 1 on average. They are so
+ * broad that the composite reads them at the corners of its tiles, like the haze.
+ */
+export const SHEEN_CLOUDS_GLSL = `
+uniform sampler2D u_grain;
+float sheenClouds(vec2 world, vec2 drift) {
+  return textureLod(u_grain, world / ${glslFloat(RELIEF.sheenTile)} + vec2(drift.x, 0.0), 5.0).r
+    + textureLod(u_grain, world.yx / ${glslFloat(RELIEF.sheenCrossTile)} - vec2(0.0, drift.y), 5.0).r;
+}`;
+
+/**
  * The GL composite's `shadeRelief`: the twin's expression with the rock worked in. `u_grain`
  * is `floorGrainTile`; the grain tilts the normal `n` it returns, so the key and the floor
  * lights rake across it alike. Expects `RELIEF_GLSL` before inclusion.
@@ -1687,7 +1806,8 @@ float bedNoise(float p) {
 // The tile turned by an odd angle: its height, then its slopes turned back to world axes.
 vec3 grainAt(vec2 world, mat2 turn, float footprint, float size) {
   vec2 st = turn * world / size;
-  vec4 texel = textureGrad(u_grain, st, turn[0] * footprint / size, turn[1] * footprint / size);
+  // A pixel is as wide as it is tall and its turn keeps lengths, so one level says all a gradient would.
+  vec4 texel = textureLod(u_grain, st, log2(footprint * ${glslFloat(GRAIN_SIZE)} / size));
   return vec3(texel.r, (texel.gb * 2.0 - 1.0) * turn);
 }
 // The fine contours' ink: 'pixel' is the world size of a device pixel, 'css' of a CSS pixel.
@@ -1747,12 +1867,10 @@ float litStrata(vec4 relief, vec2 world, float footprint) {
   float seam = 1.0 - smoothstep(0.0, ${glslFloat(LIT_STRATA.edge)}, place);
   return wall * strength * (edge * ${glslFloat(LIT_STRATA.ledge)} - seam * ${glslFloat(LIT_STRATA.seam)});
 }
-// How bright the drifting sheen makes the ground: 1 on a slope.
-float floorSheen(vec4 relief, vec2 world, vec2 drift) {
+// How bright the drifting sheen makes the ground: 1 on a slope. 'clouds' is sheenClouds.
+float floorSheen(vec4 relief, float clouds) {
   float open = 1.0 - smoothstep(${glslFloat(RELIEF.sheenFrom)}, ${glslFloat(RELIEF.sheenTo)}, length(relief.yz));
-  float a = textureLod(u_grain, world / ${glslFloat(RELIEF.sheenTile)} + vec2(drift.x, 0.0), 5.0).r;
-  float b = textureLod(u_grain, world.yx / ${glslFloat(RELIEF.sheenCrossTile)} - vec2(0.0, drift.y), 5.0).r;
-  return max(0.6, 1.0 + open * (a + b - 1.0) * ${glslFloat(RELIEF.sheenGain)});
+  return max(0.6, 1.0 + open * (clouds - 1.0) * ${glslFloat(RELIEF.sheenGain)});
 }
 // n: the relief's normal in, the rock's normal out, for the floor lights to rake across; clouds: hazeNoise.
 vec3 shadeRelief(vec4 relief, vec2 world, vec2 clouds, float footprint, float css, inout vec3 n) {

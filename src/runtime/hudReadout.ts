@@ -1,6 +1,7 @@
 import type { Position } from '../../shared-types';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { collisionCourse } from '../rendering/collisionCourse';
+import { blowForecast } from '../rendering/blowForecast';
+import { ownLossWords } from '../rendering/hud/hud';
 import { compassPoint, readCrewReadout } from '../rendering/hud/hudModel';
 import { formatRange } from '../rendering/hud/hudStyle';
 import { radarShown } from '../rendering/hud/minimap';
@@ -10,7 +11,7 @@ import { localHit } from '../rendering/localHit';
 export interface HudReadoutView {
   /** The blow the HUD is calling, where from and what it would take: `Collision course from the south-west, 250 ore at risk`. */
   readonly incoming: string | null;
-  /** What the last blow took, for as long as its figure stays up: `Lost 250 ore`. */
+  /** What the last blow took, for as long as its figure stays up: `Lost 250 ore`; or the call after a lost ship. */
   readonly loss: string | null;
   /** The world event being counted down, such as `Meteor shower ends in 29s`. */
   readonly hazard: string | null;
@@ -29,7 +30,7 @@ const NO_READOUT: HudReadoutView = Object.freeze({
 });
 
 function readIncoming(ship: Position): string | null {
-  const threat = collisionCourse.imminent();
+  const threat = blowForecast.next();
   if (threat === undefined) {
     return null;
   }
@@ -75,15 +76,16 @@ export function readHudReadout(): HudReadoutView {
   if (!pilot) {
     return NO_READOUT;
   }
+  const now = performance.now();
   const { hazard, crewmates } = readCrewReadout(
     pilot,
     manager.getNonLocalPlayers(),
     Date.now() + pilot.ship.furnaceClockOffsetMs,
-    performance.now()
+    now
   );
   return Object.freeze({
     incoming: readIncoming(pilot.ship.position),
-    loss: readLoss(performance.now()),
+    loss: ownLossWords(now) ?? readLoss(now),
     hazard,
     radar: readRadar(),
     crewmates: Object.freeze(crewmates),

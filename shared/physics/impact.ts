@@ -24,6 +24,14 @@ export const IMPACT = {
     AsteroidMaterial,
     number
   >,
+  /** What a rail rider's hull feels of a blow it shoulders aside, as a share of `hullImpactDamage`. */
+  SHOULDER_HARM: 0.5,
+  /**
+   * A rock knocked aside from a rail is turned, not crushed, and the nearer its mass comes to the
+   * hull's the more of the blow it rides out: it shatters at `ROCK_BREAK` times this times its share
+   * of the hull's mass, and never sooner than at `ROCK_BREAK`.
+   */
+  SHOULDER_GIVE: 12,
   /**
    * Towed cargo smashes, with what it hits, when the blow carries this much
    * impulse (mass·px per tick, the masses of `body.ts`): a rock flung on its

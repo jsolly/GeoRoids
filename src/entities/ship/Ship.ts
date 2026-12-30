@@ -1,19 +1,18 @@
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
-import { CONTOUR_BRIDGE, contourDraftMultiplier } from '../../../shared/contourBridge';
+import { CONTOUR_BRIDGE } from '../../../shared/contourBridge';
 import {
-  acceleratedContourVelocity,
   CONTOUR_LOCK,
   canReachContour,
-  contourLockSpeed,
   contourLockVelocity,
   contourRailVelocity,
 } from '../../../shared/contourLock';
 import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
 import { furnaceTravelPose } from '../../../shared/furnaceTravel';
-import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
+import { type LoadoutSlot, type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
 import { loadoutCruise, loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
+import { rideEngine, rideStep } from '../../../shared/rideWave';
 import {
   type AbilityHost,
   type AbilityWorld,
@@ -30,7 +29,6 @@ import {
   DEFAULT_SHIP_KIT_ID,
   hullRadiusForKit,
 } from '../../../shared/shipKits';
-import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
   AsteroidBoost,
   ContourLockState,
@@ -47,7 +45,7 @@ import type {
   Velocity,
 } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
-import { playShipDestroyed } from '../../audio/worldSounds';
+import { playContourRelease, playShipDestroyed } from '../../audio/worldSounds';
 import { PALETTE } from '../../constants';
 import { playLocalHaptic } from '../../fx/haptics';
 import { worldFurnaces } from '../../network/worldExploration';
@@ -56,16 +54,14 @@ import { logger } from '../../utils/Logger';
 import { addPositionAndVelocity } from '../../utils/mathUtils';
 import type { Laser } from '../laser/Laser';
 import { createLaser } from '../laser/laserUtils';
-import { advanceCruiseVelocity } from './cruiseMotion';
+import { type FreeHull, flightLimit, stepFreeFlight } from './freeFlight';
 import { getHarpoonField, syncHarpoonFieldFromPlay } from './harpoonField';
 import type { RideEnd, ShipCombatNetwork } from './shipCombatNetwork';
-import { applyShipSpawnProtection, applyThrustOrFriction, tickShipImpactFlash } from './shipUtils';
+import { applyShipSpawnProtection, tickShipImpactFlash } from './shipUtils';
 
 /** How far off (world units) the nearest line is still shown to a pilot who cannot catch one. */
 const CONTOUR_NEAR = CONTOUR_LOCK.captureRadius * 3;
 
-/** A ride this short is over before the Lock pad, redrawn ten times a second, has shown it. */
-const RIDE_START_FRAMES = 6;
 /**
  * The nose of a riding hull points to where the ride will have carried it `ahead` frames on, turning
  * the short way by `turn` of what is left each frame. A fresh catch aims at one point `join` frames
@@ -73,6 +69,9 @@ const RIDE_START_FRAMES = 6;
  * way it is about to go, and not first along the line it happens to touch.
  */
 const RIDE_HEADING = { ahead: 7, join: 30, turn: 0.24 } as const;
+
+/** How long a look ahead lets the turn under way carry on. */
+const TURN_ON_FRAMES = 10;
 
 const wrapAngle = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -90,7 +89,7 @@ class Ship {
   /** The speed a blow left the hull with, fading: above cruise, the hull flies its throw. */
   throwSpeed = 0;
   /** How fast a blow lets the hull fly past the terrain's own limit, fading with the throw. */
-  private overspeed = 0;
+  overspeed = 0;
   /** The fastest its last step could have flown. */
   private stepLimit = 0;
   r: number = hullRadiusForKit(DEFAULT_SHIP_KIT_ID);
@@ -138,6 +137,13 @@ class Ship {
     this.hullAssemblyStartedAt = performance.now();
   }
 
+  /** What the pilot has just fitted, and when they first saw it in flight: light runs over it once. */
+  shownRefit: { readonly slots: readonly LoadoutSlot[]; readonly at: number } | null = null;
+
+  showRefit(slots: readonly LoadoutSlot[]): void {
+    this.shownRefit = slots.length > 0 ? { slots, at: performance.now() } : null;
+  }
+
   blinkCount: number = 0;
   spawnProtectionTimer: number = 0;
   canShoot: boolean = true;
@@ -168,7 +174,11 @@ class Ship {
       this.contourLockBroke = !this.lettingGo;
     }
     if (this.isLocalPlayer && wasLocked !== (state !== null)) {
-      playCue(state ? 'contour-lock' : this.contourLockBroke ? 'contour-break' : 'contour-release');
+      if (state === null && !this.contourLockBroke) {
+        playContourRelease(this.contourRideFrames);
+      } else {
+        playCue(state ? 'contour-lock' : 'contour-break');
+      }
     }
   }
   /**
@@ -360,9 +370,10 @@ class Ship {
 
   /**
    * What keeps this ship off a contour: it is destroyed, something else moves or holds it (a pipe
-   * ride, a rescue, an unloading stop, a knock that outlasts a held press), no contour is in reach or about to be, or a rock
-   * would end the ride as it starts. Null when a press would catch one and hold it. Play holding the
-   * ship still is no reason: a parked pilot's Contour Lock lets the ship go first
+   * ride, a rescue, an unloading stop, a knock that outlasts a held press), no contour is in reach or
+   * about to be, or a rock or a crewmate would end every ride in reach within a second
+   * (`CONTOUR_LOCK.shortestRideFrames`). Null when a press would catch one and hold it. Play holding
+   * the ship still is no reason: a parked pilot's Contour Lock lets the ship go first
    * (`togglePlayerContourLock`).
    */
   contourLockObstacle(): 'destroyed' | 'not-free' | 'out-of-reach' | 'rock' | null {
@@ -384,7 +395,8 @@ class Ship {
       return this.contourAhead() === null ? 'out-of-reach' : null;
     }
     // Where a knock leaves the ship is not known yet, so its rocks are judged once it has faded.
-    return !this.thrown && this.rideRun(capture) <= RIDE_START_FRAMES ? 'rock' : null;
+    const end = this.thrown ? null : this.rideEnd(capture);
+    return end?.blocker && end.frames < CONTOUR_LOCK.shortestRideFrames ? 'rock' : null;
   }
 
   /** Whether a knock still carries this ship faster than its engines fly it: it has no line then. */
@@ -747,8 +759,7 @@ class Ship {
     this.contourDraftFrames = Math.max(0, this.contourDraftFrames - 1);
     this.angle += this.angularVelocity;
     const speed = loadoutCruise(this);
-    const terrainLimit = terrainSpeedLimit(this.position, speed);
-    this.stepLimit = Math.max(terrainLimit, this.overspeed);
+    this.stepLimit = flightLimit(this);
     if (this.throwSpeed > speed) {
       this.releaseContourLock(true);
     }
@@ -762,36 +773,57 @@ class Ship {
       }
       this.releaseContourLock(true);
     }
-    const velocityLimit = this.stepLimit;
-    if (this.thrusting && this.throwSpeed <= speed) {
-      // Contour alignment adds speed while cruise continues to follow the nose.
-      // A blow keeps its motion until the excess speed decays.
-      advanceCruiseVelocity(this, speed);
-    } else {
-      this.velocity = applyThrustOrFriction(
-        this.velocity,
-        this.angle,
-        this.thrusting ? loadoutThrust(this) / GAME.FPS : 0,
-        this.frictionCoefficient,
-        this.thrusting ? Math.min(velocityLimit, this.fastestUnderThrust(speed)) : velocityLimit
-      );
+    stepFreeFlight(this, this.stepLimit, this.frictionCoefficient, pullX, pullY);
+  }
+
+  /**
+   * Where this ship flies over its next `frames` steps if its pilot changes nothing and no blow
+   * lands: the same steps `update` will take, on a copy. A turn under way carries on for
+   * `TURN_ON_FRAMES`, since the nose stops where the pilot points. Each pose is a step's end; the
+   * first is where the ship is now. `contourLock` is the rail a step was flown on, if any.
+   */
+  flightAhead(
+    frames: number
+  ): { position: Position; velocity: Velocity; contourLock: ContourLockState | null }[] {
+    const hull: FreeHull = {
+      position: { ...this.position },
+      velocity: { ...this.velocity },
+      angle: this.angle,
+      thrusting: this.thrusting,
+      throwSpeed: this.throwSpeed,
+      overspeed: this.overspeed,
+      kitId: this.kitId,
+      loadout: this.loadout,
+    };
+    const engine = rideEngine(this, !this.thrusting);
+    const held = this.cargoHover || this.movementLocked;
+    let rail = held || this.throwSpeed > loadoutCruise(this) ? null : this.contourLock;
+    const poses = [
+      { position: hull.position, velocity: { ...hull.velocity }, contourLock: rail && { ...rail } },
+    ];
+    for (let frame = 1; frame <= frames; frame++) {
+      const speed =
+        (frame === 1 ? this.shoulderedTo : null) ?? Math.hypot(hull.velocity.x, hull.velocity.y);
+      const step = rail && rideStep(hull.position, rail, engine, speed);
+      if (held) {
+        hull.velocity = { x: 0, y: 0 };
+      } else if (step) {
+        hull.velocity = step;
+        hull.position = addPositionAndVelocity(hull.position, step);
+      } else {
+        rail = null;
+        hull.angle += frame <= TURN_ON_FRAMES ? this.angularVelocity : 0;
+        stepFreeFlight(
+          hull,
+          flightLimit(hull),
+          this.frictionCoefficient,
+          this.towPull.x,
+          this.towPull.y
+        );
+      }
+      poses.push({ position: hull.position, velocity: { ...hull.velocity }, contourLock: rail });
     }
-    if (!this.thrusting && this.throwSpeed <= speed) {
-      const current = Math.hypot(this.velocity.x, this.velocity.y);
-      const next = Math.max(0, current - loadoutThrust(this) / GAME.FPS);
-      this.velocity =
-        current > 0
-          ? { x: (this.velocity.x * next) / current, y: (this.velocity.y * next) / current }
-          : { x: 0, y: 0 };
-    }
-    // The cable's pull lands after cruise, which renormalizes speed along the
-    // nose and would otherwise discard which way the load pulls.
-    this.velocity.x += pullX;
-    this.velocity.y += pullY;
-    this.capVelocity(velocityLimit);
-    this.throwSpeed *= PLAYER_MOTION.knockbackRetention;
-    this.overspeed *= PLAYER_MOTION.knockbackRetention;
-    this.position = addPositionAndVelocity(this.position, this.velocity);
+    return poses;
   }
 
   /**
@@ -825,25 +857,14 @@ class Ship {
   }
 
   /**
-   * The fastest a thrown hull's engines leave it: the top speed they reach on
-   * this heading, or the speed the blow left it with while that is faster. A
-   * hull leaning on a rock takes a blow from it every step, and engines that
-   * pushed on past their own top speed after each would drive the rock with
-   * them, ever faster.
-   */
-  private fastestUnderThrust(cruise: number): number {
-    const target = terrainCruiseVelocity(this.position, this.angle, cruise);
-    return Math.max(Math.hypot(target.x, target.y), Math.hypot(this.velocity.x, this.velocity.y));
-  }
-
-  /**
    * This tick's flight along `rail`. A rail keeps the hull on its contour, so
-   * a cable only slows it along the rail. The rail's guidance turns a slow hull
+   * a cable only slows it along the rail, and so does a held brake. The rail's guidance turns a slow hull
    * in more sharply than a fast one, so once the cable has decided how fast
    * the hull goes, the rail decides where, as the server checks it.
    */
   private railVelocity(rail: ContourLockState, pullX: number, pullY: number): Velocity | null {
-    const target = this.railStep(rail, this, this.shoulderedTo ?? undefined);
+    const speed = this.shoulderedTo ?? Math.hypot(this.velocity.x, this.velocity.y);
+    const target = rideStep(this.position, rail, rideEngine(this, !this.thrusting), speed);
     this.shoulderedTo = null;
     if (!target) {
       return null;
@@ -857,8 +878,10 @@ class Ship {
   private turnAlongRail(rail: ContourLockState): void {
     const pose = { position: this.position, velocity: this.velocity };
     const frames = Math.max(RIDE_HEADING.ahead, RIDE_HEADING.join - this.contourRideFrames++);
+    const engine = rideEngine(this, false);
     for (let frame = 0; frame < frames; frame++) {
-      const step = this.railStep(rail, pose);
+      const speed = Math.hypot(pose.velocity.x, pose.velocity.y);
+      const step = rideStep(pose.position, rail, engine, speed);
       if (!step) {
         break;
       }
@@ -870,40 +893,6 @@ class Ship {
     if (Math.hypot(dx, dy) > 1) {
       const left = wrapAngle(Math.atan2(-dy, dx) - this.angle);
       this.angle = wrapAngle(this.angle + left * RIDE_HEADING.turn);
-    }
-  }
-
-  /** How fast this ship rides a rail once it has come up to speed. */
-  get rideSpeed(): number {
-    return contourLockSpeed(this.railCruise);
-  }
-
-  /** The cruise a ride multiplies: a bridge's draft adds to it for a while. */
-  private get railCruise(): number {
-    return loadoutCruise(this) * contourDraftMultiplier(this.contourDraftFrames);
-  }
-
-  /** One tick along `rail` from `pose`, at the speed this ship's engine brings `speed` to. */
-  railStep(
-    rail: ContourLockState,
-    pose: { position: Position; velocity: Velocity },
-    speed = Math.hypot(pose.velocity.x, pose.velocity.y)
-  ): Velocity | null {
-    return acceleratedContourVelocity(
-      pose.position,
-      rail,
-      this.railCruise,
-      speed,
-      loadoutThrust(this) / GAME.FPS
-    );
-  }
-
-  private capVelocity(maximum: number): void {
-    const currentSpeed = Math.hypot(this.velocity.x, this.velocity.y);
-    if (currentSpeed > maximum) {
-      const scale = maximum / currentSpeed;
-      this.velocity.x *= scale;
-      this.velocity.y *= scale;
     }
   }
 }

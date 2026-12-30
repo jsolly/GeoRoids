@@ -13,9 +13,14 @@ import { type GlFrameStats, GlSceneRenderer } from './gl/glSceneRenderer';
 import { QualityGovernor } from './qualityGovernor';
 import { CanvasSceneRenderer } from './scene/canvasSceneRenderer';
 import type { SceneCanvasContext } from './scene/canvasStyle';
-import { fetchFireballs, unpackFireballs } from './scene/fireballFilm';
+import { FIREBALL_FILM } from './scene/fireballs';
+import { floorGrainSteps } from './scene/floorGrain';
+import { meshAtlas } from './scene/meshes';
+import { fetchPicture } from './scene/pictureDownloads';
+import { unpackPicture } from './scene/pictures';
+import { puffTileSteps } from './scene/puffs';
+import { RELIEF_PICTURE, unpackRelief } from './scene/rockRelief';
 import { type SceneCapacity, type SceneDroppedRows, SceneFrame } from './scene/sceneFrame';
-import { requestStockShips } from './scene/shipHulls';
 
 export type WorldBackend = 'webgl2' | 'canvas2d';
 
@@ -71,70 +76,90 @@ export class WorldRenderer {
     heaves: 0,
   };
   private droppedReported = false;
-  /** Whether the programs have been drawn once at a real size (see `warmOnce`). */
-  private warmed = false;
-  /**
-   * Settles once the fireballs' film has arrived (and sits on the graphics card), so the first
-   * rock that breaks never waits for it; without it blasts are only sparks and rubble.
-   */
-  readonly filmed: Promise<void>;
+  /** A WebGL2 renderer is still to come, or being built: the Canvas 2D twin paints until it stands. */
+  private awaited = false;
+  private building: Iterator<unknown, void> | null = null;
+  private buildRequest = 0;
+  /** Files of the pictures that have landed: whichever renderer draws next unpacks them again. */
   private film: Blob | null = null;
+  private relief: Blob | null = null;
+  private readonly closed = new AbortController();
   private readonly onLost = (event: Event): void => {
     // Without preventDefault the browser never offers a restore.
     event.preventDefault();
     this.contextLost = true;
     this.losses += 1;
     logger.warn('RENDER', 'WebGL2 context lost; painting the world with the Canvas 2D twin');
-    void this.showFilm();
+    void this.showPictures();
   };
   private readonly onRestored = (): void => {
     this.restores += 1;
-    this.gl?.destroy();
-    this.gl = null;
+    this.dropGl();
     this.contextLost = false;
-    this.warmed = false;
     this.frame.particles.clear();
-    this.createGl();
-  };
-
-  private readonly onFilmFailed = (error: unknown): void => {
-    logger.error(
-      'RENDER',
-      'Fireballs failed to load; rocks will break without them',
-      boundedDiagnosticError(error, 'Unknown download failure')
-    );
+    this.awaited = true;
+    this.begin();
   };
 
   constructor(phone: boolean) {
     this.phone = phone;
     this.frame = new SceneFrame(sceneCapacity(phone));
-    this.filmed = fetchFireballs().then((film) => {
-      this.film = film;
-      return this.showFilm();
-    }, this.onFilmFailed);
+    void this.fetchPictures();
   }
 
-  /** Attach to the world canvas; `null` (or a forced twin) paints into the HUD canvas instead. */
+  /**
+   * Attach to the world canvas, where `begin` builds the renderer; `null` (or a forced twin) paints
+   * into the HUD canvas instead.
+   */
   attach(canvas: HTMLCanvasElement | null, forced: WorldBackend | null): void {
-    requestStockShips();
     this.canvas = canvas;
     if (!canvas || forced === 'canvas2d') {
       return;
     }
     canvas.addEventListener('webglcontextlost', this.onLost);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
-    this.createGl();
+    this.awaited = true;
   }
 
-  private createGl(): void {
-    if (!this.canvas) {
-      return;
+  /**
+   * Build the WebGL2 renderer, a step each frame, so the page answers meanwhile. Call it once, when
+   * the graphics card has nothing else under way: every question about a program waits its turn there.
+   */
+  begin(): void {
+    if (this.canvas && this.awaited && !this.building) {
+      this.building = this.build(this.canvas);
+      this.buildStep();
     }
+  }
+
+  /** The renderer that will paint the world from now on is there. */
+  stands(): boolean {
+    return !this.awaited;
+  }
+
+  private *build(canvas: HTMLCanvasElement): Generator<unknown, void> {
+    // Worked out once and kept.
+    meshAtlas();
+    yield;
+    yield* floorGrainSteps();
+    yield* puffTileSteps();
+    const gl = GlSceneRenderer.create(canvas, this.frame.capacity);
+    this.gl = gl;
+    yield;
+    yield* gl.programsReady();
+    this.configureTargets();
+    yield;
+    yield* this.warm(gl);
+  }
+
+  private buildStep(): void {
     try {
-      this.gl = GlSceneRenderer.create(this.canvas, this.frame.capacity);
-      this.configureTargets();
-      this.warmOnce();
+      if (this.building?.next().done === false) {
+        this.buildRequest = window.requestAnimationFrame(() => this.buildStep());
+        return;
+      }
     } catch (error) {
+      this.gl?.destroy();
       this.gl = null;
       logger.error(
         'RENDER',
@@ -142,25 +167,80 @@ export class WorldRenderer {
         boundedDiagnosticError(error, 'Unknown browser failure')
       );
     }
-    void this.showFilm();
+    this.building = null;
+    this.awaited = false;
+    void this.showPictures();
   }
 
-  /** Hand the fireballs' film, once it has arrived, to the renderer that draws now. */
+  /** Nothing waits for these: until each lands the world is drawn without it. */
+  private async fetchPictures(): Promise<void> {
+    const { signal } = this.closed;
+    await Promise.all([
+      fetchPicture(RELIEF_PICTURE, signal).then((relief) => {
+        this.relief = relief;
+        return this.showRelief();
+      }),
+      fetchPicture(FIREBALL_FILM, signal).then((film) => {
+        this.film = film;
+        return this.showFilm();
+      }),
+    ]);
+  }
+
+  /** Hand every picture that has landed to the renderer that draws now. */
+  private async showPictures(): Promise<void> {
+    this.frame.filmed = false;
+    await Promise.all([this.showRelief(), this.showFilm()]);
+  }
+
   private async showFilm(): Promise<void> {
-    if (!this.film) {
+    if (!this.film || (this.awaited && !this.contextLost)) {
       return;
     }
     try {
-      const sheet = await unpackFireballs(this.film);
+      const sheet = await unpackPicture(FIREBALL_FILM, this.film);
       if (this.gl && !this.contextLost) {
         this.gl.takeFireballs(sheet);
         sheet.close();
       } else {
         this.twin.takeFireballs(sheet);
       }
+      this.frame.filmed = true;
     } catch (error) {
-      this.onFilmFailed(error);
+      this.onUnpackFailed(error);
     }
+  }
+
+  private async showRelief(): Promise<void> {
+    if (!this.relief || (this.awaited && !this.contextLost)) {
+      return;
+    }
+    try {
+      const texels = await unpackRelief(this.relief);
+      if (this.gl && !this.contextLost) {
+        this.gl.takeRelief(texels);
+      } else {
+        this.twin.takeRelief(texels);
+      }
+    } catch (error) {
+      this.onUnpackFailed(error);
+    }
+  }
+
+  private onUnpackFailed(error: unknown): void {
+    logger.error(
+      'RENDER',
+      'A picture could not be unpacked; the world is drawn without it',
+      boundedDiagnosticError(error, 'Unknown decoding failure')
+    );
+  }
+
+  /** Let go of the WebGL2 renderer, finished or not. */
+  private dropGl(): void {
+    window.cancelAnimationFrame(this.buildRequest);
+    this.building = null;
+    this.gl?.destroy();
+    this.gl = null;
   }
 
   /** `fixedScale` holds the render scale at `devicePixelRatio` whatever the frame rate. */
@@ -183,19 +263,14 @@ export class WorldRenderer {
       }
     }
     this.configureTargets();
-    this.warmOnce();
   }
 
   /**
-   * Once the canvas has its real size (at boot, while the title is up), draw every program
-   * once so the driver compiles them then: a software GPU otherwise stalls the title launch
-   * for a second on play's first full frame.
+   * Draw every program once, while nothing shows this canvas, so the driver compiles them then: a
+   * software GPU otherwise stalls the title launch for a second on play's first full frame. Play
+   * hands the graphics card nothing more until that is done.
    */
-  private warmOnce(): void {
-    if (this.warmed || !this.gl || this.contextLost || this.cssWidth <= 1 || this.cssHeight <= 1) {
-      return;
-    }
-    this.warmed = true;
+  private warm(gl: GlSceneRenderer): Generator<false, void> {
     this.frame.begin(
       {
         centerX: 0,
@@ -206,7 +281,7 @@ export class WorldRenderer {
       },
       0
     );
-    this.gl.warm(this.frame, this.governor.scale());
+    return gl.warm(this.frame, this.governor.scale());
   }
 
   private configureTargets(): void {
@@ -237,7 +312,7 @@ export class WorldRenderer {
     const interval = this.lastPresentAt === null ? 0 : now - this.lastPresentAt;
     this.lastPresentAt = now;
     this.countDroppedRows();
-    const gl = this.gl;
+    const gl = this.awaited ? null : this.gl;
     if (gl && !this.contextLost && !gl.isContextLost()) {
       if (this.governor.observe(interval)) {
         this.configureTargets();
@@ -333,12 +408,13 @@ export class WorldRenderer {
   }
 
   destroy(): void {
+    this.closed.abort();
     if (this.canvas) {
       this.canvas.removeEventListener('webglcontextlost', this.onLost);
       this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     }
-    this.gl?.destroy();
-    this.gl = null;
+    this.dropGl();
+    this.awaited = false;
     this.canvas = null;
     this.contextLost = false;
     this.lastPresentAt = null;

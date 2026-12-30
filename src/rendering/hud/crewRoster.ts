@@ -1,4 +1,6 @@
 import type { CrewReturn } from '../crewLosses';
+import { crewWorkIcon } from './crewWork';
+import { kitGlyph } from './hudIcons';
 import type { HudLayout } from './hudLayout';
 import { crewHullInk, HULL_FAILING, HULL_WORN, type HudCrewMember } from './hudModel';
 import {
@@ -109,7 +111,7 @@ type RowLook = (typeof ROW)['desktop' | 'phone'];
 
 /**
  * The crew roster: your partners, and nothing at all while you fly alone. Every row says who, in
- * their callsign color, how far and which way, and what is left of their hull. A partner in trouble
+ * their callsign color, how far and which way, what they are doing and what is left of their hull. A partner in trouble
  * keeps the same places: the hull's figure joins its bar in amber, a partner about to go down has
  * their whole row beat red, and a downed one's takes the medic's cross and its bar turns into the
  * time left to reach them. The loudest is a partner destroyed: a solid red row that says so and counts
@@ -130,7 +132,7 @@ export function drawCrewRoster(
   const height = crewRosterHeight(roster, visible.length);
   const rect = { x: roster.x, y: roster.y, width: roster.width, height };
   ctx.save();
-  paintPanel(ctx, rect, {
+  const face = paintPanel(ctx, rect, {
     rim: visible.some((member) => member.downed)
       ? RESCUE_INK
       : visible.some((member) => failing(member) || member.loss !== null)
@@ -140,7 +142,7 @@ export function drawCrewRoster(
     glass,
     cut: compact ? 10 : CUT,
   });
-  writeOn(glass, () => {
+  writeOn(ctx, glass, face, () => {
     visible.forEach((member, index) => {
       const y = rect.y + 2 + index * roster.rowHeight;
       drawRow(ctx, member, rect, y, roster.rowHeight, compact ? ROW.phone : ROW.desktop, now);
@@ -251,12 +253,24 @@ function drawRow(
     ctx.globalAlpha = 1;
     return;
   }
+  // What they are doing leads the hull's line; with nothing to say it is their ship, held back.
+  const icon = look.bar * 0.9;
+  const barX = left + icon * 2 + 5;
+  backIcon(ctx, left + icon, subY, icon);
+  if (member.work === null) {
+    ctx.globalAlpha = 0.5;
+    kitGlyph(ctx, member.kitId, left + icon, subY, icon, member.color);
+    ctx.globalAlpha = 1;
+  } else {
+    const ink = trouble ? BRIGHT : member.work === 'towing' ? HUD_INK.cargo : '#DCE6F2';
+    crewWorkIcon(ctx, member.work, left + icon, subY, icon * 0.95, ink);
+  }
   const bar = (share: number, ink: string, figure: string | null, figureInk: string) => {
     const room =
       figure === null
         ? 0
         : drawValue(ctx, figure, right, subY + 0.5, look.hurt, figureInk, 'right', 800) + 7;
-    segmentedBar(ctx, left, subY - look.bar / 2, right - room - left, look.bar, share, ink, {
+    segmentedBar(ctx, barX, subY - look.bar / 2, right - room - barX, look.bar, share, ink, {
       segments: 10,
       gap: 1.5,
     });
@@ -275,7 +289,7 @@ function drawRow(
   bar(
     member.health,
     crewHullInk(member.health),
-    hurt ? `${Math.ceil(member.health * 100)}%` : null,
+    hurt ? `${member.percent}%` : null,
     dying ? BRIGHT : HUD_INK.warning
   );
 }

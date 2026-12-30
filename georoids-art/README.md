@@ -13,9 +13,10 @@ six Earth-observation pickups.
 drawings. The two `ships-v2/*.svg` files and the runtime use those contours.
 The six EO SVGs and `eo-satellites/runtime-contact.png` derive from
 `src/entities/satellite/eoOutlines.ts`. The mineral SVGs and
-`personality-roids/runtime-contact.png` derive from the same contour and facet
-data the renderer uses. These SVGs are silhouette and hit-shape references; the
-lit look comes from the renderer, not from the files.
+`personality-roids/runtime-contact.png` keep the shapes of the retired outline
+rocks; the game now draws carved bodies (`src/rendering/scene/rockForms.ts`).
+The ship and pickup SVGs are silhouette and hit-shape references; the lit look
+comes from the renderer, not from the files.
 
 ## History
 

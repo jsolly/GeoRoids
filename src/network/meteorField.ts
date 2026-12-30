@@ -36,6 +36,11 @@ function place(): void {
   }));
 }
 
+/** The server's ticks have started over: the clock starts from the next one flown. */
+export function resetMeteorClock(): void {
+  clock = Number.NaN;
+}
+
 /** The meteors a snapshot of `tick` lists near this pilot. */
 export function hearMeteors(meteors: readonly MeteorState[], tick: number): void {
   heard = meteors;

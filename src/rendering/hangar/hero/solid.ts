@@ -87,6 +87,14 @@ export const HERO = {
   visor: 25,
   /** A lit display: its tone says what it shows. */
   screen: 26,
+  /** What is left of the bay's big painted marks: thin, scuffed and never brighter than the ship. */
+  faded: 27,
+  /** Broken rock, dull and warm: what every mineral is dug out of. */
+  stone: 28,
+  /** The minerals of the belt, in the colors the map and the rocks give them. */
+  ice: 29,
+  rubble: 30,
+  crystal: 31,
 } as const;
 export type HeroMaterial = (typeof HERO)[keyof typeof HERO];
 
@@ -675,17 +683,7 @@ export class Solid {
     sides = roundness(radius),
     steps = 7
   ): void {
-    const path: Vec3[] = [];
-    for (let i = 0; i + 1 < points.length; i++) {
-      const p0 = points[Math.max(0, i - 1)] as Vec3;
-      const p1 = points[i] as Vec3;
-      const p2 = points[i + 1] as Vec3;
-      const p3 = points[Math.min(points.length - 1, i + 2)] as Vec3;
-      for (let s = 0; s < steps; s++) {
-        path.push(catmullRom(p0, p1, p2, p3, s / steps));
-      }
-    }
-    path.push(points[points.length - 1] as Vec3);
+    const path = curved(points, steps);
     let up: Vec3 = [0, 0, 1];
     const rings = path.map((point, index) => {
       const dir = unit(
@@ -860,29 +858,17 @@ export class Solid {
     );
   }
 
+  /** One corner of a level floor lit `lit` of the way, with no edge near it; its place in `corners`. */
+  private flat(at: Vec3, material: HeroMaterial, lit: number): number {
+    const corner = [...at, 0, 0, 1, material + 0.5, NO_EDGE, lit, 0, 0, 0, 0, 0, 0];
+    return this.corners.push(...corner) / HERO_FLOATS - 1;
+  }
+
   /** The dark something standing at `at` lays on a level floor: black under it, nothing at its rim. */
   shade(at: Vec3, reach: Vec2, material: HeroMaterial, turn = 0, open = 0): void {
     const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
     const lay = (x: number, y: number, lit: number): number =>
-      this.corners.push(
-        at[0] + cos * x - sin * y,
-        at[1] + sin * x + cos * y,
-        at[2],
-        0,
-        0,
-        1,
-        material + 0.5,
-        NO_EDGE,
-        lit,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ) /
-        HERO_FLOATS -
-      1;
+      this.flat([at[0] + cos * x - sin * y, at[1] + sin * x + cos * y, at[2]], material, lit);
     const middle = lay(0, 0, open);
     const sides = 20;
     const ring = (share: number, lit: number) =>
@@ -900,6 +886,50 @@ export class Solid {
         number,
       ];
       this.index.push(middle, a, b, d, c, b, d, b, a);
+    }
+  }
+
+  /**
+   * The shadow a hose `radius` thick lays along `points` on a level floor at `ground`: dark, with a
+   * clean edge where the hose lies on it, and wider, fainter and softer only as far as it hangs over it.
+   */
+  hoseShadow(
+    points: readonly Vec3[],
+    radius: number,
+    ground: number,
+    material: HeroMaterial
+  ): void {
+    const path = curved(points, 9);
+    const rails = path.map((at, k) => {
+      const [before, after] = [path[Math.max(0, k - 1)] ?? at, path[k + 1] ?? at];
+      const [dx, dy] = [after[0] - before[0], after[1] - before[1]];
+      const length = Math.hypot(dx, dy) || 1;
+      const over = Math.max(0, at[2] - radius - ground);
+      const [soft, lit] = [0.003 + 0.2 * over, Math.min(0.85, 0.16 + 1.1 * over)];
+      // The bay's key stands up and to the left.
+      const [x, y] = [at[0] + 0.5 * (over + radius), at[1] - 0.33 * (over + radius)];
+      return (
+        [
+          [-radius - soft, 1],
+          [-radius, lit],
+          [radius, lit],
+          [radius + soft, 1],
+        ] as const
+      ).map(([out, tone]) =>
+        this.flat([x - (dy / length) * out, y + (dx / length) * out, ground], material, tone)
+      );
+    });
+    for (let k = 1; k < rails.length; k++) {
+      const [from, to] = [rails[k - 1] as number[], rails[k] as number[]];
+      for (const rail of [0, 1, 2]) {
+        const [a, b, c, d] = [from[rail], from[rail + 1], to[rail + 1], to[rail]] as [
+          number,
+          number,
+          number,
+          number,
+        ];
+        this.index.push(a, d, c, a, c, b);
+      }
     }
   }
 
@@ -1058,6 +1088,22 @@ function dot(a: Vec3, b: Vec3): number {
 
 export function scaleOf(a: Vec3, scale: number): Vec3 {
   return [a[0] * scale, a[1] * scale, a[2] * scale];
+}
+
+/** A smooth path through `points`, `steps` to each span. */
+function curved(points: readonly Vec3[], steps: number): Vec3[] {
+  const path: Vec3[] = [];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const p0 = points[Math.max(0, i - 1)] as Vec3;
+    const p1 = points[i] as Vec3;
+    const p2 = points[i + 1] as Vec3;
+    const p3 = points[Math.min(points.length - 1, i + 2)] as Vec3;
+    for (let s = 0; s < steps; s++) {
+      path.push(catmullRom(p0, p1, p2, p3, s / steps));
+    }
+  }
+  path.push(points[points.length - 1] as Vec3);
+  return path;
 }
 
 function catmullRom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: number): Vec3 {

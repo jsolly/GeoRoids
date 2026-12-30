@@ -2,7 +2,7 @@
 
 Each blast is a small 3D fluid simulation: hot fuel thrown out of the rock burns, swells, rises
 toward the camera, cools to soot and rolls into billows. What is filmed is data, not color
-(`src/rendering/scene/fireballs.ts` colors and lights it): how hot, how solid, how open to the sky,
+(`src/rendering/scene/fireballs.ts` colors and lights it): how far each fold has burned down, how solid, how open to the sky,
 and how much more light reaches a point from the right than the left and from below than
 above, so a blast can be turned any way and still be lit from the top left. Every number is seeded:
 the same machine films the same blasts again.
@@ -198,9 +198,8 @@ class Look:
     crust: float = 2.5
     air: float = 1.12
     clears: float = 0.25
-    #: How big the lumps are, and what share of them are small ones flung far out ahead of the rest.
+    #: How big the lumps are. None is flung far ahead of the rest: the blast stays one body.
     size: float = 0.13
-    flung: float = 0.4
     #: How hard the air is already churning, in half widths a second, so no lobe stays round.
     gusts: float = 0.0
     #: Share of lumps so rich that they burn on inside long after the rest have gone to soot.
@@ -224,12 +223,11 @@ def kindle(tank: Tank, look: Look) -> None:
         angle = turn + i * 2.39996 + rng.normal() * 0.3
         out = math.sqrt((i + 0.5) / look.lumps)
         far = 0.26 * out
-        ahead = rng.random() < look.flung
-        size = look.size * (0.42 + 0.25 * rng.random() if ahead else 0.8 + 0.7 * rng.random() ** 2)
+        size = look.size * (0.8 + 0.7 * rng.random() ** 2)
         x, y, z = far * math.cos(angle), far * math.sin(angle), 0.36 + 0.1 * rng.normal()
         away = np.sqrt((tank.x - x) ** 2 + (tank.y - y) ** 2 + (tank.z - z) ** 2)
         lump = np.clip(1.5 * (1 - away / size) + 0.25 * rough, 0, 1) * (away < size * 1.3)
-        speed = look.thrown * (1.5 + rng.random() if ahead else 0.25 + 0.8 * out * rng.random()) * n / 2
+        speed = look.thrown * out * (0.55 + 0.45 * rng.random()) * n / 2
         way = (math.cos(angle) * speed, math.sin(angle) * speed, rng.normal() * 0.2 * speed)
         for axis in range(3):
             flow[axis] += lump * way[axis]
@@ -331,8 +329,8 @@ FULL_HEAT = 7.0
 FULL_DEPTH = 24.0
 
 BLASTS = (
-    Look(seed=3, thrown=5.5, swirl=1.4, swell=2.4, rise=1.2, rich=0.35, lumps=52, size=0.09, crust=3, flung=0.5, gusts=0.5),
-    Look(seed=5, thrown=4.4, swirl=1.4, swell=2.3, rise=1.05, rich=0.35, lumps=44, size=0.095, crust=4, gusts=1.4),
+    Look(seed=3, thrown=5.2, swirl=1.4, swell=2.4, rise=1.2, rich=0.35, lumps=60, size=0.1, crust=3, gusts=0.7),
+    Look(seed=5, thrown=4.8, swirl=1.4, swell=2.3, rise=1.05, rich=0.35, lumps=52, size=0.1, crust=4, gusts=1.4),
 )
 
 
@@ -365,12 +363,56 @@ def reach(frame: Field) -> float:
     return float(far.max())
 
 
+def ramp(low: float, high: float, x: Field | float) -> Field:
+    t = np.clip((np.asarray(x, np.float32) - low) / (high - low), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def painted(frame: Field, share: float) -> Field:
+    """Light, heat, thickness and both slants of a frame `share` of the way through its blast.
+
+    The simulation knows where the billows are. Where they burn is drawn from that: white in the
+    middle and orange round it at first; then the skin turns to smoke from the rim in and only
+    the folds between the billows, and the heart, still show the fire inside.
+    """
+    depth, heat, right, left, below, above, front = frame
+    texel = frame.shape[-1] / 224
+    solid = np.minimum(depth / FULL_DEPTH * np.interp(share, (0, 0.03, 0.12), (14, 7, 1)), 1) ** 0.5
+    there = (depth > 0.05).astype(np.float32)
+    light = (0.55 * (right + left + below + above) / 4 + 0.45 * front) * (depth > 0.004)
+    # A fold is darker than what is round it, near by, further off and further still.
+    fold = np.zeros_like(light)
+    for size, weight in ((3, 0.25), (7, 0.4), (15, 0.45)):
+        about = np.maximum(gaussian_filter(light, size * texel) / np.maximum(gaussian_filter(there, size * texel), 0.2), 0.03)
+        fold += weight * np.clip((about - light) / about * 2.4, -0.6, 1)
+    down, across = np.mgrid[0 : frame.shape[-1], 0 : frame.shape[-1]]
+    total = solid.sum()
+    middle = (solid * down).sum() / total, (solid * across).sum() / total
+    away = np.hypot(down - middle[0], across - middle[1]) / (math.sqrt(total / math.pi) * 1.12)
+    burning = np.clip((heat / FULL_HEAT) ** 0.5, 0, 1) * np.interp(share, (0, 0.1, 0.5, 1), (1, 1.3, 1.35, 1.1))
+    burning = gaussian_filter(burning, 2.5 * texel)
+    young = 1.16 - 0.5 * away**1.5 - 0.42 * np.clip(fold, -0.4, 1) - 0.5 * (1 - solid) + 0.12 * (burning - 0.5)
+    young = np.maximum(young, 0.42) * (1 - 0.9 * ramp(0, 0.4, share))
+    late = min(share / 0.12, 1)
+    crust = ramp(0.05, 0.34, share + 0.1 * (away - 0.75) - 0.1 * (burning - 0.45) * late)
+    heart = np.clip(1.05 - away * (0.8 + 1.1 * share), 0, 1)
+    old = ramp(-0.05, 0.6, gaussian_filter(fold, 0.8 * texel) + 0.25 * heart - 0.05) * (0.55 + 0.45 * heart)
+    old += 0.35 * heart + 0.35 * burning * (1 - ramp(0.2, 0.6, share))
+    old *= max(1.15 - 1.35 * share, 0)
+    fire = np.clip(young * (1 - crust) + old * ramp(0, 0.5, crust), 0, 1) * np.minimum(solid * 1.5, 1)
+    # Lobes too fine to read in the game are smoothed over, and more as the smoke ages and softens.
+    crisp = gaussian_filter(light * np.clip(1 - 0.75 * fold, 0.3, 1.5), (0.7 + 1.3 * float(ramp(0.25, 0.8, share))) * texel)
+    slants = 0.5 + (right - left) / 2, 0.5 + (below - above) / 2
+    return np.stack([crisp, gaussian_filter(fire, 0.8 * texel), solid, *slants])
+
+
 def pictured(frame: Field, scale: float, size: int) -> Field:
     """`frame` cut to `scale` half widths round its middle, `size` texels a side."""
     n = frame.shape[-1]
     place = (((np.arange(size) + 0.5) * 2 / size - 1) * scale + 1) * n / 2 - 0.5
     grid = np.meshgrid(place, place, indexing="ij")
-    return np.stack([map_coordinates(part, grid, order=1, mode="constant") for part in frame])
+    beyond = (0, 0, 0, 0.5, 0.5)
+    return np.stack([map_coordinates(part, grid, order=1, mode="constant", cval=c) for part, c in zip(frame, beyond, strict=True)])
 
 
 def packed(shots: list[list[Field]]) -> tuple[npt.NDArray[np.uint8], list[list[float]]]:
@@ -386,16 +428,12 @@ def packed(shots: list[list[Field]]) -> tuple[npt.NDArray[np.uint8], list[list[f
         reaches = np.minimum(gaussian_filter1d(reaches, 1.5, mode="nearest") * 1.04, 1.0)
         scales.append([round(float(r), 4) for r in reaches])
         for i, frame in enumerate(shot):
-            depth, heat, right, left, below, above, front = pictured(frame, float(reaches[i]), SIZE)
-            side = (right + left + below + above) / 4
-            planes = (0.55 * side + 0.45 * front) * (depth > 0.004), (heat / FULL_HEAT) ** 0.5
-            depth = np.minimum(depth / FULL_DEPTH, 1) ** 0.5
-            slants = 0.5 + (right - left) / 2, 0.5 + (below - above) / 2
+            light, heat, solid, *slants = pictured(painted(frame, ((i + 0.5) / FRAMES) ** (1 / PACE)), float(reaches[i]), SIZE)
             row, column = divmod(i, ACROSS)
-            for p, plane in enumerate(planes):
+            for p, plane in enumerate((light, heat)):
                 top = b * block + (p * down + row) * SIZE
                 sheet[top : top + SIZE, column * SIZE : (column + 1) * SIZE] = levels(plane)
-            for p, plane in enumerate((depth, *slants)):
+            for p, plane in enumerate((solid, *slants)):
                 row, column = divmod(i * 3 + p, ACROSS * 2)
                 top = b * block + down * 2 * SIZE + row * half
                 small = plane.reshape(half, 2, half, 2).mean(axis=(1, 3))
@@ -410,7 +448,7 @@ def levels(plane: Field) -> npt.NDArray[np.uint8]:
 def main() -> None:
     options = argparse.ArgumentParser(description=__doc__)
     options.add_argument("--cells", type=int, default=224, help="cells across the tank; fewer are a quicker draft")
-    options.add_argument("--quality", type=int, default=58)
+    options.add_argument("--quality", type=int, default=52)
     options.add_argument("--out", type=Path, default=Path(__file__).parents[2] / "src/rendering/scene/fireballs")
     options.add_argument("--shots", type=Path, help="keep the raw frames here, or pack the ones already there")
     asked = options.parse_args()

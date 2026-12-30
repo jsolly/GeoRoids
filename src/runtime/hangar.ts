@@ -31,6 +31,7 @@ import {
 import { insideTownStore } from '../../shared/townStore';
 import type { HaulerUtilityId, ScoutUtilityId, ShipKitId } from '../../shared-types';
 import { playCue } from '../audio/soundEngine';
+import { GameStateManager } from '../core/services/GameStateManager';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
@@ -41,6 +42,7 @@ import { ConnectionManager } from '../network/services/ConnectionManager';
 import { SLOT_LABEL } from '../rendering/hangar/hangarController';
 import type { HangarItemModel } from '../rendering/hangar/hangarModel';
 import { podModel } from '../rendering/hangar/hero/items';
+import { fitOf, isHullReady, ownHullReady, requestOwnShip } from '../rendering/scene/shipHulls';
 import {
   type HangarStatRow,
   hangarStatRows,
@@ -58,7 +60,7 @@ import {
   openGameOverlay,
   subscribeGameOverlay,
 } from './overlayState';
-import { preferredOrStockLoadout, setPreferredLoadout } from './shipLoadout';
+import { changedSlots, preferredOrStockLoadout, setPreferredLoadout } from './shipLoadout';
 import { getSelectedShipKitId } from './shipSelection';
 
 export type HangarTab = 'ship' | 'equipment' | 'satellites' | 'cargo';
@@ -91,6 +93,8 @@ export interface HangarItemView {
   readonly model: HangarItemModel;
   /** Lilac for observation hardware, the ship's own teal otherwise. */
   readonly tone: 'ship' | 'satellite' | 'cargo';
+  /** What it is to the hand, for the sound it makes. */
+  readonly feel: 'foil' | 'metal' | 'ore';
   readonly equipped: boolean;
   /** Aboard this ship or owned by its pilot, rather than still to be found. */
   readonly held: boolean;
@@ -113,6 +117,8 @@ export interface HangarView {
   readonly note: string;
   readonly status: string;
   readonly pending: boolean;
+  /** On the way back into play, behind closed doors until the refitted hull is ready to fly. */
+  readonly leaving: boolean;
   readonly loadout: ShipLoadout;
   readonly utility: HaulerUtilityId | null;
   /** The ship as fitted, against the hull as it was built. */
@@ -126,6 +132,11 @@ export interface HangarView {
 let tab: HangarTab = 'ship';
 let status = '';
 let pending: ShipLoadout | null = null;
+/** A refit the server took that the flying ship does not wear yet. */
+let coming: ShipLoadout | null = null;
+let leaving = false;
+/** What the ship in flight wore as the hangar opened. */
+let arrivedIn: ShipLoadout | null = null;
 let mounted = false;
 const listeners = new Set<() => void>();
 
@@ -139,6 +150,9 @@ function reset(): void {
   tab = 'ship';
   status = '';
   pending = null;
+  coming = null;
+  leaving = false;
+  arrivedIn = null;
 }
 
 export function subscribeHangar(listener: () => void): () => void {
@@ -210,6 +224,7 @@ function readEquipment(
       state: id === equipped ? 'Equipped' : owned ? 'Stowed' : 'Salvage in spider nests',
       model: `tool-${id}` as const,
       tone: 'ship' as const,
+      feel: 'metal' as const,
       equipped: id === equipped,
       held: owned,
       available:
@@ -271,6 +286,7 @@ function readSatellites(player: Player | null): HangarItemView[] {
         state: pickup.state === 'orbiting' ? 'Orbiting' : 'Spare',
         model: `eo-${pickup.typeId}` as const,
         tone: 'satellite' as const,
+        feel: 'foil' as const,
         equipped: pickup.state === 'orbiting',
         held: true,
         available: false,
@@ -289,6 +305,7 @@ function readSatellites(player: Player | null): HangarItemView[] {
       state: 'In the field',
       model: `eo-${profile.typeId}` as const,
       tone: 'satellite' as const,
+      feel: 'foil' as const,
       equipped: false,
       held: false,
       available: false,
@@ -314,6 +331,7 @@ function readCargo(kitId: ShipKitId, player: Player | null): HangarItemView[] {
   const cargo = Math.round(player?.cargo ?? 0);
   const silk = Math.round(player?.silk ?? 0);
   const other: ShipKitId = kitId === 'scout' ? 'hauler' : 'scout';
+  const flown = (id: ShipKitId) => player !== null && id === kitId;
   const pod = (id: ShipKitId) =>
     Object.freeze({
       id: `ore-${id}`,
@@ -322,13 +340,15 @@ function readCargo(kitId: ShipKitId, player: Player | null): HangarItemView[] {
         id === kitId
           ? 'Mined ore rides here until a furnace takes it. A hit spills some of it.'
           : `What the hold becomes if you fly the ${getShipKit(id).name}.`,
-      state: id === kitId ? `${cargo} / ${cargoCapacity(id)}` : `Holds ${cargoCapacity(id)}`,
-      model: podModel(id === kitId ? cargo : 0, cargoCapacity(id)),
+      state: flown(id) ? `${cargo} / ${cargoCapacity(id)}` : `Holds ${cargoCapacity(id)}`,
+      // A hold in flight is drawn as full as it is; any other shows what it takes.
+      model: podModel(id, flown(id) ? cargo : cargoCapacity(id), cargoCapacity(id)),
       tone: 'cargo' as const,
+      feel: 'ore' as const,
       equipped: id === kitId,
       held: id === kitId,
       available: false,
-      compare: freezeRows(holdStatRows(kitId, id, cargo)),
+      compare: freezeRows(holdStatRows(kitId, id, player ? cargo : null)),
       against: id === kitId ? null : `${getShipKit(kitId).name} ore pod`,
       earn: null,
     });
@@ -342,6 +362,7 @@ function readCargo(kitId: ShipKitId, player: Player | null): HangarItemView[] {
       state: String(silk),
       model: 'silk-spool' as const,
       tone: 'cargo' as const,
+      feel: 'foil' as const,
       equipped: silk > 0,
       held: silk > 0,
       available: false,
@@ -401,6 +422,7 @@ export function readHangarView(): HangarView {
         : LOADOUT_REFIT.AWAY,
     status,
     pending: pending !== null,
+    leaving,
     loadout,
     utility: kitId === 'hauler' && player ? haulerUtilityOf(player.ship) : null,
     systems: freezeRows(hangarStatRows(kitId, STOCK_LOADOUT, loadout, null)),
@@ -421,18 +443,68 @@ export function openHangar(): boolean {
     return false;
   }
   reset();
+  arrivedIn = player?.ship.loadout ?? null;
   openGameOverlay('hangar');
   publish();
   return true;
 }
 
+/**
+ * Close it. In flight a refit goes with the pilot: the doors shut and stay shut until the server has
+ * answered and the hull can be drawn as it is now fitted. Closing again leaves at once.
+ */
 export function closeHangar(): void {
   if (!isGameOverlayOpen('hangar')) {
     return;
   }
+  const player = flyingPlayer();
+  const flown = coming ?? player?.ship.loadout;
+  const ready =
+    !player ||
+    !flown ||
+    (pending === null && coming === null && isHullReady(fitOf({ ...player.ship, loadout: flown })));
+  if (leaving || ready || !ConnectionManager.getInstance().isConnected) {
+    shutHangar();
+    return;
+  }
+  leaving = true;
+  publish();
+  leaveOnceBuilt();
+}
+
+/** Go back to play, showing the pilot what they fitted. */
+function shutHangar(): void {
+  const ship = flyingPlayer()?.ship;
+  if (ship && arrivedIn) {
+    const fitted = changedSlots(ship.kitId, ship.loadout, arrivedIn);
+    ship.showRefit(fitted);
+    if (fitted.length > 0) {
+      playCue('hangar-ignite');
+    }
+  }
   closeGameOverlay('hangar');
   reset();
   publish();
+}
+
+/** Asked again whenever one of the things the way out waits for has come. */
+function leaveOnceBuilt(): void {
+  const ship = flyingPlayer()?.ship;
+  if (!leaving || pending !== null || coming !== null || !ship) {
+    return;
+  }
+  ownHullReady(fitOf(ship)).then(
+    () => leaving && shutHangar(),
+    () => {
+      if (!leaving) {
+        return;
+      }
+      GameStateManager.getInstance().setNotice(
+        'Your refit is fitted, but its hull could not be built: it looks as it did before.'
+      );
+      shutHangar();
+    }
+  );
 }
 
 export function selectHangarTab(next: HangarTab): void {
@@ -460,6 +532,7 @@ export function fitModule(id: ShipModuleId): boolean {
       return false;
     }
     setPreferredLoadout(next);
+    requestOwnShip(fitOf({ kitId: getSelectedShipKitId(), loadout: next }));
     status = '';
     publish();
     return true;
@@ -474,6 +547,8 @@ export function fitModule(id: ShipModuleId): boolean {
   }
   const network = ConnectionManager.getInstance();
   pending = next;
+  // Baked while the pilot still looks at it here.
+  requestOwnShip(fitOf({ ...player.ship, loadout: next }));
   status = 'Refitting…';
   network.sendMessage({
     type: 'setLoadout',
@@ -490,12 +565,23 @@ function applyLoadoutResult(data: unknown): void {
   }
   if ('loadout' in data && pending !== null) {
     setPreferredLoadout(pending);
+    coming = pending;
     status = '';
   } else if ('message' in data && typeof data.message === 'string') {
     status = data.message.slice(0, 200);
   }
   pending = null;
+  settleRefit();
+}
+
+/** The ship in flight may have taken the refit the server answered. */
+function settleRefit(): void {
+  const worn = flyingPlayer()?.ship.loadout;
+  if (coming && worn && sameLoadout(coming, worn)) {
+    coming = null;
+  }
   publish();
+  leaveOnceBuilt();
 }
 
 function editable(target: EventTarget | null): boolean {
@@ -563,7 +649,7 @@ export function mountHangar(): () => void {
       },
       { signal: scope.signal }
     );
-    window.addEventListener('loadoutChanged', publish, { signal: scope.signal });
+    window.addEventListener('loadoutChanged', settleRefit, { signal: scope.signal });
     return dispose;
   } catch (error) {
     dispose();

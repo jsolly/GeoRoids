@@ -1,159 +1,145 @@
-import { contourRailVelocity } from '../../../shared/contourLock';
-import { asteroidBodyInto, emptyContactBody, shipBodyInto } from '../../../shared/physics/body';
-import { hullShoulders, rockIsAnchored, rockTakesRam } from '../../../shared/physics/shipContact';
+import { type RideCourse, rideCourse, rideEngine } from '../../../shared/rideWave';
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import type { ContourLockState, Position, Velocity } from '../../../shared-types';
-import type { Roid } from '../../entities/roid/Roid';
 import type { Ship } from '../../entities/ship/Ship';
 import type { RideEnd } from '../../entities/ship/shipCombatNetwork';
-import type { RockMotion } from './rockMotion';
+import { type RailBlow, rockInTheWay, strikesAt } from './beltAhead';
+import type { CrewHull, RockMotion } from './rockMotion';
+
+/** How far a pilot looks down a rail, in frames of the ride: five seconds. */
+const LOOK_AHEAD_FRAMES = 300;
 
 /**
- * How far a pilot looks down a rail: `frames` of the ride, five seconds. The first `join` are flown
- * one by one, as the hull is drawn in to its line and comes up to speed; from there on the ride goes
- * `stride` frames at a time, each in `substeps`.
+ * The frame a crewmate riding `rail` strikes this hull on `course`, or null when they pass clear.
+ * They ride on from where they stood `ago` frames before this ride begins.
  */
-const RIDE_AHEAD = { frames: 300, join: 24, stride: 4, substeps: 2 } as const;
-
-/** A rock that would end the ride, relative to where the ride begins. */
-interface Hazard {
-  readonly roid: Roid;
-  /** Where it stands, and its drift a frame. */
-  readonly x: number;
-  readonly y: number;
-  readonly vx: number;
-  readonly vy: number;
-  /** How near the hull it touches. */
-  readonly reach: number;
-}
-
-const hull = emptyContactBody();
-const rock = emptyContactBody();
-const STILL = { x: 0, y: 0 };
-
-/**
- * The rocks too heavy to shoulder that could be in the way of a ride from `position`, where each
- * will be when it begins `after` frames from now.
- */
-function hazardsNear(
-  ship: Ship,
-  position: Position,
-  after: number,
-  reach: number,
-  rocks: RockMotion
-): Hazard[] {
-  const radius = hullRadiusForKit(ship.kitId);
-  shipBodyInto(hull, { position, velocity: STILL, loadout: ship.loadout }, ship.kitId, radius);
-  const hazards: Hazard[] = [];
-  for (const { roid, body, ago } of rocks.courses()) {
-    const { x: vx, y: vy } = body.velocity;
-    const x = body.position.x + vx * (ago + after);
-    const y = body.position.y + vy * (ago + after);
-    const touching = radius + roid.r;
-    const drift = Math.hypot(vx, vy) * RIDE_AHEAD.frames;
-    if (
-      Math.hypot(x - position.x, y - position.y) >= reach + drift + touching ||
-      !rockTakesRam(ship, roid)
-    ) {
-      continue;
+function crewStrikes(
+  course: RideCourse,
+  crew: CrewHull,
+  rail: ContourLockState,
+  ago: number,
+  reach: number
+): number | null {
+  const { ticks, places } = course;
+  const theirs = rideCourse(rail, crew, rideEngine(crew, !crew.thrusting), ago + LOOK_AHEAD_FRAMES);
+  let from = placeOn(theirs, ago);
+  for (let i = 0; i + 1 < places.length; i++) {
+    const here = places[i];
+    const there = places[i + 1];
+    const tick = ticks[i] ?? 0;
+    const taken = (ticks[i + 1] ?? 0) - tick;
+    const to = placeOn(theirs, ago + tick + taken);
+    if (!here || !there || !from || !to) {
+      break;
     }
-    const { velocity, angularVelocity } = body;
-    asteroidBodyInto(
-      rock,
-      {
-        position: body.position,
-        velocity,
-        angularVelocity,
-        size: roid.r,
-        ...(roid.material === undefined ? {} : { material: roid.material }),
-      },
-      rockIsAnchored(roid)
+    const at = strikesAt(
+      from.x - here.x,
+      from.y - here.y,
+      to.x - from.x - (there.x - here.x),
+      to.y - from.y - (there.y - here.y),
+      reach
     );
-    if (!hullShoulders(hull, rock)) {
-      hazards.push({ roid, x, y, vx, vy, reach: touching });
+    if (at !== null) {
+      return tick + at * taken;
+    }
+    from = to;
+  }
+  return null;
+}
+
+/** Where `course` has its hull on `tick`, or null once it has run out. */
+function placeOn({ ticks, places }: RideCourse, tick: number): Position | null {
+  const next = ticks.findIndex((at) => at >= tick);
+  const to = places[next];
+  const from = places[next - 1] ?? to;
+  if (!from || !to) {
+    return null;
+  }
+  const began = ticks[next - 1] ?? 0;
+  const part = next > 0 ? (tick - began) / ((ticks[next] ?? 0) - began) : 0;
+  return { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
+}
+
+/** How far along `course` the hull has come by `frame` of it. */
+function flownBy({ ticks, places }: RideCourse, frame: number): number {
+  let distance = 0;
+  for (let i = 0; i + 1 < places.length && (ticks[i] ?? 0) < frame; i++) {
+    const here = places[i];
+    const there = places[i + 1];
+    const from = ticks[i] ?? 0;
+    const to = ticks[i + 1] ?? 0;
+    if (here && there) {
+      const part = Math.min(1, (frame - from) / (to - from));
+      distance += part * Math.hypot(there.x - here.x, there.y - here.y);
     }
   }
-  return hazards;
+  return distance;
+}
+
+/** A pose a ride begins from. */
+interface RidePose {
+  position: Position;
+  velocity: Velocity;
 }
 
 /**
- * How far into a stride a rock strikes the hull, 0..1, or null when it does not. It goes from (x, y)
- * by (dx, dy) as the hull sees it. A rock already touching the hull strikes only while it closes, as
- * a contact does (`contactStrikes`).
+ * The first `frames` frames of a ride of `rail` from `pose`, `after` frames from now, with the rail's
+ * own guidance and the engine the ship has, a held brake included, and the rock that ends it on the
+ * way, if one does (`rockInTheWay`, where the belt will have each rock by then). The floor's red line
+ * and the HUD's forecast of a blow both read it. A ride yet to begin is judged with the brake let go,
+ * whatever is held: a press must not catch a line that a rock closes the moment it is.
  */
-function strikesAt(x: number, y: number, dx: number, dy: number, reach: number): number | null {
-  const closing = x * dx + y * dy;
-  const outside = x * x + y * y - reach * reach;
-  if (closing >= 0) {
-    return null;
-  }
-  if (outside <= 0) {
-    return 0;
-  }
-  const travel = dx * dx + dy * dy;
-  const root = closing * closing - travel * outside;
-  if (root < 0) {
-    return null;
-  }
-  const at = (-closing - Math.sqrt(root)) / travel;
-  return at <= 1 ? at : null;
+function rideThrough(
+  ship: Ship,
+  rail: ContourLockState,
+  pose: RidePose,
+  after: number,
+  frames: number,
+  rocks: RockMotion
+): { course: RideCourse; struck: RailBlow | null } {
+  const next = rocks.nextBeat(after);
+  const engine = rideEngine(ship, ship.contourLocked && !ship.thrusting);
+  const course = rideCourse(rail, pose, engine, frames, next.wait);
+  return { course, struck: rockInTheWay(ship, course, next, after, rocks) };
+}
+
+/** The rock that ends the ride `ship` is on within `frames` frames if its pilot never steers. */
+export function railBlowAhead(
+  ship: Ship,
+  rail: ContourLockState,
+  frames: number,
+  rocks: RockMotion
+): RailBlow | null {
+  return rideThrough(ship, rail, ship, 0, frames, rocks).struck;
 }
 
 /**
- * Where a ride of `rail` ends if its pilot never steers: the ride is flown ahead from `pose`, `after`
- * frames from now, with the rail's own guidance and the ship's own engine, against every rock where
- * its drift will have it by then. Rocks the hull will shoulder aside, or that will have drifted clear,
- * end nothing. Null while the ride runs on past `RIDE_AHEAD`.
+ * Where a ride of `rail` ends if its pilot never steers: the ride is flown ahead (`rideThrough`)
+ * against every rock in the belt, and every crewmate on a rail where their own ride will have them.
+ * Rocks the hull will shoulder aside, or that will be clear of the line, end nothing. Null while the
+ * ride runs on as far as a pilot looks.
  */
 export function rideAhead(
   ship: Ship,
   rail: ContourLockState,
-  pose: { position: Position; velocity: Velocity },
+  pose: RidePose,
   after: number,
   rocks: RockMotion
 ): RideEnd | null {
-  const { frames, join, stride, substeps } = RIDE_AHEAD;
-  const cruise = ship.rideSpeed;
-  const hazards = hazardsNear(ship, pose.position, after, cruise * frames, rocks);
-  let { position, velocity } = pose;
-  let distance = 0;
-  for (let frame = 0; frame < frames; ) {
-    const taken = frame < join ? 1 : stride;
-    const speed = Math.hypot(velocity.x, velocity.y);
-    const step =
-      taken === 1
-        ? ship.railStep(rail, { position, velocity })
-        : contourRailVelocity(position, rail, speed * taken, substeps);
-    if (!step) {
-      return { frames: frame, distance, rock: null };
+  const { course, struck } = rideThrough(ship, rail, pose, after, LOOK_AHEAD_FRAMES, rocks);
+  const runsOut = course.runsOut ? (course.ticks.at(-1) ?? 0) : Number.POSITIVE_INFINITY;
+  let frames = struck?.tick ?? runsOut;
+  let blocker: RideEnd['blocker'] = struck?.roid ?? null;
+  const { hulls, ago } = rocks.crew();
+  for (const crew of hulls) {
+    const theirs = crew.immune ? null : crew.contourLock;
+    const at =
+      theirs &&
+      crewStrikes(course, crew, theirs, ago + after, hullRadiusForKit(ship.kitId) + crew.r);
+    if (typeof at === 'number' && at < frames) {
+      frames = at;
+      blocker = crew;
     }
-    const length = Math.hypot(step.x, step.y);
-    let first = 1;
-    let struck: Roid | null = null;
-    for (const { roid, x, y, vx, vy, reach } of hazards) {
-      const at = strikesAt(
-        x + vx * frame - position.x,
-        y + vy * frame - position.y,
-        vx * taken - step.x,
-        vy * taken - step.y,
-        reach
-      );
-      if (
-        at !== null &&
-        (struck === null || at < first) &&
-        rocks.isThere(roid, Math.ceil(after + frame))
-      ) {
-        first = at;
-        struck = roid;
-      }
-    }
-    if (struck) {
-      return { frames: frame + first * taken, distance: distance + first * length, rock: struck };
-    }
-    distance += length;
-    position = { x: position.x + step.x, y: position.y + step.y };
-    velocity = { x: step.x / taken, y: step.y / taken };
-    frame += taken;
   }
-  return null;
+  return Number.isFinite(frames) ? { frames, distance: flownBy(course, frames), blocker } : null;
 }

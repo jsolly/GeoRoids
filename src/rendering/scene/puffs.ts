@@ -82,20 +82,27 @@ const BILLOW_SLOPE = 0.4;
 /** A point counts as in a cleft or out of it by the heap this far round it, in shares of the puff. */
 const CLEFT_WIDE = 0.068;
 
-let tile: Uint8Array | null = null;
+let built: Uint8Array | null = null;
 
 /** The tile's RGBA8 texels, built on first use. */
 export function puffTile(): Uint8Array {
-  if (tile) {
-    return tile;
+  Array.from(puffTileSteps());
+  return built as Uint8Array;
+}
+
+/** Builds the tile half a puff at a time, for a page that has to answer meanwhile. */
+export function* puffTileSteps(): Generator<void, void> {
+  if (built) {
+    return;
   }
   const width = PUFF_SIZE * PUFF_ACROSS;
-  tile = new Uint8Array(width * PUFF_SIZE * PUFF_DOWN * 4);
+  const tile = new Uint8Array(width * PUFF_SIZE * PUFF_DOWN * 4);
   for (let puff = 0; puff < PUFFS; puff++) {
     const left = (puff % PUFF_ACROSS) * PUFF_SIZE;
     const top = Math.floor(puff / PUFF_ACROSS) * PUFF_SIZE;
     const high = heap(puff);
     const wide = blurred(high, Math.round(PUFF_SIZE * CLEFT_WIDE));
+    yield;
     for (let y = 0; y < PUFF_SIZE; y++) {
       for (let x = 0; x < PUFF_SIZE; x++) {
         const at = (dx: number, dy: number) =>
@@ -115,8 +122,9 @@ export function puffTile(): Uint8Array {
         tile[o + 3] = 255 * Math.min(1, Math.max(0, stands));
       }
     }
+    yield;
   }
-  return tile;
+  built = tile;
 }
 
 /** One puff's height, 0 at its edge to about 1: a ball that bulges into billows, and they into smaller ones. */

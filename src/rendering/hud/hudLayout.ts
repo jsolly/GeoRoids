@@ -47,8 +47,10 @@ export type HudLayout = {
   mineralKey: HudRect;
   /** Where the DOM action controls sit at the bottom, so edge markers keep clear of them. */
   controls: HudRect;
-  /** The lower chrome a ship really disappears behind: the pads or dock themselves and the radar. */
-  lowerCover: readonly HudCover[];
+  /** The page's own keys, one by one: a ship really disappears behind each, and shows between them. */
+  keys: readonly HudRect[];
+  /** The radar with its bezel. */
+  radarGlass: HudCover;
   /** Where the page shows what the ship can do here ("Enter"), just over the controls. */
   prompt: HudRect;
   /** The page's rescue panel while your own hull is down (`CrewControls.svelte`). */
@@ -58,7 +60,7 @@ export type HudLayout = {
 };
 
 /**
- * The parts of the layout that place no panel: scales, margins, edges, the hull's cover and where
+ * The parts of the layout that place no panel: scales, margins, edges, what covers a hull and where
  * the page hangs its own passing lines.
  */
 type NotAPanel =
@@ -66,7 +68,8 @@ type NotAPanel =
   | 'scale'
   | 'padRight'
   | 'balance'
-  | 'lowerCover'
+  | 'keys'
+  | 'radarGlass'
   | 'notice'
   | 'tipY'
   | 'topClusterBottom';
@@ -100,7 +103,7 @@ const DESKTOP_EDGE = VISUAL.HUD_INSET;
  */
 const DESKTOP = {
   pilotWidth: 202,
-  pilotHeight: 131,
+  pilotHeight: 141,
   objectiveHeight: 46,
   rosterWidth: 202,
   rosterRow: 41,
@@ -111,7 +114,7 @@ const DESKTOP = {
   gap: 8,
   eventHeight: 32,
   /** The action keys, two by two in the bottom left corner (`ActionControls.svelte`), and their margin. */
-  dock: { width: 196, height: 124, edge: 16 },
+  dock: { width: 196, height: 124, edge: 16, gap: 8 },
   promptHalfWidth: 150,
 } as const;
 
@@ -131,7 +134,7 @@ const PHONE = {
   halfTopLane: 47,
   columnSnug: 132,
   columnMax: 172,
-  pilotHeight: 97,
+  pilotHeight: 104,
   objectiveHeight: 31,
   rosterRow: 30,
   rosterRows: 2,
@@ -282,7 +285,11 @@ export function computeHudLayout(
       miniMap,
       mineralKey: besideRadar(miniMap),
       controls,
-      lowerCover: [controls, radarCover(miniMap)],
+      keys: twoByTwo(
+        { x: dock.edge, y: controls.y, width: dock.width, height: dock.height },
+        dock.gap
+      ),
+      radarGlass: radarCover(miniMap),
       prompt: {
         x: units.width / 2 - DESKTOP.promptHalfWidth,
         y: units.height - 16 / scale - PROMPT_HEIGHT,
@@ -384,7 +391,16 @@ export function computeHudLayout(
     miniMap,
     mineralKey,
     controls: pads,
-    lowerCover: [pads, radarCover(miniMap)],
+    keys: twoByTwo(
+      {
+        x: PHONE.pads.left,
+        y: padsTop,
+        width: padWidth * 2 + PHONE.pads.gap,
+        height: padsBottom - padsTop,
+      },
+      PHONE.pads.gap
+    ),
+    radarGlass: radarCover(miniMap),
     prompt,
     rescue: rescueRect(viewport, safe.bottom, 1),
     topClusterBottom,
@@ -400,6 +416,18 @@ function besideRadar(miniMap: HudLayout['miniMap']): HudRect {
     width,
     height,
   };
+}
+
+/** The four equal keys that fill `block`, `gap` apart. */
+function twoByTwo({ x, y, width, height }: HudRect, gap: number): HudRect[] {
+  const key = { width: (width - gap) / 2, height: (height - gap) / 2 };
+  return [0, 1].flatMap((row) =>
+    [0, 1].map((column) => ({
+      ...key,
+      x: x + column * (key.width + gap),
+      y: y + row * (key.height + gap),
+    }))
+  );
 }
 
 /** The radar's disc and the bezel around it. */

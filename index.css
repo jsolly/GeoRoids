@@ -65,12 +65,11 @@
     height: 100dvh;
     z-index: 0;
     pointer-events: none;
-    background: var(--palette-bg, #000011);
   }
 
-  /* From its first picture on, the stage paints its own sky, and its reveal opens onto play. */
-  #title-stage[data-painted] {
-    background: none;
+  /* Out of the page until its first picture is drawn: in it, the page would wait for that picture. */
+  #title-stage:not([data-painted]) {
+    display: none;
   }
 
   /* After play starts, the stage stays up only to finish the launch and open onto play. */
@@ -87,6 +86,8 @@
      how wide the ship stands, and the still hangs from the ship's place in it. */
   .stage-window {
     container-type: size;
+    /* The still reaches past the window's foot, and must not make the title scroll. */
+    contain: layout;
   }
   .stage-window::before {
     --u: min(102cqw, 145cqh);
@@ -128,9 +129,42 @@
       background-image: url("./src/rendering/stage/stills/hauler-compact.webp");
     }
   }
+  /* While a launch waits for the stage the panels are gone: the still has the screen to itself,
+     and melts into a blur of itself wherever the window is wider or taller than it. */
+  .start-screen.launching {
+    overflow: hidden;
+  }
+  #title-stage:not([data-painted], [hidden]) ~ #gameWrapper .start-screen.launching::before {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    inset: -40px;
+    background: #050b16 center / cover url("./src/rendering/stage/stills/scout-wide.webp");
+    filter: blur(28px) brightness(0.5);
+  }
+  #title-stage ~ #gameWrapper .start-screen.launching:has([data-ship="hauler"])::before {
+    background-image: url("./src/rendering/stage/stills/hauler-wide.webp");
+  }
+  .start-screen.launching .stage-window::before {
+    mask:
+      linear-gradient(90deg, transparent, #000 12% 88%, transparent) intersect,
+      linear-gradient(transparent, #000 12% 88%, transparent);
+  }
+  @media (max-width: 760px), (max-aspect-ratio: 0.9999) {
+    #title-stage ~ #gameWrapper .start-screen.launching::before {
+      background-image: url("./src/rendering/stage/stills/scout-compact.webp");
+    }
+    #title-stage ~ #gameWrapper .start-screen.launching:has([data-ship="hauler"])::before {
+      background-image: url("./src/rendering/stage/stills/hauler-compact.webp");
+    }
+  }
   /* The live shot has come up under it, in the same place. */
   #title-stage[data-painted] ~ #gameWrapper .stage-window::before {
     opacity: 0;
+  }
+  /* Play has gone on without the stage, and shows round the menu's last panels as they leave. */
+  #title-stage[hidden] ~ #gameWrapper .stage-window::before {
+    display: none;
   }
   /* Nothing to turn yet. */
   #title-stage:not([data-painted]) ~ #gameWrapper .stage-window .turn-cue {

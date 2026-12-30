@@ -94,7 +94,7 @@ export function drawRadarHousing(
   ctx.fillStyle = glass;
   ctx.fill();
   ctx.clip();
-  drawBehind(ctx, behind);
+  drawBehind(ctx, behind, 1);
   ctx.restore();
 }
 

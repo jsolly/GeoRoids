@@ -35,7 +35,18 @@ export const MESH_MATERIAL = {
   slate: 8,
   /** Identity-colored light that stays lit at a low glow: the blades of the Ricochet Court. */
   trim: 9,
+  /**
+   * Identity-colored shell of a small animal, on a body that casts the shadow for it. It has a rim
+   * on the side away from the key (`shellRim`), and its tone reaches further than a body's.
+   */
+  shell: 10,
+  /** A settlement's worn iron plates, the steel their edges are rubbed down to, and its hearth stone. */
+  iron: 11,
+  steel: 12,
+  stone: 13,
 } as const;
+/** Materials from this id on, and slate, show their wear pixel by pixel (GL only; `WORN_GLSL`). */
+export const WORN_FROM = MESH_MATERIAL.iron;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 
 export type Point2 = readonly [number, number];
@@ -395,9 +406,79 @@ export function addPlate(
   addFace(builder, brow, face, tone);
 }
 
+/** A ring's part between two distances from the middle, from turn `from` to turn `to`. */
+export interface RingPart {
+  near: number;
+  far: number;
+  from: number;
+  to: number;
+}
+
+/** No piece of a ring turns more than this (radians), so its edges read as round. */
+const RING_CUT = Math.PI / 48;
+
+/**
+ * A plate bent round a ring: a face at the height `top` gives and a worn edge `wear` wide falling
+ * away from it all round, both cut fine enough that the ring is smooth.
+ */
+export function addRingPlate(
+  builder: MeshBuilder,
+  { near, far, from, to }: Readonly<RingPart>,
+  wear: number,
+  top: (p: Point2) => number,
+  tone: number,
+  edge: MeshMaterial,
+  face: MeshMaterial
+): void {
+  const at = (reach: number, angle: number, drop: number): Vertex3 => {
+    const p: Point2 = [Math.cos(angle) * reach, Math.sin(angle) * reach];
+    return [p[0], p[1], top(p) - drop, 0];
+  };
+  const fall = wear * 0.9;
+  const cuts = Math.max(1, Math.ceil((to - from) / RING_CUT));
+  // Its ends are as worn as its rims.
+  const turns = Array.from({ length: cuts + 1 }, (_, n) => {
+    const angle = from + ((to - from) * n) / cuts;
+    const inner = Math.min(to - wear / near, Math.max(from + wear / near, angle));
+    const outer = Math.min(to - wear / far, Math.max(from + wear / far, angle));
+    return { angle, inner, outer };
+  });
+  for (let n = 0; n < cuts; n++) {
+    const a = turns[n] as (typeof turns)[number];
+    const b = turns[n + 1] as (typeof turns)[number];
+    const rows = [
+      [at(near, a.angle, fall), at(near, b.angle, fall)],
+      [at(near + wear, a.inner, 0), at(near + wear, b.inner, 0)],
+      [at(far - wear, a.outer, 0), at(far - wear, b.outer, 0)],
+      [at(far, a.angle, fall), at(far, b.angle, fall)],
+    ] as const;
+    for (let r = 0; r < 3; r++) {
+      const [low, high] = [rows[r], rows[r + 1]] as [readonly Vertex3[], readonly Vertex3[]];
+      const side = [low[0], low[1], high[1], high[0]] as Vertex3[];
+      addFace(builder, side, r === 1 ? face : edge, tone);
+    }
+  }
+  for (const end of [turns[0], turns[cuts]] as (typeof turns)[number][]) {
+    const side = [
+      at(near, end.angle, fall),
+      at(near + wear, end.inner, 0),
+      at(far - wear, end.outer, 0),
+      at(far, end.angle, fall),
+    ];
+    addFace(builder, side, edge, tone);
+  }
+}
+
 /** The low edge of a body: a flat quad whose first two corners lie on the outline, so its shadow is soft there. */
-export function addSkirt(builder: MeshBuilder, [a, b, c, d]: readonly Point2[]): void {
-  const at = (p: Point2 | undefined, edge: number): Vertex3 => [...(p as Point2), 0.01, edge];
+export function addSkirt(
+  builder: MeshBuilder,
+  [a, b, c, d]: readonly Point2[],
+  top: (p: Point2) => number = () => 0.01
+): void {
+  const at = (p: Point2 | undefined, edge: number): Vertex3 => {
+    const [x, y] = p as Point2;
+    return [x, y, top([x, y]), edge];
+  };
   addFace(builder, [at(a, 1), at(b, 1), at(c, 0), at(d, 0)], MESH_MATERIAL.body);
 }
 

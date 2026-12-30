@@ -379,9 +379,13 @@ class CanvasManager {
     return this.zoom * this.cameraZoom;
   }
 
-  /** Settles once the world has every picture it draws with, or has given up on it. */
-  whenReady(): Promise<void> {
-    return this.world?.filmed ?? Promise.resolve();
+  /** Have the world's WebGL2 renderer built (`WorldRenderer.begin`): the Canvas 2D twin paints until it stands. */
+  buildWorld(): void {
+    this.world?.begin();
+  }
+
+  worldStands(): boolean {
+    return this.world?.stands() ?? false;
   }
 
   getRendererBackend(): 'canvas' | 'webgl2' {

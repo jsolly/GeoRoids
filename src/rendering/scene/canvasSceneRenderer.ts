@@ -6,7 +6,7 @@
  * and no random source beyond the frame it is given.
  */
 
-import { burstLightOn } from './burstLights';
+import { BURST_LIGHT_ROW, burstLightOn } from './burstLights';
 import { CanvasHulls } from './canvasHulls';
 import { CanvasRocks } from './canvasRocks';
 import { colorStyle, lineLight, type SceneCanvasContext } from './canvasStyle';
@@ -22,6 +22,7 @@ import {
   FLOOR_LIGHT,
   FLOOR_LIGHT_ROW,
   type FloorLightSample,
+  farCalmAt,
   floorLightAt,
   inkKeyShade,
   keptInk,
@@ -49,6 +50,7 @@ import {
   cinderStreak,
   cinderSwerve,
   glintWink,
+  HULL_MASK,
   PARTICLE_FLOATS,
   PARTICLE_KIND,
   particleCurlAt,
@@ -59,6 +61,7 @@ import {
   SPARK_STRETCH,
 } from './particles';
 import { PUFF_ACROSS, PUFF_DOWN, PUFF_PICTURE, PUFF_STAGES, paintPuffPicture } from './puffs';
+import { ROLY_CURLS, ROLY_CURLS_TURNED, ROLY_MESHES } from './rolyPolyMesh';
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
@@ -70,6 +73,7 @@ import {
   SURGE_ROW,
 } from './sceneFrame';
 import {
+  addShellRim,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
@@ -88,7 +92,7 @@ const GLOW_FALLOFF = [0, 0.25, 0.5, 0.75, 1].map(
 
 const corner1: [number, number, number, number] = [0, 0, 0, 0];
 const corner2: [number, number, number, number] = [0, 0, 0, 0];
-const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0] };
+const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0], shine: 0 };
 const shaded: Rgb = [0, 0, 0];
 const burst: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
@@ -170,6 +174,21 @@ function surgeLightAt(frame: SceneFrame, x: number, y: number, out: Rgb): number
   return most;
 }
 
+/** Whether the lines at `a` and `b` differ only in where they lie. */
+function sameLineLook(rows: Float32Array, a: number, b: number): boolean {
+  for (let lane = 4; lane < LINE_ROW; lane++) {
+    if (rows[a + lane] !== rows[b + lane]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Solid lines thinner than this in device pixels are drawn one pixel wide, which costs a tenth as much. */
+const HAIR_PIXELS = 1.5;
+/** Under this width a solid line ends square: its round ends would not show, but cost more than it does. */
+const SQUARE_PIXELS = 3;
+
 const segmentRelief: ReliefSample = { height: 0, slopeX: 0, slopeY: 0, cavity: 0 };
 const segmentNormal: ReliefNormal = [0, 0, 1];
 
@@ -178,6 +197,7 @@ export class CanvasSceneRenderer {
   private readonly floorPictures = new WeakMap<ShadedRelief, HTMLCanvasElement>();
   private readonly puffPictures = new Map<string, HTMLCanvasElement>();
   private readonly blastPictures = new Map<string, HTMLCanvasElement>();
+  private readonly animalPictures = new Map<number, HTMLCanvasElement>();
   private blastScratch: HTMLCanvasElement | null = null;
   private blastFilm: CanvasImageSource | null = null;
 
@@ -324,7 +344,8 @@ export class CanvasSceneRenderer {
       const x = rows[o] as number;
       const y = rows[o + 1] as number;
       const reach = rows[o + 2] as number;
-      const strength = (rows[o + 3] as number) * FLOOR_LIGHT.groundGlow * GROUND_SHOWS;
+      const strength =
+        (rows[o + 3] as number) * (rows[o + 9] as number) * FLOOR_LIGHT.groundGlow * GROUND_SHOWS;
       const glow = ctx.createRadialGradient(x, y, 0, x, y, reach);
       for (const [at, share] of GROUND_FALLOFF) {
         glow.addColorStop(
@@ -523,7 +544,7 @@ export class CanvasSceneRenderer {
           }
           lightInk.alpha = Math.min(1, lightInk.alpha * (1 + FLOOR_SURGE.inkGain * swell));
         }
-        lightInk.alpha *= kept * crowd;
+        lightInk.alpha *= kept * crowd * farCalmAt(frame.calm, x, y);
         const [r, g, b] = lightInk.color;
         const { ax, ay, bx, by } = segment;
         lightStrokes.add(coreWidth, lineLight(r, g, b, lightInk.alpha), ax, ay, bx, by);
@@ -621,12 +642,14 @@ export class CanvasSceneRenderer {
     strokeRun();
   }
 
+  /** Solid lines in a row with one look are stroked as one path: a herd's legs cost one stroke. */
   private paintLines(
     ctx: SceneCanvasContext,
     rows: Float32Array,
     count: number,
     pixel: number
   ): void {
+    let joined = false;
     for (let i = 0; i < count; i++) {
       const o = i * LINE_ROW;
       const halfWidth = rows[o + 4] as number;
@@ -662,13 +685,25 @@ export class CanvasSceneRenderer {
         ctx.lineTo(bx + (ax === bx && ay === by ? pixel * 0.01 : 0), by);
         ctx.stroke();
       }
-      ctx.globalCompositeOperation = occlusion > 0.5 ? 'source-over' : 'lighter';
-      ctx.lineWidth = Math.max(halfWidth * 2, pixel);
-      ctx.strokeStyle = colorStyle(r, g, b, Math.min(1, alpha));
-      ctx.beginPath();
+      if (!joined) {
+        ctx.beginPath();
+      }
       ctx.moveTo(ax, ay);
       ctx.lineTo(bx + (ax === bx && ay === by ? pixel * 0.01 : 0), by);
-      ctx.stroke();
+      const solid = glow <= 0 && alpha >= 1 && occlusion > 0.5;
+      joined = solid && i + 1 < count && sameLineLook(rows, o, o + LINE_ROW);
+      if (!joined) {
+        const width = Math.max(halfWidth * 2, pixel);
+        const hair = solid && width < HAIR_PIXELS * pixel;
+        // A hair keeps the light of its true width.
+        const gain = hair ? width / pixel : 1;
+        ctx.globalCompositeOperation = occlusion > 0.5 ? 'source-over' : 'lighter';
+        ctx.lineWidth = hair ? pixel : width;
+        ctx.lineCap = solid && width < SQUARE_PIXELS * pixel ? 'butt' : 'round';
+        ctx.strokeStyle = colorStyle(r * gain, g * gain, b * gain, Math.min(1, alpha));
+        ctx.stroke();
+        ctx.lineCap = 'round';
+      }
     }
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -798,63 +833,148 @@ export class CanvasSceneRenderer {
     pixel: number,
     grounded: boolean
   ): void {
-    const atlas = meshAtlas();
-    const vertices = atlas.vertices;
     const d = frame.meshes;
     ctx.lineWidth = pixel * 0.8;
     // Painter's order by draw height, like the GL depth test: lower bodies first.
     for (let i = 0; i < frame.meshCount; i++) {
       const o = i * MESH_ROW;
-      if ((d[o + 16] as number) < 0 !== grounded) {
+      if ((d[o + 7] as number) < 0 !== grounded) {
         continue;
       }
       const x = d[o] as number;
       const y = d[o + 1] as number;
       const scale = d[o + 2] as number;
       const angle = d[o + 3] as number;
-      const base = d[o + 4] as number;
-      const count = d[o + 5] as number;
-      identity[0] = d[o + 8] as number;
-      identity[1] = d[o + 9] as number;
-      identity[2] = d[o + 10] as number;
-      const gloss = d[o + 11] as number;
-      const albedo = d[o + 12] as number;
-      const flash = d[o + 13] as number;
-      const glow = d[o + 14] as number;
-      const alpha = d[o + 15] as number;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      for (let v = 0; v < count; v += 3) {
-        const at = (base + v) * MESH_FLOATS_PER_VERTEX;
-        for (const [k, corner] of [corner0, corner1, corner2].entries()) {
-          const from = at + k * MESH_FLOATS_PER_VERTEX;
-          for (let lane = 0; lane < 4; lane++) {
-            corner[lane as 0 | 1 | 2 | 3] = vertices[from + lane] as number;
-          }
-          turnVertex(corner, cos, sin);
+      const headings = animalHeadings(d[o + 4] as number);
+      // A burst near an animal lights each of its faces apart, so it is painted anew.
+      if (headings !== undefined && !this.burstReaches(frame, x, y, scale)) {
+        const step = (Math.PI * 2) / headings;
+        const turned = Math.round(angle / step);
+        const heading = ((turned % headings) + headings) % headings;
+        const picture = this.animalPicture(frame, o, heading, step, scale / pixel);
+        const reach = scale * ANIMAL_PICTURE_REACH;
+        if (headings === ANIMAL_HEADINGS.walking) {
+          ctx.drawImage(picture, x - reach, y - reach, reach * 2, reach * 2);
+        } else {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(angle - turned * step);
+          ctx.drawImage(picture, -reach, -reach, reach * 2, reach * 2);
+          ctx.restore();
         }
-        normal[0] = vertices[at + 4] as number;
-        normal[1] = vertices[at + 5] as number;
-        normal[2] = vertices[at + 6] as number;
-        turnVertex(normal, cos, sin);
-        const tone = vertices[at + 7] as number;
-        const material = Math.floor(tone + 0.001);
-        resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
-        shadeFacet(
-          {
-            nx: normal[0],
-            ny: normal[1],
-            nz: normal[2],
-            base: surface.base,
-            gloss: surface.gloss,
-            edge: (corner0[3] + corner1[3] + corner2[3]) / 3,
-            flash,
-            emissive: surface.emissive,
-          },
-          shaded
-        );
-        this.fillShaded(ctx, frame, x, y, scale, surface, alpha);
+      } else {
+        this.paintMesh(ctx, frame, o, x, y, scale, angle, frame.burstLightCount);
       }
+    }
+  }
+
+  private burstReaches(frame: SceneFrame, x: number, y: number, radius: number): boolean {
+    const rows = frame.burstLights;
+    for (let o = 0; o < frame.burstLightCount * BURST_LIGHT_ROW; o += BURST_LIGHT_ROW) {
+      const away = Math.hypot((rows[o] as number) - x, (rows[o + 1] as number) - y);
+      if (away < (rows[o + 2] as number) + radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * The roly-poly in row `o`, turned to `heading` steps of `step`, `radius` device pixels large. A herd
+   * walks in a handful of poses and every animal wears one look, so each pose is painted once and
+   * stamped after that.
+   */
+  private animalPicture(
+    frame: SceneFrame,
+    o: number,
+    heading: number,
+    step: number,
+    radius: number
+  ): HTMLCanvasElement {
+    const size = Math.ceil((radius * ANIMAL_PICTURE_REACH * 2) / ANIMAL_PICTURE_STEP);
+    const key = ((frame.meshes[o + 4] as number) * ANIMAL_HEADINGS.walking + heading) * 1024 + size;
+    const kept = this.animalPictures.get(key);
+    if (kept) {
+      return kept;
+    }
+    const picture = this.createCanvas();
+    picture.width = size * ANIMAL_PICTURE_STEP;
+    picture.height = picture.width;
+    const paint = picture.getContext('2d');
+    if (!paint) {
+      throw new Error('No 2D context for a roly-poly picture');
+    }
+    const scale = picture.width / (2 * ANIMAL_PICTURE_REACH);
+    paint.setTransform(scale, 0, 0, scale, picture.width / 2, picture.width / 2);
+    paint.lineJoin = 'round';
+    paint.lineWidth = 0.8 / scale;
+    this.paintMesh(paint, frame, o, 0, 0, 1, heading * step, 0);
+    for (const oldest of this.animalPictures.keys()) {
+      if (this.animalPictures.size < ANIMAL_PICTURES_KEPT) {
+        break;
+      }
+      this.animalPictures.delete(oldest);
+    }
+    this.animalPictures.set(key, picture);
+    return picture;
+  }
+
+  /** Paint the mesh in row `o` face by face, here and this large, under the first `bursts` lights. */
+  private paintMesh(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    o: number,
+    x: number,
+    y: number,
+    scale: number,
+    angle: number,
+    bursts: number
+  ): void {
+    const vertices = meshAtlas().vertices;
+    const d = frame.meshes;
+    const base = d[o + 4] as number;
+    const count = d[o + 5] as number;
+    identity[0] = d[o + 8] as number;
+    identity[1] = d[o + 9] as number;
+    identity[2] = d[o + 10] as number;
+    const gloss = d[o + 11] as number;
+    const albedo = d[o + 12] as number;
+    const flash = d[o + 13] as number;
+    const glow = d[o + 14] as number;
+    const alpha = d[o + 15] as number;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    for (let v = 0; v < count; v += 3) {
+      const at = (base + v) * MESH_FLOATS_PER_VERTEX;
+      for (const [k, corner] of [corner0, corner1, corner2].entries()) {
+        const from = at + k * MESH_FLOATS_PER_VERTEX;
+        for (let lane = 0; lane < 4; lane++) {
+          corner[lane as 0 | 1 | 2 | 3] = vertices[from + lane] as number;
+        }
+        turnVertex(corner, cos, sin);
+      }
+      normal[0] = vertices[at + 4] as number;
+      normal[1] = vertices[at + 5] as number;
+      normal[2] = vertices[at + 6] as number;
+      turnVertex(normal, cos, sin);
+      const tone = vertices[at + 7] as number;
+      const material = Math.floor(tone + 0.001);
+      resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
+      shadeFacet(
+        {
+          nx: normal[0],
+          ny: normal[1],
+          nz: normal[2],
+          base: surface.base,
+          gloss: surface.gloss,
+          edge: (corner0[3] + corner1[3] + corner2[3]) / 3,
+          flash,
+          emissive: surface.emissive,
+        },
+        shaded
+      );
+      addShellRim(material, normal, identity, shaded);
+      this.fillShaded(ctx, frame, x, y, scale, surface, alpha, bursts);
     }
   }
 
@@ -866,12 +986,13 @@ export class CanvasSceneRenderer {
     y: number,
     scale: number,
     look: ResolvedSurface,
-    alpha: number
+    alpha: number,
+    bursts: number
   ): void {
-    if (frame.burstLightCount > 0) {
+    if (bursts > 0) {
       burstLightOn(
         frame.burstLights,
-        frame.burstLightCount,
+        bursts,
         x + (corner0[0] + corner1[0] + corner2[0]) * scale * (1 / 3),
         y + (corner0[1] + corner1[1] + corner2[1]) * scale * (1 / 3),
         normal[0],
@@ -881,7 +1002,7 @@ export class CanvasSceneRenderer {
       );
       for (let c = 0; c < 3; c++) {
         shaded[c] =
-          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) + 0.12);
+          (shaded[c] as number) + (burst[c] as number) * ((look.base[c] as number) + look.shine);
       }
     }
     const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);
@@ -947,7 +1068,17 @@ export class CanvasSceneRenderer {
       const r = d[o + 8] as number;
       const g = d[o + 9] as number;
       const b = d[o + 10] as number;
-      const a = d[o + 11] as number;
+      let a = d[o + 11] as number;
+      if (
+        (kind === PARTICLE_KIND.flash || kind === PARTICLE_KIND.ring) &&
+        frame.ownHull.radius > 0 &&
+        size > frame.ownHull.radius * HULL_MASK.wide
+      ) {
+        // WebGL leaves only the hull out of the glow; here the whole of a glow that covers it is dimmer.
+        const { ownHull } = frame;
+        const over = Math.hypot(x - ownHull.x, y - ownHull.y) < size;
+        a *= over ? HULL_MASK.dim + 0.2 : 1;
+      }
       const fade = 1 - progress;
       if (kind === PARTICLE_KIND.smoke) {
         ctx.globalCompositeOperation = 'source-over';
@@ -999,11 +1130,13 @@ export class CanvasSceneRenderer {
         const cos = Math.cos(2 * swerve) * reach;
         const sin = Math.sin(2 * swerve) * reach;
         const heat = cinderHeat(progress);
-        ctx.lineWidth = size;
+        // Nothing glows over white here: a brighter color keeps its hue instead.
+        const hue = 1 / Math.max(1, r, g, b);
+        ctx.lineWidth = size * 0.65;
         ctx.strokeStyle = colorStyle(
-          r + (1.5 - r) * heat,
-          g + (1.42 - g) * heat,
-          b + (1.25 - b) * heat,
+          r * hue + (1.5 - r * hue) * heat,
+          g * hue + (1.42 - g * hue) * heat,
+          b * hue + (1.25 - b * hue) * heat,
           a * fade
         );
         ctx.beginPath();
@@ -1037,6 +1170,11 @@ export class CanvasSceneRenderer {
   /** The film every fireball is played from; until it comes a blast is only its sparks and pieces. */
   takeFireballs(film: CanvasImageSource): void {
     this.blastFilm = film;
+  }
+
+  /** The carved skin of rocks: until it comes they show plain faces. */
+  takeRelief(texels: Uint8Array): void {
+    this.rocks.takeRelief(texels);
   }
 
   /** A fireball `f` of the way through its life, reaching `size` at most; each frame it needs is painted once. */
@@ -1145,6 +1283,17 @@ const PUFF_PICTURES_KEPT = 512;
 /** How many painted frames of fireballs are kept (50 KB each): a few blasts' worth. */
 const BLAST_PICTURES_KEPT = 160;
 
+/**
+ * Headings a roly-poly's picture is painted for. A walking one, the common sight, has so many that
+ * it is laid down as it is, at half the cost; the others are turned the rest of the way.
+ */
+const ANIMAL_HEADINGS = { walking: 128, curled: 32 } as const;
+/** Half the side of its picture in hit radii, and the steps of its side in pixels, so a zoom reuses it. */
+const ANIMAL_PICTURE_REACH = 1.08;
+const ANIMAL_PICTURE_STEP = 8;
+/** Every walk and every step of a roll at every heading, and a herd's curls. */
+const ANIMAL_PICTURES_KEPT = 1024;
+
 /** Puffs under this radius in device pixels are plain dots: too small to show a soft edge. */
 const SOFT_PUFF_PIXELS = 4;
 
@@ -1183,4 +1332,19 @@ function silhouetteAt(base: number): Float32Array {
     throw new Error(`No mesh starts at atlas vertex ${base}`);
   }
   return silhouette;
+}
+
+let headingsOf: Map<number, number> | null = null;
+
+/** How many headings the roly-poly model at `base` is painted for; undefined for any other mesh. */
+function animalHeadings(base: number): number | undefined {
+  headingsOf ??= new Map(
+    ROLY_MESHES.map((id) => [
+      meshAtlas().entries[id].base,
+      id === ROLY_CURLS[0] || id === ROLY_CURLS_TURNED[0]
+        ? ANIMAL_HEADINGS.walking
+        : ANIMAL_HEADINGS.curled,
+    ])
+  );
+  return headingsOf.get(base);
 }

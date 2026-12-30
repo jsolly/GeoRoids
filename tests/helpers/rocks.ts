@@ -1,4 +1,5 @@
 import type { GameEngine } from '../../server/core/GameEngine';
+import { rockMiningHealth } from '../../shared/asteroidScale';
 import type { AsteroidData, AsteroidMaterial, Position } from '../../shared-types';
 
 /** A rock, round unless given an outline and still unless given a spin; `size` is the radius ships and lasers meet. */
@@ -11,6 +12,8 @@ export function rock(
   spin = 0,
   outline: readonly number[] = [1, 1, 1, 1, 1, 1, 1, 1]
 ): AsteroidData {
+  // Metal outlasts any scenario; every other rock takes the bolts it takes in the game.
+  const health = material === 'metal' ? 400 : rockMiningHealth({ size, material });
   return {
     id,
     position: { ...position },
@@ -21,8 +24,8 @@ export function rock(
     jaggedness: 0,
     rotation: 0,
     angularVelocity: spin,
-    health: 400,
-    maxHealth: 400,
+    health,
+    maxHealth: health,
     vertices: outline.length,
     offsets: [...outline],
   };

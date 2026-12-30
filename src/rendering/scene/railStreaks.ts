@@ -13,10 +13,10 @@ import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position, Velocity } from '../../../shared-types';
 import { CRUISE } from './floorSurge';
-import { underTownSquare } from './furnaceScene';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { pushRibbonCurve, type RibbonKnot, ribbonKnot, type SceneFrame } from './sceneFrame';
 import type { Rgb } from './shading';
+import { underTownSquare } from './townFootprint';
 
 const STREAK = {
   /** The lines that carry one, in levels from the hull's own: hairlines lie at the halves. */
@@ -81,7 +81,7 @@ function setPace(cruise: number, riding: number): void {
   }
 }
 
-const knots: [RibbonKnot, RibbonKnot] = [ribbonKnot(), ribbonKnot()];
+const knots: [RibbonKnot, RibbonKnot] = [ribbonKnot(1), ribbonKnot(1)];
 
 export class RailStreaks {
   private readonly rail = new LockedRail();
@@ -129,7 +129,7 @@ export class RailStreaks {
       const risen = plain > 0 ? 1 : Math.min(1, opened / STREAK.lightSeconds) ** 2;
       const heavy = Number.isInteger(level) ? 1 : STREAK.hair;
       const peak = heavy * pace.alpha * Math.min(1, combed) * near * risen;
-      const reach = length * (STREAK.farShare + (1 - STREAK.farShare) * near);
+      const reach = this.rail.span(length * (STREAK.farShare + (1 - STREAK.farShare) * near));
       this.streak(
         frame,
         x,

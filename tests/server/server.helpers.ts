@@ -21,7 +21,7 @@ import { SERVER_RELEASE_ID } from '../../server/release';
 import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcaster';
 import { AI_SHIPS } from '../../shared/aiShips';
 import { isCombatantImmune } from '../../shared/combat';
-import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
+import { DAMAGE, GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import {
   acceleratedContourVelocity,
   canHopContour,
@@ -35,12 +35,14 @@ import { sampleGradient, sampleHeight } from '../../shared/heightfield';
 import { STOCK_LOADOUT } from '../../shared/loadout';
 import { loadoutScanReach, loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
+import { METEOR } from '../../shared/meteors';
 import { readTowEvent } from '../../shared/physics/towSpring';
+import { DEFAULT_SHIP_KIT_ID, hullRadiusForKit } from '../../shared/shipKits';
 import { isTowCableUtility } from '../../shared/shipUtilities';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import { probePosition, SURVEY_PROBE } from '../../shared/surveyProbe';
 import { TERRAIN } from '../../shared/terrainConfig';
-import { getTerrainField } from '../../shared/terrainField';
+import { ensureTerrain, getTerrainField } from '../../shared/terrainField';
 import { spiderHitRadius } from '../../shared/terrainSpider';
 import type {
   AsteroidData,
@@ -52,8 +54,10 @@ import type {
   PlayerProjectileState,
   PlayerShotAcknowledgement,
   Position,
+  RolyPolyState,
   ServerEntityData,
   ServerGameSnapshot,
+  ShipKitId,
   TowEvent,
   Velocity,
 } from '../../shared-types';
@@ -78,13 +82,21 @@ import { rideAhead } from '../../src/network/prediction/rideAhead';
 import { type RockFrame, RockMotion } from '../../src/network/prediction/rockMotion';
 import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
+import { BlowForecast } from '../../src/rendering/blowForecast';
 import { PresentationCamera } from '../../src/rendering/camera';
+import { LocalHit } from '../../src/rendering/localHit';
 import { scanViewZoom } from '../../src/rendering/playfieldCamera';
 import { MeteorScene } from '../../src/rendering/scene/meteorScene';
-import { PLANE_FLOATS, type Turn } from '../../src/rendering/scene/rockBodies';
+import { PLANE_FLOATS, rollTurn, type Turn } from '../../src/rendering/scene/rockBodies';
 import { listedRows, listsHold, SEAM_REACH } from '../../src/rendering/scene/rockCells';
 import { RockEffects } from '../../src/rendering/scene/rockEffects';
-import { posed, rockForms, sampleRock } from '../../src/rendering/scene/rockForms';
+import {
+  posed,
+  ROCK_SHARD_VARIANTS,
+  rockForms,
+  sampleRock,
+} from '../../src/rendering/scene/rockForms';
+import { ROCK_MINERAL } from '../../src/rendering/scene/rockMinerals';
 import { ROCK_ROW, SceneFrame } from '../../src/rendering/scene/sceneFrame';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { clearTheSky, rock } from '../helpers/rocks';
@@ -143,6 +155,8 @@ interface Scene {
     readonly name: string;
     readonly kit: Kit;
     readonly at?: Position;
+    /** Ore in the hold as the scene opens. */
+    readonly cargo?: number;
     /** The browser key a returning pilot's page saved. */
     readonly key?: string;
     /** A current game page's session, so an unknown key makes a new pilot under it. */
@@ -159,6 +173,8 @@ interface Scene {
     readonly spin?: number;
     /** The spiky outline a grown rock carries, as shares of its size; absent for a round rock. */
     readonly outline?: readonly number[];
+    /** Worn down to its last bolt: the next one breaks it. */
+    readonly cracked?: boolean;
   }>;
   /** Point loot lying where a scenario wants it. */
   readonly loot?: ReadonlyArray<{
@@ -547,6 +563,9 @@ export class TestWorld {
       if (entry.at !== undefined) {
         placePilots(this.engine, [[pilot, entry.at]]);
       }
+      if (entry.cargo !== undefined) {
+        this.engine.updatePlayer(pilot.id, { cargo: entry.cargo });
+      }
     }
     if (scene.worker === true) {
       await this.step(AI_SHIPS.spawnDelayFrames);
@@ -554,16 +573,17 @@ export class TestWorld {
     if (scene.rocks !== undefined) {
       clearTheSky(this.engine);
       for (const entry of scene.rocks) {
+        const placed = rock(
+          entry.id,
+          entry.material,
+          entry.size,
+          entry.at,
+          entry.velocity,
+          entry.spin,
+          entry.outline
+        );
         this.engine.asteroidLifecycle.insert(
-          rock(
-            entry.id,
-            entry.material,
-            entry.size,
-            entry.at,
-            entry.velocity,
-            entry.spin,
-            entry.outline
-          )
+          entry.cracked === true ? { ...placed, health: DAMAGE.LASER_HIT } : placed
         );
       }
     }
@@ -587,9 +607,14 @@ export class TestWorld {
     readonly size: number;
     readonly at: Position;
     readonly velocity?: Position;
+    /** Spin in radians per tick. */
+    readonly spin?: number;
+    /** Worn down to its last bolt: the next one breaks it. */
+    readonly cracked?: boolean;
   }): void {
+    const placed = rock(entry.id, entry.material, entry.size, entry.at, entry.velocity, entry.spin);
     this.engine.asteroidLifecycle.insert(
-      rock(entry.id, entry.material, entry.size, entry.at, entry.velocity)
+      entry.cracked === true ? { ...placed, health: DAMAGE.LASER_HIT } : placed
     );
   }
 
@@ -807,6 +832,15 @@ export function rockIn(frame: AppliedFrame, id: string): AsteroidData {
   const row = frame.state.asteroids.find((asteroid) => asteroid.id === id);
   if (!row) {
     throw new Error(`The frame shows no rock ${id}`);
+  }
+  return row;
+}
+
+/** The roly-poly `id` as a frame shows it, or the first it shows. */
+export function rolyPolyIn(frame: AppliedFrame, id?: string): RolyPolyState {
+  const row = frame.state.rolyPolys?.find((animal) => id === undefined || animal.id === id);
+  if (!row) {
+    throw new Error(`The frame shows no roly-poly ${id ?? ''}`);
   }
   return row;
 }
@@ -1178,8 +1212,8 @@ const HOLE_SIDES = [0, 1, 2, 3, 4, 5];
 const HOLE_ROLL = 0.9;
 
 /**
- * Which of `rocks` and `meteors`, all in view together, a pilot's screen would draw with holes in,
- * by id. The WebGL2 rock shader tests at each pixel only the planes the rock's texture row lists
+ * Which of `rocks` and `meteors`, all in view together, and of the pieces rocks break into, a
+ * pilot's screen would draw with holes in, by id. The WebGL2 rock shader tests at each pixel only the planes the rock's texture row lists
  * there. That renderer writes a row again once its rock has turned far enough, a few of them a
  * little sooner, so most rocks on a full screen are drawn through lists written for another roll.
  * This draws the field from six sides, and each time once more a little on, and keeps the rows as
@@ -1254,6 +1288,20 @@ export function rocksWithHoles(
     picture(side, side, 0);
     const written = picture(side + 1 / GAME.FPS, side, HOLE_ROLL);
     expect(written, 'rows written again a picture later').toBeLessThan(all.length / 2);
+  }
+  // The pieces a break throws: many share one row of the texture, each
+  // turned its own way, so it is written once and must do for them all.
+  for (const [mineral, id] of Object.entries(ROCK_MINERAL)) {
+    for (let cut = 0; cut < ROCK_SHARD_VARIANTS; cut++) {
+      const slot = rockForms.shard(id, cut);
+      texture.set(slot, rockForms.row(slot).slice());
+      for (const side of HOLE_SIDES) {
+        if (hasHole(slot, rollTurn(cut, side), texture, looked)) {
+          holed.add(`${mineral} piece ${cut}`);
+        }
+        looked += HOLE_LOOKS;
+      }
+    }
   }
   return [...holed];
 }
@@ -1997,6 +2045,13 @@ export class PredictingClient {
    * the hull's velocity on the last frame played; a frame the server carries the hull, nothing.
    */
   readonly flightStep = { x: 0, y: 0 };
+  /** What this page warns its pilot of, read after each step as each picture reads it (`drawGame`). */
+  readonly forecast = new BlowForecast();
+  /** What the last blow took, as this page tells it. */
+  readonly hit = new LocalHit();
+  /** Ore in the hold and points banked, from this pilot's own row. */
+  private cargo = 0;
+  private score = 0;
   private readonly correction = new LocalCorrection();
   private readonly reconciliation = new PlayerMotionReconciliation(
     this.clock,
@@ -2056,13 +2111,19 @@ export class PredictingClient {
     });
     this.ship = this.player.ship;
     this.ship.kitId = kitId;
-    this.ship.health = own.health;
+    this.readHold(own);
     this.ship.blinkCount = 0;
     this.ship.spawnProtectionTimer = 0;
     this.adopt(own, seen.tick);
     this.heard = pilot.frames.length;
     this.read = pilot.wire.mark();
-    this.rockFrame = { clock: this.clock, hull: this.ship, remoteCargo: this.remoteCargo };
+    this.rockFrame = {
+      clock: this.clock,
+      hull: this.ship,
+      remoteCargo: this.remoteCargo,
+      crew: [],
+      crewTick: 0,
+    };
   }
 
   /** The rock `id` as this browser draws it, once it has heard of it. */
@@ -2269,6 +2330,12 @@ export class PredictingClient {
     this.reconciliation.rebase(own, this.ship, tick, this.played);
   }
 
+  private readHold(own: ServerEntityData): void {
+    this.ship.health = own.health;
+    this.cargo = own.cargo ?? 0;
+    this.score = own.score;
+  }
+
   private receive(tick: number, state: ServerGameSnapshot): void {
     const own = state.entities.find((entity) => entity.id === this.pilot.id);
     if (!own) {
@@ -2282,7 +2349,9 @@ export class PredictingClient {
     if (own.haulerUtility !== undefined) {
       this.ship.haulerUtility = own.haulerUtility;
     }
+    this.readHold(own);
     this.adopt(own, tick);
+    this.rockFrame.crewTick = tick;
     this.remoteCargo.clear();
     for (const remote of state.entities) {
       const target = remote.harpoonTargetId;
@@ -2330,6 +2399,18 @@ export class PredictingClient {
     ship.update();
     this.flightStep.x = ship.velocity.x - x;
     this.flightStep.y = ship.velocity.y - y;
+    this.rockFrame.crew = (this.seen?.entities ?? [])
+      .filter((row) => row.id !== this.pilot.id && row.health > 0 && !row.exploding)
+      .map(({ position, velocity, kitId = DEFAULT_SHIP_KIT_ID, loadout, ...row }) => ({
+        position,
+        velocity,
+        kitId,
+        loadout,
+        contourLock: row.contourLock,
+        thrusting: row.thrusting,
+        r: hullRadiusForKit(kitId),
+        immune: isCombatantImmune({ ...row }),
+      }));
     this.rocks.step(this.rockFrame);
     this.rocks.takeHullPull(ship.towPull);
     const before = this.rocks.predicted().map((predicted) => ({ ...predicted.body.position }));
@@ -2345,6 +2426,21 @@ export class PredictingClient {
     ship.lasers = this.bolts.drawnFor(undefined);
     this.correction.decay();
     this.sendPose();
+    const now = this.played * GAME_TICK_MS;
+    const pilot = { ship, cargo: this.cargo, score: this.score, serverSpawnProtectionTimer: 0 };
+    this.forecast.observe(pilot, this.rocks, this.meteors(), now);
+    this.hit.observe(pilot, now);
+  }
+
+  /** The meteors this page has heard of, where its own hull's tick puts each. */
+  private meteors(): FallingMeteor[] {
+    const ahead = this.clock.predictionTick() - (this.clock.heardTick() ?? 0);
+    return (this.seen?.campaign?.meteors ?? []).map(({ id, position, velocity }) => ({
+      id,
+      position: { x: position.x + velocity.x * ahead, y: position.y + velocity.y * ahead },
+      velocity,
+      r: METEOR.radius,
+    }));
   }
 
   /** The pose the game sends (`ConnectionManager.sendPlayerState`). */
@@ -2510,6 +2606,59 @@ export class DrawnRock {
     });
     return apart.at(-1)?.frame ?? 0;
   }
+}
+
+/** A price as the page writes it: whole points of ore and hull. */
+interface ToldPrice {
+  readonly ore: number;
+  readonly hull: number;
+}
+
+function toldPrice({ ore, hull }: ToldPrice): ToldPrice {
+  return { ore: Math.round(ore), hull: Math.round(hull) };
+}
+
+/**
+ * Flies `client` until its page tells its pilot what a blow took, and returns what the page had said:
+ * the `warnings` that stood as the hull touched something, every one of the `figures` it had shown
+ * until then with repeats left out, for how many frames it had shown one, and the `losses` after.
+ */
+export async function tellRams(
+  world: TestWorld,
+  client: PredictingClient,
+  steer: Steer
+): Promise<{
+  warnings: ToldPrice[];
+  figures: ToldPrice[];
+  warnedFrames: number;
+  losses: ToldPrice[];
+}> {
+  const warnings: ToldPrice[] = [];
+  const figures: ToldPrice[] = [];
+  let warnedFrames = 0;
+  let standing: ToldPrice | undefined;
+  /** More than the longest run-up and the trip back take. */
+  const FRAMES = 400;
+  for (let frame = 0; frame < FRAMES; frame++) {
+    const touches = client.diagnostics.report().localContacts;
+    await flyTogether(world, [client], 1, () => steer);
+    if (client.diagnostics.report().localContacts > touches && standing) {
+      warnings.push(standing);
+    }
+    if (Number.isFinite(client.hit.at())) {
+      return { warnings, figures, warnedFrames, losses: [toldPrice(client.hit)] };
+    }
+    const next = client.forecast.next();
+    standing = next && toldPrice(next.stakes);
+    if (standing && warnings.length === 0) {
+      warnedFrames += 1;
+      const last = figures.at(-1);
+      if (last?.ore !== standing.ore || last.hull !== standing.hull) {
+        figures.push(standing);
+      }
+    }
+  }
+  throw new Error(`${client.pilot.name} hit nothing in ${FRAMES} frames`);
 }
 
 /** The widest gap between two clients' drawn rock `id`, each carried to the latest tick drawn. */
@@ -2908,21 +3057,26 @@ export async function flyThroughLostPoses(
 /** Frames a fired tow line needs to reach a rock just ahead, with room to spare. */
 const TOW_LINE_FLIGHT_FRAMES = 90;
 
-/** Each Hauler picks the tow cable, faces +x (its nose) and fires the line at its rock. */
+/**
+ * Each Hauler picks the tow cable, faces +x (its nose) and fires the line at its rock, while the
+ * pilots in `waiting` hold still.
+ */
 export async function latchAhead(
   world: TestWorld,
-  clients: readonly PredictingClient[]
+  clients: readonly PredictingClient[],
+  waiting: readonly PredictingClient[] = []
 ): Promise<void> {
+  const all = [...clients, ...waiting];
   for (const client of clients) {
     client.pilot.send('setHaulerUtility', { utilityId: 'tow_cable' });
     await client.pilot.settle();
   }
-  await flyTogether(world, clients, 2, () => hold);
+  await flyTogether(world, all, 2, () => hold);
   for (const client of clients) {
     client.pilot.send('useAbility');
     await client.pilot.settle();
   }
-  await flyTogether(world, clients, TOW_LINE_FLIGHT_FRAMES, () => hold);
+  await flyTogether(world, all, TOW_LINE_FLIGHT_FRAMES, () => hold);
 }
 
 /**
@@ -3044,3 +3198,59 @@ export function unladenSprint(at: Position, rail: ContourLockState, frames: numb
   }
   return Math.hypot(cursor.x - at.x, cursor.y - at.y);
 }
+
+/** Open field with a contour line running west, flown at the worst latency the game is tuned for. */
+export const RIDE_SCENE = {
+  seed: 43,
+  near: { x: -5000, y: 3400 },
+  /** 150 ms each way, in frames. */
+  oneWayFrames: 9,
+} as const;
+
+/** A ride under way on a line running west, and a partner's page that watches it. */
+export interface Ride {
+  readonly world: TestWorld;
+  readonly client: PredictingClient;
+  readonly partner: PredictingClient;
+  readonly rail: ContourLockState;
+}
+
+/**
+ * A pilot who locked onto a line running west `frames` frames ago, with no rock near it, and a
+ * partner parked beside it. A beat of the wave goes out with the lock and every second after.
+ */
+export async function riding(
+  kit: ShipKitId,
+  { frames = 45, partner = 'scout' }: { frames?: number; partner?: ShipKitId } = {}
+): Promise<Ride> {
+  ensureTerrain(RIDE_SCENE.seed);
+  const { at, rail } = westboundRail(RIDE_SCENE.near);
+  const world = await testWorld({
+    seed: RIDE_SCENE.seed,
+    scene: {
+      pilots: [
+        { name: 'Rider', kit, at },
+        { name: 'Partner', kit: partner, at: { x: at.x - 500, y: at.y + 400 } },
+      ],
+      rocks: [],
+      joinProtection: false,
+    },
+  });
+  const page = async (name: string) => {
+    const pilot = world.pilot(name);
+    return new PredictingClient(pilot, await pilot.frame(), RIDE_SCENE.oneWayFrames);
+  };
+  const ride = { world, client: await page('Rider'), partner: await page('Partner'), rail };
+  const all = [ride.client, ride.partner];
+  await flyTogether(world, all, 30, (each) => (each === ride.client ? face(Math.PI) : hold));
+  const locked = ride.client.lockContour();
+  if (locked.height !== rail.height || locked.direction !== rail.direction) {
+    throw new Error('The rider caught another line');
+  }
+  await flyTogether(world, all, frames, (each) => (each === ride.client ? cruise(Math.PI) : hold));
+  return ride;
+}
+
+/** How fast something goes, in px a frame. */
+export const speedOf = ({ velocity }: { velocity: Position }): number =>
+  Math.hypot(velocity.x, velocity.y);

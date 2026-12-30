@@ -70,10 +70,21 @@ const ROCK_SHARD = {
   trail: 9,
   trailSeconds: 0.34,
   trailLife: 0.3,
+  /** Out of a fire, this many of the biggest pieces draw smoke after them: its puffs, the seconds they span, each one's life, and how far out (radii of the rock) the fire ends and the smoke begins. */
+  smoking: 6,
+  smokes: 14,
+  smokeSeconds: 0.6,
+  smokeFrom: 1,
+  /** A slab thrown out of a fire comes to rest at least this far (radii) from where it lay. */
+  clears: 1.15,
+  smokeLife: 0.6,
   /** Shards start this high over the floor (in their radius) and sink to `liftEnd`. */
   liftStart: 0.45,
   liftEnd: 0.1,
 } as const;
+
+/** What trails behind a piece out of a fire burns this color before it is smoke. */
+const BURNING = [1, 0.33, 0.05] as const;
 
 /** How each mineral comes apart: big pieces, their share of the parent, how hard they fly and how hot they start. */
 interface ShardThrow {
@@ -84,6 +95,8 @@ interface ShardThrow {
   chunk: readonly [number, number];
   kick: number;
   heat: number;
+  /** Its pieces come out of a fire. */
+  smokes?: true;
 }
 const COARSE: ShardThrow = {
   slab: 0.9,
@@ -106,15 +119,17 @@ const SHARD_THROW: Readonly<Record<RockMineralId, ShardThrow>> = {
     slab: 0.98,
     chunks: 0,
     chunk: [0.3, 0.4],
-    kick: 0.8,
+    kick: 1.15,
     heat: 0.95,
+    smokes: true,
   },
   [ROCK_MINERAL.rubble]: {
     slab: 0.84,
     chunks: 2,
     chunk: [0.26, 0.36],
-    kick: 0.6,
+    kick: 0.95,
     heat: 0.7,
+    smokes: true,
   },
   [ROCK_MINERAL.crystal]: {
     slab: 0.8,
@@ -123,7 +138,7 @@ const SHARD_THROW: Readonly<Record<RockMineralId, ShardThrow>> = {
     kick: 1.25,
     heat: 0.5,
   },
-  [ROCK_MINERAL.slag]: COARSE,
+  [ROCK_MINERAL.slag]: { ...COARSE, smokes: true },
 };
 
 /** Chips a laser or a knock breaks off the struck face: tiny, quick, gone in a second. */
@@ -243,6 +258,8 @@ export class RockShards {
         nimble *
         way.kick *
         (0.35 + 0.65 * flat);
+      const clear =
+        way.smokes && chunk ? ROCK_SHARD.clears * burstRadius(rock.size) * ROCK_SHARD.drag : 0;
       const life = chunk
         ? ROCK_SHARD.chunkLife
         : i < mediumUntil
@@ -253,7 +270,7 @@ export class RockShards {
         time - lead * (0.5 + 0.5 * this.random()),
         direction,
         reach,
-        kick,
+        Math.max(kick, clear * (0.8 + 0.4 * this.random())),
         size,
         way.heat,
         {
@@ -271,6 +288,9 @@ export class RockShards {
       this.deflect(row, obstacles);
       if (i < mediumUntil) {
         this.trail(row, particles);
+      }
+      if (way.smokes && i < ROCK_SHARD.smoking) {
+        this.smoke(row, rock, particles);
       }
     }
   }
@@ -371,6 +391,48 @@ export class RockShards {
         a: 0.75 * cooled,
         kind: PARTICLE_KIND.glow,
         drag: 0,
+        seed: this.random(),
+      });
+    }
+  }
+
+  /** The burning smoke a piece leaves behind it once it is clear of the fire: puffs an even way apart, thinner the farther it has flown. */
+  private smoke(index: number, from: Readonly<ShatteredRock>, particles: ParticleRing): void {
+    const d = this.rows;
+    const o = index * SHARD_FLOATS;
+    const { drag, smokes, smokeSeconds } = ROCK_SHARD;
+    const vx = d[o + 2] as number;
+    const vy = d[o + 3] as number;
+    const size = Math.min(26, Math.max(13, d[o + 8] as number));
+    const seconds = Math.min(smokeSeconds, d[o + 7] as number);
+    const path = Math.hypot(vx, vy) / drag;
+    const step = Math.max(size * 0.45, (path * (1 - Math.exp(-drag * seconds))) / smokes);
+    for (let i = 1; i <= smokes; i++) {
+      const age = -Math.log(1 - Math.min(0.999, (i * step) / path)) / drag;
+      if (age >= seconds) {
+        return;
+      }
+      const x = particlePositionAt(d[o] as number, vx, drag, age);
+      const y = particlePositionAt(d[o + 1] as number, vy, drag, age);
+      if (Math.hypot(x - from.x, y - from.y) < burstRadius(from.size) * ROCK_SHARD.smokeFrom) {
+        continue;
+      }
+      const thin = 1 - (0.72 * i) / smokes;
+      particles.spawn({
+        x: x + (this.random() - 0.5) * size * 0.4,
+        y: y + (this.random() - 0.5) * size * 0.4,
+        vx: (this.random() - 0.5) * 14,
+        vy: (this.random() - 0.5) * 14,
+        t0: (d[o + 6] as number) + age,
+        life: ROCK_SHARD.smokeLife * (0.7 + 0.6 * this.random()),
+        size0: size * (0.65 + 0.35 * this.random()) * thin,
+        size1: size * 1.7 * thin,
+        r: BURNING[0],
+        g: BURNING[1],
+        b: BURNING[2],
+        a: 1,
+        kind: PARTICLE_KIND.blaze,
+        drag: 1,
         seed: this.random(),
       });
     }

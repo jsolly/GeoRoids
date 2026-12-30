@@ -6,11 +6,12 @@
  * a click, voices the refit (feel.md, "Hangar exploded view"), and paints the
  * callouts on a transparent 2D layer above the stage (art canon, "HUD layer":
  * text never goes through the GL canvas). Each callout stands against the part
- * it names, on the side that covers least of the ship.
+ * it names, on the side that covers least of the ship and none of another module.
  */
 
 import {
   type LoadoutSlot,
+  modulesForSlot,
   type ShipLoadout,
   type ShipModuleId,
   sameLoadout,
@@ -83,7 +84,7 @@ interface GlStage {
 
 /**
  * The WebGL2 stage of the last visit, its programs, parts and grids still on the GPU: building them
- * again froze every visit. It holds no picture while the hangar is shut.
+ * again froze every visit. While the hangar is shut it keeps only the canvas's one flat picture.
  */
 let resting: GlStage | null = null;
 
@@ -98,11 +99,12 @@ function glStage(canvas: HTMLCanvasElement): GlStage | null {
     return known;
   }
   const gl = canvas.getContext('webgl2', {
-    antialias: true,
+    // The renderer has samples and a depth of its own.
+    antialias: false,
     alpha: true,
     powerPreference: 'high-performance',
     premultipliedAlpha: true,
-    depth: true,
+    depth: false,
   });
   return gl && { gl, fresh: true, renderer: new GlHangarRenderer(gl, HANGAR_LOOK) };
 }
@@ -145,16 +147,14 @@ const WHEEL = { notch: 100, line: 34, step: 0.24, pinch: 5 } as const;
 const CLICK_SLOP = 6;
 /** Each drive lights on its own note, semitones from the stock one. */
 const BURN_NOTE: Readonly<Record<string, number>> = { 'engine-torch': -5, 'engine-vane': 5 };
-/** One module's clunk is a smaller blow than the whole hull closing, so it sounds higher. */
-const DOCK_NOTE = 4;
 /** The bay's room tone under the hangar, as a loop level. */
 const HUM_LEVEL = 0.1;
 const HUM_RETRY_MS = 500;
 /** Callout plates: text sizes, spacing, and how firmly one keeps its side of its part. */
 const TAG = {
   large: { label: 11, name: 16, height: 46, pad: 13 },
-  /** On a phone's open ship: the module alone, as the strip right below names its mount. */
-  short: { label: 0, name: 12, height: 23, pad: 8 },
+  /** On a phone's open ship. */
+  short: { label: 10, name: 12, height: 35, pad: 8 },
   gap: 10,
   inset: 6,
   keep: 0.45,
@@ -162,6 +162,8 @@ const TAG = {
   /** Room the camera leaves round the open ship for the plates. */
   margin: { x: 46, y: 34 },
 } as const;
+/** A plate over another module costs this much more than one over the hull. */
+const OVER_ANOTHER = 4;
 /** The page's accents, as the callouts use them. */
 const LIT: Rgb = [0.37, 0.92, 0.83];
 const QUIET: Rgb = [0.72, 0.79, 0.88];
@@ -195,12 +197,27 @@ interface Rect {
   readonly height: number;
 }
 
-interface Tag {
-  readonly slot: LoadoutSlot;
-  /** The part's centre and bounds, on screen. */
+interface Stand {
   readonly x: number;
   readonly y: number;
+  readonly depth: number;
   readonly box: Rect;
+}
+
+/** A place a plate could take. */
+interface Spot {
+  readonly stand: Stand;
+  readonly side: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+interface Tag {
+  readonly slot: LoadoutSlot;
+  /** Centre and bounds on screen of each part the module shows; the nearest one first. */
+  readonly stands: Stand[];
+  /** The one its plate stands by. */
+  at: Stand;
   readonly lit: boolean;
   readonly name: string;
   readonly label: string;
@@ -228,6 +245,12 @@ function overlap(a: Rect, b: Rect, apart: number): number {
 interface ScreenPoint {
   readonly x: number;
   readonly y: number;
+}
+
+/** What a part covers on screen, and the mount it belongs to. */
+interface Body {
+  readonly slot: LoadoutSlot | null;
+  readonly outline: readonly ScreenPoint[];
 }
 
 /** Twice the signed area of a turn a → b → c on screen: positive for one side of a → b. */
@@ -328,6 +351,8 @@ export class HangarStageController {
   private subject: HangarSubject | null = null;
   /** What is left to fit out before the doors part; each step says if this frame may go on to the next. */
   private fitting: Iterator<boolean, void> | null = null;
+  /** What is left to make of the open mount's modules, a step a frame, so fitting one holds nothing up. */
+  private warming: Iterator<void, void> | null = null;
   /** What the page last asked for: a stage still being fitted out catches up with it. */
   private readonly asked: {
     exploded: boolean;
@@ -355,6 +380,7 @@ export class HangarStageController {
    * a module still flies in rather than jumping to its seat.
    */
   private stageTime = 0;
+  private shut = false;
   private readonly paces: number[] = [];
   private paceFrom = 0;
   private crawling = false;
@@ -403,6 +429,11 @@ export class HangarStageController {
     );
     host.style.cursor = 'grab';
     this.frameHandle = requestAnimationFrame((now) => this.frame(now));
+  }
+
+  /** The bay doors are closing on the stage for good: it stands as last drawn, and rests behind them. */
+  shutDoors(): void {
+    this.shut = true;
   }
 
   /** Show the ship (popping swapped modules in) or an inventory item. */
@@ -544,6 +575,7 @@ export class HangarStageController {
     this.asked.slot = slot;
     if (!this.fitting) {
       this.stage.select(slot);
+      this.warming = this.warmUp();
     }
   }
 
@@ -554,11 +586,43 @@ export class HangarStageController {
       return;
     }
     const { subject } = this;
-    this.stage.compare(
+    const held =
       subject?.kind === 'ship' && id !== null
         ? buildHangarModel(subject.kitId, withModule(subject.loadout, id), subject.utility)
-        : null
-    );
+        : null;
+    this.stage.compare(held);
+    this.warming = this.warmUp();
+  }
+
+  /**
+   * Build the ship with each module of the open mount, and its shadow: the one held up at once, the
+   * rest while nothing moves, as building a part takes a frame of its own.
+   */
+  private *warmUp(): Generator<void, void> {
+    const { subject } = this;
+    const { slot, compared } = this.asked;
+    if (subject?.kind !== 'ship' || slot === null) {
+      return;
+    }
+    if (compared !== null) {
+      yield* this.make(subject, compared);
+    }
+    for (const { id } of modulesForSlot(slot)) {
+      while (!this.stage.atRest(this.stageTime)) {
+        yield;
+      }
+      yield* this.make(subject, id);
+    }
+  }
+
+  /** The ship with one module changed, and its shadow. */
+  private *make(
+    { kitId, loadout, utility }: Extract<HangarSubject, { kind: 'ship' }>,
+    id: ShipModuleId
+  ): Generator<void, void> {
+    const { shading } = buildHangarModel(kitId, withModule(loadout, id), utility);
+    yield;
+    yield* workOutGrid(shading);
   }
 
   /** Light a module from outside the stage (its row in the list under the pointer). */
@@ -721,10 +785,11 @@ export class HangarStageController {
     const cues: Readonly<Record<StageEvent['kind'], CueId | null>> = {
       open: 'hangar-explode',
       unlatch: 'hangar-unlatch',
-      dock: 'hangar-lock',
+      dock: 'hangar-dock',
       servo: 'hangar-seat',
       ignite: 'hangar-ignite',
-      seat: event.kind === 'seat' && event.last ? 'hangar-lock' : 'ui-tick',
+      // The modules before the last seat in the hush it lands in.
+      seat: event.kind === 'seat' && event.last ? 'hangar-lock' : null,
     };
     const cue = cues[event.kind];
     if (cue) {
@@ -732,12 +797,17 @@ export class HangarStageController {
         cue,
         event.kind === 'unlatch'
           ? { semitones: -event.order * 0.7 }
-          : event.kind === 'dock'
-            ? { semitones: DOCK_NOTE }
-            : event.kind === 'ignite'
-              ? { semitones: BURN_NOTE[event.engine ?? ''] ?? 0 }
-              : undefined
+          : event.kind === 'ignite'
+            ? { semitones: BURN_NOTE[event.engine ?? ''] ?? 0 }
+            : undefined
       );
+    }
+    if (event.kind === 'servo') {
+      // The room holds its breath for the weight about to land.
+      this.hum?.set(HUM_LEVEL * 0.08, 1, 400, 0.05);
+    }
+    if (event.kind === 'open' || (event.kind === 'seat' && event.last)) {
+      this.hum?.set(HUM_LEVEL, 1, 9000, 0.9);
     }
     if (event.kind === 'seat' && event.last) {
       this.events.seated();
@@ -772,6 +842,9 @@ export class HangarStageController {
     const step = Math.min(PACE.stepMs, took);
     const now = this.stageTime + step;
     this.stageTime = now;
+    if (this.shut) {
+      return;
+    }
     this.keepPace(page);
     if (this.pointer && !this.dragging && this.subject?.kind === 'ship') {
       const index = this.pick(this.pointer.x, this.pointer.y);
@@ -790,6 +863,9 @@ export class HangarStageController {
       this.renderer.setParts(this.stage.parts, this.model.whole);
     }
     this.renderer.draw(frame, this.density(width, height, now), this.grid.spacing);
+    if (this.warming?.next().done === true) {
+      this.warming = null;
+    }
     this.drawLabels(frame, clear, width, height, dpr, step);
     if (!this.shown && this.model) {
       this.shown = true;
@@ -882,18 +958,18 @@ export class HangarStageController {
   }
 
   /**
-   * One tag per module, on the part of it nearest the viewer: all of them while
+   * One tag per module: all of them while
    * the whole ship is open, else only the one under the pointer. The screen names
    * the selected module over the stage, so nothing stands on it here.
    */
   private tags(
     { view, poses }: HangarFrame,
     clear: Rect
-  ): { tags: Tag[]; bodies: readonly (readonly ScreenPoint[])[] } {
+  ): { tags: Tag[]; bodies: readonly Body[] } {
     const { exploded, selectedSlot, hovered, hoverSlot, parts } = this.stage;
     const hoveredSlot = mountOf(hovered === null ? undefined : parts[hovered]);
-    const nearest = new Map<LoadoutSlot, Tag & { depth: number }>();
-    const bodies: (readonly ScreenPoint[])[] = [];
+    const tags = new Map<LoadoutSlot, Tag>();
+    const bodies: Body[] = [];
     const p = { x: 0, y: 0, depth: 0 };
     const small = clear.width < 560;
     for (const [index, part] of parts.entries()) {
@@ -902,10 +978,10 @@ export class HangarStageController {
         continue;
       }
       const seen = onScreen(view, pose.model, part);
-      if (seen) {
-        bodies.push(seen.outline);
-      }
       const slot = mountOf(part);
+      if (seen) {
+        bodies.push({ slot, outline: seen.outline });
+      }
       if (slot === null || slot === selectedSlot || part.moduleId === null || !seen) {
         continue;
       }
@@ -915,63 +991,68 @@ export class HangarStageController {
         shown === 0 ||
         ((!exploded || selectedSlot !== null) && !lit) ||
         !projectModelPoint(view, pose.model, ...part.anchor, p) ||
-        !contains(clear, p.x, p.y) ||
-        p.depth >= (nearest.get(slot)?.depth ?? Infinity)
+        !contains(clear, p.x, p.y)
       ) {
         continue;
       }
-      nearest.set(slot, {
+      const stand = { x: p.x, y: p.y, depth: p.depth, box: seen.box };
+      const known = tags.get(slot);
+      if (known) {
+        known.stands.push(stand);
+        known.stands.sort((a, b) => a.depth - b.depth);
+        known.at = known.stands[0] ?? stand;
+        continue;
+      }
+      const count = parts.filter((other) => other.moduleId === part.moduleId).length;
+      tags.set(slot, {
         slot,
-        x: p.x,
-        y: p.y,
-        depth: p.depth,
+        stands: [stand],
+        at: stand,
         lit,
-        name: shipModule(part.moduleId).name,
+        // One plate speaks for every part of its module.
+        name: `${shipModule(part.moduleId).name}${count > 1 ? ` ×${count}` : ''}`,
         label: SLOT_LABEL[slot].toUpperCase(),
-        box: seen.box,
         look: small ? TAG.short : TAG.large,
         shown,
         plate: seen.box,
       });
     }
-    return { tags: [...nearest.values()], bodies };
+    return { tags: [...tags.values()], bodies };
   }
 
   /**
-   * Stand each plate against its own part, on whichever side covers the least
+   * Stand each plate against a part of its own, on whichever side covers the least
    * of the ship and of the other plates. A plate keeps its side until another
    * is clearly better, and eases to a new place rather than jumping there.
    */
-  private placeTags(
-    tags: Tag[],
-    bodies: readonly (readonly ScreenPoint[])[],
-    clear: Rect,
-    step: number
-  ): void {
+  private placeTags(tags: Tag[], bodies: readonly Body[], clear: Rect, step: number): void {
     const ctx = this.overlay;
     const placed: Rect[] = [];
-    tags.sort((a, b) => a.y - b.y);
+    tags.sort((a, b) => a.at.y - b.at.y);
     for (const tag of tags) {
-      const { look, box } = tag;
+      const { look, at: home } = tag;
       ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
-      const labelWidth = look.label > 0 ? ctx.measureText(tag.label).width : 0;
+      const labelWidth = ctx.measureText(tag.label).width;
       ctx.font = `650 ${look.name}px ${DISPLAY_FONT}`;
       const width = Math.ceil(Math.max(labelWidth, ctx.measureText(tag.name).width)) + look.pad * 2;
       const { height } = look;
       const known = this.plates.get(tag.slot);
-      const [midX, midY] = [box.x + box.width / 2, box.y + box.height / 2];
-      const spots: { side: string; x: number; y: number }[] = [];
-      for (const [k, shift] of [0, -0.5, 0.5].entries()) {
-        const x = midX - width / 2 + shift * box.width;
-        const y = midY - height / 2 + shift * box.height;
-        spots.push(
-          { side: `over${k}`, x, y: box.y - TAG.gap - height },
-          { side: `under${k}`, x, y: box.y + box.height + TAG.gap },
-          { side: `left${k}`, x: box.x - TAG.gap - width, y },
-          { side: `right${k}`, x: box.x + box.width + TAG.gap, y }
-        );
+      const spots: Spot[] = [];
+      for (const [n, stand] of tag.stands.entries()) {
+        const { box } = stand;
+        const [midX, midY] = [box.x + box.width / 2, box.y + box.height / 2];
+        for (const [k, shift] of [0, -0.5, 0.5].entries()) {
+          const x = midX - width / 2 + shift * box.width;
+          const y = midY - height / 2 + shift * box.height;
+          spots.push(
+            { stand, side: `${n}over${k}`, x, y: box.y - TAG.gap - height },
+            { stand, side: `${n}under${k}`, x, y: box.y + box.height + TAG.gap },
+            { stand, side: `${n}left${k}`, x: box.x - TAG.gap - width, y },
+            { stand, side: `${n}right${k}`, x: box.x + box.width + TAG.gap, y }
+          );
+        }
       }
-      let best: { side: string; x: number; y: number } | null = null;
+      let best: Spot | null = null;
       let least = Infinity;
       for (const [rank, spot] of spots.entries()) {
         const x = clamp(spot.x, clear.x + TAG.inset, clear.x + clear.width - TAG.inset - width);
@@ -979,21 +1060,26 @@ export class HangarStageController {
         const plate = { x, y, width, height };
         const area = width * height;
         const cost =
-          bodies.reduce((sum, body) => sum + covered(plate, body), 0) +
+          bodies.reduce(
+            (sum, { slot, outline }) =>
+              sum +
+              covered(plate, outline) * (slot === null || slot === tag.slot ? 1 : OVER_ANOTHER),
+            0
+          ) +
           (placed.reduce((sum, other) => sum + overlap(plate, other, TAG.gap), 0) / area) * 8 +
-          (Math.hypot(x + width / 2 - tag.x, y + height / 2 - tag.y) / width) * 0.35 +
+          (Math.hypot(x + width / 2 - spot.stand.x, y + height / 2 - spot.stand.y) / width) * 0.35 +
           rank * 0.01 -
           (known?.side === spot.side ? TAG.keep : 0);
         if (cost < least) {
           least = cost;
-          best = { side: spot.side, x, y };
+          best = { stand: spot.stand, side: spot.side, x, y };
         }
       }
       if (!best) {
         continue;
       }
       // Held relative to the part, so a plate rides with it and only a change of side slides.
-      const goal = { x: best.x - tag.x, y: best.y - tag.y };
+      const goal = { x: best.x - home.x, y: best.y - home.y };
       const ease = known && !reducedMotion() ? 1 - Math.exp(-step / TAG.easeMs) : 1;
       const from = known ?? goal;
       const at = {
@@ -1002,13 +1088,14 @@ export class HangarStageController {
         y: from.y + (goal.y - from.y) * ease,
       };
       this.plates.set(tag.slot, at);
-      tag.plate = { x: tag.x + at.x, y: tag.y + at.y, width, height };
+      tag.plate = { x: home.x + at.x, y: home.y + at.y, width, height };
+      tag.at = best.stand;
       placed.push({ x: best.x, y: best.y, width, height });
     }
   }
 
   /** A dark plate with a lit edge, and a short leader to the part it names. */
-  private drawTag({ x, y, lit, name, label, look, plate }: Tag): void {
+  private drawTag({ at: { x, y }, lit, name, label, look, plate }: Tag): void {
     const ctx = this.overlay;
     const color = lit ? LIT : QUIET;
     this.drawLeader(x, y, plate, lit, color);
@@ -1032,14 +1119,12 @@ export class HangarStageController {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     const textX = plate.x + look.pad;
-    if (look.label > 0) {
-      ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
-      ctx.fillStyle = cssColor(color);
-      ctx.fillText(label, textX, plate.y + look.height * 0.3);
-    }
+    ctx.font = `700 ${look.label}px ${DISPLAY_FONT}`;
+    ctx.fillStyle = cssColor(color);
+    ctx.fillText(label, textX, plate.y + look.height * 0.3);
     ctx.font = `650 ${look.name}px ${DISPLAY_FONT}`;
     ctx.fillStyle = '#F8FAFC';
-    ctx.fillText(name, textX, plate.y + look.height * (look.label > 0 ? 0.68 : 0.53));
+    ctx.fillText(name, textX, plate.y + look.height * 0.68);
   }
 
   /** The line from a plate to the dot on its part, dark-edged so it reads over any paint. */
@@ -1075,12 +1160,8 @@ export class HangarStageController {
     this.hum?.stop(0.6);
     this.hum = null;
     if (this.gl && !this.gl.gl.isContextLost()) {
-      // One pixel is all the picture it needs until the next visit: the full-size ones go. Shut
-      // before its programs were linked it has drawn none, and drawing would hold the page for them.
-      if (programsLinked(this.gl.gl)) {
-        this.gl.renderer.draw(this.stage.frame(this.stageTime, 1, 1), 1, this.grid.spacing);
-      }
       resting = { ...this.gl, fresh: this.gl.fresh && this.fitting !== null };
+      this.gl.renderer.rest();
     }
   }
 }

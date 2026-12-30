@@ -153,6 +153,10 @@
       <span class="partner-note">{crewFlying ? flying : "Your partner's seat"}</span>
     </p>
 
+    {#if leaving && view.preferences.motion}
+      <p class="launch-line">Launching…</p>
+    {/if}
+
     <header id="title-brand" class="brand">
       <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
       <h1 id="game-title" class="sr-only">GeoRoids</h1>
@@ -798,11 +802,28 @@
   }
 
   /* Enter Universe: the menu peels away while the stage launches the chosen ship. */
-  .start-screen.launching .layout {
+  .start-screen[data-motion='on'].launching .layout {
     background: transparent;
+  }
+  /* With motion off the menu stands as it is until play takes its place, in one cut. */
+  .start-screen[data-motion='off'].launching
+    :global(:is(button:disabled, input:disabled, .ship-card.disabled)) {
+    opacity: 1;
   }
   .start-screen.launching :is(.partner-tag, .cues) {
     visibility: hidden;
+  }
+  /* The word on the key it was pressed with, for as long as there is no launch to watch. */
+  .launch-line {
+    position: fixed;
+    inset: auto 0 max(9dvh, env(safe-area-inset-bottom));
+    animation: fade-in 200ms ease-out 250ms backwards;
+    text-align: center;
+    text-shadow: 0 1px 10px rgb(3 7 18);
+    font-family: 'Chakra Petch', var(--font-sans);
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
   .start-screen[data-motion='on'].launching :is(.brand, .bay) {
     animation: to-left var(--title-out);
@@ -1039,11 +1060,7 @@
     .partner-tag {
       display: none;
     }
-    /* The partner's ship and the horizon pass close under it. */
     .tagline {
-      margin-left: -8px;
-      padding: 1px 8px 2px;
-      background: rgb(4 10 20 / 68%);
       font-size: clamp(0.88rem, 4.1vw, 1rem);
     }
     .brand {
@@ -1122,13 +1139,6 @@
     }
     .hangar-note {
       display: none;
-    }
-    /* Moving panels would carry that door with them: on a phone they only fade. */
-    .start-screen[data-motion='on'] .bay {
-      animation-name: fade-in;
-    }
-    .start-screen[data-motion='on'].launching .bay {
-      animation-name: fade-out;
     }
     .dock {
       grid-template-columns: minmax(0, 1fr);
@@ -1254,6 +1264,14 @@
 
   /* A phone names the crew on the invite's own key: who is out there, then how to bring a friend. */
   @media (max-width: 760px), (max-height: 520px) and (min-width: 561px) {
+    /* The hangar's door is placed by the screen, not by its panel, and a panel that moves would
+       carry the door with it: on a phone, either way up, the panel only fades. */
+    .start-screen[data-motion='on'] .bay {
+      animation-name: fade-in;
+    }
+    .start-screen[data-motion='on'].launching .bay {
+      animation-name: fade-out;
+    }
     .crew.crewed {
       position: relative;
     }
@@ -1295,10 +1313,31 @@
     }
   }
 
+  /* The settings keep to the console's own width, off the furnace's fire: the manual is its sign alone. */
+  @media (max-height: 520px) and (min-width: 761px) {
+    .manual-link {
+      justify-content: center;
+      width: 44px;
+      padding: 0;
+    }
+    .manual-link span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
   /* The smallest phones on their side: the Hangar key fills the shot's foot. */
   @media (max-height: 520px) and (min-width: 561px) and (max-width: 760px) {
     .cues {
       display: none;
+    }
+  }
+  @media (max-height: 370px) and (min-width: 561px) {
+    .bay {
+      padding: 4px 0;
     }
   }
   @media (max-height: 350px) and (min-width: 561px) {

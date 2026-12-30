@@ -1,6 +1,5 @@
 import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
 import { TOWN_DECK_RADIUS } from '../../shared/furnaces';
-import { sameLoadout } from '../../shared/loadout';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../shared-types';
@@ -49,6 +48,7 @@ import { prepareTerrain } from '../physics/terrain/terrainSession';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
 import { crewCallsigns } from '../rendering/crewCallsigns';
 import { warmHud } from '../rendering/hud/hudWarmUp';
+import { fitOf, requestOwnShip, ShipHullError } from '../rendering/scene/shipHulls';
 import { drawnHull } from '../rendering/scene/shipScene';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
@@ -88,7 +88,7 @@ import {
 } from './overlayState';
 import { watchPilotsOnline } from './pilotsOnline';
 import { createPresentation, type PresentationSubscription } from './presentation';
-import { preferredOrStockLoadout } from './shipLoadout';
+import { changedSlots, preferredOrStockLoadout } from './shipLoadout';
 import { getSelectedShipKitId, setSelectedShipKitId } from './shipSelection';
 import { equipShipTool, openShipTools, readShipToolsView } from './shipTools';
 import {
@@ -201,7 +201,9 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(hideFieldHints, resetCargoFullHint);
     cleanup.push(installGlobalErrorLogging());
     cleanup.push(disposeAudioRuntime, disposeMusic);
-    mountMusic();
+    // Opening the sound device can take most of a second: a step of its own, once the menu is up.
+    const musicStart = window.setTimeout(mountMusic);
+    cleanup.push(() => window.clearTimeout(musicStart));
     cleanup.push(mountMenuSounds());
     window.addEventListener('playViewOff', stopShipLoops);
     cleanup.push(() => window.removeEventListener('playViewOff', stopShipLoops));
@@ -211,31 +213,22 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(() => clientPerformance.observeServerRelease(undefined));
     cleanup.push(mountPerformanceMetrics());
     cleanup.push(mountNetworkStatus());
+    // The ship cards show each hull as it is fitted, lit as the stage lights it.
+    let portraits: Readonly<Partial<Record<ShipKitId, string>>> = Object.freeze({});
     const titleStage = mountTitleStage(
       hosts.titleCanvas,
       getSelectedShipKitId(),
       preferredOrStockLoadout(),
-      cameraMotionAllowed()
+      cameraMotionAllowed(),
+      {
+        cards(urls) {
+          portraits = Object.freeze(urls);
+          notifyPresentation();
+        },
+        clear: () => canvasManager.buildWorld(),
+      }
     );
     cleanup.push(() => titleStage.dispose());
-    // The ship cards show each hull as it is fitted, lit as the stage lights it.
-    let portraits: Readonly<Partial<Record<ShipKitId, string>>> = Object.freeze({});
-    const paintPortraits = () =>
-      titleStage.portraits((kit, url) => {
-        portraits = Object.freeze({ ...portraits, [kit]: url });
-        notifyPresentation();
-      });
-    paintPortraits();
-    let portrayed = preferredOrStockLoadout();
-    /** Put a refit made since on the title's ships and cards, before the title shows again. */
-    const refitTitle = () => {
-      const loadout = preferredOrStockLoadout();
-      if (!sameLoadout(portrayed, loadout)) {
-        portrayed = loadout;
-        titleStage.refit(loadout);
-        paintPortraits();
-      }
-    };
     cleanup.push(() => canvasManager.destroy());
     canvasManager.initialize(hosts.canvas, hosts.placeChrome, hosts.worldCanvas ?? null);
     const controller = GameController.getInstance();
@@ -250,6 +243,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     const fallbackName = generatePilotNickname();
     const initialName = readStoredResumeName() ?? '';
     let joining = false;
+    let launchWaits = false;
     let joinError: string | null = null;
     let failureNotice: string | null = null;
     let pilotsOnline: number | null = null;
@@ -321,6 +315,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           soundWaits: soundAwaitsTouch(),
         }),
         inPlay: isPlayViewOn(),
+        launchWaits,
         crew: readCrewRescue(),
         hud: isPlayViewOn() ? readHudReadout() : null,
 
@@ -373,9 +368,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         playCue('ui-tick');
         soundEngine.settleScore(next !== null);
         titleStage.setCovered(next === 'hangar');
-        if (previous === 'hangar' && !isPlayViewOn()) {
-          refitTitle();
-        }
         if (previous === 'universe-map' && next !== 'universe-map') {
           for (const map of mapControllers) {
             map.dispose();
@@ -387,7 +379,15 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     );
     cleanup.push(subscribeTownStore(() => presentation.transition()));
     cleanup.push(mountTownStore());
-    cleanup.push(subscribeHangar(() => presentation.transition()));
+    cleanup.push(
+      subscribeHangar(() => {
+        // A refit is on the title's ships and cards before the hangar closes on them.
+        if (!isPlayViewOn()) {
+          titleStage.refit(preferredOrStockLoadout());
+        }
+        presentation.transition();
+      })
+    );
     cleanup.push(mountHangar());
     const events = new AbortController();
     cleanup.push(() => events.abort());
@@ -405,8 +405,14 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         soundEngine.holdWorld(true);
         canvasManager.camera.arriveBeside(TOWN_DECK);
         titleStage.arrive(readLaunchArrival, {
+          waits(on) {
+            launchWaits = on;
+            presentation.transition();
+          },
           steer: (view) => canvasManager.setLaunchView(view),
           landed: (flown) => {
+            const ship = PlayerManager.getInstance().getLocalPlayer()?.ship;
+            ship?.showRefit(changedSlots(ship.kitId, ship.loadout));
             setLaunchArrival('landed');
             soundEngine.holdWorld(false);
             presentation.transition();
@@ -435,7 +441,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
         setLaunchArrival(null);
         soundEngine.holdWorld(false);
-        refitTitle();
+        titleStage.refit(preferredOrStockLoadout());
         titleStage.resume(getSelectedShipKitId());
         presentation.transition();
       },
@@ -688,14 +694,15 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
         // No await or import before this call: preserve the accepted user gesture.
         activateAudio();
-        playCue('launch-ignition');
-        playStinger('launch');
-        noteLaunch();
         joining = true;
         joinError = null;
         failureNotice = null;
         presentation.transition();
-        titleStage.launch();
+        titleStage.launch(() => {
+          playCue('launch-ignition');
+          playStinger('launch');
+          noteLaunch();
+        });
         const pilotName = sanitizePlayerName(name.trim()) || fallbackName;
         void controller
           .startGame(pilotName, getSelectedShipKitId())
@@ -712,9 +719,12 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
                 joinError = 'The game could not join the server. Please try again.';
               }
             },
-            () => {
+            (error: unknown) => {
               if (!disposed) {
-                joinError = 'Cannot connect to the game server. Please try again.';
+                joinError =
+                  error instanceof ShipHullError
+                    ? 'Your ship could not be built. Check your connection and enter again.'
+                    : 'Cannot connect to the game server. Please try again.';
               }
             }
           )
@@ -736,6 +746,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         activateAudio();
         const changed = getSelectedShipKitId() !== kit;
         setSelectedShipKitId(kit);
+        requestOwnShip(fitOf({ kitId: kit, loadout: preferredOrStockLoadout() }));
         titleStage.select(kit);
         if (changed) {
           playCue(kit === 'scout' ? 'select-scout' : 'select-hauler');

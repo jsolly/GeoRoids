@@ -47,7 +47,7 @@ import {
   toModel,
   toStage,
 } from './stageSpace';
-import { type StageVeil, veilAt } from './stageVeil';
+import { lensAt, type StageVeil, veilAt } from './stageVeil';
 
 function channel(value: number): number {
   return Math.round(Math.min(1, Math.max(0, tonemapShoulder(value))) * 255);
@@ -373,7 +373,7 @@ export class CanvasStageRenderer {
       }
     }
     if (veil) {
-      this.drawVeil(view, veil);
+      this.drawVeil(view, veil, veilAt);
     }
     for (const fire of frame.bedFires) {
       this.fire.paint(view, fire);
@@ -403,6 +403,9 @@ export class CanvasStageRenderer {
       }
     }
     this.smallGlows(frame, frame.wake);
+    if (veil) {
+      this.drawVeil(view, veil, lensAt);
+    }
   }
 
   /** The nebula over the whole shot, and the moon in it. */
@@ -442,8 +445,8 @@ export class CanvasStageRenderer {
     }
   }
 
-  /** The cloud between the stage and play, over whichever is behind it. */
-  private drawVeil(view: StageView, veil: StageVeil): void {
+  /** The cloud between the stage and play, over whichever is behind it (`veilAt`), or what goes by the lens (`lensAt`). */
+  private drawVeil(view: StageView, veil: StageVeil, at: typeof veilAt): void {
     const longest = Math.max(view.width, view.height);
     const columns = Math.max(2, Math.round((VEIL_CELLS * view.width) / longest));
     const rows = Math.max(2, Math.round((VEIL_CELLS * view.height) / longest));
@@ -453,7 +456,7 @@ export class CanvasStageRenderer {
       for (let column = 0; column < columns; column++) {
         const x = (((column + 0.5) / columns - 0.5) * view.width) / longest;
         const y = (((row + 0.5) / rows - 0.5) * view.height) / longest;
-        const cover = veilAt(veil, x, y, color);
+        const cover = at(veil, x, y, color);
         const o = (row * columns + column) * 4;
         for (const k of CHANNELS) {
           image.data[o + k] = (color[k] / Math.max(cover, 1e-3)) * 255;

@@ -1,6 +1,8 @@
 import type { Position } from '../../../shared-types';
 import { VISUAL } from '../../constants';
 import { hexToRgba } from '../../utils/colorUtils';
+import type { CrewPulse } from '../ownLoss';
+import { type CrewWork, crewWorkIcon } from './crewWork';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import { HULL_FAILING, type HudMarker } from './hudModel';
 import {
@@ -45,15 +47,15 @@ interface Reach {
 
 /** A hull this far past an edge, in shares of its radius, is out of sight. */
 const HULL_OFF_SCREEN = 0.8;
-/** A hull this deep under a panel, in shares of its radius, is out of sight. */
-const HULL_UNDER_PANEL = 0.15;
 /** Points round a hull that say how much of it shows, and how far out they lie in shares of its radius. */
 const HULL_POINTS = 8;
 const HULL_POINTS_OUT = 0.7;
 /** The bare strip between a corner panel and the screen's edge: a hull showing only there is hidden. */
 const PANEL_STRIP = VISUAL.HUD_INSET + 4;
-/** Half the gap between stacked panels: a hull that only shows through it is out of sight too. */
-const PANEL_GAP = 5;
+/** Half the gap between stacked panels or keys: a hull that only shows through it is out of sight too. */
+const PANEL_GAP = 4.5;
+/** Fewer of its points than this in sight, and a hull is lost to the eye. */
+const LEAST_SHOWN = 3;
 
 /**
  * Why a crewmate's hull cannot be seen: it is past the screen's edge, or under a panel or caught
@@ -72,15 +74,11 @@ export function partnerHidden(
   if (x < -past || y < -past || x > viewport.width + past || y > viewport.height + past) {
     return 'off-screen';
   }
-  const reach = PANEL_GAP - hull * HULL_UNDER_PANEL;
-  return (
-    covers.find((cover) => coverTouches(cover, x, y, reach)) ??
-    wedgedBehind(x, y, hull, viewport, covers)
-  );
+  return hiddenBehind(x, y, hull, viewport, covers);
 }
 
-/** The panel that, with the screen's edge, leaves under half of a hull in sight, if one does. */
-function wedgedBehind(
+/** The panel that, with the screen's edge, leaves next to nothing of a hull in sight, if one does. */
+function hiddenBehind(
   x: number,
   y: number,
   hull: number,
@@ -96,13 +94,13 @@ function wedgedBehind(
     // A point out in the strip, or off the screen beside it, belongs to the panel it runs along.
     const inX = Math.max(PANEL_STRIP, Math.min(viewport.width - PANEL_STRIP, px));
     const inY = Math.max(PANEL_STRIP, Math.min(viewport.height - PANEL_STRIP, py));
-    const cover = covers.find((each) => coverTouches(each, inX, inY, 0));
+    const cover = covers.find((each) => coverTouches(each, inX, inY, PANEL_GAP));
     behind ??= cover ?? null;
     if (!cover && px >= 0 && py >= 0 && px <= viewport.width && py <= viewport.height) {
       shown += 1;
     }
   }
-  return shown < HULL_POINTS / 2 ? behind : null;
+  return shown < LEAST_SHOWN ? behind : null;
 }
 
 /**
@@ -290,6 +288,8 @@ const LOOK = {
 } as const;
 /** The distress ring's farthest reach past the disc, on the top of its beat. */
 const RING_OUT = 9;
+/** How far past the disc the ring of a returning pilot's pulse runs out. */
+const PULSE_OUT = 18;
 
 /** Who gives way to whom: a partner who needs help keeps their bearing, a wreck takes what is left. */
 function importance({ kind, health }: HudMarker) {
@@ -307,7 +307,10 @@ interface Block {
   r: number;
   width: number;
   bearing: number;
-  range: string;
+  /** What its plate says: how far, or for a partner whose row says that already, a name or nothing. */
+  words: string;
+  /** Their work, on the plate in place of the words. */
+  work: CrewWork | null;
   hull: string | null;
   /** The plates hang over the disc instead of under it, out of a downward arrow's way. */
   over: boolean;
@@ -318,6 +321,8 @@ function measure(
   ctx: CanvasRenderingContext2D,
   marker: HudMarker,
   bearing: number,
+  /** The roster already says how far this one is. */
+  listed: boolean,
   compact: boolean
 ): Block {
   const look = compact ? LOOK.phone : LOOK.desktop;
@@ -326,10 +331,19 @@ function measure(
   const failing = marker.kind === 'partner' && marker.health < HULL_FAILING;
   const r = wreck ? look.wreck : look.disc;
   // A medic's cross has taken the letters' place, so they lead the range instead.
-  const range = `${downed ? `${shortName(marker.name)} ` : ''}${formatRange(marker.distance)}`;
+  const far = listed ? '' : formatRange(marker.distance);
+  const words = `${downed ? shortName(marker.name) : ''} ${far}`.trim();
+  // A failing hull's own plate says help louder than a mark could.
+  const work = words === '' && !failing ? marker.work : null;
   ctx.font = valueFont(look.range, 700);
-  const width = ctx.measureText(range).width + 10;
-  const plates = look.gap + look.range + 5 + (failing ? look.hull + 5 : 0);
+  const hull = failing ? `${marker.percent}%` : null;
+  const width =
+    Math.max(
+      work === null ? ctx.measureText(words).width : look.range,
+      hull === null ? 0 : ctx.measureText(hull).width
+    ) + 10;
+  const plates =
+    (words !== '' || work !== null ? look.range + 5 : 0) + (failing ? look.hull + 5 : 0);
   const ring = r + (failing ? RING_OUT : 2);
   const tip = r + look.arrow * 1.9;
   const arrow = (share: number) => Math.max(0, share) * tip;
@@ -340,15 +354,18 @@ function measure(
     up: Math.max(ring, arrow(-Math.sin(bearing))),
     down: Math.max(ring, arrow(Math.sin(bearing))),
   };
-  reach[over ? 'up' : 'down'] = ring + plates;
+  if (plates > 0) {
+    reach[over ? 'up' : 'down'] = ring + look.gap + plates;
+  }
   return {
     marker,
     look,
     r,
     width,
     bearing,
-    range,
-    hull: failing ? `${Math.ceil(marker.health * 100)}%` : null,
+    words,
+    work,
+    hull,
     over,
     reach,
   };
@@ -356,8 +373,8 @@ function measure(
 
 /**
  * Off-screen markers: a disc at the screen's edge for each partner, in their own color, with two
- * letters of their name in it, an arrow toward them and how far off they are, so the pair always
- * knows which way the other one is without a look at the roster. A partner about to go down beats
+ * letters of their name in it, an arrow toward them and what they are doing, or how far off they are
+ * when no row of the roster says it, so the pair always knows which way the other one is. A partner about to go down beats
  * red in a distress ring and carries what is left of their hull on a red plate; a downed one's is a
  * medic's cross in rescue amber. The place one was destroyed is a smaller mark, the two halves of a
  * hull. Each marker is one block, plates and arrow included: it stands at the edge in its true
@@ -377,7 +394,11 @@ export function drawEdgeMarkers(
   covers: readonly HudCover[],
   /** The HUD's upper left corner: the panels keep off a notch, and the markers with them. */
   corner: { x: number; y: number },
+  /** The partners with a row in the roster, which already says how far each is. */
+  listed: ReadonlySet<string>,
   compact: boolean,
+  /** The arrows' one pulse for a pilot back in a new ship, or null. */
+  pulse: CrewPulse | null,
   now: number
 ): void {
   if (markers.length === 0) {
@@ -403,7 +424,9 @@ export function drawEdgeMarkers(
       }
       continue;
     }
-    away.push(measure(ctx, marker, Math.atan2(y - ship.y, x - ship.x), compact));
+    away.push(
+      measure(ctx, marker, Math.atan2(y - ship.y, x - ship.x), listed.has(marker.id), compact)
+    );
   }
   away.sort(
     (a, b) => importance(a.marker) - importance(b.marker) || a.marker.id.localeCompare(b.marker.id)
@@ -415,15 +438,16 @@ export function drawEdgeMarkers(
     const rect = blockAt(at, reach);
     blocks.push(rect);
     labels.reserve(rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width, rect.height);
-    drawBlock(ctx, block, at, now);
+    drawBlock(ctx, block, at, marker.kind === 'fallen-partner' ? null : pulse, now);
   }
   ctx.restore();
 }
 
 function drawBlock(
   ctx: CanvasRenderingContext2D,
-  { marker, look, r, width, bearing, range, hull, over, reach }: Block,
+  { marker, look, r, width, bearing, words, work, hull, over, reach }: Block,
   { x, y }: { x: number; y: number },
+  pulse: CrewPulse | null,
   now: number
 ): void {
   const downed = marker.kind === 'downed-partner';
@@ -441,8 +465,12 @@ function drawBlock(
     ctx.lineWidth = 3;
     ctx.stroke();
   }
-  const out = r + look.arrow * 0.87;
-  chevron(ctx, x + Math.cos(bearing) * out, y + Math.sin(bearing) * out, look.arrow, bearing, ring);
+  if (pulse !== null) {
+    drawPulseRing(ctx, x, y, r, ring, pulse);
+  }
+  const arrow = look.arrow * (1 + 0.5 * (pulse?.swell ?? 0));
+  const out = r + arrow * 0.87;
+  chevron(ctx, x + Math.cos(bearing) * out, y + Math.sin(bearing) * out, arrow, bearing, ring);
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = failing ? `rgb(${Math.round(60 + 60 * beat)}, 4, 18)` : 'rgb(4, 8, 20)';
@@ -464,18 +492,42 @@ function drawBlock(
     }
   }
 
-  // The plates: what is left of a failing hull, then the range, at the block's own foot.
-  const rangeH = look.range + 5;
+  // The plates: what is left of a failing hull, then the words, at the block's own foot.
+  const rangeH = words !== '' || work !== null ? look.range + 5 : 0;
   const hullH = failing ? look.hull + 5 : 0;
   const top = over ? y - reach.up : y + reach.down - rangeH - hullH;
   if (hull !== null) {
     drawHullPlate(ctx, x, top + hullH / 2 - 1, width, hullH - 2, hull, look.hull);
   }
+  if (rangeH === 0) {
+    return;
+  }
   ctx.beginPath();
   ctx.roundRect(x - width / 2, top + hullH, width, rangeH, 4);
   ctx.fillStyle = 'rgba(3, 8, 20, 0.86)';
   ctx.fill();
-  drawValue(ctx, range, x, top + hullH + rangeH / 2 + 0.5, look.range, ink, 'center', 700);
+  const middle = top + hullH + rangeH / 2;
+  if (work === null) {
+    drawValue(ctx, words, x, middle + 0.5, look.range, ink, 'center', 700);
+  } else {
+    crewWorkIcon(ctx, work, x, middle, look.range * 0.46, ink);
+  }
+}
+
+/** The ring that runs out once from a crewmate's disc: this way back to them. */
+export function drawPulseRing(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  ink: string,
+  { light, out }: CrewPulse
+): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r + 4 + PULSE_OUT * out, 0, Math.PI * 2);
+  ctx.strokeStyle = hexToRgba(ink, 0.95 * light);
+  ctx.lineWidth = 3;
+  ctx.stroke();
 }
 
 /** Where a partner fell, on the open field: large enough to steer by, and named. */

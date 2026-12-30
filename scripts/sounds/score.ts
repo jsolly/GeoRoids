@@ -7,14 +7,16 @@
  * recorded hits (`drums.ts`) placed one by one; the harmony, the tune and every room go out to the
  * sides, with the bass in the middle of them.
  *
- *   explore  A minor: a light kit to tap to, a walking bass and a horn over a wide pad, then the
- *            title's motif sung out over it; the lift is a plucked run and high percussion that
+ * They all sing one tune, `theme` in `harmony.ts`, and each has its own way with it.
+ *
+ *   explore  A minor: a light kit to tap to and a walking bass under a wide pad; the theme, said once
+ *            and waited for; the lift is a plucked run and high percussion that
  *            the ship's speed and a busy crew open
- *   home     a walking groove in C: the title's motif in the major, sung by brass and bells
- *   work     the title's 3-3-2 as a riff in D minor over the whole kit, with an anvil on it; the
- *            lift is open hats, stabs and a lead that answers the riff
- *   haul     D minor, half time and heavy: one great stroke a bar under low brass and a running chain;
- *            the lift doubles it into a backbeat as the furnace nears
+ *   home     a walking groove in C: the theme whole and in the major, sung by brass and bells
+ *   work     a riff in D minor over the whole kit, with an anvil on it and the theme cut in half across the beat;
+ *            the lift is open hats, stabs and the other half
+ *   haul     D minor, half time and heavy: one great stroke a bar under the theme at half its pace in low brass,
+ *            and a running chain; the lift doubles it into a backbeat as the furnace nears
  *   danger   E against F: a kick on every beat, a galloping bass, brass stabs and a lead that keeps
  *            falling back to the note it cannot leave
  */
@@ -53,7 +55,7 @@ import {
   surround,
   widen,
 } from './dsp';
-import { CHORDS, type Chord, grid, type Phrase, stepsWhere } from './harmony';
+import { CHORDS, type Chord, grid, type Phrase, stepsWhere, theme } from './harmony';
 import {
   bassVoice,
   bellVoice,
@@ -61,6 +63,7 @@ import {
   brassVoice,
   driveVoice,
   feltBass,
+  floorVoice,
   glassPluck,
   hits,
   hookVoice,
@@ -97,6 +100,8 @@ function sing(tune: Tune, lift = 0, velocity = 1): Note[] {
   );
 }
 
+const downAnOctave = (note: Note): Note => ({ ...note, midi: note.midi - 12 });
+
 /** A bass figure: [step, length, semitones over the root, level]. */
 type Figure = ReadonlyArray<readonly [number, number, number, number]>;
 
@@ -109,6 +114,17 @@ function bassLine(chords: readonly ScoreChord[], figure: (bar: number) => Figure
       velocity,
     }))
   );
+}
+
+/** The lowest note a floor may hold, MIDI: under D1 nothing plays it. */
+const FLOOR_FROM = 26;
+
+/** The floor of a groove: the root of each bar at the bottom of the band (37-65 Hz), leaning in where the kick does. */
+function floorLine(chords: readonly ScoreChord[], figure: Figure): Note[] {
+  return bassLine(chords, () => figure).map((note) => ({
+    ...note,
+    midi: note.midi - (note.midi - 24 >= FLOOR_FROM ? 24 : 12),
+  }));
 }
 
 /** Each run of bars on one chord, held as one pad. */
@@ -326,174 +342,40 @@ function toms(kit: Stereo, seed: number, gain: number): void {
 // ---------------------------------------------------------------------------
 
 /**
- * The tune of open space. Its first idea is the motif slowed down, a leap up a fourth and a step back,
- * landing somewhere new each time; its second is the motif itself, in the title's 3-3-2, answered every other bar.
+ * The theme in open space: a lead says it once, rests twice as long, and says it again on another chord. Far bells
+ * repeat its last three notes in the silence (`echoOf`). It is never heard for more than half of a phrase, so it stays a tune to wait for.
  */
 const EXPLORE_TUNE: readonly Tune[] = [
+  [theme('Am', 72, { hold: 10 }), [], [], [], theme('C', 72, { hold: 10 }), [], [], []],
+  [[], [], theme('F', 79, { hold: 10 }), [], [], [], theme('Em', 79, { hold: 10 }), []],
   [
-    [
-      [0, 6, 76],
-      [6, 6, 81],
-      [12, 4, 79],
-    ],
-    [
-      [0, 4, 79],
-      [4, 4, 76],
-      [8, 8, 74],
-    ],
-    [
-      [0, 6, 72],
-      [6, 6, 77],
-      [12, 4, 76],
-    ],
-    [[0, 12, 76]],
-    [
-      [0, 6, 76],
-      [6, 6, 79],
-      [12, 4, 84],
-    ],
-    [
-      [0, 4, 84],
-      [4, 4, 83],
-      [8, 8, 79],
-    ],
-    [
-      [0, 6, 83],
-      [6, 6, 79],
-      [12, 4, 76],
-    ],
-    [
-      [0, 6, 74],
-      [6, 8, 79],
-    ],
+    theme('F', 79, { notes: [0, 4], hold: 6 }),
+    [],
+    theme('G', 79, { notes: [0, 4], hold: 6 }),
+    [],
+    theme('C', 72, { hold: 10 }),
+    [],
+    [],
+    [],
   ],
   [
-    [
-      [4, 4, 81],
-      [8, 8, 84],
-    ],
-    [
-      [0, 6, 83],
-      [6, 10, 79],
-    ],
-    [
-      [0, 6, 81],
-      [6, 6, 77],
-      [12, 4, 76],
-    ],
-    [[0, 12, 72]],
-    [
-      [0, 6, 74],
-      [6, 6, 77],
-      [12, 4, 81],
-    ],
-    [
-      [0, 6, 86],
-      [6, 10, 81],
-    ],
-    [
-      [0, 6, 79],
-      [6, 6, 83],
-      [12, 4, 86],
-    ],
-    [
-      [0, 6, 88],
-      [6, 10, 83],
-    ],
-  ],
-  [
-    [
-      [0, 3, 72],
-      [3, 3, 77],
-      [6, 2, 76],
-      [8, 8, 72],
-    ],
-    [
-      [0, 3, 72],
-      [3, 5, 77],
-      [8, 8, 81],
-    ],
-    [
-      [0, 3, 74],
-      [3, 3, 79],
-      [6, 2, 77],
-      [8, 8, 74],
-    ],
-    [
-      [0, 3, 74],
-      [3, 5, 79],
-      [8, 8, 83],
-    ],
-    [
-      [0, 3, 79],
-      [3, 3, 84],
-      [6, 2, 83],
-      [8, 8, 79],
-    ],
-    [
-      [0, 3, 79],
-      [3, 5, 84],
-      [8, 8, 88],
-    ],
-    [
-      [0, 3, 76],
-      [3, 3, 81],
-      [6, 2, 79],
-      [8, 8, 76],
-    ],
-    [
-      [0, 3, 84],
-      [3, 5, 83],
-      [8, 8, 81],
-    ],
-  ],
-  [
-    [
-      [0, 3, 84],
-      [3, 3, 89],
-      [6, 2, 88],
-      [8, 8, 84],
-    ],
-    [
-      [0, 3, 81],
-      [3, 5, 84],
-      [8, 8, 81],
-    ],
-    [
-      [0, 3, 83],
-      [3, 3, 88],
-      [6, 2, 86],
-      [8, 8, 83],
-    ],
-    [
-      [0, 3, 79],
-      [3, 5, 83],
-      [8, 8, 79],
-    ],
-    [
-      [0, 3, 81],
-      [3, 3, 86],
-      [6, 2, 84],
-      [8, 8, 81],
-    ],
-    [
-      [0, 3, 77],
-      [3, 5, 81],
-      [8, 8, 86],
-    ],
-    [
-      [0, 3, 74],
-      [3, 3, 79],
-      [6, 2, 77],
-      [8, 8, 74],
-    ],
-    [
-      [0, 3, 79],
-      [3, 3, 81],
-      [6, 8, 83],
-    ],
+    [],
+    [],
+    [],
+    [],
+    theme('Dm', 79, { hold: 12 }),
+    [],
+    [],
+    theme('G', 79, { notes: [0, 3], hold: 8 }),
   ],
 ];
+
+/** A tune's last three notes again, two bars after it, wherever it leaves room for them. */
+const echoOf = (tune: Tune): Phrase[] =>
+  tune.map((_, bar) => {
+    const said = tune[bar - 2] ?? [];
+    return (tune[bar]?.length ?? 0) === 0 && said.length === 6 ? said.slice(3) : [];
+  });
 
 /** The bass walks in eighths, an octave and a fifth either side of the root: it moves where a phone can play it. */
 const EXPLORE_BASS_A: readonly Figure[] = [
@@ -540,14 +422,29 @@ const EXPLORE_BASS_B: readonly Figure[] = [
     [14, 1.8, 7, 0.75],
   ],
 ];
-/** A light kit you can tap to: kick, stick and clap, and hats in sixteenths leaning on the off-beat. */
+/** What holds under it, on the kick's own steps: long roots at the bottom of the band. */
+const EXPLORE_FLOOR: readonly Figure[] = [
+  [
+    [0, 5.5, 0, 1],
+    [6, 1.8, 0, 0.8],
+    [8, 5.5, 0, 0.95],
+    [14, 1.8, 0, 0.8],
+  ],
+  [
+    [0, 3.6, 0, 1],
+    [4, 3.6, 0, 0.85],
+    [8, 3.6, 0, 0.95],
+    [12, 3.6, 0, 0.85],
+  ],
+];
+/** A kit you can tap to: a deep kick that leans into every half bar and then falls in on every beat, stick and clap, and a hat on the off-beat and nowhere else. */
 const EXPLORE_KIT = {
   kick: [
-    withEnding('9.......7.....6.', '9.......8.......', '9.......8..5....'),
-    withEnding('9.......8.....6.', '9.....5.8.......', '9.....5.8.....5.'),
+    withEnding('9.....6.8.....6.', '9.....6.8.......', '9.....6.8..6....'),
+    withEnding('9...6...8...6.5.', '9...7...8...7...', '9...7...8...7.5.'),
   ],
   stick: withEnding('....8.......8..5', '....8.......8...', '....8..4....8...'),
-  hats: withEnding('8374837483748...', '8374837483748374'),
+  hats: withEnding('..7...6...7.....', '..7...6...7...6.'),
   open: withEnding('............6...', '................', '..............5.'),
 } as const;
 /** The plucked run: chord tones by index, 5 and up an octave higher. */
@@ -560,11 +457,11 @@ function explore(p: number, seed: number): Layers {
   const kick16 = EXPLORE_KIT.kick[second ? 1 : 0] ?? [];
   const times = strokes(kick16);
   const kit = bus();
-  drums(kit, kick16, (rng) => kick(rng, 0.8), 0.8, seed + 1);
+  drums(kit, kick16, (rng) => kick(rng, 1.4), 1.2, seed + 1);
   drums(kit, EXPLORE_KIT.stick, (rng) => rim(rng), 0.5, seed + 2, { late: 4, loose: 2 });
   drums(kit, EXPLORE_KIT.stick, (rng) => clap(rng), 0.3, seed + 3, { late: 7, loose: 2 });
-  drums(kit, EXPLORE_KIT.hats, (rng) => hat(rng), 0.42, seed + 9, { loose: 1.5, swing: 9 });
-  drums(kit, EXPLORE_KIT.open, (rng) => hat(rng, true), 0.24, seed + 25);
+  drums(kit, EXPLORE_KIT.hats, (rng) => hat(rng), 1, seed + 9, { loose: 1.5, swing: 9 });
+  drums(kit, EXPLORE_KIT.open, (rng) => hat(rng, true), 0.42, seed + 25);
   const bass = bus();
   const figures = second ? EXPLORE_BASS_B : EXPLORE_BASS_A;
   playPart(
@@ -575,6 +472,7 @@ function explore(p: number, seed: number): Layers {
     0,
     seed
   );
+  playPart(bass, floorLine(chords, EXPLORE_FLOOR[second ? 1 : 0] ?? []), floorVoice, 0.6, 0, seed);
   pumpAt(bass, times, 0.5, 0.06, LENGTH);
 
   const bed = bus();
@@ -600,25 +498,16 @@ function explore(p: number, seed: number): Layers {
   pumpAt(pad, times, 0.6, 0.2, LENGTH);
   mixStereo(bed, setWidth(pad, 1.8), 0, 1);
   const tune = EXPLORE_TUNE[p] ?? [];
-  const horn = bus();
-  playPart(horn, sing(tune), hornVoice, second ? 0.5 : 0.6, -0.1, seed + 6);
-  pingPong(horn, G.step * 6, 0.35, 0.3, 2600);
-  mixStereo(bed, horn, 0, 1);
+  // The tune in front and in the middle, where a tune is sung, with a horn under it for a chest.
+  const front = bus();
+  playPart(front, sing(tune), hookVoice, 1.05, 0, seed + 6);
+  playPart(front, sing(tune), hornVoice, 0.5, 0, seed + 24);
+  pingPong(front, G.step * 6, 0.3, 0.24, 4200);
+  mixStereo(bed, front, 0, 1);
   const bells = bus();
-  // The answers are the bells' own: an octave over the horn, and brighter.
-  playPart(bells, sing(tune), bellVoice, p % 2 === 1 ? 0.44 : 0.34, 0.25, seed + 7);
-  if (p % 2 === 1) {
-    playPart(bells, sing(tune, 12, 0.8), bellVoice, 0.12, -0.35, seed + 8);
-  }
-  pingPong(bells, G.step * 6, 0.45, 0.4, 3800);
+  playPart(bells, sing(echoOf(tune), 12, 0.8), bellVoice, 0.3, 0.35, seed + 7);
+  pingPong(bells, G.step * 6, 0.45, 0.4, 5200);
   mixStereo(bed, bells, 0, 1);
-  if (second) {
-    // The motif is the lead here, in front of the horn and in the middle, where a tune is sung.
-    const front = bus();
-    playPart(front, sing(tune), hookVoice, 0.55, 0, seed + 24);
-    pingPong(front, G.step * 6, 0.3, 0.22, 3600);
-    mixStereo(bed, front, 0, 1);
-  }
   if (p % 2 === 0) {
     open(kit, bed, seed + 10, 0.3, 0.16);
   } else {
@@ -645,13 +534,12 @@ function explore(p: number, seed: number): Layers {
   pingPong(plucks, G.step * 3, 0.42, 0.4, 5200);
   pumpAt(plucks, times, 0.45, 0.09, LENGTH);
   mixStereo(lift, plucks, 0, 1);
-  drums(lift, ['6354635463546354'], (rng) => shaker(rng), 0.42, seed + 15, {
+  drums(lift, ['6354635463546354'], (rng) => shaker(rng), 0.55, seed + 15, {
     pan: -0.35,
     loose: 3,
     swing: 9,
   });
-  // High and light: hats on the motif's 3-3-2 against the sixteenths, and a glint of metal that answers them.
-  drums(lift, ['7..5..7.7..5..7.'], (rng) => hat(rng), 0.4, seed + 16, { pan: 0.3 });
+  // High and light: a glint of metal on the motif's 3-3-2, and no more hats than the kit's own.
   hits(
     lift,
     G.step,
@@ -672,96 +560,50 @@ function explore(p: number, seed: number): Layers {
 // Home
 // ---------------------------------------------------------------------------
 
-/** The motif in the major, over and over, each time with a warmer answer. */
+/** The theme whole and warm, on every chord of the way home, each time with an answer of its own; the second idea is another tune, and lands on it. */
 const HOME_TUNE: readonly Tune[] = [
   [
+    theme('C', 72),
     [
-      [0, 3, 79],
-      [3, 3, 84],
-      [6, 2, 83],
-      [8, 8, 79],
-    ],
-    [
-      [0, 3, 81],
-      [3, 5, 79],
-      [8, 8, 76],
-    ],
-    [
-      [0, 3, 81],
-      [3, 3, 84],
-      [6, 2, 83],
-      [8, 8, 81],
-    ],
-    [
-      [0, 3, 79],
-      [3, 5, 81],
+      [4, 4, 79],
       [8, 8, 84],
     ],
+    theme('F', 72),
     [
-      [0, 3, 76],
-      [3, 3, 81],
-      [6, 2, 79],
-      [8, 8, 76],
+      [4, 4, 84],
+      [8, 8, 79],
     ],
+    theme('Am', 72),
     [
-      [0, 3, 74],
-      [3, 5, 79],
+      [4, 4, 79],
       [8, 8, 83],
     ],
+    theme('F', 72),
     [
-      [0, 3, 81],
-      [3, 3, 84],
-      [6, 2, 81],
-      [8, 8, 77],
-    ],
-    [
-      [0, 3, 79],
-      [3, 3, 81],
-      [6, 8, 83],
+      [4, 4, 79],
+      [8, 8, 83],
     ],
   ],
   [
+    theme('C', 72),
     [
-      [0, 3, 79],
-      [3, 3, 84],
-      [6, 2, 83],
-      [8, 8, 79],
+      [4, 4, 79],
+      [8, 8, 83],
     ],
+    theme('F', 72),
     [
-      [0, 3, 83],
-      [3, 5, 79],
-      [8, 8, 76],
-    ],
-    [
-      [0, 3, 77],
-      [3, 3, 81],
-      [6, 2, 84],
-      [8, 8, 81],
-    ],
-    [
-      [0, 3, 79],
-      [3, 5, 83],
+      [4, 4, 83],
       [8, 8, 86],
     ],
+    theme('Am', 72),
     [
-      [0, 3, 88],
-      [3, 3, 84],
-      [6, 2, 81],
-      [8, 8, 84],
+      [4, 4, 79],
+      [8, 8, 83],
     ],
+    theme('F', 72),
     [
-      [0, 3, 83],
-      [3, 5, 79],
-      [8, 8, 76],
-    ],
-    [
-      [0, 6, 77],
-      [6, 6, 81],
-      [12, 4, 84],
-    ],
-    [
-      [0, 6, 83],
-      [6, 8, 86],
+      [4, 4, 83],
+      [8, 8, 86],
     ],
   ],
   [
@@ -795,13 +637,8 @@ const HOME_TUNE: readonly Tune[] = [
       [0, 6, 88],
       [6, 10, 86],
     ],
-    [
-      [0, 3, 79],
-      [3, 3, 84],
-      [6, 2, 83],
-      [8, 8, 84],
-    ],
-    [[0, 10, 88]],
+    theme('C', 72),
+    [[0, 10, 84]],
   ],
   [
     [
@@ -835,12 +672,7 @@ const HOME_TUNE: readonly Tune[] = [
       [4, 4, 83],
       [8, 8, 86],
     ],
-    [
-      [0, 3, 79],
-      [3, 3, 84],
-      [6, 2, 83],
-      [8, 8, 79],
-    ],
+    theme('C', 72),
     [[0, 12, 79]],
   ],
 ];
@@ -863,10 +695,15 @@ const HOME_BASS: readonly Figure[] = [
     [14, 2, 2, 0.6],
   ],
 ];
+const HOME_FLOOR: Figure = [
+  [0, 7, 0, 1],
+  [8, 5.4, 0, 0.95],
+  [14, 1.8, 0, 0.75],
+];
 const HOME_KIT = {
   kick: withEnding('9.......9.......', '9.......9.......', '9.......9.....6.'),
   clap: withEnding('....9.......9...', '....9.......9...', '....9..4....9...'),
-  hats: withEnding('8.747.747.74....', '8374837483748374'),
+  hats: withEnding('..7...7...7.....', '..7...7...7...7.'),
   open: withEnding('................', '................', '..............6.'),
 } as const;
 const HOME_ARP = [0, 2, 3, 5, 3, 2, 5, 3] as const;
@@ -876,9 +713,9 @@ function home(p: number, seed: number): Layers {
   const second = p >= 2;
   const times = strokes(HOME_KIT.kick);
   const kit = bus();
-  drums(kit, HOME_KIT.kick, (rng) => kick(rng, 0.8), 0.8, seed + 1);
+  drums(kit, HOME_KIT.kick, (rng) => kick(rng, 1.4), 1.1, seed + 1);
   drums(kit, HOME_KIT.clap, (rng) => backbeat(rng), 0.4, seed + 2, { late: 5, loose: 1.5 });
-  drums(kit, HOME_KIT.hats, (rng) => hat(rng), 0.4, seed + 8, { loose: 1.5, swing: 8 });
+  drums(kit, HOME_KIT.hats, (rng) => hat(rng), 0.35, seed + 8, { loose: 1.5, swing: 8 });
   drums(kit, HOME_KIT.open, (rng) => hat(rng, true), 0.24, seed + 16);
   toms(kit, seed + 3, 0.45);
   const bass = bus();
@@ -897,6 +734,7 @@ function home(p: number, seed: number): Layers {
     0,
     seed
   );
+  playPart(bass, floorLine(chords, HOME_FLOOR), floorVoice, 0.5, 0, seed);
   pumpAt(bass, times, 0.5, 0.06, LENGTH);
 
   const bed = bus();
@@ -923,7 +761,7 @@ function home(p: number, seed: number): Layers {
   mixStereo(bed, setWidth(pad, 1.8), 0, 1);
   const tune = HOME_TUNE[p] ?? [];
   const brass = bus();
-  // Brass an octave down carries it, warm rather than loud; the second idea hands it to the horn.
+  // Brass an octave down for warmth, and the game's own lead singing it in front; the second idea hands the low part to the horn.
   playPart(
     brass,
     sing(tune, -12),
@@ -932,6 +770,7 @@ function home(p: number, seed: number): Layers {
     -0.15,
     seed + 6
   );
+  playPart(brass, sing(tune), hookVoice, 0.5, 0.05, seed + 21);
   pingPong(brass, G.step * 6, 0.25, 0.18, 2600);
   mixStereo(bed, brass, 0, 1);
   const bells = bus();
@@ -1052,165 +891,29 @@ const RIFF_B: ReadonlyArray<readonly [number, number, number]> = [
   [12, 6, 1],
   [14, 5, 0.8],
 ];
-/** The lead that answers the riff once the work is going: long notes over it, climbing. */
-const WORK_TUNE: readonly Tune[] = [
-  [
-    [
-      [0, 6, 74],
-      [6, 6, 81],
-      [12, 4, 79],
-    ],
-    [
-      [0, 6, 77],
-      [6, 8, 74],
-    ],
-    [
-      [0, 6, 74],
-      [6, 6, 77],
-      [12, 4, 82],
-    ],
-    [
-      [0, 6, 79],
-      [6, 8, 76],
-    ],
-    [
-      [0, 6, 74],
-      [6, 6, 81],
-      [12, 4, 84],
-    ],
-    [
-      [0, 6, 86],
-      [6, 8, 81],
-    ],
-    [
-      [0, 6, 84],
-      [6, 6, 81],
-      [12, 4, 77],
-    ],
-    [
-      [0, 6, 79],
-      [6, 8, 83],
-    ],
-  ],
-  [
-    [
-      [0, 6, 86],
-      [6, 6, 81],
-      [12, 4, 84],
-    ],
-    [
-      [0, 6, 81],
-      [6, 8, 77],
-    ],
-    [
-      [0, 6, 82],
-      [6, 6, 77],
-      [12, 4, 74],
-    ],
-    [
-      [0, 6, 76],
-      [6, 8, 79],
-    ],
-    [
-      [0, 6, 76],
-      [6, 6, 84],
-      [12, 4, 81],
-    ],
-    [
-      [0, 6, 79],
-      [6, 8, 76],
-    ],
-    [
-      [0, 6, 77],
-      [6, 6, 82],
-      [12, 4, 86],
-    ],
-    [
-      [0, 6, 88],
-      [6, 8, 84],
-    ],
-  ],
-  [
-    [
-      [0, 3, 82],
-      [3, 3, 81],
-      [6, 10, 77],
-    ],
-    [
-      [8, 3, 77],
-      [11, 5, 82],
-    ],
-    [
-      [0, 3, 81],
-      [3, 3, 79],
-      [6, 10, 77],
-    ],
-    [
-      [8, 3, 77],
-      [11, 5, 81],
-    ],
-    [
-      [0, 3, 79],
-      [3, 3, 77],
-      [6, 10, 76],
-    ],
-    [
-      [8, 3, 79],
-      [11, 5, 84],
-    ],
-    [
-      [0, 3, 81],
-      [3, 3, 84],
-      [6, 10, 86],
-    ],
-    [
-      [0, 3, 84],
-      [3, 3, 81],
-      [6, 8, 77],
-    ],
-  ],
-  [
-    [
-      [0, 3, 82],
-      [3, 3, 81],
-      [6, 10, 86],
-    ],
-    [
-      [0, 3, 84],
-      [3, 3, 81],
-      [6, 10, 77],
-    ],
-    [
-      [0, 3, 79],
-      [3, 3, 84],
-      [6, 10, 88],
-    ],
-    [
-      [0, 3, 86],
-      [3, 3, 81],
-      [6, 10, 77],
-    ],
-    [
-      [0, 3, 82],
-      [3, 3, 86],
-      [6, 10, 89],
-    ],
-    [
-      [0, 3, 88],
-      [3, 3, 84],
-      [6, 10, 81],
-    ],
-    [
-      [0, 3, 79],
-      [3, 3, 83],
-      [6, 10, 86],
-    ],
-    [
-      [0, 6, 84],
-      [6, 8, 88],
-    ],
-  ],
-];
+/**
+ * Work cuts the theme in two and throws the halves across the beat, on whatever chord the bar is on. The band
+ * always plays one half of it a bar, short and hard; the lift fills in the other as the work gets going, so a chain
+ * of breaks puts the tune together. The first idea trades halves bar by bar; the second hammers the opening twice, then answers.
+ */
+const LEAP = [0, 3] as const;
+const LANDING = [3, 6] as const;
+
+function workTheme(chords: readonly ScoreChord[], hammered: boolean, answer: boolean): Tune {
+  return chords.map((chord, bar) => {
+    const half = (notes: readonly [number, number]) => theme(chord, 74, { notes, bite: 0.7 });
+    const opening = (bar % 2 === 0) !== answer;
+    if (!hammered) {
+      return half(opening ? LEAP : LANDING);
+    }
+    return opening
+      ? [
+          ...half(LEAP),
+          ...half(LEAP).map(([step, length, midi]) => [step + 8, length, midi] as const),
+        ]
+      : half(LANDING);
+  });
+}
 
 function work(p: number, seed: number): Layers {
   const chords = SCORE_CHORDS.work[p] ?? SCORE_CHORDS.work[0];
@@ -1284,6 +987,12 @@ function work(p: number, seed: number): Layers {
   pingPong(riff, G.step * 3, 0.3, 0.26, 4200);
   pumpAt(riff, times, 0.6, 0.08, LENGTH);
   mixStereo(bed, riff, 0, 1);
+  const call = bus();
+  const said = sing(workTheme(chords, second, false));
+  playPart(call, said, hookVoice, 0.4, -0.08, seed + 23);
+  playPart(call, said.map(downAnOctave), brassVoice, 0.1, 0.1, seed + 24);
+  pingPong(call, G.step * 3, 0.26, 0.2, 5000);
+  mixStereo(bed, call, 0, 1);
   // The anvil answers the snare from the far side of the bay.
   const forge = second ? [3, 11] : [7, 14];
   hits(
@@ -1303,9 +1012,9 @@ function work(p: number, seed: number): Layers {
 
   const lift = bus();
   const voice = bus();
-  const tune = WORK_TUNE[p] ?? [];
-  playPart(voice, sing(tune), hookVoice, 0.42, 0.1, seed + 15);
-  playPart(voice, sing(tune, -12), hookVoice, 0.26, -0.2, seed + 16);
+  const answer = sing(workTheme(chords, second, true));
+  playPart(voice, answer, hookVoice, 0.42, 0.1, seed + 15);
+  playPart(voice, answer.map(downAnOctave), hookVoice, 0.26, -0.2, seed + 16);
   pingPong(voice, G.step * 3, 0.32, 0.28, 5000);
   mixStereo(lift, voice, 0, 1);
   drums(lift, ['8574857485748574'], (rng) => shaker(rng), 0.5, seed + 17, { pan: -0.4, loose: 2 });
@@ -1334,102 +1043,39 @@ function work(p: number, seed: number): Layers {
 // Haul
 // ---------------------------------------------------------------------------
 
-/** The motif at half its pace and low, the way a heavy thing is moved. */
+/** The theme at half its pace and low, the way a heavy thing is moved, with bars of nothing but the pull between. */
 const HAUL_TUNE: readonly Tune[] = [
   [
-    [
-      [0, 8, 69],
-      [8, 8, 74],
-    ],
-    [[0, 12, 72]],
-    [
-      [0, 8, 70],
-      [8, 8, 74],
-    ],
-    [[0, 12, 77]],
-    [
-      [0, 8, 69],
-      [8, 8, 72],
-    ],
-    [[0, 12, 77]],
-    [
-      [0, 8, 76],
-      [8, 8, 72],
-    ],
-    [[0, 12, 67]],
+    theme('Dm', 67, { pace: 2, hold: 10 }),
+    [],
+    [],
+    [],
+    theme('F', 67, { pace: 2, hold: 10 }),
+    [],
+    [],
+    [],
   ],
   [
-    [
-      [0, 8, 69],
-      [8, 8, 74],
-    ],
-    [[0, 12, 72]],
-    [
-      [0, 8, 70],
-      [8, 8, 77],
-    ],
-    [[0, 12, 74]],
-    [
-      [0, 8, 81],
-      [8, 8, 79],
-    ],
-    [[0, 12, 77]],
-    [
-      [0, 8, 76],
-      [8, 8, 72],
-    ],
-    [[0, 12, 69]],
+    theme('Dm', 67, { pace: 2, hold: 10 }),
+    [],
+    [],
+    [],
+    theme('F', 67, { pace: 2, hold: 4 }),
+    [],
+    theme('Am', 67, { pace: 2, hold: 4 }),
+    [],
   ],
   [
-    [
-      [0, 6, 74],
-      [6, 6, 77],
-      [12, 4, 74],
-    ],
-    [[0, 12, 70]],
-    [
-      [0, 6, 76],
-      [6, 6, 79],
-      [12, 4, 76],
-    ],
-    [[0, 12, 72]],
-    [
-      [0, 6, 77],
-      [6, 6, 81],
-      [12, 4, 79],
-    ],
-    [[0, 12, 77]],
-    [
-      [0, 8, 74],
-      [8, 8, 69],
-    ],
-    [[0, 12, 67]],
+    theme('Bb', 72, { pace: 2, hold: 4 }),
+    [],
+    theme('C', 72, { pace: 2, hold: 4 }),
+    [],
+    theme('Dm', 72, { pace: 2, hold: 12 }),
+    [],
+    [],
+    [],
   ],
-  [
-    [
-      [0, 6, 77],
-      [6, 6, 82],
-      [12, 4, 77],
-    ],
-    [[0, 12, 74]],
-    [
-      [0, 6, 79],
-      [6, 6, 84],
-      [12, 4, 79],
-    ],
-    [[0, 12, 76]],
-    [
-      [0, 6, 76],
-      [6, 6, 81],
-      [12, 4, 76],
-    ],
-    [[0, 12, 72]],
-    [
-      [0, 8, 69],
-      [8, 8, 74],
-    ],
-    [[0, 12, 76]],
-  ],
+  [[], [], [], [], theme('Am', 67, { pace: 2, hold: 10 }), [], [], []],
 ];
 
 /** Digging in: the root leaned on in eighths, with a pull up to the seventh and back at the end of the bar. */
@@ -1455,12 +1101,18 @@ const HAUL_BASS: readonly Figure[] = [
     [14, 1.8, 0, 0.8],
   ],
 ];
-/** Half time and heavy: one great stroke a bar, toms under it, and hats that say how fast it is all still going. */
+/** Its floor: a root dragged through half the bar, let go, and dragged again. */
+const HAUL_FLOOR: Figure = [
+  [0, 7.4, 0, 1],
+  [8, 5, 0, 0.95],
+  [14, 1.9, 0, 0.8],
+];
+/** Half time and heavy: one great stroke a bar that lands late, toms under it, and a hat on the beat to say how slowly it goes. */
 const HAUL_KIT = {
   kick: withEnding('9.....5...7.....', '9.........7..6..', '9.....5...7.....'),
   slam: ['........9.......'],
   toms: withEnding('9.........567888', '9...........6.8.', '9.....7.......5.'),
-  hats: ['8464846484648464'],
+  hats: ['8...6...8...6...'],
 } as const;
 /** What the haul tightens into: the slam doubles to a two and four, and everything between fills in. */
 const HAUL_TIGHT = {
@@ -1477,11 +1129,11 @@ function haul(p: number, seed: number): Layers {
   const breather = p === 3;
   const kit = bus();
   if (!breather) {
-    drums(kit, HAUL_KIT.kick, (rng) => kick(rng, 1.4), 0.9, seed + 1);
-    drums(kit, HAUL_KIT.slam, (rng) => backbeat(rng), 1.1, seed + 2, { late: 6 });
-    drums(kit, HAUL_KIT.slam, (rng) => tom(rng, 100), 0.6, seed + 3, { late: 4 });
-    drums(kit, HAUL_KIT.toms, (rng, step) => tom(rng, step % 16 < 8 ? 85 : 114), 0.45, seed + 4);
-    drums(kit, HAUL_KIT.hats, (rng) => hat(rng), 1.05, seed + 5, { loose: 1 });
+    drums(kit, HAUL_KIT.kick, (rng) => kick(rng, 1.7), 1.1, seed + 1);
+    drums(kit, HAUL_KIT.slam, (rng) => backbeat(rng), 1.1, seed + 2, { late: 16 });
+    drums(kit, HAUL_KIT.slam, (rng) => tom(rng, 85), 0.8, seed + 3, { late: 14 });
+    drums(kit, HAUL_KIT.toms, (rng, step) => tom(rng, step % 16 < 8 ? 85 : 114), 0.5, seed + 4);
+    drums(kit, HAUL_KIT.hats, (rng) => hat(rng), 1.2, seed + 5, { loose: 1 });
   }
   const bass = bus();
   playPart(
@@ -1492,6 +1144,7 @@ function haul(p: number, seed: number): Layers {
     0,
     seed
   );
+  playPart(bass, floorLine(chords, HAUL_FLOOR), floorVoice, 0.45, 0, seed);
   pumpAt(bass, times, 0.55, 0.08, LENGTH);
 
   const bed = bus();
@@ -1519,7 +1172,7 @@ function haul(p: number, seed: number): Layers {
     -0.15,
     seed + 8
   );
-  playPart(brass, sing(tune), hornVoice, 0.4, 0.2, seed + 9);
+  playPart(brass, sing(tune), hookVoice, 0.6, 0.1, seed + 9);
   pingPong(brass, G.step * 6, 0.25, 0.2, 2600);
   mixStereo(bed, brass, 0, 1);
   if (p % 2 === 0) {
@@ -1592,7 +1245,10 @@ const DANGER_BASS_B: readonly Figure[] = [
     (step, k) => [step, 1.5, [0, 0, 12, 0, 7, 0, 12, 10][k] ?? 0, k % 4 === 0 ? 1 : 0.8] as const
   ),
 ];
-/** The lead of danger: it climbs, and every time falls back onto the E it started from. */
+/**
+ * The lead of danger: it climbs, and every time falls back onto the E it started from. In the third phrase it is the
+ * theme itself, thrown back at the pilot and bent out of its key.
+ */
 const DANGER_TUNE: readonly Tune[] = [
   [
     [
@@ -1690,36 +1346,21 @@ const DANGER_TUNE: readonly Tune[] = [
     ],
   ],
   [
-    [
-      [0, 2, 81],
-      [3, 2, 81],
-      [6, 4, 84],
-      [10, 6, 81],
-    ],
+    theme('Am', 72),
     [
       [0, 2, 81],
       [3, 2, 81],
       [6, 4, 79],
       [10, 6, 76],
     ],
-    [
-      [0, 2, 82],
-      [3, 2, 82],
-      [6, 4, 86],
-      [10, 6, 82],
-    ],
+    theme('Bb', 72),
     [
       [0, 2, 82],
       [3, 2, 82],
       [6, 4, 81],
       [10, 6, 77],
     ],
-    [
-      [0, 2, 81],
-      [3, 2, 84],
-      [6, 4, 88],
-      [10, 6, 84],
-    ],
+    theme('Am', 72, { bite: 0.8 }),
     [
       [0, 2, 81],
       [3, 2, 84],

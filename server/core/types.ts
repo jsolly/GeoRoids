@@ -91,6 +91,14 @@ export type ContactCombatInputs = {
   readonly asteroidHits: Pick<AsteroidHitFeedback, 'emit'>;
 };
 
+export type RideWavesInputs = {
+  readonly actors: Pick<EntityManager, 'getAllEntities'>;
+  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'turn' | 'courseOn'>;
+  readonly furnaces: Pick<FurnaceField, 'intakeAt'>;
+  /** The current simulation tick, which pose ticks are measured against. */
+  readonly frame: () => number;
+};
+
 export type BeltPhysicsInputs = {
   readonly actors: Pick<EntityManager, 'getAllEntities'>;
   readonly rocks: Pick<AsteroidManager, 'wakeAround' | 'collideAwake'>;

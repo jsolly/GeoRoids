@@ -17,16 +17,17 @@ import type { Ship } from '../entities/ship/Ship';
 import { drawHaulerHarpoonRelative, drawShipAtPosition } from '../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../entities/ship/shipUtils';
 import { fallingMeteors, lastMeteorLanding } from '../network/meteorField';
+import type { RockMotion } from '../network/prediction/rockMotion';
 import { getWorldCampaign } from '../network/worldCampaign';
 import { getWorldExploration, getWorldRemains, worldFurnaces } from '../network/worldExploration';
 import { getContourBridges } from '../physics/terrain/contourBridgeSession';
 import { getRolyPolys } from '../physics/terrain/rolyPolySession';
 import { getSpiderField } from '../physics/terrain/spiderSession';
 import { drawBeltEncounters, getBeltRecovery } from './beltRenderer';
+import { blowForecast } from './blowForecast';
 import { drawCampaign } from './campaignRenderer';
 import { canvasManager } from './canvasSurface';
 import { drawCargoOffloads } from './cargoOffloadRenderer';
-import { collisionCourse } from './collisionCourse';
 import { drawContourBridges } from './contourBridgeRenderer';
 import { drawContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
@@ -35,9 +36,9 @@ import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, holdHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
 import { localHit } from './localHit';
+import { ownLoss } from './ownLoss';
 import { flightZoom, scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
-import { drawRolyPolys } from './rolyPolyRenderer';
 import { SceneBuilder, type SceneInputs } from './scene/sceneBuilder';
 import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
@@ -89,8 +90,9 @@ export function presentRockImpacts(impacts: readonly ImpactEvent[]): void {
 /** Forget remembered health and explosions when the game session ends. */
 export function resetWorldScene(): void {
   sceneBuilder.reset();
-  collisionCourse.reset();
+  blowForecast.reset();
   localHit.reset();
+  ownLoss.reset();
   resetHud();
   clearAsteroidLatches();
   lastSceneAt = null;
@@ -145,7 +147,7 @@ function presentWorldScene(
     loot,
     pickups: satellitePickups,
     meteors: fallingMeteors(),
-    threats: collisionCourse.threats(),
+    threats: blowForecast.threats(),
     contourFocus,
     dtMs,
     nowMs: now,
@@ -217,7 +219,6 @@ function drawWorldLayers(
 
   drawContourBridges(currShip.position);
   drawWorldRemains(currShip.position);
-  drawRolyPolys(currShip.position);
   drawTerrainSpiders(currShip.position, currPlayer.id, currShip.health > 0 && !currShip.exploding);
 
   drawRoidsRelative(currShip, roids);
@@ -248,7 +249,13 @@ function drawWorldLayers(
   drawHeadingCue(ctx, currShip);
 }
 
-export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers: Player[]): void {
+export function drawGame(
+  currPlayer: Player,
+  currRoidBelt: RoidBelt,
+  allPlayers: Player[],
+  /** How the rocks round the hull move, for the blows ahead of it. */
+  rocks: RockMotion
+): void {
   const currShip = currPlayer.ship;
   const ctx = canvasManager.getContext();
   const canvas = canvasManager.getCanvas();
@@ -261,11 +268,18 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
   const viewport = canvasManager.getViewportSize();
   crewCallsigns.update(currPlayer.id, allPlayers);
   canvasManager.easeZoomToward(viewZoom(currShip, viewport.width, viewport.height), now);
-  const roids = currRoidBelt.getRoids();
+  // One the pilot has just shattered is gone before the server says so (`RockMotion.breakRock`).
+  const roids = currRoidBelt.getRoids().filter(({ health }) => health > 0);
   const loot = LootField.getInstance().getAll();
   const satellitePickups = SatellitePickupManager.getInstance().getAll();
-  collisionCourse.observe(currPlayer, roids, now);
   localHit.observe(currPlayer, now);
+  ownLoss.observe(currPlayer, now);
+  if (ownLoss.call(now)?.kind === 'lost') {
+    // The call over the wreck speaks alone: what was on course for the ship has nothing left to take.
+    blowForecast.reset();
+  } else {
+    blowForecast.observe(currPlayer, rocks, fallingMeteors(), now);
+  }
   const localId = currPlayer.id;
   const navigable = !currShip.exploding && currShip.health > 0 && !currShip.furnaceTransit;
   // Resolve against the genuine flight viewport, before world painters enlarge it for Scan.

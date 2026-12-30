@@ -10,7 +10,10 @@
     "joinProtection": false
   },
   "frames": 120,
-  "inputs": [{ "frame": 0, "pilot": "Scout", "fire": "rubble" }],
+  "inputs": [
+    { "frame": 0, "pilot": "Scout", "fire": "rubble" },
+    { "frame": 20, "pilot": "Scout", "fire": "rubble" }
+  ],
   "expect": {
     "rocks": {
       "rubble": null,

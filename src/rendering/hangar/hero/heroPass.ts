@@ -11,7 +11,7 @@
 
 import { type Rgb, SHADING_GLSL } from '../../scene/shading';
 import { STAGE_FLOOR_Z } from '../hangarModel';
-import { linkProgram, made } from './glProgram';
+import { caughtUp, linkProgram, made } from './glProgram';
 import { CABIN_IDLE } from './heroCrew';
 import {
   type DeckState,
@@ -269,6 +269,8 @@ interface GridTexture {
 }
 
 const NO_GRID = [0, 0, 0, 0] as const;
+/** How much `sendAhead` sends at once. */
+const SEND_BYTES = 4_000_000;
 
 /** One piece of a hero body; `alone` is a set piece's own contact shadow, or null without one. */
 export interface HeroPart extends HeroShape {
@@ -355,7 +357,9 @@ export class HeroPass {
       'u_reflect',
       'u_mirror',
       'u_cabin',
+      'u_burning',
       'u_seat',
+      'u_still',
       'u_seated',
       'u_clear',
       'u_shadow',
@@ -508,6 +512,28 @@ export class HeroPass {
     }
   }
 
+  /**
+   * Sends `bodies` to the graphics card a few megabytes at a time, giving way each time until it has
+   * taken them: handed more than it can hold, it keeps the page waiting.
+   */
+  *sendAhead(bodies: readonly Pick<HeroBody, 'parts' | 'whole'>[]): Generator<false, void> {
+    let sent = 0;
+    for (const { parts, whole } of bodies) {
+      this.grid(whole);
+      for (const part of parts) {
+        if (!this.meshes.has(part.vertices)) {
+          this.mesh(part);
+          this.grid(part.alone);
+          sent += part.vertices.byteLength + part.index.byteLength;
+          if (sent > SEND_BYTES) {
+            sent = 0;
+            yield* caughtUp(this.gl);
+          }
+        }
+      }
+    }
+  }
+
   private drawMesh(shape: HeroShape): void {
     const mesh = this.mesh(shape);
     this.gl.bindVertexArray(mesh.vao);
@@ -610,6 +636,7 @@ export class HeroPass {
     gl.uniform4f(at.u_deck, deck.spacing, deck.ringRadius, deck.ringStrength, deck.wear ?? 0);
     const cabin = mood.cabin ?? CABIN_IDLE;
     gl.uniform3f(at.u_cabin, cabin.level, cabin.seconds, cabin.slide);
+    gl.uniform1f(at.u_burning, mood.burning ?? 0);
     gl.uniform4f(at.u_mood, mood.key, mood.fill, mood.rim, mood.mirror);
     gl.uniform4f(at.u_under, ...mood.under, mood.warm);
     gl.uniform4f(at.u_warm, ...mood.warmFrom, mood.warmRim);
@@ -646,8 +673,9 @@ export class HeroPass {
       gl.uniform1f(at.u_flash, pose.flash);
       const seat = pose.seat ?? part.seat;
       gl.uniform1f(at.u_seated, seat ? 1 : 0);
-      if (seat) {
+      if (seat && part.seat) {
         gl.uniformMatrix4fv(at.u_seat, false, seat);
+        gl.uniformMatrix4fv(at.u_still, false, part.seat);
       }
       this.drawFronts(part, show.mirror !== undefined);
     };
@@ -688,13 +716,17 @@ export class HeroPass {
     gl.uniform4f(at.u_aloneGrid, ...(alone?.place ?? NO_GRID));
   }
 
+  programs() {
+    return [this.hero, this.depth, this.shadow];
+  }
+
   dispose(): void {
     const gl = this.gl;
     this.keepOnly([], []);
     gl.deleteTexture(this.blankGrid.texture);
     gl.deleteTexture(this.shadowMap);
     gl.deleteFramebuffer(this.shadowTarget);
-    for (const program of [this.hero, this.depth, this.shadow]) {
+    for (const program of this.programs()) {
       gl.deleteProgram(program.program);
     }
   }

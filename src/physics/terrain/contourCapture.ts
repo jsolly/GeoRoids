@@ -1,3 +1,4 @@
+import { GAME } from '../../../shared/constants/gameplay';
 import {
   CONTOUR_LOCK,
   canHopContour,
@@ -18,16 +19,18 @@ const captureCandidates = createContourQuery();
 const CLEARER_WAY = {
   /** Lines this much farther off than the nearest are as good to catch: half a Hauler's hull. */
   nearlyAsNear: 24,
-  /** Frames longer a ride must last to be taken over the one the pilot would otherwise get. */
-  worthIt: 15,
+  /** Frames longer another line must last to be taken over the one the pilot would otherwise get. */
+  worthIt: 0.25 * GAME.FPS,
 } as const;
 
 /**
  * Capture only a visible nearby line, never an arbitrary implicit level in empty space: the nearest,
  * the way the nose points along it. Where the nose does not say which way (`SQUARE_ON`), or another
  * line is nearly as near, the ride with the longer clear `run` (in frames) is taken instead. A nose
- * that does say is never turned round. `patchAt` is where the ship is when `position` is only where
- * it will be: the drawn terrain is looked up there, so asking ahead never loads a patch.
+ * that does say is never turned round. Where all of those would end as they begin
+ * (`CONTOUR_LOCK.shortestRideFrames`), every other line in reach counts too. `patchAt` is where the
+ * ship is when `position` is only where it will be: the drawn terrain is looked up there, so asking
+ * ahead never loads a patch.
  */
 export function findContourCapture(
   position: Position,
@@ -86,31 +89,53 @@ export function findContourCapture(
   }
   lines.sort((a, b) => a.distance - b.distance);
   const reach = (lines[0]?.distance ?? 0) + CLEARER_WAY.nearlyAsNear;
-  const rides = lines
-    .filter(({ distance }) => distance <= reach)
-    .flatMap(({ height }) => waysToRide(position, angle, height));
-  return clearestRide(rides, run);
+  const ways = lines.flatMap(({ height, distance }) =>
+    waysToRide(position, angle, height).map((rail, way) => ({
+      rail,
+      near: distance <= reach,
+      worth: way === 0 ? CLEARER_WAY.worthIt : CONTOUR_LOCK.turnBackFrames,
+    }))
+  );
+  if (ways.length <= 1) {
+    return ways[0]?.rail ?? null;
+  }
+  const runs = new Map<ContourLockState, number>();
+  const lasts = (rail: ContourLockState): number => {
+    const known = runs.get(rail) ?? run(rail);
+    runs.set(rail, known);
+    return known < CONTOUR_LOCK.shortestRideFrames ? 0 : known;
+  };
+  const nearby = clearestRide(
+    ways.filter(({ near }) => near),
+    lasts
+  );
+  return nearby && lasts(nearby) === 0 ? clearestRide(ways, lasts) : nearby;
 }
 
-/** The first of `rides`, unless another runs clear for enough longer to be worth taking over it. */
+/** A ride a press could take, and the frames longer it must last to be worth taking over the first. */
+interface WayToRide {
+  readonly rail: ContourLockState;
+  readonly worth: number;
+}
+
+/** The first of `ways`, unless another lasts longer than it by more than that is worth. */
 function clearestRide(
-  rides: readonly ContourLockState[],
-  run: (rail: ContourLockState) => number
+  ways: readonly WayToRide[],
+  lasts: (rail: ContourLockState) => number
 ): ContourLockState | null {
-  const [first, ...others] = rides;
-  if (!first || others.length === 0) {
-    return first ?? null;
+  const [first, ...others] = ways;
+  if (!first) {
+    return null;
   }
-  let best = first;
-  let longest = run(first) + CLEARER_WAY.worthIt;
-  for (const ride of others) {
+  let best = first.rail;
+  let longest = lasts(best);
+  for (const { rail, worth } of others) {
     if (longest === Number.POSITIVE_INFINITY) {
       break;
     }
-    const lasts = run(ride);
-    if (lasts > longest) {
-      best = ride;
-      longest = lasts;
+    if (lasts(rail) - worth > longest) {
+      best = rail;
+      longest = lasts(rail) - worth;
     }
   }
   return best;

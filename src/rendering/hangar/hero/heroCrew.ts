@@ -213,8 +213,11 @@ const CONSOLE = {
   from: -0.03,
   to: 0.17,
 } as const;
-/** The three pictures on a panel, port to starboard, by the tone their glass is modelled with. */
-const PICTURES = [0.2, 0, 0.4] as const;
+/**
+ * The three pictures a visor mirrors, port to starboard, by the tone their glass is modelled with:
+ * drawn lines only, for a gauge of bars over a mouth reads as teeth.
+ */
+const PICTURES = [0.4, 0, 0.4] as const;
 /** The visor and the panel's own light are brighter than the glass they are read on. */
 const VISOR_GAIN = 3.2;
 /** The glow over the consoles, as a visor mirrors it from its chin up. */

@@ -19,16 +19,13 @@ import { planBoundPlayback } from './spatialAudio';
 /** Total simultaneous one-shot voices; past this the least important oldest yields. */
 const MAX_VOICES = 32;
 const STEAL_FADE_SECONDS = 0.03;
+/** Time constants of the other effects dipping under a cue that `clears`, and of coming back, s. */
+const CLEAR_ATTACK = 0.004;
+const CLEAR_RELEASE = 0.06;
 /** The shots too young to cut when a break lands on them, s. */
 const CHOKE_SPARES_SECONDS = 0.12;
 /** The share of a cue's duck that a quick repeat takes (`duckRestSeconds`). */
-const REPEAT_DUCK = 0.35;
-/**
- * The hole a great blow lands in: how far everything steps down, dB, and what it is held open past the
- * predicted contact, s, for the server's word of the hit to arrive. A blow that never comes lets it close again softly.
- */
-const HOLE_DB = 14;
-const HOLE_SPARE_SECONDS = 0.07;
+const REPEAT_DUCK = 0.5;
 /** Whatever is still sounding of these when it opens is cut: the pilot's own small noises and all of the crew's. */
 const HOLE_CHOKES = [
   'shot',
@@ -43,7 +40,7 @@ const HOLE_CHOKES = [
   'wing-hit',
   'wing-break',
 ] as const;
-/** And these do not start inside it. */
+/** And these do not start inside it, nor inside the moment a cue `clears` for itself. */
 const HOLE_SILENCES: ReadonlySet<CueId> = new Set<CueId>(['wing-shot', 'wing-hit', 'wing-break']);
 
 /** One cue as heard: every layer's source behind one level, muffle and pan. */
@@ -53,6 +50,8 @@ interface Voice {
   startedAt: number;
   sources: AudioBufferSourceNode[];
   playing: number;
+  /** Its own level, linear, that a dip lets it back to. */
+  level: number;
   gain: GainNode;
   nodes: AudioNode[];
 }
@@ -169,6 +168,7 @@ class SoundEngine {
   private readonly lastVariant = new Map<SfxAssetId, number>();
   private scoreSettled = false;
   private worldHeld = false;
+  private bedsThin = false;
   /** Context time until which a hole is held open for a great blow. */
   private holeUntil = 0;
 
@@ -177,6 +177,9 @@ class SoundEngine {
     mixer.settleScore(this.scoreSettled);
     if (this.worldHeld) {
       mixer.holdWorld(true);
+    }
+    if (this.bedsThin) {
+      mixer.thinBeds(true);
     }
     for (const id of Object.keys(SFX_ASSETS) as SfxAssetId[]) {
       void requestAsset(mixer.context, id);
@@ -239,11 +242,12 @@ class SoundEngine {
 
     const intensity = options.intensity === undefined ? 1 : 0.55 + 0.45 * size;
     const jitter = (Math.random() * 2 - 1) * spec.gainJitterDb;
-    const gain = context.createGain();
-    gain.gain.value =
+    const level =
       dbToGain(spec.gainDb + (options.levelDb ?? 0) + jitter - (spec.farDb ?? 0) * plan.distance) *
       plan.volumeScale *
       intensity;
+    const gain = context.createGain();
+    gain.gain.value = level;
     const nodes: AudioNode[] = [gain];
     let tail: AudioNode = gain;
     const cutoff = Math.min(
@@ -273,6 +277,7 @@ class SoundEngine {
       startedAt: now,
       sources: [],
       playing: 0,
+      level,
       gain,
       nodes,
     };
@@ -297,16 +302,16 @@ class SoundEngine {
             lerp(layer.sizePitch, size) +
             lerp(layer.wearPitch, wear));
       source.playbackRate.value = 2 ** (semitones / 12);
-      const level =
+      const layerDb =
         layer.gainDb +
         lerp(layer.sizeGainDb, size) +
         lerp(layer.wearGainDb, wear) +
         (layer.mineralGainDb?.[options.material ?? 'rubble'] ?? 0);
-      if (level === 0) {
+      if (layerDb === 0) {
         source.connect(gain);
       } else {
         const layerGain = context.createGain();
-        layerGain.gain.value = dbToGain(level);
+        layerGain.gain.value = dbToGain(layerDb);
         source.connect(layerGain);
         layerGain.connect(gain);
         nodes.push(layerGain);
@@ -322,13 +327,15 @@ class SoundEngine {
       };
       source.start(startAt + (layer.delayMs ?? 0) / 1000, asset.starts[variant] ?? 0);
     }
+    if (spec.clears) {
+      this.clear(spec.clears[0] * plan.volumeScale, startAt, spec.clears[1]);
+    }
     this.voices.push(voice);
     if (spec.duck && plan.volumeScale > 0.4) {
-      mixer.duckBeds(
-        spec.duck[0] * plan.volumeScale * duckShare,
-        spec.duck[1] * duckShare,
-        startAt
-      );
+      mixer.duckBeds(spec.duck[0] * plan.volumeScale * duckShare, spec.duck[1], startAt);
+    }
+    if (spec.dipLows) {
+      mixer.dipLows(spec.dipLows[0], spec.dipLows[1]);
     }
     if (spec.muffle) {
       mixer.muffle(spec.muffle[0], spec.muffle[1]);
@@ -343,8 +350,8 @@ class SoundEngine {
   }
 
   /**
-   * A great blow lands in `seconds` (a towed rock's smash, a colossal rock's break, a ram that costs
-   * hull): the score, its bass, the loops and the crew are gone until it does, so it is a door opening
+   * A great blow is about to land (a towed rock's smash, a colossal rock's break, a ram that crushes the
+   * hull): for `seconds` the loops and the crew are gone and the score is behind a wall, so it is a door opening
    * rather than one more thing on the pile.
    */
   openHole(seconds: number): void {
@@ -353,8 +360,16 @@ class SoundEngine {
       return;
     }
     this.choke(HOLE_CHOKES);
-    this.holeUntil = mixer.context.currentTime + seconds + HOLE_SPARE_SECONDS;
-    mixer.duckBeds(HOLE_DB, seconds + HOLE_SPARE_SECONDS);
+    this.holeUntil = mixer.context.currentTime + seconds;
+    mixer.openHole(seconds);
+  }
+
+  /** A rock hangs on the pilot's line, or no longer does: the world's loops thin out under the score's low end. */
+  thinBeds(thin: boolean): void {
+    if (thin !== this.bedsThin) {
+      this.bedsThin = thin;
+      getRunningMixer()?.thinBeds(thin);
+    }
   }
 
   /** Keep the world's sounds back while the title's launch flies in; they return behind its landing. */
@@ -452,6 +467,18 @@ class SoundEngine {
     const cut = this.voices.filter((v) => cues.includes(v.cue) && v.startedAt < before);
     for (const voice of cut) {
       this.steal(voice);
+    }
+  }
+
+  /** Dip every effect now sounding by `depthDb` from context time `at`, for `seconds`, and keep the crew quiet until then. */
+  private clear(depthDb: number, at: number, seconds: number): void {
+    this.holeUntil = Math.max(this.holeUntil, at + seconds);
+    for (const { gain, level } of this.voices) {
+      const now = gain.context.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.setTargetAtTime(level * dbToGain(-depthDb), at, CLEAR_ATTACK);
+      gain.gain.setTargetAtTime(level, at + seconds, CLEAR_RELEASE);
     }
   }
 

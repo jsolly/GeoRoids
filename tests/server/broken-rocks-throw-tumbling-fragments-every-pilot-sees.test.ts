@@ -50,6 +50,7 @@ test('A pilot who shatters a drifting, spinning ice rock sees its fragments carr
           id: 'spinner',
           material: 'ice',
           size: LARGE,
+          cracked: true,
           at,
           velocity: { x: 0.4, y: 0.2 },
           spin: 0.03,
@@ -104,7 +105,7 @@ test('A pilot sees the fragments of a rock broken inside a ring of metal rocks b
     seed: 73,
     scene: {
       pilots: [{ name: 'Miner', kit: 'scout', at: FIELD }],
-      rocks: [{ id: 'core', material: 'ice', size: LARGE, at: core }, ...cage],
+      rocks: [{ id: 'core', material: 'ice', size: LARGE, cracked: true, at: core }, ...cage],
       pickupsAt: PICKUPS,
     },
   });
@@ -147,7 +148,13 @@ test('A pilot sees fragments slow to rest, shrink, and vanish on the frame the s
     scene: {
       pilots: [{ name: 'Miner', kit: 'scout', at: FIELD }],
       rocks: [
-        { id: 'settler', material: 'ice', size: LARGE, at: { x: FIELD.x + 140, y: FIELD.y } },
+        {
+          id: 'settler',
+          material: 'ice',
+          size: LARGE,
+          cracked: true,
+          at: { x: FIELD.x + 140, y: FIELD.y },
+        },
       ],
       pickupsAt: PICKUPS,
     },
@@ -199,7 +206,13 @@ test('A crew restarting the server while fragments fly finds the deposits it sav
     scene: {
       pilots: [{ name: 'Miner', kit: 'scout', at: FIELD }],
       rocks: [
-        { id: 'shattered', material: 'ice', size: LARGE, at: { x: FIELD.x + 140, y: FIELD.y } },
+        {
+          id: 'shattered',
+          material: 'ice',
+          size: LARGE,
+          cracked: true,
+          at: { x: FIELD.x + 140, y: FIELD.y },
+        },
         { id: 'keeper', material: 'ice', size: 20, at: keeper },
       ],
       pickupsAt: PICKUPS,
@@ -237,7 +250,13 @@ test('A pilot who breaks a rock and flies off before its fragments settle comes 
     scene: {
       pilots: [{ name: 'Miner', kit: 'scout', at: FIELD }],
       rocks: [
-        { id: 'shattered', material: 'ice', size: LARGE, at: { x: FIELD.x + 140, y: FIELD.y } },
+        {
+          id: 'shattered',
+          material: 'ice',
+          size: LARGE,
+          cracked: true,
+          at: { x: FIELD.x + 140, y: FIELD.y },
+        },
         { id: 'keeper', material: 'ice', size: 20, at: keeper },
       ],
       pickupsAt: PICKUPS,
@@ -299,8 +318,13 @@ test('Pilots who break a crowd of rocks at once never see more fragments in one 
         { name: 'Waiting', kit: 'scout', at: waiting },
       ],
       rocks: [
-        ...crowd.map((entry) => ({ ...entry, material: 'ice' as const, size: LARGE })),
-        { id: 'late', material: 'ice', size: LARGE, at: late },
+        ...crowd.map((entry) => ({
+          ...entry,
+          material: 'ice' as const,
+          size: LARGE,
+          cracked: true,
+        })),
+        { id: 'late', material: 'ice', size: LARGE, cracked: true, at: late },
       ],
       pickupsAt: PICKUPS,
     },
@@ -352,7 +376,9 @@ test('Five pilots who each shatter a crowd of rocks in their own sector never le
     seed: 109,
     scene: {
       pilots: spots.map((at, index) => ({ name: names[index] ?? '', kit: 'scout' as const, at })),
-      rocks: crowds.flat().map((entry) => ({ ...entry, material: 'ice' as const, size: LARGE })),
+      rocks: crowds
+        .flat()
+        .map((entry) => ({ ...entry, material: 'ice' as const, size: LARGE, cracked: true })),
       pickupsAt: PICKUPS,
     },
   });
@@ -391,7 +417,14 @@ test('Three pilots around a break see the same fragments in the same places on e
         { name: 'Scout', kit: 'scout', at: { x: FIELD.x + 500, y: FIELD.y - 300 } },
       ],
       rocks: [
-        { id: 'shared', material: 'crystal', size: 58, at, velocity: { x: -0.2, y: 0.1 } },
+        {
+          id: 'shared',
+          material: 'crystal',
+          size: 58,
+          cracked: true,
+          at,
+          velocity: { x: -0.2, y: 0.1 },
+        },
         { id: 'bystander', material: 'metal', size: 30, at: { x: at.x + 110, y: at.y + 30 } },
       ],
       pickupsAt: PICKUPS,
@@ -432,7 +465,7 @@ test('A pilot who shoots a big rubble fragment breaks it to nothing: no new depo
     scene: {
       pilots: [{ name: 'Miner', kit: 'scout', at: FIELD }],
       // Rubble large enough that its biggest fragments are themselves big enough to split.
-      rocks: [{ id: 'boulder', material: 'rubble', size: 88, at: boulder }],
+      rocks: [{ id: 'boulder', material: 'rubble', size: 88, cracked: true, at: boulder }],
       pickupsAt: PICKUPS,
     },
   });
@@ -483,7 +516,7 @@ test('A pilot far across the belt is sent none of the fragments of a distant bre
         { name: 'Near', kit: 'scout', at: FIELD },
         { name: 'Far', kit: 'scout', at: far },
       ],
-      rocks: [{ id: 'distant', material: 'ice', size: LARGE, at }],
+      rocks: [{ id: 'distant', material: 'ice', size: LARGE, cracked: true, at }],
       pickupsAt: PICKUPS,
     },
   });

@@ -35,7 +35,18 @@ export const CONTOUR_LOCK = {
    * The pilot's client holds it; what the server hears is the ordinary lock it ends in.
    */
   pressHoldFrames: 18,
+  /**
+   * A ride that would hit something sooner than this, in 60 Hz frames, is none: a press takes another
+   * line, or is refused. One that only runs out of line gives way to a longer one, but is never refused.
+   */
+  shortestRideFrames: 60,
+  /** How many 60 Hz frames longer the ride behind a pilot must last for a press to turn the ship round. */
+  turnBackFrames: 90,
   speedMultiplier: 1.2,
+  /** What a held brake leaves of the ship's cruise on a rail: a crawl, still locked to the line. */
+  crawl: 0.25,
+  /** 60 Hz frames a held brake takes to bring a ride from its full speed to a standstill. */
+  brakeFrames: 60,
   // A locked rail remains usable through shallow bends; ordinary terrain boost
   // thresholds describe speed bonuses, not whether a contour exists.
   minimumGradient: 1e-8,
@@ -169,6 +180,21 @@ export function acceleratedContourVelocity(
   const targetSpeed = contourLockSpeed(cruise);
   const actualSpeed = Math.min(targetSpeed, speed + (acceleration * targetSpeed) / cruise);
   return contourRailVelocity(position, state, actualSpeed);
+}
+
+/** One tick along the rail with the brake held: the ride slows evenly to a crawl and stays locked. */
+export function brakedContourVelocity(
+  position: Position,
+  state: ContourLockState,
+  cruise: number,
+  speed: number
+): Velocity | null {
+  const slower = speed - contourLockSpeed(cruise) / CONTOUR_LOCK.brakeFrames;
+  return contourRailVelocity(
+    position,
+    state,
+    Math.max(slower, Math.min(speed, cruise * CONTOUR_LOCK.crawl))
+  );
 }
 
 /** Refuse a line whose intervening bend or flat patch would drop guidance mid-glide. */

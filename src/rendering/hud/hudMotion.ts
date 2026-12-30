@@ -8,6 +8,9 @@ const TRAIL_DRAIN_PER_S = 0.9;
 const HIT_FLASH_MS = 220;
 /** Points roll up to a new balance over this long. */
 export const ROLL_MS = 650;
+/** Credits that have changed stay at full strength this long, and step back over the last of it. */
+const CREDITS_AWAKE_MS = 3000;
+const CREDITS_REST_MS = 400;
 const EVENT_IN_MS = 260;
 const TOAST_IN_MS = 220;
 /** The pilot panel's tow row unfolds and folds over this long. */
@@ -131,6 +134,11 @@ export class HudMotion {
   /** The points figure as it rolls toward the real balance. */
   points(): number {
     return Math.round(this.shownPoints);
+  }
+
+  /** 0..1 how recently the credits changed: 1 at once, and back to rest a while after. */
+  creditsAwake(now: number): number {
+    return Math.max(0, Math.min(1, (CREDITS_AWAKE_MS - (now - this.rollAt)) / CREDITS_REST_MS));
   }
 
   /** 0..1 how far the pilot panel's tow row is open. */

@@ -6,6 +6,7 @@ import {
   startScreen,
   universeMapControls,
 } from '../../scripts/ci-browser-sanity-controls';
+import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import type { LoadoutSlot, ShipLoadout, ShipModuleId } from '../../shared/loadout';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import {
@@ -36,25 +37,91 @@ export const GAME_QUERY = '?worldRenderer=canvas2d';
 /**
  * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
  * diagnostics, or with what an earlier visitor's browser `keeps`, as that player back again. `seed` is the page's own: its random draws (where it asks to spawn among them)
- * repeat on every run, so give each page in a scenario its own.
+ * repeat on every run, so give each page in a scenario its own. The file whose address matches `late` is
+ * held back on its way to the page, as on a slow line, until `arrive` lets it through and has seen it land.
+ * On a machine slow to build a `slowHull`, the hulls that carry that module are not ready until `finishHull`.
  */
 export async function openGame(
   browser: Browser,
   game: GameServer,
   device: Device,
   seed: number,
-  { route = '/', keeps }: { route?: '/' | '/debug'; keeps?: Kept } = {}
+  {
+    route = '/',
+    keeps,
+    late,
+    slowHull,
+  }: { route?: '/' | '/debug'; keeps?: Kept; late?: string; slowHull?: ShipModuleId } = {}
 ) {
   const context = await newVisitor(browser, device, keeps);
   const page = await heldPage(context, seed);
+  if (slowHull !== undefined) {
+    await page.addInitScript(holdHull, slowHull);
+  }
   const errors = collectErrors(page);
   const seen = new Seen(page);
+  const arrive = await heldBack(page, late);
   const response = await page.goto(`${game.origin}${route}${GAME_QUERY}`);
   if (!response?.ok()) {
     throw new Error(`The game page answered ${response?.status()}`);
   }
   await waitForIslands(page);
-  return { context, page, errors, seen };
+  return { context, page, errors, seen, arrive };
+}
+
+/** Holds back the file at `address` until the returned function is called, which waits for it to land. */
+async function heldBack(page: Page, address: string | undefined): Promise<() => Promise<void>> {
+  if (address === undefined) {
+    return () => Promise.resolve();
+  }
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  await page.route(address, async (route) => {
+    await released;
+    await route.continue();
+  });
+  const landed = page.waitForEvent('requestfinished', {
+    predicate: (request) => new URL(request.url()).pathname.includes(address.replaceAll('*', '')),
+    timeout: HANG_GUARD_MS,
+  });
+  return async () => {
+    release();
+    const response = await (await landed).response();
+    assert.equal(response?.ok(), true, `The page received ${address}`);
+  };
+}
+
+/**
+ * Runs in the page before its own scripts: the hulls that carry `module` leave their worker only
+ * once the scenario says so. A hull takes a machine-dependent part of a second to bake, too short
+ * to see a pilot wait for one, or not wait.
+ */
+function holdHull(module: string): void {
+  const held: Array<() => void> = [];
+  let finished = false;
+  class HoldingWorker extends Worker {
+    override set onmessage(hear: ((event: MessageEvent) => void) | null) {
+      super.onmessage = (event: MessageEvent<{ fit?: { loadout: Record<string, string> } }>) => {
+        const fitted = Object.values(event.data.fit?.loadout ?? {});
+        if (finished || !fitted.includes(module)) {
+          hear?.(event);
+        } else {
+          held.push(() => hear?.(event));
+        }
+      };
+    }
+  }
+  window.Worker = HoldingWorker;
+  window.addEventListener('finish-hull', () => {
+    finished = true;
+    for (const arrive of held.splice(0)) {
+      arrive();
+    }
+  });
+}
+
+/** The page's machine is done with its `slowHull`. */
+export async function finishHull(page: Page): Promise<void> {
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-hull')));
 }
 
 /**
@@ -131,6 +198,25 @@ export async function joinAs(page: Page, pilot: string, ship?: 'hauler'): Promis
   }
   await start.pilotName.fill(pilot);
   await start.join.click();
+  await skipLaunch(page);
+}
+
+/** Frames the server needs to take a refit sent with a join and show it: one for each, and one over. */
+const REFIT_FRAMES = 3;
+
+/**
+ * Joins in the ship refitted in the title's hangar. The join is done only once the server has shown
+ * the refit on the ship, so the world plays on for it; the hull's own bake is waited out by the page.
+ */
+export async function joinRefitted(page: Page, frames: Frames, pilot: string): Promise<void> {
+  const start = startScreen(page);
+  await start.pilotName.fill(pilot);
+  await frames.act(() => start.join.click());
+  await frames.play(REFIT_FRAMES);
+  await frames.act(() => skipLaunch(page));
+}
+
+async function skipLaunch(page: Page): Promise<void> {
   await playfield(page).waitFor({ state: 'visible' });
   await page.keyboard.press('KeyS');
   await page.locator('#title-stage').waitFor({ state: 'hidden' });
@@ -206,6 +292,12 @@ export async function noseOff(page: Page, point: { x: number; y: number }): Prom
     point.x - field.x - field.width / 2
   );
   return Math.abs(headingChange(nose, bearing));
+}
+
+/** A point of the page straight below its ship, which is south of it. */
+export async function southOf(page: Page): Promise<{ x: number; y: number }> {
+  const field = await boxOf(playfield(page));
+  return { x: field.x + field.width / 2, y: field.y + field.height };
 }
 
 /** Fingers held on a phone's screen, each down until it is lifted, whatever the others do. */
@@ -383,7 +475,12 @@ export function inventoryItem(page: Page, item: string): Locator {
 
 /** Closes the refit: the modules fly home and the ship's own systems stand again. */
 export async function seatModules(page: Page, frames: Frames): Promise<void> {
-  await frames.act(() => page.locator('[data-hangar-action="assemble"]').click());
+  await frames.act(() => refitKey(page, 'assemble').click());
+}
+
+/** The hangar's refit key: it opens the ship up, or seats its modules again. */
+export function refitKey(page: Page, does: 'explode' | 'assemble'): Locator {
+  return page.locator(`#hangar-dialog [data-hangar-action="${does}"]`);
 }
 
 /** What the hangar names over its stage: the module in hand, and whether it is fitted. */
@@ -441,6 +538,21 @@ export async function closeHangar(page: Page, frames: Frames): Promise<void> {
   await frames.act(() => page.locator('#hangar-close').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(async () => !(await hangar.isVisible()), 'the hangar closes', HANGAR_FRAMES);
+}
+
+/**
+ * Leaves the hangar for play and plays on until it has closed. It waits there until the refit's hull
+ * is built, which takes the machine as long as it takes, so no count of frames bounds the wait.
+ */
+export async function leaveOnceBuilt(page: Page, frames: Frames): Promise<void> {
+  await frames.act(() => page.locator('#hangar-close').click());
+  const hung = Date.now() + HANG_GUARD_MS;
+  while (await page.locator('#hangar-dialog').isVisible()) {
+    if (Date.now() > hung) {
+      throw new Error('Timed out: the hangar closes on a refit');
+    }
+    await frames.play(2);
+  }
 }
 
 /**
@@ -515,6 +627,25 @@ export async function reportedHeadings(page: Page): Promise<number[]> {
   return (await reportedUpdates(page)).flatMap((data) =>
     typeof data['angle'] === 'number' ? [data['angle']] : []
   );
+}
+
+/**
+ * How `page`'s client last reported its own ship flying: how fast, in px a frame, and which way along
+ * a contour, or null off one.
+ */
+export async function reportedRide(
+  page: Page
+): Promise<{ readonly speed: number; readonly way: number | null }> {
+  const report = (await reportedUpdates(page)).at(-1);
+  const velocity = report?.['velocity'];
+  if (!record(velocity)) {
+    throw new Error('The page has reported no pose');
+  }
+  const lock = report?.['contourLock'];
+  return {
+    speed: Math.hypot(Number(velocity['x']), Number(velocity['y'])),
+    way: record(lock) ? Number(lock['direction']) : null,
+  };
 }
 
 /** The server tick `page`'s client flew its latest reported pose for. */
@@ -694,13 +825,15 @@ export async function showsLatestHeading(
 
 /** Frames the world plays after a crew's volley; the shots are in flight for all of them. */
 const VOLLEY_FRAMES = 30;
+/** World frames to each picture of it: pages that draw 30 a second halve what four of them paint. */
+const VOLLEY_PICTURE = 2;
 
 /**
  * Two pilots join `game` in two desktop windows seeded 7 and 8 and fly two frames without firing. Then
  * each taps fire between the same two frames, the first page first: `Frames.act` waits until the
  * server has read the first page's shot before the second page's key goes down. Returns the
- * shots in flight before the volley and after its first frame, the world's digest after every
- * frame from the volley on, and the pages' console errors.
+ * shots in flight before the volley and after its first picture, the world's digest after every
+ * picture from the volley on, and the pages' console errors.
  */
 export async function crewVolley(browser: Browser, game: GameServer) {
   const first = await openGame(browser, game, 'half-desktop', 7);
@@ -708,7 +841,7 @@ export async function crewVolley(browser: Browser, game: GameServer) {
   try {
     // Each join settles before the next page joins, so the first page's acknowledgement of its
     // join frame and the second page's join reach the server in the same order on every run.
-    const frames = new Frames([first.page, second.page], game);
+    const frames = new Frames([first.page, second.page], game, VOLLEY_PICTURE);
     await frames.act(() => joinAs(first.page, 'First'));
     await frames.act(() => joinAs(second.page, 'Second'));
     const pilots = [await first.seen.pilotId(), await second.seen.pilotId()];
@@ -722,8 +855,8 @@ export async function crewVolley(browser: Browser, game: GameServer) {
     }
     const hashes: string[] = [];
     let shots: Array<{ id: string; ownerId: string }> = [];
-    for (let frame = 0; frame < VOLLEY_FRAMES; frame++) {
-      await frames.play(1);
+    for (let frame = 0; frame < VOLLEY_FRAMES; frame += VOLLEY_PICTURE) {
+      await frames.play(VOLLEY_PICTURE);
       hashes.push(game.worldHash());
       if (frame === 0) {
         shots = game.shots();
@@ -780,6 +913,23 @@ export function headingSteps(headings: readonly number[]): number[] {
     steps.push(headingChange(headings[index - 1] ?? 0, headings[index] ?? 0));
   }
   return steps;
+}
+
+/** A crewmate at `from` fires one bolt due east, and the server has taken the shot when this returns. */
+export async function fireEast(
+  { id, wire }: { id: string; wire: WireClient },
+  from: { x: number; y: number }
+): Promise<void> {
+  wire.send({
+    type: 'shoot',
+    id,
+    data: {
+      laserStart: { x: from.x + SHIP.SIZE / 2, y: from.y },
+      laserDirection: { x: LASER.SPEED / GAME.FPS, y: 0 },
+      requestId: 'one-bolt',
+    },
+  });
+  await wire.barrier();
 }
 
 /**
@@ -852,6 +1002,11 @@ export function toolButton(page: Page): Promise<{ tool: string; charge: number }
     tool: button.querySelector('.tool-name')?.textContent?.trim() ?? '',
     charge: Number((button as HTMLElement).style.getPropertyValue('--action-energy')),
   }));
+}
+
+/** Whether the page shows the world to its pilot, rather than the title. */
+export function inPlay(page: Page): Promise<boolean> {
+  return page.locator('body').evaluate((body) => body.classList.contains('in-play'));
 }
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;

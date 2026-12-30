@@ -109,8 +109,10 @@ export const ROID = {
   /** Up to this many vertices beyond the material's base outline. */
   EXTRA_VERTICES: { crystal: 0, ice: 2, metal: 2, rubble: 3 },
   DEPOSIT_JAGGEDNESS: { rubble: 0.6, solid: 0.2 },
-  /** Laser hits that break a metal deposit; other materials break in one. */
+  /** Laser hits that break a metal deposit, and any other from `STURDY_MIN_SIZE` up; smaller ones break in one. */
   METAL_HITS: 3,
+  STURDY_HITS: 2,
+  STURDY_MIN_SIZE: 24,
   DEPOSIT_JAGGEDNESS_SPREAD: 0.15,
   SIZE: 50, // starting size in pixels
 

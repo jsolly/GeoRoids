@@ -4,6 +4,7 @@
 import { ROID } from '../../shared/constants/gameplay';
 import { IMPACT } from '../../shared/physics/impact';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
+import { rockBreakHoldMs } from '../constants/rock-break';
 import { HULL_CRITICAL } from '../rendering/localHit';
 import { getRunningMixer } from './audioRuntime';
 import { holdBandForDelivery, playStinger, readScoreChord, resumeScoreAfterDeath } from './music';
@@ -38,10 +39,18 @@ interface RockDestruction {
 
 /**
  * Sounds waiting for the frame that draws their event. A break reaches the
- * client between frames; the shatter is drawn on the next presented scene,
- * so its sound is held for that frame rather than leading the picture.
+ * client between frames; its burst is drawn once the rock has held its last
+ * crack (`rockBreakHoldMs`), so its sound is kept for that frame rather than
+ * leading the picture.
  */
-const frameSounds: Array<{ queuedAt: number; play: () => void }> = [];
+interface FrameSound {
+  /** When the event arrived; for a break, its first frame once that has come. */
+  queuedAt: number;
+  play: () => void;
+  /** A break that has yet to burst: whether a frame has drawn it holding. A smash is heard from its first. */
+  holding?: boolean;
+}
+let frameSounds: FrameSound[] = [];
 /** Rocks destroyed since the last frame: a knock at one of them is part of its break and stays silent. */
 const frameBreaks: Position[] = [];
 /** A knock this close (world units) to a rock breaking on the same frame belongs to the break. */
@@ -84,9 +93,19 @@ export function flushFrameSounds(now: number): void {
     framePeriodMs += (gap - framePeriodMs) * FRAME_PERIOD_SMOOTHING;
   }
   lastFrameAt = now;
-  const due = frameSounds.splice(0);
-  for (const sound of due) {
-    if (now - sound.queuedAt <= FRAME_SOUND_MAX_WAIT_MS) {
+  const hold = rockBreakHoldMs(gap ?? 0);
+  const queued = frameSounds;
+  frameSounds = [];
+  for (const sound of queued) {
+    const waited = now - sound.queuedAt;
+    if (waited > FRAME_SOUND_MAX_WAIT_MS) {
+      continue;
+    }
+    if (sound.holding === false && hold > 0) {
+      frameSounds.push({ ...sound, queuedAt: now, holding: true });
+    } else if (sound.holding === true && waited < hold) {
+      frameSounds.push(sound);
+    } else {
       sound.play();
     }
   }
@@ -96,7 +115,7 @@ export function flushFrameSounds(now: number): void {
 
 /** Forget worn rocks and held sounds when a game session starts or ends. */
 export function resetWorldSounds(): void {
-  frameSounds.length = 0;
+  frameSounds = [];
   frameBreaks.length = 0;
   run = { count: 0, lastAt: Number.NEGATIVE_INFINITY };
   resetRockLoops();
@@ -131,13 +150,14 @@ export function playRockChip(chip: RockChip, now: number): void {
   });
 }
 
-/** A rock broke or a furnace took it; voiced on the frame that draws it (`flushFrameSounds`). */
+/** A rock broke or a furnace took it; voiced on the frame that draws its burst or its flame (`flushFrameSounds`). */
 export function playRockDestroyed(event: RockDestruction, now: number): void {
   forgetWornRock(event.asteroidId);
   frameBreaks.push({ x: event.at.x, y: event.at.y });
   frameSounds.push({
     queuedAt: now,
     play: () => voiceRockDestroyed(event),
+    ...(event.consumedBy || event.smash === true ? {} : { holding: false }),
   });
 }
 
@@ -261,7 +281,7 @@ export function playCargoSpill(ore: number): void {
 
 /**
  * A furnace took a rock at `at` that pays the pilot: the band stops with the swallow's hit, on
- * the frame that draws it, and waits for the payout (`playPayoutLanded`).
+ * the frame that draws it, and waits for the payout (`playPayoutFanfare`).
  */
 export function playDeliveryAccepted(at: Position, now: number): void {
   frameSounds.push({
@@ -270,11 +290,24 @@ export function playDeliveryAccepted(at: Position, now: number): void {
   });
 }
 
+/** The fanfare lands this long after a payout's figure appears, ms: its count climbs into it. */
+const FANFARE_AFTER_MS = 170;
+
+/**
+ * A delivered rock's figure is counting out at the furnace, and has been for `age` ms: the delivery stinger
+ * lands at the top of its count, a quarter second after the swallow, and brings the band back
+ * in under the last of its chord.
+ */
+export function playPayoutFanfare(age: number): void {
+  playStinger('delivery', {
+    delaySeconds: framePresentationDelay() + Math.max(0, FANFARE_AFTER_MS - age) / 1000,
+  });
+}
+
 /**
  * A payout's figure landed in the HUD's credits counter, heard on the frame that shows it. A
- * furnace's rings the counter's confirm, and a delivered rock adds the reward chord, its coin
- * glitter and the delivery stinger, which brings the band back in on the next downbeat. Points
- * earned in the field are a light tick.
+ * furnace's rings the counter's confirm, and a delivered rock adds the reward chord and its coin
+ * glitter under the last of the fanfare. Points earned in the field are a light tick.
  */
 export function playPayoutLanded(source: 'rock' | 'ore' | 'field'): void {
   const delaySeconds = framePresentationDelay();
@@ -284,7 +317,6 @@ export function playPayoutLanded(source: 'rock' | 'ore' | 'field'): void {
       delaySeconds,
       semitones: rewardShift(readScoreChord(delaySeconds) ?? 'C'),
     });
-    playStinger('delivery', { delaySeconds });
   }
 }
 
@@ -330,6 +362,19 @@ export function playShipRespawned(at: Position, local: boolean): void {
   if (local) {
     resumeScoreAfterDeath();
   }
+}
+
+/** Frames of a contour ride that let go in next to silence, and those that let go in full, and the range between, dB. */
+const RIDE_BRIEF_FRAMES = 30;
+const RIDE_FULL_FRAMES = 210;
+const RIDE_RANGE_DB = 24;
+
+/** The pilot let a contour line go after riding it for `frames`: the longer the ride, the bigger its light goes off. */
+export function playContourRelease(frames: number): void {
+  const share = (frames - RIDE_BRIEF_FRAMES) / (RIDE_FULL_FRAMES - RIDE_BRIEF_FRAMES);
+  playCue('contour-release', {
+    levelDb: -RIDE_RANGE_DB * (1 - Math.min(1, Math.max(0, share))) ** 1.6,
+  });
 }
 
 /** Contacts gentler than these (speed change, px per tick) never knock: they only feed a scrape. */

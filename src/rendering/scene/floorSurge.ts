@@ -16,8 +16,8 @@
  *   so plain cruising plays the terrain like strings.
  * - `RideSurge`: a contour lock sends a front down the whole rail both ways, wide enough to
  *   lift the lines beside it; the ride then charges the rail with a glow that flows ahead of
- *   the ship; a rail that breaks under the ship flares danger red and shudders, where a chosen
- *   release cracks off down the line like a whip. All of it shoves the ground too (`floorHeave.ts`).
+ *   the ship; a rail that breaks under the ship flares danger red and shudders, where one let go
+ *   sends its light off down the line and on to the next ones (`railRelease.ts`). All of it shoves the ground too (`floorHeave.ts`).
  * - `FloorStrikes`: every blow rings the ground. A chip, a knock, a break and a lost hull each
  *   send one ring of swell and light out through the contours near it, sized by the blow, and so
  *   does a hull catching a rail and the title launch setting its ship down.
@@ -30,8 +30,15 @@ import { contourLockSpeed } from '../../../shared/contourLock';
 import { sampleSurface } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
-import type { Position } from '../../../shared-types';
-import { emitHeaveRing, emitPluck, emitPress, emitWhip, ringShare } from './floorHeave';
+import type { Position, Velocity } from '../../../shared-types';
+import {
+  emitHeaveRing,
+  emitPluck,
+  emitPress,
+  emitWhip,
+  FLOOR_HEAVE,
+  ringShare,
+} from './floorHeave';
 import { CONTOUR_LOCK_LOOK, FLOOR_LIGHT, whipReach } from './floorLook';
 import { LockedRail, type RailPoint } from './lockedRail';
 import { pushSurge, type SceneFrame } from './sceneFrame';
@@ -45,13 +52,9 @@ export const FLOOR_SURGE = {
   /** How far a unit of the field's slope tilts the ground. */
   tilt: 1.35,
   /**
-   * The ground and its contours bow away from a crest: world units moved per unit of the field's
-   * slope, and the most any point moves, so a line bends round a swell and springs back. The slope
-   * is taken across `bowSpan` world units either way, wider than the narrowest swell, so a line
-   * that meets a crest at a shallow angle leans over it in one curve and never hooks.
+   * A swell's slope is taken across this many world units either way, wider than the narrowest
+   * swell, so a line that meets a crest at a shallow angle leans over it in one curve and never hooks.
    */
-  bow: 18,
-  bowMost: 7,
   bowSpan: 24,
   /**
    * Light on the ground that faces it: a share that falls anywhere, and one that follows how lit
@@ -82,12 +85,6 @@ export const FLOOR_SURGE = {
   inkGain: 3.4,
   inkWiden: 0.55,
 } as const;
-
-/**
- * The field `floorHeave.ts` pushes the ground by: how many times smaller than the canvas it is, and
- * the farthest its pulses shove a line (world units), for the lights that will then reach it.
- */
-export const FLOOR_HEAVE = { divisor: 8, most: 24 } as const;
 
 /** World units per second at full cruise. */
 export const CRUISE = SHIP.MAX_VELOCITY * GAME.FPS;
@@ -122,7 +119,7 @@ export const WAKE_SECONDS = 2;
  * without a ripple.
  */
 const SHORTEST_PIECE = 0.05;
-class SwellRun {
+export class SwellRun {
   private x = 0;
   private y = 0;
   private height = 0;
@@ -442,6 +439,11 @@ interface RideStep {
   broke: boolean;
 }
 
+/** Which side of `rail` a hull flying `velocity` leaves it by: +1 its left as distances grow, or -1. */
+export function exitSide({ tangent }: LockedRail, { x, y }: Readonly<Velocity>): 1 | -1 {
+  return tangent.tx * y - tangent.ty * x < 0 ? -1 : 1;
+}
+
 /** One pilot's hold on the contours: when it began, moved and ended, and the surge it drives. */
 export class RideSurge {
   locked = false;
@@ -498,6 +500,11 @@ export class RideSurge {
     const { tx, ty } = rail.tangent;
     this.struckAt = rail.along;
     this.side = Math.sin(course) * tx - Math.cos(course) * ty < 0 ? -1 : 1;
+  }
+
+  /** The hull flies `velocity` off `rail`, and draws the line after it to that side. */
+  leave(rail: LockedRail, velocity: Readonly<Velocity>): void {
+    this.side = exitSide(rail, velocity);
   }
 
   /** 0..1: how far the ride has charged; one let go keeps its charge while it drains. */
@@ -619,8 +626,8 @@ export class RideSurge {
     if (this.broke) {
       emitPluck(frame, rail, 0, since, -this.side, 1);
     } else if (this.drained(time) < 1) {
-      const strength = 1.35 * this.payoff;
-      emitWhip(frame, rail, way, since, this.drained(time), -this.side, strength);
+      const strength = this.payoff;
+      emitWhip(frame, rail, way, since, this.drained(time), this.side, strength);
     }
   }
 
@@ -961,7 +968,7 @@ export class FloorCrossings {
    */
   private run(frame: SceneFrame, pluck: Pluck, age: number, still: boolean): void {
     const { point, hot } = this;
-    const reach = still ? PLUCK.stillReach : PLUCK.reach * (1 - (1 - age) ** 1.5);
+    const reach = this.rail.span(still ? PLUCK.stillReach : PLUCK.reach * (1 - (1 - age) ** 1.5));
     const left = (1 - age) ** 1.2 * pluck.strength;
     for (let c = 0; c < 3; c++) {
       const own = pluck.color[c] as number;
@@ -1065,11 +1072,14 @@ const BREAKUP = {
   echo: 0.5,
 } as const;
 /**
- * The ground a body went to pieces on stays hot: a glow in its color, `radius` wide (world units,
- * by the blow's scale), that settles into the terraces while it cools over `seconds`, as long as
- * the light of the rock's own fire (`BLOW_LIGHT.break`) lasts to the eye.
+ * The ground a body went to pieces on stays hot: a glow in its color, `radius` wide (world units)
+ * and `perSize` of the body's radius more, so it dies within two widths of the body, that settles
+ * into the terraces while it cools over `seconds`, as long as the light of the rock's own fire
+ * (`BLOW_LIGHT.break`) lasts to the eye.
  */
-const AFTERGLOW = { seconds: 1.25, radius: 165, light: 3.4, rise: 0.05 } as const;
+const AFTERGLOW = { seconds: 1.25, radius: 14, perSize: 1.2, light: 2.8, rise: 0.05 } as const;
+/** The light of a broken rock's ring fades to its `least` share between these many radii from the rock's middle. */
+const BREAK_TINT = { from: 2, to: 5, least: 0.12 } as const;
 /** The most blows ringing at once; past it the oldest gives way. */
 const STRIKE_LIMIT = 24;
 /** A ring is drawn in straight pieces this share of its width long: longer, and corners show. */
@@ -1174,13 +1184,13 @@ export class FloorStrikes {
 
   /** The hot ground a breakup leaves, `since` seconds after it. */
   private afterglow(frame: SceneFrame, strike: Strike, since: number): void {
-    const { seconds, radius, light, rise } = AFTERGLOW;
+    const { seconds, radius, perSize, light, rise } = AFTERGLOW;
     const left = 1 - since / seconds;
     if (left <= 0) {
       return;
     }
     const { x, y, color } = strike;
-    const wide = radius * Math.sqrt(strike.scale);
+    const wide = radius + perSize * strike.size;
     const lit = light * strike.strength * Math.min(1, since / rise) * left * (2 - left);
     // A dome as long as it is wide: a shorter ridge would not reach its full light.
     pushSurge(frame, x - wide / 2, y, x + wide / 2, y, wide, 0, color, lit);
@@ -1194,6 +1204,10 @@ export class FloorStrikes {
       return;
     }
     const left = (1 - age) ** 1.4 * strike.strength;
+    // A rock's break tints only the ground near it, however far the swell runs on.
+    const past = strike.kind === 'break' ? out / strike.size - BREAK_TINT.from : 0;
+    const near = 1 - Math.min(1, Math.max(0, past / (BREAK_TINT.to - BREAK_TINT.from)));
+    const light = look.light * (BREAK_TINT.least + (1 - BREAK_TINT.least) * near);
     const push = Math.min(FLOOR_HEAVE.most, look.push * Math.sqrt(strike.scale)) * left;
     emitHeaveRing(frame, strike.x, strike.y, out, wide, push, strike.toward);
     const count = Math.max(12, Math.ceil((Math.PI * 2 * out) / (wide * RING_STEP)));
@@ -1208,7 +1222,7 @@ export class FloorStrikes {
         wide,
         look.height * strike.scale * share,
         strike.color,
-        look.light * share
+        light * share
       );
     }
   }
@@ -1219,72 +1233,28 @@ export class FloorStrikes {
 }
 
 /**
- * GLSL shared by the composite and the contour ink: `u_surge` holds light in rgb and height in
- * alpha (in `heightUnit`s) over the view, and `u_surgeStep` is one texel in uv and twice its
- * world size. `bowOf` is how far a swell of the given slope pushes the ground: the ink
- * moves its ends by it and the composite shades the ground it came from, so a line and its
- * terrace edge bow as one. `heaveAt` is how far the pulses of `floorHeave.ts` shove it besides, in
- * world units (`pushHeave` says which components hold them), read only while there are any.
+ * The swells' light on the ground: `u_surge` holds light in rgb and height in alpha (in
+ * `heightUnit`s) over the view. Expects `RELIEF_GLSL`, `FLOOR_LIGHT_GLSL` and `u_world` (view
+ * centre x, y, visible world width, height) before inclusion.
  */
-const FLOOR_SURGE_GLSL = `
+export const FLOOR_SURGE_GROUND_GLSL = `
 uniform highp sampler2D u_surge;
-uniform highp vec4 u_surgeStep;
-uniform highp sampler2D u_heave;
-uniform bool u_heaving;
-vec2 heaveAt(vec2 uv) {
-  if (!u_heaving) { return vec2(0.0); }
-  return textureLod(u_heave, uv, 0.0).ag * vec2(${glslFloat(FLOOR_SURGE.heightUnit)}, 1.0);
-}
-// The uv that spans 'bowSpan' world units along each axis.
-vec2 surgeSpan() { return u_surgeStep.xy / u_surgeStep.zw * ${glslFloat(FLOOR_SURGE.bowSpan * 2)}; }
-vec2 bowOf(vec2 slope) {
-  vec2 bow = slope * ${glslFloat(FLOOR_SURGE.bow)};
-  return -bow / (1.0 + length(bow) / ${glslFloat(FLOOR_SURGE.bowMost)});
-}
-vec2 swellSlope(vec2 uv) {
-  vec2 span = surgeSpan();
-  float dx = textureLod(u_surge, uv + vec2(span.x, 0.0), 0.0).a - textureLod(u_surge, uv - vec2(span.x, 0.0), 0.0).a;
-  float dy = textureLod(u_surge, uv - vec2(0.0, span.y), 0.0).a - textureLod(u_surge, uv + vec2(0.0, span.y), 0.0).a;
-  return vec2(dx, dy) * ${glslFloat(FLOOR_SURGE.heightUnit / (FLOOR_SURGE.bowSpan * 2))};
-}
-// How far the ground at rest at 'uv' has moved.
-vec2 movedBy(vec2 uv) { return bowOf(swellSlope(uv)) + heaveAt(uv); }`;
-
-/** For the ink alone: `u_surgeView` is the view's centre and 1 / its world size (y down). */
-export const FLOOR_SURGE_INK_GLSL = `${FLOOR_SURGE_GLSL}
-uniform highp vec4 u_surgeView;
-vec2 surgeUv(vec2 world) {
-  vec2 at = (world - u_surgeView.xy) * u_surgeView.zw;
-  return vec2(0.5 + at.x, 0.5 - at.y);
-}
-`;
-
-/** For the ground. Expects `RELIEF_GLSL` and `FLOOR_LIGHT_GLSL` before inclusion. */
-export const FLOOR_SURGE_GROUND_GLSL = `${FLOOR_SURGE_GLSL}
 // The swell at a point: its light, its slope, and which way along the ground that light comes
 // from, as long as it is low (the light is brightest toward its source), and how high it stands.
 struct Swell { vec3 light; float height; vec2 slope; vec2 low; };
 Swell swellAt(vec2 uv) {
-  vec2 span = surgeSpan();
-  vec4 here = texture(u_surge, uv);
-  vec4 across = texture(u_surge, uv + vec2(span.x, 0.0)) - texture(u_surge, uv - vec2(span.x, 0.0));
-  vec4 down = texture(u_surge, uv - vec2(0.0, span.y)) - texture(u_surge, uv + vec2(0.0, span.y));
+  vec4 here = textureLod(u_surge, uv, 0.0);
+  // Most ground has no swell on it, and a swell dies away long before its edge: nothing to lean on.
+  if (here == vec4(0.0)) { return Swell(vec3(0.0), 0.0, vec2(0.0), vec2(0.0)); }
+  vec2 span = ${glslFloat(FLOOR_SURGE.bowSpan)} / u_world.zw;
+  vec4 across = textureLod(u_surge, uv + vec2(span.x, 0.0), 0.0) - textureLod(u_surge, uv - vec2(span.x, 0.0), 0.0);
+  vec4 down = textureLod(u_surge, uv - vec2(0.0, span.y), 0.0) - textureLod(u_surge, uv + vec2(0.0, span.y), 0.0);
   const vec3 weigh = vec3(0.3, 0.4, 0.3);
   vec2 toward = vec2(dot(across.rgb, weigh), dot(down.rgb, weigh)) * ${glslFloat(FLOOR_SURGE.lowRadius / (FLOOR_SURGE.bowSpan * 2))};
   float bright = dot(here.rgb, weigh);
   return Swell(here.rgb, here.a,
     vec2(across.a, down.a) * ${glslFloat(FLOOR_SURGE.heightUnit / (FLOOR_SURGE.bowSpan * 2))},
     toward / sqrt(dot(toward, toward) + bright * bright + 1e-7));
-}
-// Where the ground now under 'world' lies at rest. 'uv' is that point's own, and 'across' the
-// world size of the view. A shove is looked up again from there, so ledges stay under their lines.
-vec2 groundUnder(Swell swell, vec2 world, vec2 uv, vec2 across) {
-  vec2 moved = bowOf(swell.slope);
-  if (!u_heaving) { return world - moved; }
-  vec2 toUv = vec2(-1.0, 1.0) / across;
-  moved += heaveAt(uv);
-  moved = movedBy(uv + moved * toUv);
-  return world - movedBy(uv + moved * toUv);
 }
 // Tilts the ground's normal by the swell under it.
 vec3 swellNormal(Swell swell, vec3 n) {

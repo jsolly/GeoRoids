@@ -18,7 +18,6 @@ import { launchDrawingBrowser, openDrawingPage } from './drawing-page.ts';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The modules allowed to create programs or hold GLSL, each reached through ENTRY. */
 const PROGRAM_SOURCES = [
-  'src/rendering/gpuResources.ts',
   'src/rendering/gl/glCommon.ts',
   'src/rendering/gl/glShaders.ts',
   'src/rendering/gl/heroHulls.ts',
@@ -35,7 +34,7 @@ import * as shaders from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glShaders
 import * as heroes from ${JSON.stringify(join(ROOT, 'src/rendering/gl/heroShaders.ts'))};
 import { GlStageRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/glStageRenderer.ts'))};
 import { stageFloorLines, stageGrids } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageFloor.ts'))};
-import { stageModels } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageModels.ts'))};
+import { stageModels, stageShips } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageModels.ts'))};
 import { stageStars } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
 import { GlHangarRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/glHangarRenderer.ts'))};
 import { STOCK_LOADOUT } from ${JSON.stringify(join(ROOT, 'shared/loadout.ts'))};
@@ -76,7 +75,7 @@ globalThis.georoidsShaderCheck = async () => {
   const canvas = document.createElement('canvas');
   let error = null;
   try {
-    GlSceneRenderer.create(canvas, {
+    const world = GlSceneRenderer.create(canvas, {
       meshes: 1,
       rocks: 1,
       floorLines: 1,
@@ -85,12 +84,17 @@ globalThis.georoidsShaderCheck = async () => {
       surges: 1,
       heaves: 1,
       particles: 1,
-    }).destroy();
+    });
+    // Asks each program for all its uniforms: one it does not have throws.
+    for (const _ of world.programsReady()) {
+      await new Promise(requestAnimationFrame);
+    }
+    world.destroy();
     // The title's menu stage builds its own programs on its own canvas.
     const stageGl = document.createElement('canvas').getContext('webgl2');
     new GlStageRenderer(
       stageGl,
-      stageModels(STOCK_LOADOUT),
+      stageModels(stageShips(STOCK_LOADOUT)),
       stageFloorLines(),
       stageGrids(),
       stageStars()

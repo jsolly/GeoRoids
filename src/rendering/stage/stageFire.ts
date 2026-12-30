@@ -65,16 +65,22 @@ const JET = {
   diamondGap: 2.7,
   diamondFade: 0.17,
   /** What is left of its width at the tip. */
-  taper: 0.46,
+  taper: 0.72,
 } as const;
 /**
- * Raw fire: how fast it cools and dies down its length, how much it opens by its tip, how far its
- * threads part, and the hot light its bell is full of.
+ * Raw fire: one body, as wide as its bell from the first, that billows as it opens. Its heat at the
+ * bell and how fast it cools; how much it opens by its tip; how far its big rolls and its fine curls
+ * push its edge about, in its own widths; how much hotter its curls burn; and the hot light its bell
+ * is full of.
  */
 const RAW = {
-  cools: 2.5,
-  opens: 0.75,
-  threads: 0.95,
+  heat: 1.3,
+  cools: 1.45,
+  edge: 0.36,
+  opens: 1.05,
+  rolls: 1.15,
+  curls: 0.6,
+  churn: 0.75,
   core: [1.1, 0.95, 0.78] as Rgb,
   coreFade: 8.5,
   diamond: [1, 0.62, 0.3] as Rgb,
@@ -104,6 +110,11 @@ export function fireColor(heat: number): Rgb {
 
 export const FIRE_NOISE_SIZE = 128;
 let noise: Uint8Array | null = null;
+
+/** Take the tile a worker painted as this thread's own. */
+export function keepFireNoise(painted: Uint8Array): void {
+  noise = painted;
+}
 
 /** A tile of soft noise that repeats: broad billows in red, finer ones in green. */
 export function fireNoise(): Uint8Array {
@@ -139,7 +150,7 @@ export function fireNoise(): Uint8Array {
 }
 
 /** The tile at (`u`, `v`), filtered and wrapped the way the GPU samples it. */
-function fireNoiseAt(channel: 0 | 1, u: number, v: number): number {
+export function fireNoiseAt(channel: 0 | 1, u: number, v: number): number {
   const tile = fireNoise();
   const size = FIRE_NOISE_SIZE;
   const [x, y] = [u * size - 0.5, v * size - 0.5];
@@ -181,15 +192,15 @@ export function plumeAt(
   const beat = 0.5 + 0.5 * Math.cos((x / JET.diamondGap - 0.62) * Math.PI * 2);
   const waist = Math.exp(-q * q * (10 + (3.2 - 10) * beat));
   const diamond = beat ** 4 * waist * Math.exp(-x * JET.diamondFade) * ramp(0.5, 1.4, x);
-  // Raw fire is thinner: threads of it with gaps between, that part and redden as they run out.
-  const open = y / (1 + RAW.opens * s ** 0.8);
-  const thread = ramp(0.28, 0.72, fireNoiseAt(1, x * 0.016 - run * 1.3, open * 0.34 + seed * 2.3));
-  const veil =
-    Math.exp(-open * open * 2.2) *
-    life ** 1.15 *
-    (1 + (0.25 + 1.1 * thread - 1) * RAW.threads * Math.min(1, s * 3));
+  // Raw fire is one fat body: big rolls push its edge out and in, and hotter curls run through it.
+  const open = y / (1 + RAW.opens * s ** 0.7);
+  const roll = fireNoiseAt(0, x * 0.042 - run * 0.62, open * 0.13 + seed) - 0.5;
+  const curl = fireNoiseAt(1, x * 0.05 - run * 0.95, open * 0.24 + seed * 2.3 + roll * 0.3) - 0.5;
+  const loose = Math.min(1, s * 3.5);
+  const out = Math.abs(open) + (roll * RAW.rolls + curl * RAW.curls) * loose;
+  const veil = ramp(1.1, 0.35, out) * ramp(0, 0.45, life);
   const burning = fireColor(
-    1.18 * Math.exp(-s * RAW.cools) * Math.exp(-open * open * 0.5) + (thread - 0.5) * 0.22 * s
+    RAW.heat * Math.exp(-s * RAW.cools) - RAW.edge * out * out + curl * RAW.churn * loose
   );
   const white = Math.exp(-q * q * 5) * Math.exp(-s * RAW.coreFade);
   return [0, 1, 2].map((k) => {
@@ -258,10 +269,13 @@ vec4 plume(vec2 local, float len, float radius, vec4 look) {
   float diamond = beat * beat * beat * beat * waist * exp(-x * ${glslFloat(JET.diamondFade)}) * smoothstep(0.5, 1.4, x);
   vec3 jet = ${glslVec3(JET.sheath)} * sheath + ${glslVec3(JET.fringe)} * sheath * s * 1.6
     + ${glslVec3(JET.core)} * (core + diamond * 0.95);
-  float open = y / (1.0 + ${glslFloat(RAW.opens)} * pow(s, 0.8));
-  float thread = smoothstep(0.28, 0.72, texture(u_noise, vec2(x * 0.016 - run * 1.3, open * 0.34 + look.y * 2.3)).g);
-  float veil = exp(-open * open * 2.2) * pow(life, 1.15) * mix(1.0, 0.25 + 1.1 * thread, ${glslFloat(RAW.threads)} * min(1.0, s * 3.0));
-  vec3 fire = fireColor(1.18 * exp(-s * ${glslFloat(RAW.cools)}) * exp(-open * open * 0.5) + (thread - 0.5) * 0.22 * s) * veil
+  float open = y / (1.0 + ${glslFloat(RAW.opens)} * pow(s, 0.7));
+  float roll = texture(u_noise, vec2(x * 0.042 - run * 0.62, open * 0.13 + look.y)).r - 0.5;
+  float curl = texture(u_noise, vec2(x * 0.05 - run * 0.95, open * 0.24 + look.y * 2.3 + roll * 0.3)).g - 0.5;
+  float loose = min(1.0, s * 3.5);
+  float out_ = abs(open) + (roll * ${glslFloat(RAW.rolls)} + curl * ${glslFloat(RAW.curls)}) * loose;
+  float veil = (1.0 - smoothstep(0.35, 1.1, out_)) * smoothstep(0.0, 0.45, life);
+  vec3 fire = fireColor(${glslFloat(RAW.heat)} * exp(-s * ${glslFloat(RAW.cools)}) - ${glslFloat(RAW.edge)} * out_ * out_ + curl * ${glslFloat(RAW.churn)} * loose) * veil
     + ${glslVec3(RAW.core)} * exp(-q * q * 5.0) * exp(-s * ${glslFloat(RAW.coreFade)}) + ${glslVec3(RAW.diamond)} * diamond * 0.6;
   return vec4(mix(jet, fire, look.w) * look.x * mouth, 0.0);
 }

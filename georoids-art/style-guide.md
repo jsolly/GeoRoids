@@ -695,6 +695,12 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   is filled in behind either, so what it crosses keeps its contrast; the words open where they
   cross the least rock and stay off Town Square, and slide clear of a ship that comes in on them.
   With motion off both only light and fade.
+- **Your own loss comes before everything.** At no hull left the critical call goes at once and
+  **SHIP LOST** takes its place in the same broken ring, larger, with the ore that went with the
+  ship under it. It stands over the cut to Town Square, in the middle of the upper third, and moves
+  for nothing; notices and crew news wait. Then **BACK AT TOWN SQUARE** stands there between two
+  thin teal lines while the arrows to the crew pulse once. The new hull's gauge fills in green, not
+  from red. With motion off all of it only lights and fades, and the gauge is full at once.
 - **One line a hit.** What a blow took is one line at the ship, hull then ore, small enough
   to cover no ship; the critical plate and the names of places wait for it and for a payout.
 - **Rank by size.** Hull is the largest thing on the HUD by far, then the goal, then
@@ -747,7 +753,8 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   is written where no ship or wreck is.
 - **The contour ring is the HUD's own mark.** An uneven ring of contour line, cut into pieces and
   never filled. Broken and red it is your hull giving way: it breaks with **HULL CRITICAL** and
-  stays round the ship, a piece for each share of hull left. Whole and gold it is a payout closing
+  stays round the ship, a piece for each share of hull left, and breaks a last time with
+  **SHIP LOST**. Whole and gold it is a payout closing
   on its figure. It says those two things and frames nothing else.
 - **Quiet when nothing is wrong.** Hull and the current goal lead. An empty gauge and credits at
   rest stand at half strength and come back the moment they change.

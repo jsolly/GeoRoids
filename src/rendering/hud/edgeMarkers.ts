@@ -1,6 +1,7 @@
 import type { Position } from '../../../shared-types';
 import { VISUAL } from '../../constants';
 import { hexToRgba } from '../../utils/colorUtils';
+import type { CrewPulse } from '../ownLoss';
 import { type CrewWork, crewWorkIcon } from './crewWork';
 import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import { HULL_FAILING, type HudMarker } from './hudModel';
@@ -287,6 +288,8 @@ const LOOK = {
 } as const;
 /** The distress ring's farthest reach past the disc, on the top of its beat. */
 const RING_OUT = 9;
+/** How far past the disc the ring of a returning pilot's pulse runs out. */
+const PULSE_OUT = 18;
 
 /** Who gives way to whom: a partner who needs help keeps their bearing, a wreck takes what is left. */
 function importance({ kind, health }: HudMarker) {
@@ -394,6 +397,8 @@ export function drawEdgeMarkers(
   /** The partners with a row in the roster, which already says how far each is. */
   listed: ReadonlySet<string>,
   compact: boolean,
+  /** The arrows' one pulse for a pilot back in a new ship, or null. */
+  pulse: CrewPulse | null,
   now: number
 ): void {
   if (markers.length === 0) {
@@ -433,7 +438,7 @@ export function drawEdgeMarkers(
     const rect = blockAt(at, reach);
     blocks.push(rect);
     labels.reserve(rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width, rect.height);
-    drawBlock(ctx, block, at, now);
+    drawBlock(ctx, block, at, marker.kind === 'fallen-partner' ? null : pulse, now);
   }
   ctx.restore();
 }
@@ -442,6 +447,7 @@ function drawBlock(
   ctx: CanvasRenderingContext2D,
   { marker, look, r, width, bearing, words, work, hull, over, reach }: Block,
   { x, y }: { x: number; y: number },
+  pulse: CrewPulse | null,
   now: number
 ): void {
   const downed = marker.kind === 'downed-partner';
@@ -459,8 +465,12 @@ function drawBlock(
     ctx.lineWidth = 3;
     ctx.stroke();
   }
-  const out = r + look.arrow * 0.87;
-  chevron(ctx, x + Math.cos(bearing) * out, y + Math.sin(bearing) * out, look.arrow, bearing, ring);
+  if (pulse !== null) {
+    drawPulseRing(ctx, x, y, r, ring, pulse);
+  }
+  const arrow = look.arrow * (1 + 0.5 * (pulse?.swell ?? 0));
+  const out = r + arrow * 0.87;
+  chevron(ctx, x + Math.cos(bearing) * out, y + Math.sin(bearing) * out, arrow, bearing, ring);
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = failing ? `rgb(${Math.round(60 + 60 * beat)}, 4, 18)` : 'rgb(4, 8, 20)';
@@ -502,6 +512,22 @@ function drawBlock(
   } else {
     crewWorkIcon(ctx, work, x, middle, look.range * 0.46, ink);
   }
+}
+
+/** The ring that runs out once from a crewmate's disc: this way back to them. */
+export function drawPulseRing(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  ink: string,
+  { light, out }: CrewPulse
+): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r + 4 + PULSE_OUT * out, 0, Math.PI * 2);
+  ctx.strokeStyle = hexToRgba(ink, 0.95 * light);
+  ctx.lineWidth = 3;
+  ctx.stroke();
 }
 
 /** Where a partner fell, on the open field: large enough to steer by, and named. */

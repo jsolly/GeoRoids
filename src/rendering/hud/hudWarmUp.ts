@@ -1,6 +1,7 @@
 import { logger } from '../../utils/Logger';
 import { drawWordRing, HullRings } from './contourRings';
-import { drawStrikeLines, paintWords } from './hudStrike';
+import { drawPulseRing } from './edgeMarkers';
+import { drawStrikeLines, paintOre, paintWords, STRIKE_LINES } from './hudStrike';
 import {
   backIcon,
   chevron,
@@ -73,17 +74,26 @@ function warmRareMarks(ctx: CanvasRenderingContext2D, metal: CanvasGradient): vo
  * browser to fill the way it fills an icon.
  */
 function warmAlarms(ctx: CanvasRenderingContext2D): void {
-  const words = [{ text: 'HULL CRITICAL', ink: '#FFFFFF' }];
   for (const alpha of [1, 0.5]) {
     for (const off of [0, 0.13, 0.3, 0.45]) {
       ctx.save();
       ctx.globalAlpha = alpha;
-      drawStrikeLines(ctx, 180 + off, 60 + off, 150 + off, 46, 2.5);
+      for (const lines of Object.values(STRIKE_LINES)) {
+        drawStrikeLines(ctx, 180 + off, 60 + off, 150 + off, 46, 2.5, lines);
+      }
       ctx.restore();
     }
-    const line = { words, x: 180, y: 60, wide: 400, fit: 0.8, size: 52 };
-    paintWords(ctx, line, 300, 1 - alpha);
-    paintWords(ctx, line, 300, 1 - alpha, 1);
+    for (const [text, size] of [
+      ['HULL CRITICAL', 52],
+      ['SHIP LOST', 64],
+    ] as const) {
+      const words = [{ text, ink: '#FFFFFF' }];
+      const line = { words, x: 180, y: 60, wide: 400, fit: 0.8, size };
+      paintWords(ctx, line, 300, 1 - alpha);
+      paintWords(ctx, line, 300, 1 - alpha, 1);
+    }
+    paintOre(ctx, 1234567890, { x: 180, y: 110, size: 34 }, 500, 1 - alpha);
+    drawPulseRing(ctx, 180, 160, 14, HUD_INK.teammate, { light: alpha, out: 0.5, swell: 0 });
   }
   // The rings of contour line: whole and gold, broken and red, and round a hull with pieces gone.
   drawWordRing(ctx, { x: 120, y: 240, rx: 90, ry: 30 }, 0, 'gold', 2.4);

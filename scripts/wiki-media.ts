@@ -1160,6 +1160,8 @@ function makeTerrainDemo(): Demo {
   const initialGradient = sampleGradient(field, start.x, start.y);
   const state = new Ship({ kitId: 'scout', position: copyPosition(start) });
   state.angle = headingAlongContour(initialGradient.x, initialGradient.y, 0);
+  // Thrust is automatic: without it the rail reads a held brake.
+  state.thrusting = true;
   const gradients: number[] = [Math.hypot(initialGradient.x, initialGradient.y)];
   let sawContourFollow = false;
   let sawNormalCrossing = false;

@@ -2335,6 +2335,15 @@ a phone the radar and keys cover the lower third, where a downward rail leads; t
   once on an idle Mac flies the launch and is in play 9 to 15 s after page load, 2 to 5 s before this step, when they
   lost the launch; any key skips once play is there. On a crowded Mac the live stage can take 12 to 48 s while the still
   stands and Enter works. An early launch can pause 0.6 to 1.3 s. On a phone the "another tab" notice covers the logo.
+- **Play review of f789c5a8: approved, no blockers** (all nine journeys on desktop, upright and sideways phone, five Mac
+  jobs). No fix round. For Todoist: on a sideways phone, lifting the finger as the held radar opens the map also opens the
+  Locations list (old); a crewmate reads DESTROYED for about 3.5 s while the partner flies again after 0.7 s (old,
+  crewLosses.ts); the disconnected notice covers the phone logo; the Furnace travel sheet is taller than 900 px; the Store
+  sells Placeholder A to D (old). Known limits: after a skipped launch the backup drawing stands for a couple of seconds;
+  the Canvas twin's title ships look speckled on a phone. Not checked: real phones, Safari, whether the sound switches
+  silence the game.
+- Sixth step (final-f, running): the frame-cost cut 1a258ef0, the Wiki's words, docs and credits. Then the Wiki media once
+  and the frame rate of the joined head beside round 9.
 - Next: the frame-cost pass, the title start if it is approved, the Wiki media once; then a fresh review of play and
   frame rate.
 - Town Square: a Hauler first into a new world could land beside an empty floor. Fixed. The wipe at merge makes a new

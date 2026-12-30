@@ -226,6 +226,10 @@ test.for(['desktop', 'phone'] as const)(
       expect(await typing()).toBe(device === 'desktop');
       if (device === 'desktop') {
         await page.keyboard.type('Vega');
+        // The field asks once: the pilot moves on to the ships and stays there.
+        await page.locator('label[for="ship-hauler"]').click();
+        await page.locator('#ship-hauler[aria-checked="true"]').waitFor();
+        expect(await typing()).toBe(false);
       } else {
         await pilotName.fill('Vega');
       }

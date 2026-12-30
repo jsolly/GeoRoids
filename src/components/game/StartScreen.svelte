@@ -77,9 +77,11 @@
   }
 
   let nameField = $state<HTMLInputElement | null>(null);
+  /** Derived, so the field takes the cursor once per refusal, not on every change of the title. */
+  const retypeName = $derived(nameRefused && !leaving);
   /** A refused name is ready to type over, except on a touch screen, whose keyboard only a tap opens. */
   $effect(() => {
-    if (nameRefused && !leaving && !window.matchMedia('(pointer: coarse)').matches) {
+    if (retypeName && !window.matchMedia('(pointer: coarse)').matches) {
       nameField?.focus();
       nameField?.select();
     }

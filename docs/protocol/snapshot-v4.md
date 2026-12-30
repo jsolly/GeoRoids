@@ -809,8 +809,8 @@ beside the name field (`joinRefusedText` in `src/ui/networkStatus.ts`), with no
 disconnect banner or connection-lost cue: no game was lost. A refusal that ends an
 automatic reconnect lost one, so its banner gives the same sentence with the cue. An
 `error` that answers a pending join with no known `refusal` reads as `fault`. An
-`error` outside a join carries no `refusal` and never ends play. A browser cannot
-read a refused WebSocket upgrade, so a page turned away with HTTP 426 says it cannot
+`error` outside a join never ends play; a server whose storage failed names
+`restarting` on it too, and the page ignores the name. A browser cannot read a refused WebSocket upgrade, so a page turned away with HTTP 426 says it cannot
 connect, beside the update notice.
 
 Optional asteroid `phenomenon` metadata is preserved on first creation and

@@ -1,11 +1,11 @@
 import type { ExplorationTile, Position } from '../shared-types';
+import { TOWN_GROUND } from './furnaces';
 import { WORLD } from './world';
 
 const CELLS_PER_SECTOR = 16;
 const CELL_SIZE = WORLD.sectorSize / CELLS_PER_SECTOR;
 const EXPLORATION_GRID_SIZE = (WORLD.radius * 2) / CELL_SIZE;
 export const EXPLORATION_RANGE = { scout: 650, hauler: 260 };
-export const EMPTY_EXPLORATION: ExplorationTile[] = [];
 const EMPTY_BITS = '00'.repeat(CELLS_PER_SECTOR ** 2 / 8);
 const EXPLORATION_TILE_ID_PATTERN = /^\d+,\d+$/u;
 const EXPLORATION_TILE_BITS_PATTERN = /^[0-9a-f]+$/u;
@@ -339,7 +339,11 @@ export class ExplorationMap {
     }
     return this.encoded;
   }
-  restore(tiles: ExplorationTile[]): void {
+  /**
+   * Open a world's chart: what its save charted, and Town Square's ground, which every pilot knows
+   * before the first has moved. Nobody discovers that, so nothing marks the moment.
+   */
+  open(tiles: readonly ExplorationTile[] = []): void {
     if (!validExploration(tiles)) {
       throw new Error('Invalid saved exploration grid');
     }
@@ -348,7 +352,14 @@ export class ExplorationMap {
     for (const id of this.tiles.keys()) {
       this.indexTile(id);
     }
-    this.encoded = tiles.map((tile) => ({ ...tile }));
-    this.encodedStale = false;
+    this.encodedStale = true;
+    this.reveal(TOWN_GROUND.position, TOWN_GROUND.radius);
   }
 }
+
+/** What a page has charted until the server's own chart reaches it. */
+export const OPENING_CHART: ExplorationTile[] = (() => {
+  const chart = new ExplorationMap();
+  chart.open();
+  return chart.snapshot();
+})();

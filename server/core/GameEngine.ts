@@ -2,12 +2,11 @@ import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
 import { GAME, ROID } from '../../shared/constants/gameplay';
 import { EQUIPMENT_IDS } from '../../shared/equipment';
-import { EMPTY_EXPLORATION, ExplorationMap } from '../../shared/exploration';
+import { ExplorationMap } from '../../shared/exploration';
 import { FurnaceField } from '../../shared/furnaceField';
 import {
   CIVIC_LOTS,
   isTownSquareArrival,
-  TOWN_GROUND,
   TOWN_HEARTH,
   townSquareSpawn,
 } from '../../shared/furnaces';
@@ -323,7 +322,7 @@ export class GameEngine {
     if (loaded?.world) {
       this.furnaces.replaceLit(loaded.world.civicModules ?? []);
     }
-    this.startChart(loaded?.world?.exploration);
+    this.exploration.open(loaded?.world?.exploration);
     this.townArrivals = new TownArrivals({
       actors: () => this.entityManager.getAllEntities(),
       rocks: () => this.asteroidManager.spatialIndex(),
@@ -979,15 +978,6 @@ export class GameEngine {
     this.impacts.clear();
   }
 
-  /**
-   * The crew's chart as this world opens with it: what a saved world charted, and Town Square, which
-   * every pilot knows before the first has moved. Nobody discovers it, so nothing marks the moment.
-   */
-  private startChart(saved = EMPTY_EXPLORATION): void {
-    this.exploration.restore(saved);
-    this.exploration.reveal(TOWN_GROUND.position, TOWN_GROUND.radius);
-  }
-
   // Clear ambient entities and pending combat without replacing player sessions.
   private clearWorldObjects(): void {
     // Clear the asteroid field
@@ -1011,7 +1001,7 @@ export class GameEngine {
   /** Atomic between-tick arrangement for the benchmark process's private control socket. */
   public prepareDiagnosticWorld(scenario: 'traversal' | 'combat'): void {
     this.clearWorldObjects();
-    this.startChart();
+    this.exploration.open();
     this.mapAssets.reset();
     this.clearTown();
     this.rngService.reset();
@@ -1030,7 +1020,7 @@ export class GameEngine {
     this.checkpointer.reset();
     this.asteroidField.restoreRegionalMode();
     this.clearWorldObjects();
-    this.startChart();
+    this.exploration.open();
     this.mapAssets.reset();
     this.clearTown();
     this.playerMotion.reset();

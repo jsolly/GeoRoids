@@ -336,7 +336,8 @@ epoch. Stale callbacks and ACKs cannot install a newer transfer's cursor.
 
 The client validates both world and atlas candidates before advancing its decoder
 baseline, then ACKs after consumers apply them. Replayed fragments compare exact
-ID bytes and completed same-epoch tiles merge monotonically. A partial initial
+ID bytes and completed same-epoch tiles merge monotonically. Until the first
+segment lands, the client's chart is `OPENING_CHART`, Town Square's ground alone. A partial initial
 chart displays "Chart syncing" until its baseline completes. The moving world and
 local prediction do not wait for full chart completion.
 

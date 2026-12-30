@@ -81,6 +81,8 @@
   let snaps = $state(0);
   /** The bay doors part once the stage has its first picture. */
   let doorsOpen = $state(false);
+  /** Behind shut doors nothing on the stage answers yet: its keys wait, and a mount or card pressed shows once they part. */
+  const held = $derived(!doorsOpen || (view?.leaving ?? false));
   let backend = $state('');
   let preview = $state<Partial<Record<HangarTab, string>>>({});
   let opener: HTMLElement | null = null;
@@ -374,6 +376,24 @@
     }
   }
 
+  /** Escape steps back one level: from a part to the open ship, to the ship closed up, and then out. */
+  function stepBack(event: KeyboardEvent) {
+    if (!exploded) {
+      return;
+    }
+    event.preventDefault();
+    if (event.repeat) {
+      return;
+    }
+    if (selected === null) {
+      setExploded(false);
+      return;
+    }
+    // The cards leave with the part; the keyboard stays with its mount.
+    shell?.querySelector<HTMLElement>(`[data-hangar-slot="${selected}"]`)?.focus();
+    chooseSlot(null);
+  }
+
   function previewSlot(slot: LoadoutSlot | null) {
     if (slot !== null) {
       playCue('ui-hover');
@@ -457,6 +477,7 @@
     onOpenAutoFocus={openFocus}
     onCloseAutoFocus={closeFocus}
     onkeydown={zoomByKey}
+    onEscapeKeydown={stepBack}
     class={`hangar-dialog dark !fixed !inset-0 !left-0 !top-0 !m-0 !h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 !gap-0 !rounded-none !border-0 !p-0 ${touch ? 'is-touch' : ''}`}
   >
     {#if view}
@@ -502,10 +523,12 @@
             bind:ref={closeButton}
             variant="outline"
             class="hangar-close min-h-11"
-            aria-keyshortcuts={touch ? undefined : 'Escape'}
+            aria-keyshortcuts={touch || exploded ? undefined : 'Escape'}
             onclick={onclose}
           >
-            Close{#if !touch}{' '}<kbd aria-hidden="true">Esc</kbd>{/if}
+            Close{#if !touch}{' '}<kbd class={exploded ? 'is-elsewhere' : ''} aria-hidden="true">
+                Esc
+              </kbd>{/if}
           </Button>
         </header>
 
@@ -529,18 +552,24 @@
               <button type="button" class="action" onclick={fetchHardware}>Try again</button>
             </div>
           {:else if leaving}
-            <p class="bay-note" role="status">Rolling out…</p>
+            <p class="bay-note on-door" role="status">Rolling out…</p>
           {:else if !doorsOpen}
-            <p class="bay-note is-late">Rolling out…</p>
+            <p class="bay-note on-door is-late">Rolling out…</p>
           {/if}
         </div>
         <div class="turn">
-          <button type="button" aria-label="Turn left" onclick={() => controller?.turn(-0.4)}>
+          <button
+            type="button"
+            aria-label="Turn left"
+            disabled={held}
+            onclick={() => controller?.turn(-0.4)}
+          >
             ⟲
           </button>
           <button
             type="button"
             aria-label="Move back"
+            disabled={held}
             onclick={() => controller?.zoom(1 / ZOOM_STEP)}
           >
             −
@@ -552,11 +581,17 @@
           <button
             type="button"
             aria-label="Move closer"
+            disabled={held}
             onclick={() => controller?.zoom(ZOOM_STEP)}
           >
             +
           </button>
-          <button type="button" aria-label="Turn right" onclick={() => controller?.turn(0.4)}>
+          <button
+            type="button"
+            aria-label="Turn right"
+            disabled={held}
+            onclick={() => controller?.turn(0.4)}
+          >
             ⟳
           </button>
         </div>
@@ -592,7 +627,7 @@
               {/if}
 
               <section
-                class={['panel', 'refit', exploded && 'is-open']}
+                class={['panel', 'refit', exploded && 'is-open', held && 'is-held']}
                 aria-labelledby="hangar-refit"
               >
                 <div class="refit-head">
@@ -602,7 +637,7 @@
                     class={['action', !view.canRefit && 'is-away']}
                     data-hangar-action={exploded ? 'assemble' : 'explode'}
                     aria-pressed={exploded}
-                    disabled={!view.canRefit && !exploded}
+                    disabled={(!view.canRefit || held) && !exploded}
                     onclick={() => setExploded(!exploded)}
                   >
                     {#if exploded}
@@ -639,7 +674,10 @@
               </section>
 
               {#if slotView}
-                <section class="panel modules" aria-labelledby="hangar-modules">
+                <section
+                  class={['panel', 'modules', held && 'is-held']}
+                  aria-labelledby="hangar-modules"
+                >
                   <h2 id="hangar-modules" class="panel-label">{slotView.label}</h2>
                   <ul class="module-cards">
                     {#each slotView.modules as module (module.id)}
@@ -918,6 +956,10 @@
     font-size: 0.78rem;
     color: #a9b8cc;
   }
+  /* With the ship open Escape steps back instead of leaving; the key keeps its width. */
+  .hangar-bar :global(.hangar-close kbd.is-elsewhere) {
+    visibility: hidden;
+  }
 
   /* The cursor is the controller's: a hand over a module, grab off it, grabbing in a drag. */
   .hangar-stage {
@@ -949,7 +991,7 @@
     position: absolute;
     inset: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     overflow: hidden;
     pointer-events: none;
   }
@@ -1033,6 +1075,10 @@
   .bay-note p {
     margin: 0;
   }
+  /* On the right door, clear of the striped seam. */
+  .bay-note.on-door {
+    left: calc(50% + 1.5rem);
+  }
   .bay-note.is-late {
     animation: bay-note-in 200ms 700ms both;
   }
@@ -1115,8 +1161,19 @@
     font-size: 1.1rem;
     cursor: pointer;
   }
-  .turn button:hover {
+  .turn button:hover:not(:disabled) {
     border-color: var(--hangar-gold);
+  }
+  /* Waiting on the bay doors. */
+  .turn button:disabled,
+  .is-held .slots,
+  .is-held .module-tag {
+    opacity: 0.45;
+    cursor: progress;
+  }
+  .is-held .slot,
+  .is-held .action:disabled {
+    cursor: progress;
   }
 
   /* Lit slab: the HUD's faceted plate with an upper-left bevel and a teal rim low right. */
@@ -1992,6 +2049,9 @@
     .hangar-stage {
       height: auto;
       margin-inline: calc(-1 * max(1rem, env(safe-area-inset-left))) 0;
+    }
+    .door b {
+      font-size: 5.5vw;
     }
     .hangar-sheet {
       grid-area: 2 / 2 / 4 / 3;

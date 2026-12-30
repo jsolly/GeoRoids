@@ -38,9 +38,11 @@ const RAMS = [
 ] as const;
 /** An empty hold, one the crushing blow empties and goes past, and one that takes any of them whole. */
 const HOLDS = [0, 320, 500] as const;
+/** Half a second: the ram is still the same one to the server for all of it. */
+const PUSHES_ON_FRAMES = GAME.FPS / 2;
 
 for (const { ram, gap, drift, costs } of RAMS) {
-  test(`A pilot who rams a boulder ${ram} is warned of exactly what the ram then takes, laden or empty`, async () => {
+  test(`A pilot who rams a boulder ${ram} is warned of exactly what the ram then takes, laden or empty, and of nothing more as they push on into it`, async () => {
     for (const cargo of HOLDS) {
       const world = await testWorld({
         seed: 71,
@@ -76,6 +78,24 @@ for (const { ram, gap, drift, costs } of RAMS) {
       // Once it was up it stayed up, on one figure, until they touched.
       expect(told.figures).toEqual(told.warnings);
       expect(told.warnedFrames).toBeGreaterThan(20);
+
+      // They push on into it: the rest of that ram costs nothing, and warns of nothing.
+      const { health } = row;
+      const warnedAgain: number[] = [];
+      await flyTogether(
+        world,
+        [client],
+        PUSHES_ON_FRAMES,
+        () => thrustX(1),
+        () => {
+          const next = client.forecast.next();
+          if (next) {
+            warnedAgain.push(Math.round(next.stakes.hull));
+          }
+        }
+      );
+      expect(warnedAgain).toEqual([]);
+      expect(actor(latestFrame(pilot), pilot.id).health).toBe(health);
     }
   });
 }

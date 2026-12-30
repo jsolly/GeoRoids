@@ -55,7 +55,7 @@ export class RideWaves {
     if (beat === null || !rail) {
       return;
     }
-    const course = rideCourse(rail, pose, rideEngine(actor), RIDE_WAVE.ticks);
+    const course = rideCourse(rail, pose, rideEngine(actor, !actor.thrusting), RIDE_WAVE.ticks);
     const entities = this.inputs.actors.getAllEntities();
     const held = new Set(entities.map((entity) => entity.harpoonTargetId));
     const others = entities.filter((entity) => entity !== actor && entity.health > 0);

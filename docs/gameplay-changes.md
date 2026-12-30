@@ -118,6 +118,9 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   the rider. A shoved rock often runs into another and comes back; without that
   step about a quarter of the warnings come too late to act on. It asks only the rocks
   that pass near the line, and works from contact to contact, not frame by frame.
+  It flies the ride with the engine the hull has, so a held brake is forecast at the
+  crawl (`rideEngine`), as the wave's reach is; only a ride not yet begun is judged
+  with the brake let go.
 - Keep bolts on the clock of the world they fly through (`BoltMotion`). A
   pilot's own bolts fly on the prediction clock, among the rocks predicted for
   that tick; a crewmate's fly at the newest tick heard from the server, not held

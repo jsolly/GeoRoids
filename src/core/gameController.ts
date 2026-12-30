@@ -641,7 +641,16 @@ export class GameController {
     for (const player of allPlayers) {
       const remote = player.ship;
       if (player !== local && remote.health > 0 && !remote.exploding) {
-        const { position, velocity, r, kitId, loadout, contourDraftFrames, contourLock } = remote;
+        const {
+          position,
+          velocity,
+          r,
+          kitId,
+          loadout,
+          contourDraftFrames,
+          contourLock,
+          thrusting,
+        } = remote;
         const immune = player.serverSpawnProtectionTimer > 0 || isShipCollisionImmune(remote);
         crew.push({
           position,
@@ -651,6 +660,7 @@ export class GameController {
           loadout,
           contourDraftFrames,
           contourLock,
+          thrusting,
           immune,
         });
       }

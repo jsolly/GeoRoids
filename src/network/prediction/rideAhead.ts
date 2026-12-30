@@ -21,7 +21,7 @@ function crewStrikes(
   reach: number
 ): number | null {
   const { ticks, places } = course;
-  const theirs = rideCourse(rail, crew, rideEngine(crew), ago + LOOK_AHEAD_FRAMES);
+  const theirs = rideCourse(rail, crew, rideEngine(crew, !crew.thrusting), ago + LOOK_AHEAD_FRAMES);
   let from = placeOn(theirs, ago);
   for (let i = 0; i + 1 < places.length; i++) {
     const here = places[i];
@@ -78,10 +78,12 @@ function flownBy({ ticks, places }: RideCourse, frame: number): number {
 
 /**
  * Where a ride of `rail` ends if its pilot never steers: the ride is flown ahead from `pose`, `after`
- * frames from now, with the rail's own guidance and the ship's own engine, against every rock where
- * the belt will have it by then (`rockInTheWay`), and every crewmate on a rail where their own ride
- * will. Rocks the hull will shoulder aside, or that will be clear of the line, end nothing. Null
- * while the ride runs on as far as a pilot looks.
+ * frames from now, with the rail's own guidance and the engine the ship has, a held brake included,
+ * against every rock where the belt will have it by then (`rockInTheWay`), and every crewmate on a
+ * rail where their own ride will. Rocks the hull will shoulder aside, or that will be clear of the
+ * line, end nothing. Null while the ride runs on as far as a pilot looks. A ride yet to begin is
+ * judged with the brake let go, whatever is held: a press must not catch a line that a rock closes
+ * the moment it is.
  */
 export function rideAhead(
   ship: Ship,
@@ -91,7 +93,8 @@ export function rideAhead(
   rocks: RockMotion
 ): RideEnd | null {
   const next = rocks.nextBeat(after);
-  const course = rideCourse(rail, pose, rideEngine(ship), LOOK_AHEAD_FRAMES, next.wait);
+  const engine = rideEngine(ship, ship.contourLocked && !ship.thrusting);
+  const course = rideCourse(rail, pose, engine, LOOK_AHEAD_FRAMES, next.wait);
   const struck = rockInTheWay(ship, course, next, after, rocks);
   const runsOut = course.runsOut ? (course.ticks.at(-1) ?? 0) : Number.POSITIVE_INFINITY;
   let frames = struck?.tick ?? runsOut;

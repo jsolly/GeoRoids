@@ -7,7 +7,12 @@ import type {
 } from '../shared-types';
 import { GAME } from './constants/gameplay';
 import { contourDraftMultiplier } from './contourBridge';
-import { acceleratedContourVelocity, contourRailVelocity } from './contourLock';
+import {
+  acceleratedContourVelocity,
+  brakedContourVelocity,
+  CONTOUR_LOCK,
+  contourRailVelocity,
+} from './contourLock';
 import type { FurnaceField } from './furnaceField';
 import type { ShipLoadout } from './loadout';
 import { loadoutCruise, loadoutThrust } from './loadoutStats';
@@ -41,7 +46,8 @@ export const RIDE_WAVE = {
 
 /**
  * How far a ride is flown ahead. Its first `join` ticks go one by one, as the hull is drawn in to its
- * line and comes up to speed; from there on it goes `stride` ticks at a time, each in `substeps`.
+ * line and comes up to speed, and so do those a held brake takes to slow it; from there on it goes
+ * `stride` ticks at a time, each in `substeps`.
  */
 const COURSE = { join: 24, stride: 4, substeps: 2 } as const;
 
@@ -50,18 +56,39 @@ export interface RideEngine {
   readonly cruise: number;
   /** Px a tick, each tick. */
   readonly thrust: number;
+  /** Whether the pilot holds the brake, so the ride slows to a crawl and stays at one. */
+  readonly braked: boolean;
 }
 
-/** The engine of a ship as it rides: its modules, and for a while the draft a bridge leaves. */
-export function rideEngine(ship: {
-  kitId: ShipKitId;
-  loadout?: ShipLoadout | undefined;
-  contourDraftFrames?: number;
-}): RideEngine {
+/**
+ * The engine of a ship as it rides, with the brake held or not: its modules, and for a while the
+ * draft a bridge leaves.
+ */
+export function rideEngine(
+  ship: {
+    kitId: ShipKitId;
+    loadout?: ShipLoadout | undefined;
+    contourDraftFrames?: number;
+  },
+  braked: boolean
+): RideEngine {
   return {
     cruise: loadoutCruise(ship) * contourDraftMultiplier(ship.contourDraftFrames),
     thrust: loadoutThrust(ship) / GAME.FPS,
+    braked,
   };
+}
+
+/** One tick of a ride of `rail` from `place`, at the speed `engine` brings `speed` to. */
+export function rideStep(
+  place: Position,
+  rail: ContourLockState,
+  engine: RideEngine,
+  speed: number
+): Velocity | null {
+  return engine.braked
+    ? brakedContourVelocity(place, rail, engine.cruise, speed)
+    : acceleratedContourVelocity(place, rail, engine.cruise, speed, engine.thrust);
 }
 
 /** Where a ride nobody steers will have its hull: `places[i]` on tick `ticks[i]` of it. */
@@ -83,7 +110,8 @@ export function rideCourse(
   ticks: number,
   beatIn = 0
 ): RideCourse {
-  const join = COURSE.join + (beatIn % COURSE.stride);
+  const slowed = Math.ceil(CONTOUR_LOCK.brakeFrames / COURSE.stride) * COURSE.stride;
+  const join = (engine.braked ? slowed : COURSE.join) + (beatIn % COURSE.stride);
   const at = [0];
   let place = { x: pose.position.x, y: pose.position.y };
   const places = [place];
@@ -92,7 +120,7 @@ export function rideCourse(
     const taken = tick < join ? 1 : COURSE.stride;
     const step =
       taken === 1
-        ? acceleratedContourVelocity(place, rail, engine.cruise, speed, engine.thrust)
+        ? rideStep(place, rail, engine, speed)
         : contourRailVelocity(place, rail, speed * taken, COURSE.substeps);
     if (!step) {
       return { ticks: at, places, runsOut: true };

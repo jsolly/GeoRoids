@@ -2340,12 +2340,13 @@ export class PredictingClient {
     this.flightStep.y = ship.velocity.y - y;
     this.rockFrame.crew = (this.seen?.entities ?? [])
       .filter((row) => row.id !== this.pilot.id && row.health > 0 && !row.exploding)
-      .map(({ position, velocity, kitId = DEFAULT_SHIP_KIT_ID, loadout, contourLock, ...row }) => ({
+      .map(({ position, velocity, kitId = DEFAULT_SHIP_KIT_ID, loadout, ...row }) => ({
         position,
         velocity,
         kitId,
         loadout,
-        contourLock,
+        contourLock: row.contourLock,
+        thrusting: row.thrusting,
         r: hullRadiusForKit(kitId),
         immune: isCombatantImmune({ ...row }),
       }));

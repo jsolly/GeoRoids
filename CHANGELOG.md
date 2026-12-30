@@ -3,7 +3,8 @@
 ## 2026-12-30
 
 - The game is redrawn and re-tuned from end to end (#1088). The contour floor is terraced and lit, and its glowing lines can be ridden with Contour Lock. Scout and Hauler, rocks, the green roly-poly, HUD, title and Hangar are rebuilt in WebGL2, with a Canvas 2D twin that shares the shading model. The title launches the chosen ship into play, the Hangar refits a live ship in 3D, and sound effects, ship loops and score are new. The client predicts its own ship against protocol v4's ticks. A pilot whose join is refused reads why and what to do.
-- `WORLD.generation` is 3: the first server start after this release begins a new saved world.
+- `WORLD.generation` is 3: the first server start after this release begins a new saved world. A server from before this release refuses to start on that world; `.railway/README.md` says how to go back.
+- A file that both the page and a worker load has one name in the build, so a first visit no longer downloads the ship models twice.
 - Known limits: ships and rocks scored lowest in blind review; mining hits, big explosions, weapons, the tow cable, furnaces, Town Square, satellites, spiders and ship damage had no art rounds of their own; the game has been played in Chromium only, on no real phone; flying a Hauler at phone size costs about 4 ms more graphics time a frame than before the last rounds. Todoist `jsolly/georoids` holds the follow-ups.
 
 ## 2026-12-16

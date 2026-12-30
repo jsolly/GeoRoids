@@ -26,7 +26,14 @@ server that no longer validate cannot stop the boot; a world row that is not
 JSON, not an object or has a non-integer generation still refuses to start
 rather than replace progress it cannot identify. A second boot finds generation 3
 and keeps the world. Wiping production's saved world is a destructive data
-change and needs the owner's go-ahead before this server deploys.
+change and needs the owner's go-ahead before this server deploys. The reset makes
+no backup of its own.
+
+There is no going back on the same file. A server from before generation 3 refuses
+to start on a generation-3 world: it checks every saved sector before it reads the
+generation, and the rocks' contour heights have changed. To run an older server
+again, follow
+[An older server on a newer world](../../.railway/README.md#an-older-server-on-a-newer-world).
 
 Publish the matching client and server revisions close together. Either deployment
 order has a temporary mismatch window: a version-3 tab cannot join a version-4
@@ -51,7 +58,7 @@ through the canonical production sanity check. One host's successful deployment 
 prove that the other published. See [release operations](../agent-operations.md#deploy).
 
 Player rows carry `contourLock: {height, direction}` while following a contour.
-`height` is a fixed visible terrain level (a multiple of 0.08) and `direction` is
+`height` is a fixed visible terrain level (a multiple of `CONTOUR_INTERVAL`, 0.064) and `direction` is
 `1` or `-1`.
 Omission means unlocked. Lock state is transient and is not persisted.
 

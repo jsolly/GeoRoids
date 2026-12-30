@@ -156,8 +156,7 @@ unchanged public paths from deployment artifacts. The current preparation adds
 no network dependency to ordinary builds and performs no materialization or Git
 removal yet.
 
-Preserving these paths keeps both Ogg and MP3 selection, Howler decoding and
-crossfades, published Wiki links, no-JavaScript posters, reduced-motion behavior
+Preserving these paths keeps the game's own sound decoding, published Wiki links, no-JavaScript posters, reduced-motion behavior
 and Linux-generated GIF/poster signatures intact. Browser audio does not switch
 to CloudFront, so no new CORS policy is required here. A future direct-origin
 rewrite or cross-origin design needs separate review and real audio/CORS evidence;
@@ -165,7 +164,7 @@ a 302 to CloudFront does not preserve same-origin behavior.
 
 Before removing exactly the selected tracked media:
 
-1. Verify all 54 objects and save the exact-manifest receipt and independent
+1. Verify every object in the manifest and save the exact-manifest receipt and independent
    original source snapshot. Confirm unauthenticated S3 reads fail while intended
    CloudFront URLs work.
 2. Implement repository-owned atomic hydration, precise ignore rules and verified

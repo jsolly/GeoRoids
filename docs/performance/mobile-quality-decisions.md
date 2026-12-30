@@ -13,8 +13,7 @@ on desktop and 1800 with a coarse pointer. The HUD canvas also stops at DPR 2 an
 never follows the governor, so text stays sharp. The world canvas and its GPU
 targets keep one size for a given viewport and DPR: a governor step only lowers
 the share of the fixed scene target the frame draws into, so it never resizes a
-canvas or reallocates a target mid-flight
-([frame work](world-render-frame-work.md)).
+canvas or reallocates a target mid-flight.
 
 `src/rendering/renderQuality.ts` owns the flight backing-resolution cap and
 `src/rendering/canvasSurface.ts` applies it. There is no Canvas shadow-blur tier:

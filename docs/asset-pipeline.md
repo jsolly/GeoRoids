@@ -141,7 +141,7 @@ Apache-2.0 licence.
   hero parts keep theirs in `scripts/models/hero/counts.json`; after a deliberate
   change, look at the part and rebuild with `--accept`.
 - Keep assets small and served same-origin; no CDN. Shipped assets are CC0 or
-  made here.
+  made here, except the Chakra Petch font (SIL Open Font License).
 
 ## Simulated fireballs
 

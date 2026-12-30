@@ -448,14 +448,14 @@ function smashDrop(variant: number): Stereo {
   const seed = 9130 + variant;
   const floor = [36, 39, 34][variant - 1] ?? 36;
   return oneShot(1.5, seed, null, (bus, rng) => {
-    const fall = oscillator(1.4, (t) => floor + 62 * Math.exp(-t / 0.032), 'sine', 0.25);
-    // It blooms over 12 ms: the burst has the first instant, and the deepest of it is spent within a tenth of a second.
+    const fall = oscillator(1.4, (t) => floor + 62 * Math.exp(-t / 0.018), 'sine', 0.25);
+    // It blooms over 6 ms: the burst has the first instant, and the deepest of it is spent within a tenth of a second.
     shape(
       fall,
       (t) =>
-        (0.35 + 0.65 * Math.min(1, t / 0.012)) *
+        (0.35 + 0.65 * Math.min(1, t / 0.006)) *
         Math.min(1, t / 0.0015) *
-        Math.exp(-Math.max(0, t - 0.035) / 0.13)
+        Math.exp(-Math.max(0, t - 0.03) / 0.11)
     );
     saturate(fall, 2);
     place(bus, fall, 0, 1, 0);

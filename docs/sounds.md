@@ -191,7 +191,7 @@ shape:
 | Sub | `impact-sub` (4 takes) | A push of air from about 100 to 50 Hz, gone in 200 ms, on the first frame of a hull blow and of a smash's burst, 110 ms into a tow clamp and under a furnace's swallow |
 | Debris | `debris-<mineral>` (4 takes each) | 300-900 ms of gravel, metal clinks, ice ticks or crystal glints thinning out across the stereo field |
 | Blast | `boom` (3 takes) | A fireball of distorted noise falling from bright to dark, a shockwave whoosh and a rolling rumble |
-| Drop | `smash-drop` (3 takes) | Under a smash and nothing else: a driven sine falling from 98 to 36 Hz in a tenth of a second, deepest within 80 ms of the burst and gone a third of a second later |
+| Drop | `smash-drop` (3 takes) | Under a smash and nothing else: a driven sine falling from 98 to 36 Hz in a tenth of a second, deepest about 80 ms after the burst and gone a third of a second later |
 | Roll | `smash-roll` (3 takes) | The smash's own tail: a grinding rumble down to 45 Hz, eleven boulder knocks slowing and spreading across the field, and gravel after them, 2.8 s in all |
 | Chip knock | `chip-knock` (4 takes) | One short dry knock in a deposit's chest, 150-420 Hz |
 | Chip thump | `chip-thump` (4 takes) | Under the pilot's own hits only: a push at 60-100 Hz, 50 ms long, growing 6 dB and sinking 5 semitones as the rock gives |

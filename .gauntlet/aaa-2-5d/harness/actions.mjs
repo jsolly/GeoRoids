@@ -485,6 +485,30 @@ export const actions = {
   },
 
   /**
+   * Fly straight toward `toward` ({ dx, dy } from where the ship is) at one speed after another:
+   * `phases` is [{ speed, ms }], in world units per frame, held under cruise by tapping the brake.
+   */
+  async paces(ctx, step) {
+    const observer = ctx.observer;
+    const first = await observer.state();
+    const target = { x: first.ship.x + step.toward.dx, y: first.ship.y + step.toward.dy };
+    const due = scheduleCaptures(ctx, step.captures, { background: true });
+    for (const { speed, ms } of step.phases) {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        const state = await observer.state();
+        await observer.steerToward(state, target);
+        await observer.brake(Math.hypot(state.ship.vx, state.ship.vy) > speed);
+        await due();
+        await sleep(TICK_MS);
+      }
+    }
+    await observer.brake(false);
+    await due.settle();
+    return {};
+  },
+
+  /**
    * Hard turns the way a player's mouse or thumb flies them: the heading sweeps smoothly through
    * `turns` ([milliseconds, degrees per second] each), firing straight
    * ahead every `fireEveryMs`. Nobody aims aside to shoot, so every turn is one turn and its roll
@@ -630,8 +654,16 @@ export const actions = {
     return { achieved: true, attempts, heldWholeRide: held, relocks };
   },
 
+  /** Fly to `target`, or to the point `offset(profile)` ({ x, y }) away from it. */
   async flyTo(ctx, step) {
-    const target = step.target === 'town' ? WORLD.townSquare : step.target;
+    const place =
+      step.target === 'town'
+        ? WORLD.townSquare
+        : step.target === 'roly-poly'
+          ? ctx.stage.rolyPolys[0]
+          : step.target;
+    const offset = step.offset?.(ctx.observer.profile) ?? { x: 0, y: 0 };
+    const target = { x: place.x + offset.x, y: place.y + offset.y };
     const result = await ctx.observer.flyTo(target, {
       arrive: step.arrive ?? 140,
       timeoutMs: step.timeoutMs ?? 20_000,
@@ -639,6 +671,11 @@ export const actions = {
     });
     await captureIf(ctx, step.capture);
     return { arrived: result.arrived };
+  },
+
+  /** The Scout's Mineral Scan, by its key or a phone's button. */
+  async scan({ observer }) {
+    await (observer.touch ? observer.press(UI.touchAbility) : observer.page.keyboard.press('KeyE'));
   },
 
   /**

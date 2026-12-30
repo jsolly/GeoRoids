@@ -7,7 +7,7 @@
 //                  60th of a second for each POST /harness/frame (stepped.mjs)
 //
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
-//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor, cargo, hulls }
+//   POST /harness/stage  { pilots, rocks, holdField, satelliteFor, cargo, hulls, rolyPolys }
 //                                              after the crew joined: place everything, now
 //   POST /harness/wreck  { pilot }             destroy that pilot's ship by one blow, as a rock does
 //   POST /harness/crew   { pilots }            where the server has each named pilot, and the
@@ -391,6 +391,23 @@ function stagedHealth() {
   );
 }
 
+/** Optional `rolyPolys [{x, y}]`: the only roly-polys awake now, each walking from its spot. */
+function placeRolyPolys(spots) {
+  const animals = engine.rolyPolys?.animals;
+  if (!(animals instanceof Map)) {
+    throw new Error('The engine has no roly-polys to place; update stage-server.mjs');
+  }
+  animals.clear();
+  for (const [index, { x, y }] of spots.entries()) {
+    const id = `roly-poly:stage-${index}`;
+    animals.set(id, {
+      state: { id, position: { x, y }, velocity: { x: 0, y: 0 }, phase: 'walking' },
+      rollsUntil: 0,
+      direction: 1,
+    });
+  }
+}
+
 /** Place the crew, clear the sky, insert the scene's rocks; all between two frames. */
 function applyStage(stage) {
   const crew = Object.entries(stage.pilots ?? {}).map(([name, at]) => {
@@ -457,6 +474,9 @@ function applyStage(stage) {
   stagedIds = Object.fromEntries(Object.entries(rocks).map(([name, { id }]) => [name, id]));
   engine.lootManager.clear();
   parkSatellitePickups(engine.satellitePickupManager, PICKUP_PARKING);
+  if (stage.rolyPolys !== undefined) {
+    placeRolyPolys(stage.rolyPolys);
+  }
   if (stage.satelliteFor !== undefined) {
     giveSatellite(humanByName(stage.satelliteFor));
   }
@@ -465,6 +485,7 @@ function applyStage(stage) {
     gameTime: engine.getDiagnostics().gameTime,
     pilots,
     rocks,
+    rolyPolys: stage.rolyPolys ?? [],
     holdField: stage.holdField === true,
   };
 }

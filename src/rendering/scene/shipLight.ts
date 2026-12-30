@@ -5,8 +5,8 @@
  *
  * The hull is the brightest, highest-contrast thing on screen, and it is lit as one body with a
  * ridge down its spine: at any heading one side is plainly lit and the other plainly dark. The
- * dark side fills with cool light in the pilot's colour, never black, and a soft band of it glows
- * inside the outline on that side alone. Roll is made plain in light as well as in shape: the
+ * dark side fills with cool light in the pilot's colour, never black, and a thin rim of light runs
+ * inside the outline on that side alone; only the recesses between the parts go near black. Roll is made plain in light as well as in shape: the
  * lights turn further than the hull does, the side that rises brightens and the side that drops
  * falls into shade.
  *
@@ -36,11 +36,11 @@ import {
 
 export const SHIP_LIGHT = {
   key: [1.04, 0.99, 0.92] as Rgb,
-  keyGain: 2.85,
+  keyGain: 5.4,
   /** The key falls away faster than a matte face's would: lit flanks blaze, decks sit in mid-tone. */
-  keyPower: 1.2,
+  keyPower: 2,
   /** Sky light on a face turned down and on one turned up. */
-  ambientLow: [0.14, 0.175, 0.255] as Rgb,
+  ambientLow: [0.12, 0.15, 0.22] as Rgb,
   ambientHigh: [0.36, 0.41, 0.49] as Rgb,
   /**
    * How far each face leans outward for the light: along the hull by `dome` per unit of its
@@ -48,10 +48,10 @@ export const SHIP_LIGHT = {
    * spine. This is what gives a ship its one lit side and one dark side, whatever its plates do.
    */
   dome: 0.18,
-  ridge: 0.5,
+  ridge: 0.85,
   ridgeWidth: 0.2,
   /** Light the hull loses, per unit, from the side the key strikes to the far one. */
-  crossFade: 0.35,
+  crossFade: 0.7,
   /** The pilot's enamel: how far their colour is pushed from grey, and its value. */
   vivid: 1.35,
   enamel: 0.66,
@@ -61,23 +61,23 @@ export const SHIP_LIGHT = {
   enamelPale: 0.6,
   /** Lit paint brightens freely up to the knee, then levels off at the ceiling, in its own hue. */
   paintKnee: 0.42,
-  paintCeiling: 0.88,
+  paintCeiling: 0.95,
   /** Shade a taller part casts on the plating beside it: how much of the key it takes. */
-  shadow: 0.58,
+  shadow: 0.68,
   /**
    * Cool light from the side away from the key, part of it the pilot's own colour: what it finds
    * on the darkest part, and how much of it reaches a face turned straight up.
    */
   fill: [0.3, 0.5, 1] as Rgb,
   fillCrew: 0.55,
-  fillGain: 0.36,
-  fillBase: 0.07,
+  fillGain: 0.44,
+  fillBase: 0.045,
   fillWrap: 0.3,
   /** The clear coat: a broad sheen, and the key's reflection drawn out along the hull as one hot line. */
   sheen: 0.34,
-  streak: 0.42,
+  streak: 0.85,
   streakAlong: 0.5,
-  streakAcross: 0.2,
+  streakAcross: 0.12,
   /** How bright polished metal mirrors its surroundings: a dark floor, the sky, the key's quarter. */
   mirror: 1.15,
   mirrorFloor: 0.03,
@@ -112,10 +112,10 @@ export const SHIP_LIGHT = {
   gleamSlant: 0.25,
   gleamWidth: 0.13,
   gleamGain: 0.75,
-  /** The one rim, on the side toward the key and nowhere else: daylight with the pilot's colour in it. */
+  /** The one rim, on the side away from the key and nowhere else: daylight, most of it in the pilot's colour. */
   rim: [0.95, 0.98, 1] as Rgb,
-  rimCrew: 0.4,
-  rimGain: 1.3,
+  rimCrew: 0.65,
+  rimGain: 0.95,
   /** How far the rim reaches in from the outline, and never under `rimPixels` drawn pixels. */
   rimWidth: 0.08,
   rimPixels: 2,
@@ -135,10 +135,10 @@ export const SHIP_LIGHT = {
   rollSheen: 0.35,
   /** The hull's own fire on its plating: the pilot's colour at idle, hot at the bell under thrust. */
   bellHot: [1, 0.6, 0.26] as Rgb,
-  bellGain: 1.7,
+  bellGain: 2.5,
   /** How much of that is hot even with the thrust cut: an engine at rest still glows amber on its plates. */
   bellIdle: 0.7,
-  bellWash: 0.3,
+  bellWash: 0.55,
   muzzle: [1, 0.86, 0.6] as Rgb,
   muzzleGain: 2.8,
   muzzleWash: 0.24,
@@ -146,8 +146,8 @@ export const SHIP_LIGHT = {
    * The world's own fires (a furnace, a rock bursting) on the hull: how strongly its paint and any
    * part take them, and how far each face leans outward for it, so only the near side does.
    */
-  burstBase: 2.2,
-  burstWash: 0.2,
+  burstBase: 1.3,
+  burstWash: 0.08,
   burstLean: 1.2,
   /**
    * How much of such a light's own hue crew paint refuses: under a furnace's amber it brightens in
@@ -689,10 +689,10 @@ export class HullLight {
     return open * open;
   }
 
-  /** The rim at a model point: on the outline that faces the key, as broad as it is square on to it. */
+  /** The rim at a model point: on the outline that faces away from the key, as broad as it is square on to it. */
   private rimAt(p: Readonly<Rgb>): number {
     return (
-      this.edgeAt(p, this.toKey[0], this.toKey[1]) * Math.max(0, 1 - (this.row as HullRow).spread)
+      this.edgeAt(p, -this.toKey[0], -this.toKey[1]) * Math.max(0, 1 - (this.row as HullRow).spread)
     );
   }
 
@@ -1059,7 +1059,7 @@ float edgeAt(vec2 p, vec2 way) {
   return open * open;
 }
 float rimAt(vec2 p) {
-  return edgeAt(p, u_toward.xy) * u_burnt.w;
+  return edgeAt(p, -u_toward.xy) * u_burnt.w;
 }
 float band(float x, float from, float to) {
   float soft = u_pixel * 4.0;

@@ -48,10 +48,10 @@ const MAX_SUPERSAMPLE = 3;
 /** Canvas pixels kept clear round a hull's reach, for its filtered edge. */
 const PAD = 3;
 /**
- * The closer, lighter shadow a hull lays on another it flies over. A line of light along both their
- * outlines, each in its pilot's colour and so many CSS pixels wide, keeps the two apart.
+ * The closer, lighter shadow a hull lays on another it flies over. It and a line of light along both
+ * their outlines, each in its pilot's colour and so many CSS pixels wide, keep the two apart.
  */
-const CONTACT = { offset: 0.1, alpha: 0.5 } as const;
+const CONTACT = { offset: 0.16, alpha: 0.62 } as const;
 const CROSSING_RIM = 3;
 /** Hulls whose textures are kept, the longest unflown dropped first: a full frame, and a few to spare. */
 const HULLS_KEPT = HULL_SLOTS + 4;

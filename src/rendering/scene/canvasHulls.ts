@@ -26,9 +26,9 @@ const LARGEST = 144;
 /** Pixels a side of a hull's shadow. */
 const SHADOW_SIDE = 128;
 /** The closer, lighter shadow a hull lays on another it flies over; light along both outlines parts the two. */
-const CONTACT = { offset: 0.1, alpha: 0.45 } as const;
+const CONTACT = { offset: 0.16, alpha: 0.58 } as const;
 /** How far in from its outline that light reaches, in pixels of the hull's picture, and its strength. */
-const CROSSING_RIM = { width: 2, alpha: 0.95 } as const;
+const CROSSING_RIM = { width: 2, alpha: 0.5 } as const;
 /** Pixels across the calm round a ship; it is smooth enough to be stretched from few. */
 const POOL_SIDE = 40;
 /** Pieces a side a deploying hull's picture is cut into. */

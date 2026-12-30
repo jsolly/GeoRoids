@@ -260,8 +260,8 @@ hue: gold beside breaking ice stays gold, never lime. Fire turns the near side o
 
 Metal and rubble go up in one body of **fire** (`fireballs.ts`), never a heap of puffs: a blast simulated offline
 and played back, turned and mirrored so no two look alike. It is one bright soft flame for its first half second, white, then yellow, then orange; then smoke closes over it from
-outside in, lit from within by the fire still under it and never cut into cells sharper than itself, the look of lava; then it is charcoal smoke that is torn away from
-its thin edges and drifts with the pieces for about half its life. Its top left is lit and its underside dark
+outside in, lit from within by the fire still under it and never cut into cells sharper than itself, the look of lava; then it is charcoal smoke that thins, tears apart from
+its edges and drifts on with the pieces. Its edge is soft from the first frame, and it never stands as one solid ball. Its top left is lit and its underside dark
 throughout, and after the first white frames smoke gathers in its folds, so the fire always has dark creases in it. The biggest slabs come out of it trailing
 burning smoke. Until its film has landed a rock goes up in burning puffs instead, and no game waits for it. An ordinary rock's lasts about a second and a colossal one's just over two, with up to three lesser blasts breaking out
 from under the great one.
@@ -522,7 +522,7 @@ wing that dips, and one bar of light sweeps across the plates while the canopy's
 with thrust, amber to white, and cool over
 about half a second after it ends. The Hauler's claw hangs on a loose boom that trails through a turn
 and swings once past as the ship settles (`BOOM_SWING`); no hit is ever judged on it. An engine never goes out: at rest a short flame in the
-pilot's color burns in every bell, the hot metal warms the plating round it, the hull rocks a few
+pilot's color burns in every bell, its hot core breathes slowly (steady under reduced motion) and warms the plating round it, the hull rocks a few
 degrees on its lift, the claw's boom flexes and the nozzles twitch in their joints (`HOVER`), so a stopped ship is still a
 live one. Turning on the spot, a short jet of cold gas stands on opposite sides of nose and tail (`TRIM_JET`), and as thrust cuts
 a few pale wisps curl off the hot bells. In a hard, fast turn two dim threads of
@@ -575,10 +575,10 @@ renderers read.
   Measured in recorded frames as linear luminance, level and banked: half of it at 0.2 or more, its top tenth at 0.5 or
   more, and no more than about a quarter under 0.05. Lit cream is near 0.7 and never pure white. One
   side is still lit and the other shaded (`SHIP_LIGHT.ridge`, `crossFade`), but the shaded side keeps its paint.
-- **Rim.** Light has a direction. A band of daylight up to 2 to 4 px wide lies inside the outline that faces the key,
-  broad where the outline is square on to it, thinning round the hull and gone on the far side.
+- **Rim.** Light has a direction. A thin band of light in the pilot's color lies inside the outline that faces away from
+  the key, where the hull is dark, and none on the lit side: never an even outline.
 - **Contact.** Blocks sit on each other: the open-sky shade of the bake darkens the foot of a cab, pod or wing, and the
-  key throws a short shadow off it that turns with the heading.
+  key throws a short shadow off it that turns with the heading. The recesses between modules go near black.
 - **Fire.** The bells throw amber light over the rear third of the hull. With the thrust cut their hot metal still
   warms the plates round them (`bellIdle`, `ENGINE_TRAIL.embers`): idle is not off.
 - **Shadow.** The hull's own silhouette lies on the floor, thrown to one side by the key and reaching about a
@@ -589,7 +589,8 @@ renderers read.
   lights the side of the hull that faces it,
   strongly, for as long as it burns; the far side keeps its shade. Its own color shows whole on metal, cream
   and glass, and half on crew paint (`burstCrew`). The key and the ship's own fire never bleach that paint: past
-  `holdFrom` it is turned back into its pilot's color, and no crowd of fires lifts it past `burstMost`.
+  `holdFrom` it is turned back into its pilot's color, and no crowd of fires lifts it past `burstMost`. No flash, fire or
+  smoke is ever drawn over a hull.
 - **Damage.** A blow turns the struck side white-hot for a tenth of a second and throws sparks and
   light off it; the drawn hull rolls away from the blow and rings back level, and the engines
   cough (`JOLT`). Damage is local: a torn plate with fire along its edges, in a halo of char,
@@ -599,7 +600,8 @@ renderers read.
 - **Protection.** A hull under spawn protection stays solid: the shield lives in the HUD's bubble
   round it.
 - **Crossing.** Your own ship is always on top. A partner under it keeps their full colour, and both hulls wear
-  a line of light in their pilot's color along their outlines (`CROSSING_RIM`), growing as one slides over the other, so two ships never merge.
+  a faint line of light in their pilot's color along their outlines (`CROSSING_RIM`), growing as one slides over the other, and the
+  upper lays a shadow on the lower (`CONTACT`), so two ships never merge.
   Never a black outline and never a dimmed hull.
 - **Roll.** A bank must read as a roll, not as a change of brightness. The side that rises comes nearer and is
   drawn larger, the side that drops smaller (`HULL_LOOM`), taller parts slide across lower ones and show

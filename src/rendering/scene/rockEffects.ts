@@ -274,14 +274,14 @@ const CLOUD = {
 } as const;
 /**
  * The one body of fire: it opens as wide as the rock was (`opens` times its film), swells to about 1.3
- * times that and rolls where it is. How long it burns and smokes, in seconds.
+ * times that and drifts on with the pieces. How long it burns and smokes, in seconds, and its damping.
  */
 const FIREBALL = {
   opens: 1.6,
   life: 0.7,
   lifePerRadius: 0.024,
   longest: 2.7,
-  drag: 2.2,
+  drag: 0.8,
 } as const;
 /**
  * Fine embers round a fire: how many by its radius, half as many on a screen narrower than `phone`, and

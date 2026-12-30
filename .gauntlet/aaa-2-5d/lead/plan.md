@@ -2242,6 +2242,7 @@ sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for 
 | HUD | 12 | 11 of 12, 1 tied | 8 | eaeee84b |
 | Roly-poly | 2 | reviewed, not blind | approved | bc7a5696 |
 | Sound | 14 | 8 of 11 | 6.5 | ed6889f3 |
+| Floor | 13 | 12 of 12 | 8.8 | 136fb296 |
 | Hangar | 11 | 11 of 12, 1 tied | 8.4 | 131de595 |
 | Title | 12 | 11 of 12 | 8 | 364aa555 |
 
@@ -2295,3 +2296,11 @@ keeps moving, and no scrolling on a sideways phone.
 
 Known limits: the pilot's suit looks like smooth plastic up close; the plumes are even tubes without shock diamonds;
 the upper half of the title is crowded on a phone; the Hauler has plainer panels than the Scout.
+
+**Floor: ship round 13.** It won every set. The gap is the free ride: six locks in free flight ended within 1.5 s on
+rocks or walls. The build judged did not have the ride wave (045ef0a2), which parts the belt and is in the join. One
+fault stands by itself: at Ricochet Court the rail glowed safe cyan straight through a wall.
+
+Known limits: the ride's sound is even and hardly follows speed or bends; a dense belt stacks many bright systems on
+the floor; red and pink mean several things; the terraces are smooth up close and do not shift against each other; on
+a phone the radar and keys cover the lower third, where a downward rail leads.

@@ -2147,14 +2147,38 @@ Kept here as each last round reports, so that the joiner has them in one place.
   hero mesh changes again. The touchdown stays 3.0 s after ignition, so the sound's cloud cue fits as it is. Not
   timed in real time on a Mac. Known limits: the Hauler's front claw appears only as play's hull takes over; the
   Canvas twin draws the pilot's helmet coarsely.
-- **Ride crew round (4fa4f88c):** built, 265 of 265 tests, its review is running. It goes on top of 045ef0a2.
-  Known limits: hard hits on a crewmate still end a ride; the red line does not warn of a crewmate; the
-  world's edge as a pin has no scenario.
+- **Hangar framing pass (bdc9378b, three commits on 131de595):** suite 11 of 11 groups. The swap and its socket share
+  the view, Escape steps back a level, controls are held behind shut doors. The join already warmed the previewed
+  part in `hangarStage.ts` (bb1e786c): keep both. A part now stays seated while its slot is chosen. Known limits:
+  behind shut doors the mounts and Fit keys look held but still take a press; labels avoid other parts only as far
+  as they can.
+- **The pilot's own loss (0744d689, one commit on 90c55a2d):** suite 283 of 283. SHIP LOST with the ore that went, then
+  BACK AT TOWN SQUARE. Known limits: the words can stand over Town Square for a moment on desktop; a page frozen for
+  the whole 0.3 s between loss and return misses the call; reduced motion is read only when the page loads.
+- **Sound mix pass (dccaf532, three commits on ed6889f3):** suite 231 of 231. A low line under flight and tow (the tow's
+  25-60 Hz is up about 9 dB), the pilot's own break ducks the rest, the fanfare starts 0.2 s after the swallow instead
+  of 1.1 s, the latch is louder, six ore pickups. The last two tweaks (smash drop, taut line) were measured in the
+  simulator only. Run `npm run assets -- inventory` again after the merge. Known limits: the own break stands 3.5 to
+  4.1 dB over the mix, at the target and not over it; the phone latch is about 3 dB over; cargo-spill and a few small
+  phone cues sit within 6 dB of the great blows. Nobody has heard it.
+- **Title framing pass (e9120916, three commits on 364aa555):** suite 235 of 235. On an upright phone the resting camera
+  sits at most 8% of the width off the pilot's ship; a waiting flight streams on; a sideways phone does not scroll.
+  Not pictured after the change, so look at each in the final preview's play: a Hauler landing, a sideways phone's
+  landing, early entry, reduced motion, the return after a loss.
+- **Ride crew round (4fa4f88c): REJECTED, do not merge it.** A rider can shove a parked partner sideways at up to full
+  speed, into a rock, and cost them hull: 20 of 160 staged scenes at 50 ms, none at 045ef0a2. The nudge adds speed
+  every tick and is only checked for rocks a short way out. The half that was good, a red line that tells the truth
+  under Brake, is split out as be32a140
+  on `gauntlet/aaa-2-5d-rides-redline` (suite 260 of 260) and joins instead. Known limit: any bump with a
+  crewmate ends a ride, as in 045ef0a2.
 - **Title start (4ffaf5e0):** ready for its fresh review. An early launch has a hitch of about 0.6 s, 0.9 s at worst,
   against 0.3 and 0.57 in the round 9 join: spread play's warm-up over several frames if that is small, else a known
   limit. Joining the title was tried on a scratch tree and passed the suite; the steps are in its report. In short:
   keep its `glStageRenderer.ts` constructor, add `u_lens`, `u_wind`, `u_over`, `u_smear` and `u_rock` to the veil
   program in `stagePrograms()`, and take the title's side of `shipBake.ts`.
+  Review 1 said no: a pilot who skips the launch, or has reduced motion on, starts play with an empty shield and no
+  ship for 1.5 to 3 s. Play must wait for the pilot's own hull. Round 2 is the last: if it is turned down, the join
+  ships the title's own start (e9120916) and the faster start goes on the follow-up list.
 - **Round 9's play check (997cd6a3 is live):** on a phone held sideways, Enter makes the Hangar key jump onto the
   hull figures for 200 ms while the panel fades (`StartScreen.svelte`, `.launching .bay`): fix it. Page work a frame
   in Hauler flight is up from 4.2 to 4.75 ms, so look at processor time as well as graphics time. Opening the hangar
@@ -2220,6 +2244,10 @@ sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for 
 | Rocks | 14 | 7 of 12, 1 more tied | 7.5 | 29fedab3 |
 | HUD | 12 | 11 of 12, 1 tied | 8 | eaeee84b |
 | Roly-poly | 2 | reviewed, not blind | approved | bc7a5696 |
+| Sound | 14 | 8 of 11 | 6.5 | ed6889f3 |
+| Floor | 13 | 12 of 12 | 8.8 | 136fb296 |
+| Hangar | 11 | 11 of 12, 1 tied | 8.4 | 131de595 |
+| Title | 12 | 11 of 12 | 8 | 364aa555 |
 
 **Ships: ship as they are, with one tone pass in the final join, no new models.** Every close-up still they lost,
 they lost on lit metal: level or at rest a hull is one even mid tone. In the coherence pass, on material and light
@@ -2245,3 +2273,39 @@ once. No rule and no respawn time changes.
 
 Known limits: up to eight danger signals at once at 1 hull; a forecast loss and a taken loss look nearly alike; solid
 keys and panels hide rocks and partners under them; the radar shows no terrain.
+
+**Sound: ship round 14, with one mix pass in the final join.** It scored under round 13 (7.8), but round 13's biggest
+gap was a cable creak as loud as the smash, and round 14 cured it. Launch, mining, delivery, smash and the hull hit
+won; cruise, tow and turns lost, because the music in flight has almost no low end and the engine covers its beat.
+The pass (levels, timing and notes only) runs on the sound's own branch: body in cruise and haul, the pilot's own
+break heard over a crowd, the fanfare with the number, the low punch on the contact frame, a latch that is heard, and
+pickup variants.
+
+Known limits: no critic or builder can hear, so whether the tune is hummable is for the owner to say.
+
+**Hangar: ship round 11, with one framing pass in the final join.** It lost no set. The gap is that FIT, the main
+action, swaps the part at or past the edge of the picture. The pass (camera, timing and layout only) runs on the
+hangar's own branch: the part and its socket in the middle of the view, the hero shot kept whole, Escape one level at
+a time, and controls held while the doors are shut.
+
+Known limits: a first open can wait 2 to 10 s behind the doors; close-ups of the Cutter Laser and Vane Thrusters show
+large even panels; Equipment, Satellites and Cargo are plainer than Ship; the systems panel gives nine rows the same
+weight; every module is free from the start, so a refit is no reward.
+
+**Title: ship round 12, with one framing pass in the final join.** It lost one set, the cockpit close-up. The gap is
+that on an upright phone the arrival rests on Town Square, not on the pilot's ship. The pass (camera, timing and
+layout only) runs on the title's own branch: the ship in the middle fifth of an upright phone, a waiting flight that
+keeps moving, and no scrolling on a sideways phone.
+
+Known limits: the pilot's suit looks like smooth plastic up close; the plumes are even tubes without shock diamonds;
+the upper half of the title is crowded on a phone; the Hauler has plainer panels than the Scout.
+
+**Floor: ship round 13.** It won every set. The gap is the free ride: six locks in free flight ended within 1.5 s on
+rocks or walls. The build judged did not have the ride wave (045ef0a2), which parts the belt and is in the join. The
+critic blamed a Ricochet Court wall for one of them. That is wrong: ships pass through every panel, and the frames show
+this one doing so at full hull. What ended that ride is not known; a rubble rock and a crewmate were close. In the final
+play, ride a contour across the court and see that the ride runs on.
+
+Known limits: the ride's sound is even and hardly follows speed or bends; a dense belt stacks many bright systems on
+the floor; red and pink mean several things; the terraces are smooth up close and do not shift against each other; on
+a phone the radar and keys cover the lower third, where a downward rail leads; the court's panels look solid to a hull.

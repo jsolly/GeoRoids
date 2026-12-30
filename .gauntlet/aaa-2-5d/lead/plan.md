@@ -2182,6 +2182,10 @@ Kept here as each last round reports, so that the joiner has them in one place.
   limit. Joining the title was tried on a scratch tree and passed the suite; the steps are in its report. In short:
   keep its `glStageRenderer.ts` constructor, add `u_lens`, `u_wind`, `u_over`, `u_smear` and `u_rock` to the veil
   program in `stagePrograms()`, and take the title's side of `shipBake.ts`.
+  **Round 2, ab1cab40, is approved and joins** with two small fixes: a double click on Enter Universe must not skip the
+  launch, and without a graphics card a late pick must redraw the pad. Known limits: an early launch pauses 0.5 to
+  0.75 s; a crowded computer goes straight into play; after a skipped launch a crewmate in the other hull can be missing
+  for up to 1.8 s; ship cards come about a second later on an idle Mac.
   Review 1 said no: a pilot who skips the launch, or has reduced motion on, starts play with an empty shield and no
   ship for 1.5 to 3 s. Play must wait for the pilot's own hull. Round 2 is the last: if it is turned down, the join
   ships the title's own start (e9120916) and the faster start goes on the follow-up list.

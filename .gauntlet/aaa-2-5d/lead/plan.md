@@ -2221,6 +2221,7 @@ sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for 
 | HUD | 12 | 11 of 12, 1 tied | 8 | eaeee84b |
 | Roly-poly | 2 | reviewed, not blind | approved | bc7a5696 |
 | Sound | 14 | 8 of 11 | 6.5 | ed6889f3 |
+| Hangar | 11 | 11 of 12, 1 tied | 8.4 | 131de595 |
 
 **Ships: ship as they are, with one tone pass in the final join, no new models.** Every close-up still they lost,
 they lost on lit metal: level or at rest a hull is one even mid tone. In the coherence pass, on material and light
@@ -2255,3 +2256,12 @@ break heard over a crowd, the fanfare with the number, the low punch on the cont
 pickup variants.
 
 Known limits: no critic or builder can hear, so whether the tune is hummable is for the owner to say.
+
+**Hangar: ship round 11, with one framing pass in the final join.** It lost no set. The gap is that FIT, the main
+action, swaps the part at or past the edge of the picture. The pass (camera, timing and layout only) runs on the
+hangar's own branch: the part and its socket in the middle of the view, the hero shot kept whole, Escape one level at
+a time, and controls held while the doors are shut.
+
+Known limits: a first open can wait 2 to 10 s behind the doors; close-ups of the Cutter Laser and Vane Thrusters show
+large even panels; Equipment, Satellites and Cargo are plainer than Ship; the systems panel gives nine rows the same
+weight; every module is free from the start, so a refit is no reward.

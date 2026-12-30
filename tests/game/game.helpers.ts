@@ -337,7 +337,12 @@ export function inventoryItem(page: Page, item: string): Locator {
 
 /** Closes the refit: the modules fly home and the ship's own systems stand again. */
 export async function seatModules(page: Page, frames: Frames): Promise<void> {
-  await frames.act(() => page.locator('[data-hangar-action="assemble"]').click());
+  await frames.act(() => refitKey(page, 'assemble').click());
+}
+
+/** The hangar's refit key: it opens the ship up, or seats its modules again. */
+export function refitKey(page: Page, does: 'explode' | 'assemble'): Locator {
+  return page.locator(`#hangar-dialog [data-hangar-action="${does}"]`);
 }
 
 /** What the hangar names over its stage: the module in hand, and whether it is fitted. */

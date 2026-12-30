@@ -24,6 +24,7 @@ import {
   openGame,
   openHangar,
   openRefit,
+  refitKey,
   seatModules,
   shipSystem,
   showTab,
@@ -81,6 +82,36 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
     await seen.refresh();
     const ship = seen.poses.get(await seen.pilotId());
     expect(ship?.loadout).toEqual(withModule(STOCK_LOADOUT, 'engine-torch'));
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot steps back out of the hangar with Escape: from an engine to the open ship, to the ship closed up, to the title', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'half-desktop', 64);
+  const frames = new Frames([page], game);
+  const pressEscape = () => frames.act(() => page.keyboard.press('Escape'));
+  try {
+    await openRefit(page, frames, 'engine');
+    const cards = moduleCard(page, 'engine-torch');
+    expect(await cards.isVisible()).toBe(true);
+
+    await pressEscape();
+    expect(await cards.count()).toBe(0);
+    expect(await refitKey(page, 'assemble').isVisible()).toBe(true);
+
+    await pressEscape();
+    expect(await refitKey(page, 'assemble').count()).toBe(0);
+    expect(await refitKey(page, 'explode').isVisible()).toBe(true);
+
+    await pressEscape();
+    const hangar = page.locator('#hangar-dialog');
+    await frames.until(async () => !(await hangar.isVisible()), 'the hangar closes', HANGAR_FRAMES);
+    expect(await startScreen(page).join.isVisible()).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

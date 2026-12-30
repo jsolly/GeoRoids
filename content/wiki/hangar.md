@@ -13,7 +13,7 @@ media: []
 
 ## Open the hangar
 
-Choose **Hangar** on the title screen, press H or the **Hangar** button in flight, or choose Hangar inside Town Square. Drag the ship to turn it and tilt the view; roll the mouse wheel, press + or −, or pinch to move closer. It slowly turns on its own when you let go. Press Esc or **Close** to leave.
+Choose **Hangar** on the title screen, press H or the **Hangar** button in flight, or choose Hangar inside Town Square. Drag the ship to turn it and tilt the view; roll the mouse wheel, press + or −, or pinch to move closer. It slowly turns on its own when you let go. **Close** leaves; Esc steps back from a part to the open ship, to the closed ship, and then out.
 
 ## Refit a module
 

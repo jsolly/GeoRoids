@@ -144,7 +144,7 @@ test('A pilot can fire on the same frame as a crewmate, and the world plays that
   expect(again.before).toEqual([]);
   expect(again.shots).toEqual(first.shots);
   const differs = first.hashes.findIndex((hash, frame) => again.hashes[frame] !== hash);
-  expect(differs, `the runs first differ ${differs + 1} frame(s) after the volley`).toBe(-1);
+  expect(differs, `the runs first differ in picture ${differs + 1} after the volley`).toBe(-1);
   expect(again.hashes).toHaveLength(first.hashes.length);
   expect([...first.errors, ...again.errors]).toEqual([]);
 });

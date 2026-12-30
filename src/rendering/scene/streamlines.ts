@@ -317,8 +317,8 @@ class Trail {
   }
 }
 
-const knotA = ribbonKnot();
-const knotB = ribbonKnot();
+const knotA = ribbonKnot(1);
+const knotB = ribbonKnot(1);
 
 const wakePoint: WakePoint = {
   x: 0,

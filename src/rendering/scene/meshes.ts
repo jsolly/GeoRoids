@@ -10,6 +10,7 @@ import {
   addDome,
   addPillow,
   addPlate,
+  addRingPlate,
   addSheet,
   addSkirt,
   createMeshBuilder,
@@ -42,6 +43,8 @@ const MESH_IDS = [
   'dock-sleeve',
   'dock-pod',
   'hearth-kerb',
+  'conduit-run',
+  'conduit-step',
   'court-panel',
   'spider-plain',
   'spider-stripe',
@@ -205,28 +208,36 @@ function crateMesh(builder: MeshBuilder): Point2[] {
   return body;
 }
 
-/** Twelve lit stone blocks round a bed of black ash, so the flames over it keep their shape. */
+/** The hearth's stones: how many, where their ring lies, the joint after each, and its inner lip. */
+const HEARTH_STONES = { count: 12, near: 0.8, far: 1, gap: 0.03, lip: 0.77 } as const;
+
+/** Twelve worn stones round a bed of black ash, so the flames over it keep their shape. */
 function hearthMesh(builder: MeshBuilder): Point2[] {
-  const blocks = 12;
-  const gap = 0.035;
-  for (let i = 0; i < blocks; i++) {
-    const a0 = (i / blocks) * Math.PI * 2 + gap;
-    const a1 = ((i + 1) / blocks) * Math.PI * 2 - gap;
-    const block: Point2[] = [
-      [Math.cos(a0) * 0.8, Math.sin(a0) * 0.8],
-      [Math.cos(a0), Math.sin(a0)],
-      [Math.cos(a1), Math.sin(a1)],
-      [Math.cos(a1) * 0.8, Math.sin(a1) * 0.8],
-    ];
-    addPillow(builder, block, { relief: 0.09, rise: 0.08, material: MESH_MATERIAL.body });
+  const { count, near, far, gap, lip } = HEARTH_STONES;
+  const turn = (Math.PI * 2) / count;
+  // The body under them casts the shadow, and fire shows in the joints.
+  addSheet(builder, regular(48, far * 0.985), () => 0.01, MESH_MATERIAL.body);
+  addSheet(builder, regular(48, far * 0.98), () => 0.02, MESH_MATERIAL.ember, 0.2);
+  for (let k = 0; k < count; k++) {
+    const stone = { near, far, from: k * turn + gap, to: (k + 1) * turn - gap };
+    // Each has settled a little: none lies quite as the next.
+    const lean = (wearOf(310 + k) - 0.5) * 0.16;
+    const crown = ([x, y]: Point2) => 0.12 + (Math.hypot(x, y) - near) * (0.06 + lean);
+    const { stone: cut } = MESH_MATERIAL;
+    addRingPlate(builder, stone, 0.022, crown, wearOf(330 + k), cut, cut);
   }
-  addPillow(builder, regular(12, 0.76), {
-    relief: 0.02,
-    rise: 0.4,
-    material: MESH_MATERIAL.seam,
-    outlineEdge: 0.2,
-  });
-  return regular(24, 1);
+  const { iron, steel, seam } = MESH_MATERIAL;
+  addSheet(builder, regular(48, lip), () => 0.03, seam);
+  for (let k = 0; k < 4; k++) {
+    const band = {
+      near: 0.71,
+      far: lip,
+      from: (k * Math.PI) / 2 + 0.05,
+      to: ((k + 1) * Math.PI) / 2 - 0.05,
+    };
+    addRingPlate(builder, band, 0.01, () => 0.06, 0.4, steel, iron);
+  }
+  return regular(48, 1);
 }
 
 /** One side of Town Square's octagon, as a turn. */
@@ -237,12 +248,12 @@ const DECK_TURN = Math.PI / 4;
  * each course is a step down.
  */
 const DECK_COURSES = [
-  { plates: 1, near: 0.885, far: 0.985, step: 0.16, wear: 0.01, edge: MESH_MATERIAL.metal },
-  { plates: 2, near: 0.675, far: 0.875, step: 0.11, wear: 0.014, edge: MESH_MATERIAL.panel },
-  { plates: 1, near: 0.565, far: 0.665, step: 0.08, wear: 0.01, edge: MESH_MATERIAL.metal },
+  { plates: 1, near: 0.885, far: 0.985, step: 0.16, wear: 0.0045, edge: MESH_MATERIAL.steel },
+  { plates: 2, near: 0.675, far: 0.875, step: 0.11, wear: 0.0055, edge: MESH_MATERIAL.steel },
+  { plates: 1, near: 0.565, far: 0.665, step: 0.08, wear: 0.0045, edge: MESH_MATERIAL.steel },
 ] as const;
 /** The dark gap round every plate. */
-const DECK_JOINT = 0.007;
+const DECK_JOINT = 0.005;
 /** How steeply every plate faces the fire: enough to catch its light, and the key light, by side. */
 const DECK_PITCH = 0.17;
 /** Half the width of a molten channel at the well and at the rim, and how far the plates stand off. */
@@ -251,11 +262,13 @@ const DECK_CHANNEL = { mouth: 0.022, tail: 0.0098, bank: 0.034 } as const;
 const WELL = 0.452;
 /** The well's walls, from its mouth down: steep round collars, each lower and darker than the last. */
 const WELL_COLLARS = [
-  { near: 0.412, far: WELL, top: 0.1, pitch: 0.2, material: MESH_MATERIAL.panel },
-  { near: 0.372, far: 0.404, top: 0.045, pitch: 0.5, material: MESH_MATERIAL.slate },
+  { near: 0.412, far: WELL, top: 0.1, pitch: 0.2, material: MESH_MATERIAL.stone },
+  { near: 0.372, far: 0.404, top: 0.045, pitch: 0.5, material: MESH_MATERIAL.stone },
   { near: 0.336, far: 0.364, top: 0.01, pitch: 0.6, material: MESH_MATERIAL.seam },
 ] as const;
-const WELL_SIDES = 24;
+const WELL_SIDES = 72;
+/** And its mouth is a ring of this many staves. */
+const WELL_STAVES = 24;
 /** The coals at the bottom, under the hearth: slabs, where they lie, and half the gap between. */
 const DECK_COALS = { slabs: 15, near: 0.27, far: 0.326, gap: 0.007 } as const;
 
@@ -304,7 +317,7 @@ function addDeckPlates(builder: MeshBuilder, side: number, half: number): void {
         step + (x * outX + y * outY - near) * DECK_PITCH + askew * (x * outY - y * outX);
       // Relaid over the years: every third plate or so was cut from another, bluer sheet.
       const relaid = wearOf(home + k * 11 + 4) > 0.64;
-      const face = relaid ? MESH_MATERIAL.slate : MESH_MATERIAL.panel;
+      const face = relaid ? MESH_MATERIAL.slate : MESH_MATERIAL.iron;
       addPlate(builder, outline, wear, top, wearOf(home + k * 5 + 2), edge, face);
     }
   }
@@ -321,26 +334,24 @@ function ringPatch(near: number, far: number, a0: number, a1: number): Point2[] 
 
 /** The round well in the deck: a steel mouth, its stepping walls, and black coals over fire at the bottom. */
 function addWell(builder: MeshBuilder): void {
+  const { steel, iron, seam, ember } = MESH_MATERIAL;
+  const stave = (Math.PI * 2) / WELL_STAVES;
+  for (let k = 0; k < WELL_STAVES; k++) {
+    // The mouth: a steel band out to the straight sides of the deck, notched every third stave.
+    const far = k % 3 === 0 ? 0.474 : 0.488;
+    const band = { near: WELL + 0.002, far, from: k * stave + 0.012, to: (k + 1) * stave - 0.012 };
+    addRingPlate(builder, band, 0.004, () => 0.13, wearOf(610 + k), steel, iron);
+  }
   const turn = (Math.PI * 2) / WELL_SIDES;
   for (let k = 0; k < WELL_SIDES; k++) {
-    const patch = (near: number, far: number, gap = 0) =>
-      ringPatch(near, far, k * turn + gap, (k + 1) * turn - gap);
-    // The mouth: a steel band out to the straight sides of the deck, notched every third stave.
-    const notched = k % 3 === 0;
-    addSheet(builder, patch(WELL - 0.004, 0.492), () => 0.06, MESH_MATERIAL.seam);
-    addPlate(
-      builder,
-      patch(WELL + 0.002, notched ? 0.474 : 0.488, 0.006),
-      0.008,
-      () => 0.13,
-      wearOf(610 + k),
-      MESH_MATERIAL.metal
-    );
+    const patch = (near: number, far: number) => ringPatch(near, far, k * turn, (k + 1) * turn);
+    addSheet(builder, patch(WELL - 0.004, 0.492), () => 0.06, seam);
     for (const [c, { near, far, top, pitch, material }] of WELL_COLLARS.entries()) {
       const fall = ([x, y]: Point2) => top + (Math.hypot(x, y) - far) * pitch;
-      addSheet(builder, patch(near, far), fall, material, wearOf(500 + c * 40 + k) * 0.7);
+      const block = Math.floor((k * 4) / WELL_SIDES + c * 0.5);
+      addSheet(builder, patch(near, far), fall, material, wearOf(500 + c * 40 + block) * 0.7);
       // Fire shows in the joint under every collar.
-      addSheet(builder, patch(near - 0.009, near), () => top - 0.05, MESH_MATERIAL.ember);
+      addSheet(builder, patch(near - 0.009, near), () => top - 0.05, ember);
     }
   }
   addCoals(builder);
@@ -398,7 +409,7 @@ const box = (x0: number, x1: number, y0: number, y1: number): Point2[] => [
  * in two leaning rows round a molten channel that carries the conduits' fire in, with clamps over it.
  */
 function addSleeve(builder: MeshBuilder, to: number, ribs: number, seed: number): void {
-  const { metal, panel, body, slate, ember, seam } = MESH_MATERIAL;
+  const { steel, iron, body, slate, ember, seam } = MESH_MATERIAL;
   const { root, neck, from } = SLEEVE;
   const half = (x: number) => root + ((neck - root) * (x - from)) / (to - from);
   const across = (x0: number, x1: number, inner: number, outer: number, side: number): Point2[] => [
@@ -423,11 +434,11 @@ function addSleeve(builder: MeshBuilder, to: number, ribs: number, seed: number)
     const fall = ([, y]: Point2) => 0.36 - Math.abs(y) * 0.34;
     for (let k = 0; k < ribs; k++) {
       const x = from + step * k;
-      const face = wearOf(seed + k * 3 + side) > 0.5 ? slate : panel;
+      const face = wearOf(seed + k * 3 + side) > 0.5 ? slate : iron;
       const plate = across(x + 0.02, x + step - 0.02, 0.2, 0.74, side);
-      addPlate(builder, plate, 0.035, fall, wearOf(seed + k * 7 + side), metal, face);
+      addPlate(builder, plate, 0.016, fall, wearOf(seed + k * 7 + side), steel, face);
       const skirt = across(x + 0.05, x + step - 0.05, 0.79, 0.99, side);
-      addPlate(builder, skirt, 0.02, () => 0.08, wearOf(seed + k * 5 + side), panel, seam);
+      addPlate(builder, skirt, 0.011, () => 0.08, wearOf(seed + k * 5 + side), iron, seam);
     }
   }
   for (let k = 0; k < ribs; k += 2) {
@@ -435,10 +446,10 @@ function addSleeve(builder: MeshBuilder, to: number, ribs: number, seed: number)
     const reach = half(x) + 0.05;
     if (x < to - 0.1) {
       // A clamp: a steel yoke over the sleeve, its two jaws gripping the skirts.
-      addPlate(builder, box(x - 0.055, x + 0.055, -reach, reach), 0.03, () => 0.38, 0.7, metal);
+      addPlate(builder, box(x - 0.055, x + 0.055, -reach, reach), 0.016, () => 0.38, 0.7, steel);
       for (const side of [-1, 1]) {
         const [y0, y1] = side < 0 ? [-reach - 0.03, -reach + 0.13] : [reach - 0.13, reach + 0.03];
-        addPlate(builder, box(x - 0.1, x + 0.1, y0, y1), 0.03, () => 0.42, 0.35, metal);
+        addPlate(builder, box(x - 0.1, x + 0.1, y0, y1), 0.016, () => 0.42, 0.35, steel);
       }
     }
   }
@@ -461,7 +472,7 @@ function dockSleeveMesh(builder: MeshBuilder): Point2[] {
  * head with teal lamps set in its shoulders and two jaws that hold a berth open at its tip.
  */
 function dockArmMesh(builder: MeshBuilder): Point2[] {
-  const { metal, panel, body, slate, ember, seam, lamp } = MESH_MATERIAL;
+  const { steel, iron, body, slate, ember, seam, lamp } = MESH_MATERIAL;
   const { root, neck, from, dock } = SLEEVE;
   addSleeve(builder, dock, 3, 700);
   const mirrored = (points: readonly Point2[], side: number): Point2[] =>
@@ -477,7 +488,7 @@ function dockArmMesh(builder: MeshBuilder): Point2[] {
     [dock - 0.06, 0.7],
   ];
   addSheet(builder, head, () => 0.02, body);
-  addPlate(builder, head, 0.06, () => 0.3, 0.2, panel, seam);
+  addPlate(builder, head, 0.026, () => 0.3, 0.2, iron, seam);
   addSheet(builder, box(dock - 0.06, 1.08, -0.08, 0.08), () => 0.33, ember);
   for (const side of [-1, 1]) {
     const shoulder: Point2[] = [
@@ -488,12 +499,12 @@ function dockArmMesh(builder: MeshBuilder): Point2[] {
       [dock, 0.5],
     ];
     const lean = ([, y]: Point2) => 0.52 - Math.abs(y) * 0.22;
-    addPlate(builder, mirrored(shoulder, side), 0.05, lean, wearOf(720 + side), metal, slate);
+    addPlate(builder, mirrored(shoulder, side), 0.022, lean, wearOf(720 + side), steel, slate);
     // The outer cheek, a plate standing off the shoulder.
     const cheek = mirrored(box(dock + 0.2, 0.9, 0.71, 0.93), side);
-    addPlate(builder, cheek, 0.035, () => 0.36, 0.55, metal);
+    addPlate(builder, cheek, 0.016, () => 0.36, 0.55, steel);
     // The lamp in its steel bezel, and a slit of the same light along the cheek.
-    addPlate(builder, mirrored(box(0.38, 0.8, 0.25, 0.57), side), 0.045, () => 0.56, 0.8, metal);
+    addPlate(builder, mirrored(box(0.38, 0.8, 0.25, 0.57), side), 0.02, () => 0.56, 0.8, steel);
     addSheet(builder, mirrored(box(0.44, 0.74, 0.31, 0.51), side), () => 0.57, lamp);
     addSheet(builder, mirrored(box(0.5, 0.84, 0.8, 0.85), side), () => 0.38, lamp);
     // The jaw, and the guide lamp at its tip.
@@ -505,7 +516,7 @@ function dockArmMesh(builder: MeshBuilder): Point2[] {
       [1.1, 0.78],
       [0.98, 0.78],
     ];
-    addPlate(builder, mirrored(jaw, side), 0.045, () => 0.44, 0.65, metal, slate);
+    addPlate(builder, mirrored(jaw, side), 0.02, () => 0.44, 0.65, steel, slate);
     addSheet(builder, mirrored(box(1.13, 1.2, 0.42, 0.55), side), () => 0.45, lamp);
   }
   return [
@@ -524,42 +535,104 @@ function dockArmMesh(builder: MeshBuilder): Point2[] {
 
 /** A tender moored between two arms: a dark frame round one teal cell. */
 function dockPodMesh(builder: MeshBuilder): Point2[] {
-  const { metal, panel, body, seam, lamp } = MESH_MATERIAL;
+  const { steel, iron, body, seam, lamp } = MESH_MATERIAL;
   const frame = box(-0.62, 0.7, -0.62, 0.62);
   addSheet(builder, frame, () => 0.02, body);
-  addPlate(builder, frame, 0.1, () => 0.22, 0.3, metal, seam);
+  addPlate(builder, frame, 0.05, () => 0.22, 0.3, steel, seam);
   for (const side of [-1, 1]) {
     const [y0, y1] = side < 0 ? [-0.5, -0.22] : [0.22, 0.5];
-    addPlate(builder, box(-0.5, 0.58, y0, y1), 0.05, () => 0.3, wearOf(790 + side), panel);
+    addPlate(builder, box(-0.5, 0.58, y0, y1), 0.025, () => 0.3, wearOf(790 + side), iron);
   }
   addSheet(builder, box(-0.42, 0.5, -0.13, 0.13), () => 0.26, lamp);
   return frame;
 }
 
 /** The stones of a hearth's kerb, and how much of its ring each leaves to the gap after it. */
-const KERB = { stones: 20, gap: 0.018, near: 0.88 } as const;
+const KERB = { stones: 20, gap: 0.016, near: 0.885 } as const;
 
 /**
  * The low kerb round a hearth's intake: worn stones set in a ring, every fifth a steel post with a
  * teal lamp in it. A lot nobody has built on yet is the kerb alone.
  */
 function hearthKerbMesh(builder: MeshBuilder): Point2[] {
+  const { steel, iron, stone, lamp } = MESH_MATERIAL;
   const turn = (Math.PI * 2) / KERB.stones;
   for (let k = 0; k < KERB.stones; k++) {
     const post = k % 5 === 0;
     const near = post ? KERB.near - 0.03 : KERB.near;
-    const from = k * turn + KERB.gap;
-    const stone = ringPatch(near, 1, from, (k + 1) * turn - KERB.gap);
-    const material = post ? MESH_MATERIAL.metal : MESH_MATERIAL.panel;
-    const face = post ? MESH_MATERIAL.panel : MESH_MATERIAL.body;
-    addPlate(builder, stone, 0.02, () => 0.05, wearOf(840 + k), material, face);
+    const part = { near, far: 1, from: k * turn + KERB.gap, to: (k + 1) * turn - KERB.gap };
+    const lean = (wearOf(860 + k) - 0.5) * 0.3;
+    const top = ([x, y]: Point2) => 0.05 + (Math.hypot(x, y) - 0.95) * (post ? 0 : 0.25 + lean);
+    addRingPlate(
+      builder,
+      part,
+      0.009,
+      top,
+      wearOf(840 + k),
+      post ? steel : stone,
+      post ? iron : stone
+    );
     if (post) {
       const middle = (k + 0.5) * turn;
       const cell = ringPatch(0.9, 0.955, middle - 0.06, middle + 0.06);
-      addSheet(builder, cell, () => 0.055, MESH_MATERIAL.lamp);
+      addSheet(builder, cell, () => 0.055, lamp);
     }
   }
-  return regular(KERB.stones * 2, 1);
+  return regular(KERB.stones * 4, 1);
+}
+
+/**
+ * A length of conduit, in world units: how long a piece is and half its breadth, then the step one
+ * takes: how far the ground drops, over how long, and how far the pipe stands off the ground it left.
+ */
+export const CONDUIT = { length: 30, half: 3.1, drop: 7, bend: 9, stand: 1.6 } as const;
+/** Its skin, from the slit its fire shows through out: how far each strip reaches, and its height. */
+const CONDUIT_SKIN = [
+  { from: 0.75, to: 1.25, high: 2.9, low: 2.9 },
+  { from: 1.25, to: 2.2, high: 2.9, low: 2.2 },
+  { from: 2.2, to: CONDUIT.half, high: 2.2, low: 0.6 },
+] as const;
+
+/**
+ * One length of a conduit along x: a worn steel pipe whose fire shows through the slit along its top.
+ * The `step` one has a ledge of the ground at its middle, with the high ground on the -x side: a
+ * clamp holds it at the lip, it bends over, and its shadow falls off the lip and comes back to it.
+ */
+function conduitMesh(builder: MeshBuilder, step: boolean): Point2[] {
+  const { length, half, drop, bend, stand } = CONDUIT;
+  const { steel, iron, ember } = MESH_MATERIAL;
+  const end = length / 2;
+  const cuts = step ? [-end, 0, bend * 0.33, bend * 0.72, bend, end] : [-end, end];
+  // The way down is an S, so its middle leans furthest and takes the light most differently.
+  const fallen = (x: number) => {
+    const t = Math.min(1, Math.max(0, x / bend));
+    return step ? drop * t * t * (3 - 2 * t) : 0;
+  };
+  for (let n = 0; n + 1 < cuts.length; n++) {
+    const [x0, x1] = [cuts[n] as number, cuts[n + 1] as number];
+    // Over the lip the ground is `drop` below the pipe at once; the pipe is down again at `bend`.
+    const above = (x: number) => stand + (step && n > 0 ? drop - fallen(x) : 0);
+    const lies = ([x]: Point2) => -fallen(x);
+    for (const side of [-1, 1]) {
+      const strip = (from: number, to: number): Point2[] => [
+        [x0, side * to],
+        [x1, side * to],
+        [x1, side * from],
+        [x0, side * from],
+      ];
+      addSkirt(builder, strip(0, half + 0.8), ([x]) => above(x));
+      for (const [k, { from, to, high, low }] of CONDUIT_SKIN.entries()) {
+        const skin = (p: Point2) =>
+          lies(p) + high + ((low - high) * (Math.abs(p[1]) - from)) / (to - from);
+        addSheet(builder, strip(from, to), skin, k === 0 ? steel : iron, 0.5);
+      }
+    }
+    addSheet(builder, box(x0, x1, -0.75, 0.75), (p) => lies(p) + 2.7, ember, 0.5);
+  }
+  if (step) {
+    addPlate(builder, box(-3.4, -0.4, -half - 1.3, half + 1.3), 0.5, () => 3.6, 0.7, steel);
+  }
+  return box(-end, end, -half, half);
 }
 
 /** Half the thickness of a Ricochet Court panel, in half lengths of it. */
@@ -692,6 +765,8 @@ function buildMesh(
     body = dockPodMesh(builder);
   } else if (id === 'hearth-kerb') {
     body = hearthKerbMesh(builder);
+  } else if (id === 'conduit-run' || id === 'conduit-step') {
+    body = conduitMesh(builder, id === 'conduit-step');
   } else if (id === 'court-panel') {
     body = courtPanelMesh(builder);
   } else if (id.startsWith('roly-')) {

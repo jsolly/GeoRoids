@@ -1,32 +1,40 @@
 /**
  * The floor's heave: how far the ground is pushed sideways by the force on it. A short list of
  * pulses, each a stretch of ground with the way and the distance it is shoved, is added up into
- * one low-resolution field; the contour ink moves by it and the ground is shaded from where it
- * came, so lines and terraces bend together and no patch of terrain is ever rebuilt.
+ * one low-resolution field, which `movedGround.ts` turns into the one motion of the ground and of all
+ * that lies on it, so no patch of terrain is ever rebuilt.
  *
  * - `emitPluck`: a hull that catches a rail strikes it like a string. The rail and the lines
  *   beside it bow the way the hull flew, swing back past straight and settle in a quarter of a
  *   second, while a dent runs off along the rail both ways.
  * - `emitPress`: a ride presses the lines on either side of its rail apart, in a bow wave that
  *   moves with the hull. The rail itself stays under it.
- * - `emitWhip`: a rail let go swings back and forth like a plucked string, and a wave cracks off
- *   along it, ahead.
+ * - `emitWhip`: a rail let go is drawn aside once after the hull and lies down again, and one wave
+ *   runs off along it, ahead.
  * - `emitHeaveRing`: a blow's ring shoves the ground outward as it passes.
  *
- * Reduced motion pushes nothing. Neither does the Canvas 2D twin, which bends no line, nor a GL
- * context with only eight-bit targets, which could not hold the pushes.
+ * Reduced motion pushes nothing.
  */
 
 import { whipReach } from './floorLook';
 import type { LockedRail, RailPoint } from './lockedRail';
 import { pushHeave, type SceneFrame } from './sceneFrame';
 
+/**
+ * How many times smaller than the canvas the field of pushes is, and the farthest one of them
+ * shoves the ground (world units).
+ */
+export const FLOOR_HEAVE = { divisor: 8, most: 24 } as const;
+
 /** A rail as a struck string; lengths are world units. */
 interface StringLook {
-  /** Seconds until it is still, how fast the swing dies, and the time of one swing there and back. */
+  /**
+   * Seconds until it is still, how fast the swing dies, and the time of one swing there and back
+   * (null: it bows once, and comes to rest without passing straight).
+   */
   seconds: number;
   settle: number;
-  swing: number;
+  swing: number | null;
   /** The bow takes this long to be driven in. */
   drive: number;
   /** How far the rail bows at the hull, over how much of it, and how far out the lines beside it follow. */
@@ -57,14 +65,14 @@ const CAUGHT: StringLook = {
   step: 26,
 };
 
-/** The rail a hull lets go: as far, and swinging to and fro for longer. */
+/** The rail a hull lets go: drawn aside once, wider, and laid back down. */
 const LET_GO: StringLook = {
   ...CAUGHT,
-  seconds: 0.54,
-  settle: 0.19,
-  swing: 0.21,
-  bow: 19,
-  reach: 280,
+  seconds: 0.56,
+  swing: null,
+  drive: 0.035,
+  bow: 24,
+  reach: 300,
   dent: 11,
 };
 
@@ -85,13 +93,11 @@ const PRESS = {
   push: 11,
 } as const;
 
-/** The wave that cracks off along a rail let go. */
+/** The one wave that runs off along a rail let go, just behind its light. */
 const WHIP = {
-  wave: 15,
-  length: 200,
-  tail: 230,
-  head: 40,
-  across: 46,
+  wave: 17,
+  length: 130,
+  across: 52,
   step: 26,
 } as const;
 
@@ -133,6 +139,10 @@ function swingAt({ seconds, settle, swing, drive }: StringLook, since: number): 
     return 0;
   }
   const driven = 1 - Math.exp(-since / drive);
+  if (swing === null) {
+    const left = 1 - since / seconds;
+    return driven * left * left * (3 - 2 * left);
+  }
   return driven * Math.exp(-since / settle) * Math.cos((since / swing) * Math.PI * 2);
 }
 
@@ -213,8 +223,8 @@ export function emitPress(
 }
 
 /**
- * A rail let go `since` seconds ago, `age` (0..1) of its release gone: it springs back toward
- * `side` at the hull, and its wave has run as far as the light that goes with it.
+ * A rail let go `since` seconds ago, `age` (0..1) of its release gone: it bows once toward `side` at
+ * the hull, and its wave has run as far as the light that goes with it.
  */
 export function emitWhip(
   frame: SceneFrame,
@@ -229,17 +239,12 @@ export function emitWhip(
   const reach = whipReach(age);
   const left = WHIP.wave * (1 - age) ** 1.3 * strength * side;
   run.lift();
-  for (let s = Math.max(0, reach - WHIP.tail * 2); s <= reach; s += WHIP.step) {
+  for (let s = Math.max(0, reach - WHIP.length * 4); s <= reach; s += WHIP.step) {
     if (!rail.pointAt(s * way, point)) {
       run.lift();
       continue;
     }
-    const back = reach - s;
-    const push =
-      left *
-      Math.min(1, back / WHIP.head) *
-      Math.exp(-back / WHIP.tail) *
-      Math.cos(((back - WHIP.head) / WHIP.length) * Math.PI * 2);
+    const push = left * Math.exp(-(((reach - s) / WHIP.length - 2) ** 2));
     run.to(frame, point.x, point.y, WHIP.across, -point.ty * push, point.tx * push);
   }
 }

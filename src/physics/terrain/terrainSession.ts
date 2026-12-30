@@ -69,8 +69,11 @@ let pendingPatch: { key: string; steps: PatchSteps } | null = null;
 // keeps the camera from seeing a gap when it crosses a patch boundary.
 const CONTOUR_REGION_STEP = 1024;
 const CONTOUR_REGION_RADIUS = 1536;
-/** Cells per side of a 4096-unit patch: three to each cell of the terrain surface. */
-const CONTOUR_REGION_GRID_SIZE = 192;
+/**
+ * Cells per side of a 4096-unit patch: four to each cell of the terrain surface, so an islet of a
+ * terrace wide enough to see is found. The tracer follows a narrow tongue by itself (`contours.ts`).
+ */
+const CONTOUR_REGION_GRID_SIZE = 256;
 const EAGER_CONTOUR_RADIUS = 8000;
 const MAX_CONTOUR_PATCHES = 9;
 /** A prefetch builds a patch in slices this long, one a frame, so no frame waits for all of it. */

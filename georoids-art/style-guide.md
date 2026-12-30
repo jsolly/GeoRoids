@@ -359,8 +359,9 @@ rings, rubble scatters.
   settles to a leaner line that comets race along both ways, white needles faster than the ship, and
   on a tight bend its core burns white and the outside of the corner throws sparks and dust.
   **Letting go is the payoff.** The stored light snaps off as a slingshot: a crack of white runs out
-  along the rail, a wave as strong as the lock's crosses the terraces, needles of light fan toward
-  the exit, and the line swings back like a plucked string. All of it grows with how long the ride
+  along the rail, a wave as strong as the lock's crosses the terraces, and the rail is the whip: it bows once, its light runs
+  off along it and jumps to the next two or three contours, which carry it on along their own curves. A ring
+  opens at the nose. It is over in 0.7 seconds, and nothing straight ever lies on the ground. All of it grows with how long the ride
   lasted, full from three and a half seconds; a ride under half a second lets go quietly.
   A rock in the way shows before it is met: the rail, or the line a press would catch, turns danger red toward it,
   the ground there pulses red and the line breaks, while light runs off the hull and
@@ -397,7 +398,8 @@ rings, rubble scatters.
   to five lines beside it. The ride then charges for almost two seconds: the
   glow round the rail widens and runs further ahead in pulses that flow away
   from the ship, a white-hot comet at the head of each. The ridden ground glows
-  bluer than the hull, which stands off it in a dark pocket. Contours bow away from a swell and spring back as it passes. Every
+  bluer than the hull, which stands off it in a dark pocket. Contours bow away from a swell and spring back as it passes, and
+  a line and its ledge are one thing: whatever moves the ground moves both, and nothing bends a line by itself. Every
   blow rings the ground: a chip a small ripple in the rock's mineral
   color, a break a broad one with a second behind it, wider and higher the bigger the
   rock, a lost hull the widest. Colored light obeys the relief, whoever throws it: it comes
@@ -421,7 +423,7 @@ rings, rubble scatters.
   **The ground takes force.** A lock plucks the ridden line: it and the lines beside it bow the way the
   hull flew and spring back within a quarter of a second while a bright ripple crosses the
   terraces and sparks burst at the hull. A ride presses the lines beside it aside in a moving bow
-  wave of ice-blue crests that grows, wider and higher, over its first four seconds, a release swings the line to and fro, and a big break shoves the same ripple out through the
+  wave of ice-blue crests that grows, wider and higher, over its first four seconds, a release bows the line once, and a big break shoves the same ripple out through the
   relief. Reduced motion keeps the light and moves nothing.
   **The ground is dark.** Level tops stay a deep, saturated blue well below the hulls and rocks
   over them; brows, lips and step shadows carry the form, so every view keeps one clear lit form and
@@ -436,12 +438,15 @@ rings, rubble scatters.
   a refused press burns it once in red.
   While a rail is ridden or a rock threatens, every other line steps back. At
   rest a slow light travels along every fourth line.
+  **Light goes both ways.** Glowing rubble, a crystal, a break and a hearth's fire throw a pool of their
+  color on the ground, brightest on the steps that face them. Warm light lives on the lit lips; the ground
+  below them stays blue or violet, never olive or brown. In a crowd the lines away from every ship fall by about half.
 - **Town Square.** A solid, lit forge: an octagon of dark plates stepping down like a shallow bowl
-  to an open well, low over the ground on a cast shadow. Every plate is slate with a hair of worn
-  edge, a tone and a tilt of its own and a dark joint to its neighbours, and leans toward the fire,
+  to an open well, low over the ground on a cast shadow. Every plate is worn iron with a hair of steel at its
+  edge, rubbed and stained by use, a tone and a tilt of its own and a dark joint to its neighbours, and leans toward the fire,
   so it wears amber on that side; some were relaid in darker, bluer slate. Molten channels run in
   through the docking arms and the middle of each side to the well, whose round steel mouth steps
-  down in collars, fire in their joints, to black coals. The arms are armoured sleeves
+  down in stone collars, every ring of it smooth, fire in their joints, to black coals. The arms are armoured sleeves
   that taper off the deck under steel clamps to a wide dock with two teal lamps and a pair of jaws,
   and a tender with a teal cell lies moored between each two. The deck's soft shadow breaks at every
   terrace it falls down. All of it burns lower than the flame: orange-edged
@@ -451,7 +456,10 @@ rings, rubble scatters.
 - **Hearths and the court.** A furnace's intake is ringed by a low kerb of worn stones, every
   fifth a steel post with a teal lamp; an unbuilt lot is the kerb alone, its lamps low. Ricochet
   Court's panels are mirror walls: a cyan blade of light between steel rails, a pylon at each end.
-- **Vector structures.** Orange conduits, tow cables, scan rings, surge rings and the fiery
+- **Conduits.** Worn pipes lying on the land, their orange fire showing through a slit along the top. A
+  steel clamp holds a pipe at the lip of every ledge it crosses; it bends down there, and its small shadow
+  falls away from it and comes back. Its fire lights the ledges beside it, and embers and deliveries run along it.
+- **Vector structures.** Tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and
   bloom.
 - **Remains.** Wrecks and nest ruins stay unfilled broken ribs: a ghost of what
@@ -1102,7 +1110,7 @@ and phone widths, on the WebGL2 renderer and on the Canvas 2D twin.
 | Weapons | Lit core, glow |
 | Ship death | Lit debris |
 | Tow cable | Line |
-| Furnace and Town Square | Lit hearth, deck, docking arms and kerbs; line conduits |
+| Furnace and Town Square | Lit hearth, deck, docking arms, kerbs and conduits |
 | Pickups and EO satellites | Lit |
 | Tools, scan and surge rings | Line, emissive |
 | Creatures | Lit bodies, line legs |

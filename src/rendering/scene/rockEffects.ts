@@ -29,7 +29,7 @@ import { cameraMotionAllowed } from '../../constants/user-preferences';
 import type { BoltLanding, Laser } from '../../entities/laser/Laser';
 import type { Roid } from '../../entities/roid/Roid';
 import { asteroidLatchKick, canDrawAsteroid } from '../../entities/roid/roidRenderer';
-import { bodyShade, FLOOR_LIGHT, mineralFloorColor } from './floorLook';
+import { bodyShade, FAR_CALM, FLOOR_LIGHT, mineralFloorColor } from './floorLook';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { hashId, rockBite, rockTurn, turned, type Vec3 } from './rockBodies';
 import { rockForms, rockWearStage } from './rockForms';
@@ -752,7 +752,7 @@ export class RockEffects {
       pushBurstLight(frame, x, y, light.reach, intensity, color);
       const reach = light.reach * 1.25;
       // Only the bodies take the white of the flash; the floor stays dark enough to read the shards on.
-      const floor = { color: light.color, reach, intensity: intensity * light.floor };
+      const floor = { color: light.color, reach, intensity: intensity * light.floor, pool: 1.7 };
       pushFloorLight(frame, x, y, floor, true);
     }
     this.lights.length = kept;
@@ -834,9 +834,14 @@ export class RockEffects {
       const damage = piece ? ROCK_BREAK.pieceDamage : damageOf(roid);
       this.pulses.pose(roid, nowMs, still, pose);
       const kick = asteroidLatchKick(roid.id, latchNow);
-      const { reach, reachPerRadius, intensity, shade, iceDepth } = FLOOR_LIGHT.rock;
+      const { reach, reachPerRadius, intensity, shade, iceDepth, poolPerHalo, poolPerCore } =
+        FLOOR_LIGHT.rock;
+      const look = mineralLook(roid.material);
       pushFloorLight(frame, roid.position.x, roid.position.y, {
-        color: mineralFloorColor(mineralLook(roid.material).identity),
+        color: mineralFloorColor(look.identity),
+        pool:
+          (1 + poolPerHalo * look.halo + poolPerCore * look.core) *
+          (1 - FAR_CALM.pools * frame.calm.crowd),
         reach: reach + roid.r * reachPerRadius,
         intensity,
         shade: bodyShade(shade, roid.r, roid.material === 'ice' ? iceDepth : shade.depth),

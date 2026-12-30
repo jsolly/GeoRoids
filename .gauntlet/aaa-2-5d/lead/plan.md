@@ -2161,6 +2161,10 @@ Kept here as each last round reports, so that the joiner has them in one place.
   simulator only. Run `npm run assets -- inventory` again after the merge. Known limits: the own break stands 3.5 to
   4.1 dB over the mix, at the target and not over it; the phone latch is about 3 dB over; cargo-spill and a few small
   phone cues sit within 6 dB of the great blows. Nobody has heard it.
+- **Title framing pass (e9120916, three commits on 364aa555):** suite 235 of 235. On an upright phone the resting camera
+  sits at most 8% of the width off the pilot's ship; a waiting flight streams on; a sideways phone does not scroll.
+  Not pictured after the change, so look at each in the final preview's play: a Hauler landing, a sideways phone's
+  landing, early entry, reduced motion, the return after a loss.
 - **Ride crew round (4fa4f88c): REJECTED, do not merge it.** A rider can shove a parked partner sideways at up to full
   speed, into a rock, and cost them hull: 20 of 160 staged scenes at 50 ms, none at 045ef0a2. The nudge adds speed
   every tick and is only checked for rocks a short way out. The half that was good, a red line that tells the truth

@@ -2320,9 +2320,11 @@ a phone the radar and keys cover the lower third, where a downward rail leads; t
 
 - 8843869b on `gauntlet/aaa-2-5d-next-r10`: all pieces, own loss, sound mix, hangar framing, title framing and the red
   line under Brake. Suite 293 of 293; a round 9 save opens.
-- Next: the tone and smoke pass, Town Square charted from the start of a new world, small leftovers; then the frame-cost
-  pass, the title start if it is approved, and the Wiki media once; then two fresh reviews.
-- Town Square: a Hauler first into a new world could land beside an empty floor, since the town is drawn only on charted
-  ground. Round 9 has it too. The wipe at merge makes a new world, so in the live play enter as a Hauler first.
+- 5c7535a8: the tone and smoke pass, Town Square's ground on the chart of every world and page from the start, stale
+  docs. Suite 294 of 294. Its rules, sync and saved world are in a fresh review.
+- Next: the frame-cost pass, the title start if it is approved, the Wiki media once; then a fresh review of play and
+  frame rate.
+- Town Square: a Hauler first into a new world could land beside an empty floor. Fixed. The wipe at merge makes a new
+  world, so in the live play enter as a Hauler first all the same.
 - Further known limits: a fit without a look first holds one frame for 0.15 to 0.25 s, 0.43 s at worst; on a sideways
   phone the ship can rest near the top or bottom edge after landing.

@@ -2142,6 +2142,14 @@ Kept here as each last round reports, so that the joiner has them in one place.
   Known limits: three ships close together on a phone still crowd the middle with lit lines; Town Square's plates
   are flatter than the ships and rocks beside them; the Canvas twin's lip light is a little blotchy; some faint
   false hairlines remain.
+- **Title r12 (364aa555):** built, 48 browser scenarios pass, its critic is still to come. Ships r16 is merged in and
+  `play-hulls.bin` was rebuilt from this branch's meshes; rebuild it with `npx tsx scripts/models/play/build.ts` if a
+  hero mesh changes again. The touchdown stays 3.0 s after ignition, so the sound's cloud cue fits as it is. Not
+  timed in real time on a Mac. Known limits: the Hauler's front claw appears only as play's hull takes over; the
+  Canvas twin draws the pilot's helmet coarsely.
+- **Ride crew round (4fa4f88c):** built, 265 of 265 tests, its review is running. It goes on top of 045ef0a2.
+  Known limits: hard hits on a crewmate still end a ride; the red line does not warn of a crewmate; the
+  world's edge as a pin has no scenario.
 - **Title start (4ffaf5e0):** ready for its fresh review. An early launch has a hitch of about 0.6 s, 0.9 s at worst,
   against 0.3 and 0.57 in the round 9 join: spread play's warm-up over several frames if that is small, else a known
   limit. Joining the title was tried on a scratch tree and passed the suite; the steps are in its report. In short:

@@ -2344,6 +2344,13 @@ a phone the radar and keys cover the lower third, where a downward rail leads; t
   silence the game.
 - Sixth step (final-f, running): the frame-cost cut 1a258ef0, the Wiki's words, docs and credits. Then the Wiki media once
   and the frame rate of the joined head beside round 9.
+- **832fe35b is on the preview and played** (Dec 30): Hauler first on an upright phone, sideways phone, early entry and
+  Motion off all right; no page errors. Frame times beside round 9 on three Macs (one pilot on desktop and phone, the
+  rock field on a phone): no difference beyond the noise; middle page work a frame 0.3 to 0.8 ms higher. Wiki media are
+  remade and the share picture is a real frame of play.
+- Being fixed before the merge: a join refused for a taken name says only "could not join" (old, met in the live play
+  when two sessions used one name).
+- Known limit: the Wiki's demonstration clips are plain staged scenes and undersell the game (Todoist).
 - Next: the frame-cost pass, the title start if it is approved, the Wiki media once; then a fresh review of play and
   frame rate.
 - Town Square: a Hauler first into a new world could land beside an empty floor. Fixed. The wipe at merge makes a new

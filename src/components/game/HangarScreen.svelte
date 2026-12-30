@@ -986,7 +986,7 @@
     position: absolute;
     inset: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     overflow: hidden;
     pointer-events: none;
   }
@@ -2044,6 +2044,9 @@
     .hangar-stage {
       height: auto;
       margin-inline: calc(-1 * max(1rem, env(safe-area-inset-left))) 0;
+    }
+    .door b {
+      font-size: 5.5vw;
     }
     .hangar-sheet {
       grid-area: 2 / 2 / 4 / 3;

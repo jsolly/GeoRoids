@@ -737,16 +737,17 @@ play uses it.
   has its own opening turn, from which no module covers the hull or another module; the axes in
   `hangarModel.ts` were found for it, so check a new module's outline from there. A chosen module is
   framed by its own outline.
-- **A swap stays on stage.** The old module lets go and is hoisted out at the top; before it is gone
-  the new one swings in from the open side at the right, hangs a moment off its mount and is pulled
-  home with a clunk, a flash at the joint, sparks and a small kick. One already held up to compare
-  has the old one's place, so it only draws back and is pulled home. Nothing arrives or leaves behind a panel, and the
-  stage is never empty. The rest stay out; only seating the modules closes the ship.
+- **A fit is seen home.** The camera frames the module and its empty mount on the hull together. The
+  old module lets go and is hoisted out at the top; the new one swings in from the open side at the
+  right, or is there already if it was held up, then runs down its beam and locks home with a clunk,
+  a flash at the joint, sparks and a small kick, all within a second. It stands there a beat before the camera closes on
+  it, and floats out again as the camera turns to another module or the open ship. The rest stay
+  out; only seating the modules closes the ship. Reduced motion shows it home at once.
 - **Light, never a wash.** What is pointed at, held up or just seated is shown by light that falls on
   its own paint: a lit edge, a bar of light crossing it, a hot glow at the joint. Its colors stay
   readable in every frame.
 - **Held up to compare.** A module card under the pointer, or tapped, shows its
-  real part on the mount in place of the fitted one, in its own finishes, with a
+  real part afloat off the mount while the fitted one goes home, in its own finishes, with a
   thin teal rim and one bar of light that crosses it as it arrives. Only the
   card's **Fit** key commits.
 - **The part in hand.** The camera reaches a chosen part in about half a second
@@ -802,8 +803,8 @@ play uses it.
   the throttle at launch. Dark parts keep a lit edge. Nothing in the cab may touch the glass, which would cut it off. No loose lights stand in for a cabin.
 - **Pedestal and names.** The pedestal is a dark plinth with one thin steel edge. Its axes are named
   beside their lines in the HUD's lettering (`stencil.ts`), never across them.
-  Each callout stands against its own part, on the side that covers least of the
-  ship, with a leader too short to cross anything else. The module in hand is named
+  Each module has one callout, which counts its parts; it stands against one of them, on the side that covers least of the
+  ship and none of another module, with a leader too short to cross anything else. The module in hand is named
   over the stage instead, so nothing is written across it. An open slot's cards
   replace the figures in the side column; no panel stands under the module.
   The title's gold marks the choice and the act: the open tab, a part held up, **Fit** and

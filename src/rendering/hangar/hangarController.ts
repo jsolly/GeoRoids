@@ -6,7 +6,7 @@
  * a click, voices the refit (feel.md, "Hangar exploded view"), and paints the
  * callouts on a transparent 2D layer above the stage (art canon, "HUD layer":
  * text never goes through the GL canvas). Each callout stands against the part
- * it names, on the side that covers least of the ship.
+ * it names, on the side that covers least of the ship and none of another module.
  */
 
 import {
@@ -161,6 +161,8 @@ const TAG = {
   /** Room the camera leaves round the open ship for the plates. */
   margin: { x: 46, y: 34 },
 } as const;
+/** A plate over another module costs this much more than one over the hull. */
+const OVER_ANOTHER = 4;
 /** The page's accents, as the callouts use them. */
 const LIT: Rgb = [0.37, 0.92, 0.83];
 const QUIET: Rgb = [0.72, 0.79, 0.88];
@@ -242,6 +244,12 @@ function overlap(a: Rect, b: Rect, apart: number): number {
 interface ScreenPoint {
   readonly x: number;
   readonly y: number;
+}
+
+/** What a part covers on screen, and the mount it belongs to. */
+interface Body {
+  readonly slot: LoadoutSlot | null;
+  readonly outline: readonly ScreenPoint[];
 }
 
 /** Twice the signed area of a turn a → b → c on screen: positive for one side of a → b. */
@@ -918,11 +926,11 @@ export class HangarStageController {
   private tags(
     { view, poses }: HangarFrame,
     clear: Rect
-  ): { tags: Tag[]; bodies: readonly (readonly ScreenPoint[])[] } {
+  ): { tags: Tag[]; bodies: readonly Body[] } {
     const { exploded, selectedSlot, hovered, hoverSlot, parts } = this.stage;
     const hoveredSlot = mountOf(hovered === null ? undefined : parts[hovered]);
     const tags = new Map<LoadoutSlot, Tag>();
-    const bodies: (readonly ScreenPoint[])[] = [];
+    const bodies: Body[] = [];
     const p = { x: 0, y: 0, depth: 0 };
     const small = clear.width < 560;
     for (const [index, part] of parts.entries()) {
@@ -931,10 +939,10 @@ export class HangarStageController {
         continue;
       }
       const seen = onScreen(view, pose.model, part);
-      if (seen) {
-        bodies.push(seen.outline);
-      }
       const slot = mountOf(part);
+      if (seen) {
+        bodies.push({ slot, outline: seen.outline });
+      }
       if (slot === null || slot === selectedSlot || part.moduleId === null || !seen) {
         continue;
       }
@@ -956,12 +964,14 @@ export class HangarStageController {
         known.at = known.stands[0] ?? stand;
         continue;
       }
+      const count = parts.filter((other) => other.moduleId === part.moduleId).length;
       tags.set(slot, {
         slot,
         stands: [stand],
         at: stand,
         lit,
-        name: shipModule(part.moduleId).name,
+        // One plate speaks for every part of its module.
+        name: `${shipModule(part.moduleId).name}${count > 1 ? ` ×${count}` : ''}`,
         label: SLOT_LABEL[slot].toUpperCase(),
         look: small ? TAG.short : TAG.large,
         shown,
@@ -976,12 +986,7 @@ export class HangarStageController {
    * of the ship and of the other plates. A plate keeps its side until another
    * is clearly better, and eases to a new place rather than jumping there.
    */
-  private placeTags(
-    tags: Tag[],
-    bodies: readonly (readonly ScreenPoint[])[],
-    clear: Rect,
-    step: number
-  ): void {
+  private placeTags(tags: Tag[], bodies: readonly Body[], clear: Rect, step: number): void {
     const ctx = this.overlay;
     const placed: Rect[] = [];
     tags.sort((a, b) => a.at.y - b.at.y);
@@ -1016,7 +1021,12 @@ export class HangarStageController {
         const plate = { x, y, width, height };
         const area = width * height;
         const cost =
-          bodies.reduce((sum, body) => sum + covered(plate, body), 0) +
+          bodies.reduce(
+            (sum, { slot, outline }) =>
+              sum +
+              covered(plate, outline) * (slot === null || slot === tag.slot ? 1 : OVER_ANOTHER),
+            0
+          ) +
           (placed.reduce((sum, other) => sum + overlap(plate, other, TAG.gap), 0) / area) * 8 +
           (Math.hypot(x + width / 2 - spot.stand.x, y + height / 2 - spot.stand.y) / width) * 0.35 +
           rank * 0.01 -

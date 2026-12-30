@@ -215,7 +215,7 @@ function part(
 }
 
 /** The loadout mount a part fills, or null for what a refit never moves. */
-export function mountOf(piece: StagePart | undefined): LoadoutSlot | null {
+export function mountOf(piece: Pick<StagePart, 'slot'> | undefined): LoadoutSlot | null {
   const slot = piece?.slot;
   return slot === undefined ||
     slot === 'core' ||

@@ -204,29 +204,8 @@ export function drawResourceMapMark(
   ctx.lineWidth = 1;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.shadowBlur = 0;
   ctx.beginPath();
   addResourceMapPath(ctx, kind, x, y, size, material);
-  ctx.stroke();
-  ctx.restore();
-}
-
-/**
- * Both maps ring a surge rock's mark in surge blue so a crew can gather
- * around it; `markSize` is the asteroid mark's own size on that map.
- */
-export function drawSurgeMapRing(
-  ctx: DrawingContext,
-  x: number,
-  y: number,
-  markSize: number
-): void {
-  ctx.save();
-  ctx.strokeStyle = PALETTE.SURGE;
-  ctx.lineWidth = 1;
-  ctx.shadowBlur = 0;
-  ctx.beginPath();
-  ctx.arc(x, y, markSize + 2.5, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 }

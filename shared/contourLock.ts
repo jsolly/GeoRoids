@@ -1,15 +1,20 @@
 import type { ContourLockState, Position, Velocity } from '../shared-types';
 import { GAME } from './constants/gameplay';
-import { sampleGradient, sampleHeight } from './heightfield';
+import { type SurfaceSample, sampleSurface } from './heightfield';
 import { TERRAIN } from './terrainConfig';
 import { getTerrainField } from './terrainField';
 
-/** Geometry for server rail validation; unavailable distance is explicit null. */
+const surface: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };
+
+/** Where a hull stands to its rail, as the server judges a pose; unavailable distance is explicit null. */
 export function contourLockGeometry(position: Position, state: ContourLockState) {
-  const field = getTerrainField();
-  const gradient = sampleGradient(field, position.x, position.y, 0.25);
-  const gradientMagnitude = Math.hypot(gradient.x, gradient.y);
-  const height = sampleHeight(field, position.x, position.y);
+  const { height, slopeX, slopeY } = sampleSurface(
+    getTerrainField(),
+    position.x,
+    position.y,
+    surface
+  );
+  const gradientMagnitude = Math.hypot(slopeX, slopeY);
   return {
     height,
     gradientMagnitude,
@@ -25,7 +30,23 @@ export const CONTOUR_LOCK = {
   hopRadius: 64,
   railTolerance: 6,
   acquisitionMs: 800,
+  /**
+   * A press with no line in reach yet holds this many 60 Hz frames for one the ship is flying onto.
+   * The pilot's client holds it; what the server hears is the ordinary lock it ends in.
+   */
+  pressHoldFrames: 18,
+  /**
+   * A ride that would hit something sooner than this, in 60 Hz frames, is none: a press takes another
+   * line, or is refused. One that only runs out of line gives way to a longer one, but is never refused.
+   */
+  shortestRideFrames: 60,
+  /** How many 60 Hz frames longer the ride behind a pilot must last for a press to turn the ship round. */
+  turnBackFrames: 90,
   speedMultiplier: 1.2,
+  /** What a held brake leaves of the ship's cruise on a rail: a crawl, still locked to the line. */
+  crawl: 0.25,
+  /** 60 Hz frames a held brake takes to bring a ride from its full speed to a standstill. */
+  brakeFrames: 60,
   // A locked rail remains usable through shallow bends; ordinary terrain boost
   // thresholds describe speed bonuses, not whether a contour exists.
   minimumGradient: 1e-8,
@@ -54,41 +75,53 @@ export function contourLockSpeed(cruise: number): number {
 
 /** Local normal distance to the selected level; flat ground cannot supply a rail. */
 export function contourLockDistance(position: Position, state: ContourLockState): number {
-  const field = getTerrainField();
-  const gradient = sampleGradient(field, position.x, position.y, 0.25);
-  const magnitude = Math.hypot(gradient.x, gradient.y);
+  sampleSurface(getTerrainField(), position.x, position.y, surface);
+  const magnitude = Math.hypot(surface.slopeX, surface.slopeY);
   return magnitude > CONTOUR_LOCK.minimumGradient
-    ? Math.abs(sampleHeight(field, position.x, position.y) - state.height) / magnitude
+    ? Math.abs(surface.height - state.height) / magnitude
     : Infinity;
 }
 
-/** Local direction field; guidance needs a finer derivative than ordinary terrain boost. */
+/** Local direction field along the level, easing back onto it from either side. */
 function contourDirection(
   position: Position,
   state: ContourLockState,
   speed: number
 ): Velocity | null {
-  const field = getTerrainField();
-  const gradient = sampleGradient(field, position.x, position.y, 0.25);
-  const magnitude = Math.hypot(gradient.x, gradient.y);
+  const { height, slopeX, slopeY } = sampleSurface(
+    getTerrainField(),
+    position.x,
+    position.y,
+    surface
+  );
+  const magnitude = Math.hypot(slopeX, slopeY);
   if (magnitude <= CONTOUR_LOCK.minimumGradient) {
     return null;
   }
-  const distance = (state.height - sampleHeight(field, position.x, position.y)) / magnitude;
+  const distance = (state.height - height) / magnitude;
   if (Math.abs(distance) > CONTOUR_LOCK.hopRadius) {
     return null;
   }
   const normal = Math.max(-speed * 0.75, Math.min(speed * 0.75, distance * 0.25));
   const tangent = Math.sqrt(speed * speed - normal * normal) * state.direction;
   return {
-    x: (-gradient.y * tangent + gradient.x * normal) / magnitude,
-    y: (gradient.x * tangent + gradient.y * normal) / magnitude,
+    x: (-slopeY * tangent + slopeX * normal) / magnitude,
+    y: (slopeX * tangent + slopeY * normal) / magnitude,
   };
 }
 
-/** Integrate the bend in bounded substeps; return the actual displacement as velocity. */
-function contourStep(position: Position, state: ContourLockState, speed: number): Velocity | null {
-  const steps = Math.min(16, Math.max(1, Math.ceil(speed)));
+/**
+ * One tick along the rail at `speed` px, wherever the speed came from: live
+ * flight, a hull a tow cable holds back, and the step the server judges a pose by.
+ * Integrate the bend in bounded substeps; return the actual displacement as velocity. A look far
+ * down the rail takes long strides in few `steps`.
+ */
+export function contourRailVelocity(
+  position: Position,
+  state: ContourLockState,
+  speed: number,
+  steps = Math.min(16, Math.max(1, Math.ceil(speed)))
+): Velocity | null {
   const dt = 1 / steps;
   let cursor = { ...position };
   for (let step = 0; step < steps; step++) {
@@ -113,13 +146,13 @@ function contourStep(position: Position, state: ContourLockState, speed: number)
   return length > 0 ? { x: (dx * speed) / length, y: (dy * speed) / length } : { x: 0, y: 0 };
 }
 
-/** Shared curved movement for live flight, previews and authoritative route validation. */
+/** One tick along the rail at the speed `cruise` earns there: flight, bridge glides and previews. */
 export function contourLockVelocity(
   position: Position,
   state: ContourLockState,
   cruise: number
 ): Velocity | null {
-  return contourStep(position, state, contourLockSpeed(cruise));
+  return contourRailVelocity(position, state, contourLockSpeed(cruise));
 }
 
 /** A settled pilot may reverse on the current rail or catch one adjacent level. */
@@ -146,7 +179,22 @@ export function acceleratedContourVelocity(
 ): Velocity | null {
   const targetSpeed = contourLockSpeed(cruise);
   const actualSpeed = Math.min(targetSpeed, speed + (acceleration * targetSpeed) / cruise);
-  return contourStep(position, state, actualSpeed);
+  return contourRailVelocity(position, state, actualSpeed);
+}
+
+/** One tick along the rail with the brake held: the ride slows evenly to a crawl and stays locked. */
+export function brakedContourVelocity(
+  position: Position,
+  state: ContourLockState,
+  cruise: number,
+  speed: number
+): Velocity | null {
+  const slower = speed - contourLockSpeed(cruise) / CONTOUR_LOCK.brakeFrames;
+  return contourRailVelocity(
+    position,
+    state,
+    Math.max(slower, Math.min(speed, cruise * CONTOUR_LOCK.crawl))
+  );
 }
 
 /** Refuse a line whose intervening bend or flat patch would drop guidance mid-glide. */

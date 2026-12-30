@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { logger } from '../../setup/serverLogger';
 import { isEquipmentId } from '../../shared/equipment';
 import { NAVIGATION_SALVAGE } from '../../shared/navigationSalvage';
@@ -18,6 +17,8 @@ interface LootCollectionInputs {
 /** Applies collection effects and owns their transient, bounded feedback. */
 export class LootCollectionManager {
   private pendingLootCollections: LootCollected[] = [];
+  /** Names each collection `collection-N` in the order this world saw them. */
+  private collectionSeq = 0;
 
   constructor(private readonly inputs: LootCollectionInputs) {}
 
@@ -32,7 +33,7 @@ export class LootCollectionManager {
     const events: LootCollected[] = [];
     for (const { collector, loot } of collected) {
       events.push({
-        eventId: randomUUID(),
+        eventId: `collection-${++this.collectionSeq}`,
         lootId: loot.id,
         collectorId: collector.id,
         kind: loot.kind,

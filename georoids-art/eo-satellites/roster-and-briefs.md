@@ -2,7 +2,7 @@
 
 **Source:** Researchy briefs (NASA/USGS/ESA/NOAA/Maxar), 2026-09-06
 **Art timing:** Wave 2 (after stability gauntlet bar)
-**Style:** Elegant phosphor outline Asteroids — silhouette-first, not photoreal. Matt-blush beauty, not grit.
+**Style:** Lit, faceted lilac hardware from the [art canon](../style-guide.md) — silhouette-first, not photoreal.
 **Runtime:** Six collectible orbiting hulls. They do not fire, patrol as enemies, or damage a ship on contact.
 
 ## Locked play roster (6)
@@ -31,7 +31,7 @@ Optional later (if we need more birds): Sentinel-2 (tiny cube+3-panel), Suomi NP
 
 ### Landsat 7
 
-Short fat cylinder bus; one 4-panel wing longer than bus (~8.5 m vs 4.3 m). 3/4 from array side. Gold/yellow bus + blue array ok as phosphor tints.
+Short fat cylinder bus; one 4-panel wing longer than bus (~8.5 m vs 4.3 m). 3/4 from array side. Gold/yellow bus + blue array ok as tints over the lilac hull.
 
 ### Terra
 

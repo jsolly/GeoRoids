@@ -13,6 +13,28 @@ export const TOWN_HEARTH = {
   radius: 85,
 } as const;
 
+/** Reach of Town Square's octagonal deck, to its corners, in world units. */
+export const TOWN_DECK_RADIUS = TOWN_HEARTH.radius * 1.6;
+/** One module of a docking arm, in world units. */
+export const DOCK_ARM = { width: 34, length: 85 } as const;
+
+/**
+ * Town Square's docking arms at a settlement level, which adds arms and lengthens them: how many
+ * stand evenly round the deck, the first due east, and of how many modules each.
+ */
+export function townDockArms(level: number): { readonly count: number; readonly modules: number } {
+  return {
+    count: Math.min(12, 2 + level * 2),
+    modules: 1 + Math.min(2, Math.floor(Math.max(0, level) / 3)),
+  };
+}
+
+/** Town Square's whole ground, its docking arms at their longest: a circle in world units. */
+export const TOWN_GROUND = {
+  position: TOWN_HEARTH.position,
+  radius: TOWN_DECK_RADIUS + DOCK_ARM.length * townDockArms(Number.POSITIVE_INFINITY).modules,
+} as const;
+
 /** Always-lit hearths. Furnace lots start dark and join this set when built. */
 export const FURNACES = [TOWN_HEARTH] satisfies {
   id: string;
@@ -31,7 +53,11 @@ interface CivicLot {
   parentId: string;
 }
 
-const DIRECTION_NAMES = ['East', 'Northeast', 'North', 'West', 'South', 'Southeast'] as const;
+/**
+ * Where each sixth of a ring lies from Town Square, counted from the first lot at 15° in steps of
+ * 60°. World y grows downward, so the count runs clockwise under the chart's N: east, then south.
+ */
+const DIRECTION_NAMES = ['East', 'South', 'Southwest', 'West', 'North', 'Northeast'] as const;
 const ROMAN = ['', 'I', 'II', 'III'] as const;
 const RINGS = [
   { ring: 1 as const, count: 6, radius: 1_600, cost: 1_500, offsetDeg: 15 },
@@ -303,14 +329,12 @@ function cityBlockTail(from: Position, to: Position, salt: number): Position[] {
           if (fallback.length === 0) {
             fallback = tail;
           }
-          if (!tailClearsOtherGrates(from, to, tail)) {
-            continue;
-          }
           const bend = tail.reduce(
             (best, point) => Math.max(best, distanceToSegment(point, from, to)),
             0
           );
-          if (bend < chosenBend) {
+          // The grates are asked last: they are most of the work, which holds a page as it opens.
+          if (bend < chosenBend && tailClearsOtherGrates(from, to, tail)) {
             chosen = tail;
             chosenBend = bend;
           }

@@ -1,11 +1,14 @@
-import { GAME, SHIP } from '../../shared/constants/gameplay';
-import { playFeedback } from '../audio/feedbackSounds';
+import { GAME } from '../../shared/constants/gameplay';
+import { loadoutTurnSpeed } from '../../shared/loadoutStats';
+import { playCue } from '../audio/soundEngine';
 import type { Player } from '../entities/player/Player';
 import { worldFurnaces } from '../network/worldExploration';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
+import { isLaunchHoldOn } from '../ui/uiUtils';
 import { controlSources } from './controlSources';
 import { FirePress } from './firePress';
+import { takeControls } from './movementLock';
 import { pointerHeadingFromCenter, steeringTurn } from './pointerSteering';
 
 // Track pressed keys per-player to avoid cross-player/global interference (e.g., parallel tests)
@@ -13,6 +16,12 @@ const playerPressedKeys = new WeakMap<Player, Set<string>>();
 
 /** A held Space key per player: a tap fires one pulse, a longer hold charges the beam. */
 const playerSpaceFire = new WeakMap<Player, FirePress>();
+
+/** A brake key back up within this long of going down on a contour was a tap: it reverses the ride. */
+const REVERSE_TAP_MS = 220;
+
+/** The brake key a player pressed on a contour, when, and on which ride. */
+const playerRailBrake = new WeakMap<Player, { code: string; at: number; ride: number }>();
 
 export function getPressedKeysForPlayer(player: Player): Set<string> {
   let set = playerPressedKeys.get(player);
@@ -25,6 +34,22 @@ export function getPressedKeysForPlayer(player: Player): Set<string> {
 
 const TURN_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
 const BRAKE_KEYS = new Set(['ArrowDown', 'KeyS']);
+const CONTOUR_LOCK_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+/** Every key the ship reads the moment it goes down: steering, brake, fire and the equipped tool. */
+const SHIP_KEYS = new Set([...TURN_KEYS, ...BRAKE_KEYS, 'Space', 'KeyE']);
+/**
+ * A pilot whose ship is still parked holds Shift, and has pressed nothing with it. Shift is also
+ * half of Shift+Tab and other shortcuts, so there it is Contour Lock only once it comes back up on
+ * its own; in flight it locks the moment it goes down.
+ */
+let loneShift = false;
+
+/** Every key pressed anywhere on the page comes here first: another key makes Shift its shortcut. */
+export function noteKeyPressed(ev: KeyboardEvent): void {
+  if (!CONTOUR_LOCK_KEYS.has(ev.code)) {
+    loneShift = false;
+  }
+}
 
 function isBraking(player: Player): boolean {
   if (controlSources.brakeHeld) {
@@ -81,24 +106,47 @@ function hopContourRelative(player: Player, kind: 'left' | 'right' | 'reverse'):
         ? { x: fy, y: -fx }
         : { x: -fy, y: fx };
   const hopped = player.ship.hopContour(vector, kind !== 'reverse');
-  playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+  playCue(hopped ? 'contour-flick' : 'contour-blocked');
   return hopped;
 }
 
-/** Explicit lock controls discard steering that predates the new flight mode. */
+/**
+ * Every Contour Lock control (Shift, a right-click, the phone's Lock pad) ends here. One that can
+ * catch a contour lets a new pilot's parked ship go and locks on; one that cannot leaves it parked.
+ * One whose line is just ahead holds until the ship is in reach of it.
+ */
 export function togglePlayerContourLock(player: Player): boolean {
   const wasLocked = player.ship.contourLocked;
+  if (!wasLocked) {
+    const obstacle = player.ship.contourLockObstacle();
+    if (obstacle !== null) {
+      if (obstacle !== 'destroyed') {
+        player.ship.refuseContourLock();
+      }
+      return false;
+    }
+    takeControls();
+  }
   const active = player.ship.toggleContourLock();
   if (wasLocked !== active) {
-    controlSources.pointerHeading = null;
-    controlSources.steeringEpoch++;
-    const pressed = getPressedKeysForPlayer(player);
-    for (const code of TURN_KEYS) {
-      pressed.delete(code);
-    }
-    player.ship.angularVelocity = 0;
+    dropSteering(player);
+  } else if (!wasLocked) {
+    player.ship.holdContourPress(() => dropSteering(player));
   }
   return active;
+}
+
+/**
+ * Locking and releasing both discard steering that predates the new flight mode. A finger still down
+ * on the playfield steers again once the ship is off the line (`steer` in `touchControls.ts`).
+ */
+function dropSteering(player: Player): void {
+  controlSources.pointerHeading = null;
+  const pressed = getPressedKeysForPlayer(player);
+  for (const code of TURN_KEYS) {
+    pressed.delete(code);
+  }
+  player.ship.angularVelocity = 0;
 }
 
 /** Hover steering jitters; only a deliberate pointer turn past this angle leaves a cargo stop. */
@@ -168,7 +216,7 @@ function updateTurnFromKeys(player: Player): void {
   const pressed = getPressedKeysForPlayer(player);
   const turningLeft = pressed.has('ArrowLeft') || pressed.has('KeyA');
   const turningRight = pressed.has('ArrowRight') || pressed.has('KeyD');
-  const turnSpeed = (SHIP.TURN_SPEED * Math.PI) / (180 * GAME.FPS);
+  const turnSpeed = (loadoutTurnSpeed(player.ship) * Math.PI) / (180 * GAME.FPS);
 
   if (turningLeft && !turningRight) {
     player.ship.angularVelocity = turnSpeed;
@@ -203,6 +251,11 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
     return;
   }
 
+  // A key held down since before play is no move of the pilot's.
+  if (SHIP_KEYS.has(ev.code) && !ev.repeat) {
+    takeControls();
+  }
+
   if (player.ship.contourLocked) {
     if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') {
       if (!ev.repeat) {
@@ -216,11 +269,12 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
       }
       return;
     }
-    if (ev.code === 'ArrowDown' || ev.code === 'KeyS') {
-      if (!ev.repeat) {
-        hopContourRelative(player, 'reverse');
-      }
-      return;
+    if (BRAKE_KEYS.has(ev.code) && !ev.repeat) {
+      playerRailBrake.set(player, {
+        code: ev.code,
+        at: performance.now(),
+        ride: player.ship.contourLockInputVersion,
+      });
     }
   }
 
@@ -251,7 +305,12 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
     }
     case 'ShiftLeft':
     case 'ShiftRight':
-      if (!ev.repeat) {
+      if (ev.repeat) {
+        break;
+      }
+      if (isLaunchHoldOn()) {
+        loneShift = true;
+      } else {
         togglePlayerContourLock(player);
       }
       break;
@@ -280,6 +339,26 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
 export function keyUp(ev: KeyboardEvent, player: Player): void {
   // Update per-player pressed keys set
   getPressedKeysForPlayer(player).delete(ev.code);
+
+  if (CONTOUR_LOCK_KEYS.has(ev.code)) {
+    const alone = loneShift;
+    loneShift = false;
+    if (alone && isLaunchHoldOn() && player.ship.health > 0 && !player.ship.exploding) {
+      togglePlayerContourLock(player);
+    }
+    return;
+  }
+
+  const braked = playerRailBrake.get(player);
+  if (braked?.code === ev.code) {
+    playerRailBrake.delete(player);
+    if (
+      performance.now() - braked.at < REVERSE_TAP_MS &&
+      braked.ride === player.ship.contourLockInputVersion
+    ) {
+      hopContourRelative(player, 'reverse');
+    }
+  }
 
   // Unified Space mining laser: quick tap fires one pulse; hold (>=220ms) releases charged beam.
   if (ev.code === 'Space') {

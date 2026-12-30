@@ -1,18 +1,29 @@
 import type { Position } from '../../shared-types';
-import { AUDIO } from '../constants';
-import { soundIsOn } from '../constants/user-preferences';
-import { logger } from '../utils/Logger';
 import { registerSoundStopHook } from './audioRuntime';
-import { Sound } from './Sound';
-import { planBoundPlayback } from './spatialAudio';
+import { readScoreChord } from './music';
+import { CHORD_ROOTS } from './scoreSheet';
+import { playCue } from './soundEngine';
 
-// C-major pentatonic: composed three-note answers, all compatible with the
-// lower extraction ostinato. A shared clock keeps both parts in one phrase.
-const PICKUP_NOTES = [4, 7, 12, 2, 4, 9, 7, 9, 16, 7, 4, 12];
-const EXTRACTION_NOTES = [0, 7, 4, 12];
+// Steps of the pentatonic scale on the chord the score is playing, or on C without it, so a pickup is always a
+// note of the music round it. Ore banked in a row
+// climbs: each note starts a step over the last, whether the pieces came one by one or in a heap.
+const PENTATONIC = { major: [0, 4, 7, 9, 12], minor: [0, 3, 7, 10, 12] } as const;
+const PICKUP_STEPS = 9;
+/** The tap's own turn: root, fifth, third, octave. */
+const EXTRACTION_STEPS = [0, 2, 1, 4] as const;
+
+/** Semitones from C of the `step`th note up the scale of the chord sounding `delay` seconds from now. */
+function chordStep(step: number, delay: number): number {
+  const { root, minor } = CHORD_ROOTS[readScoreChord(delay) ?? 'C'];
+  const scale = minor ? PENTATONIC.minor : PENTATONIC.major;
+  const octave = Math.floor(step / 4);
+  return ((root + 6) % 12) - 6 + 12 * octave + (scale[step % 4] ?? 0);
+}
 const PHRASE_GAP_MS = 1400;
-const extraction = new Sound(...AUDIO.TAP_EJECT);
-const pickup = new Sound(...AUDIO.LOOT_PICKUP);
+/** Notes stand at least this far apart (ms): a heap of ore is a run up the scale, never a chord. */
+const NOTE_SPACING_MS = 75;
+/** The run is at most this far behind the ore (ms); what lands past it is heard in the notes already due. */
+const NOTE_BACKLOG_MS = 230;
 let lastNoteAt = Number.NEGATIVE_INFINITY;
 let pickupStep = 0;
 let extractionStep = 0;
@@ -22,51 +33,45 @@ export function resetResourceMusic(): void {
   lastNoteAt = Number.NEGATIVE_INFINITY;
   pickupStep = 0;
   extractionStep = 0;
-  extraction.stop();
-  pickup.stop();
 }
 registerSoundStopHook(resetResourceMusic);
 
-function playResourceNote(part: 'extraction' | 'pickup', sound: Sound, position?: Position): void {
-  if (!soundIsOn()) {
-    return;
-  }
-  const plan = planBoundPlayback(position);
-  if (!plan.shouldPlay) {
-    return;
-  }
+function playResourceNote(part: 'extraction' | 'pickup', position?: Position): void {
   const now = performance.now();
   if (now - lastNoteAt > PHRASE_GAP_MS) {
     pickupStep = 0;
     extractionStep = 0;
   }
-  const semitones =
-    part === 'extraction'
-      ? (EXTRACTION_NOTES[extractionStep] ?? 0)
-      : (PICKUP_NOTES[pickupStep] ?? 4);
-  try {
-    if (!sound.playNote(plan.volumeScale, semitones, plan.offset)) {
-      return;
-    }
-    lastNoteAt = now;
-    if (part === 'extraction') {
-      extractionStep = (extractionStep + 1) % EXTRACTION_NOTES.length;
-    } else {
-      pickupStep = (pickupStep + 1) % PICKUP_NOTES.length;
-    }
-  } catch (error: unknown) {
-    logger.error(
-      'SOUND',
-      'Resource note playback failed',
-      error instanceof Error ? error : new Error(String(error))
-    );
+  const at = Math.max(now, lastNoteAt + NOTE_SPACING_MS);
+  if (at - now > NOTE_BACKLOG_MS) {
+    return;
+  }
+  const delaySeconds = (at - now) / 1000;
+  const step = part === 'extraction' ? (EXTRACTION_STEPS[extractionStep] ?? 0) : pickupStep;
+  const cue = part === 'extraction' ? 'tap-eject' : 'loot-pickup';
+  // Muted, offscreen and still-loading notes never advance the melody.
+  if (
+    !playCue(cue, {
+      ...(position ? { at: position } : {}),
+      semitones: chordStep(step, delaySeconds),
+      delaySeconds,
+    })
+  ) {
+    return;
+  }
+  lastNoteAt = at;
+  if (part === 'extraction') {
+    extractionStep = (extractionStep + 1) % EXTRACTION_STEPS.length;
+  } else {
+    // At the top it stays there, going between its last two notes.
+    pickupStep = pickupStep + 1 < PICKUP_STEPS ? pickupStep + 1 : PICKUP_STEPS - 2;
   }
 }
 
 export function playTapEjection(position: Position): void {
-  playResourceNote('extraction', extraction, position);
+  playResourceNote('extraction', position);
 }
 
 export function playLootPickup(position?: Position): void {
-  playResourceNote('pickup', pickup, position);
+  playResourceNote('pickup', position);
 }

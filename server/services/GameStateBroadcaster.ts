@@ -4,6 +4,7 @@ import { type AtlasCursor, offerAtlas } from '../../shared/atlasTransport';
 import { canCollectEquipment, isEquipmentId } from '../../shared/equipment';
 import { frontierSite } from '../../shared/frontier';
 import { civicLot, TOWN_HEARTH } from '../../shared/furnaces';
+import { GAME_TICK_MS } from '../../shared/gameClock';
 import {
   SNAPSHOT_BACKPRESSURE_BYTES,
   SNAPSHOT_VERSION,
@@ -19,17 +20,29 @@ import {
   nearbyAsteroidRows,
   nearbyWorldRows,
 } from '../../shared/world';
-import type { AsteroidData, AsteroidHitEvent, SatellitePickupCollected } from '../../shared-types';
+import type {
+  AsteroidData,
+  AsteroidHitEvent,
+  BreakDebris,
+  JoinRefusal,
+  SatellitePickupCollected,
+} from '../../shared-types';
 import type { GameEntity } from '../core/EntityManager';
 import type { GameEngine } from '../core/GameEngine';
 import type { LaserCombat } from '../core/LaserCombat';
 import type { SnapshotProjection } from '../core/SnapshotProjection';
 import type { CombatBroadcast } from '../core/types';
 import { type OutboundOutcome, serverPerformanceMetrics } from '../performanceMetrics';
+import { SnapshotLink } from './SnapshotLink';
+
+/** The periodic broadcast runs at 30 Hz: one frame for pilots every second game tick, on either loop. */
+export const BROADCAST_EVERY_FRAMES = 2;
 
 interface SnapshotFlight {
   sequence: number;
   bytes: number;
+  /** The bytes unacknowledged once this one had left, its own included. */
+  inFlight: number;
   submittedAt: number;
   kind: 'ordinary' | 'recovery';
   atlas?: { transfer: number; cursor: AtlasCursor };
@@ -53,6 +66,7 @@ interface SnapshotRecipient {
   appliedSequence: number;
   flights: SnapshotFlight[];
   outstandingBytes: number;
+  link: SnapshotLink;
   resyncRequested: boolean;
   recoverySequence?: number;
 }
@@ -71,12 +85,18 @@ function messageType(message: unknown): string | undefined {
 type OutboundClass = 'snapshot' | 'event' | 'control';
 type OutboundSendResult = 'sent' | 'skipped-pressure' | 'closed-pressure' | 'not-open';
 const OUTBOUND_FRAME_HEADER_RESERVE_BYTES = 10;
-// Eight snapshots pipeline a 30 Hz stream through ordinary round-trip latency.
+// A frame past this size, a keyframe or a wide change of interest, travels alone.
+const SNAPSHOT_LARGE_BYTES = 64 * 1024;
 // Applied acknowledgments bound bytes already accepted by TCP, which are absent
-// from ws.bufferedAmount. At 125,000 bytes/s, 64 KiB drains in about 524 ms.
-const SNAPSHOT_APPLIED_WINDOW_BYTES = 64 * 1024;
-const SNAPSHOT_APPLIED_WINDOW_FRAMES = 8;
-const SNAPSHOT_APPLIED_OFFER_MAX_AGE_MS = 750;
+// from ws.bufferedAmount. Natural belt frames run to 6 KB, so this holds what 30
+// a second come to over the offering age below: a link that has gone quiet stops
+// at its age, and one that carries too little at `SnapshotLink`'s word.
+const SNAPSHOT_APPLIED_WINDOW_BYTES = 256 * 1024;
+// A link that has acknowledged nothing for this long is sent no more. At 150 ms
+// each way, 30 ms of jitter and a lost segment's 400 ms resend on both legs, an
+// honest acknowledgment takes 1160 ms; a pilot sent nothing meanwhile would hear
+// of a knocked rock that much later.
+const SNAPSHOT_APPLIED_OFFER_MAX_AGE_MS = 1200;
 const SNAPSHOT_APPLIED_TIMEOUT_MS = 6000;
 const SNAPSHOT_LARGE_APPLIED_TIMEOUT_MS = 10_000;
 
@@ -122,7 +142,15 @@ export class GameStateBroadcaster {
   private readonly snapshotRecipients = new WeakMap<WebSocket, SnapshotRecipient>();
   private broadcastInterval: NodeJS.Timeout | null = null;
 
-  constructor(gameEngine: GameEngine) {
+  /**
+   * `acknowledgementNow` is the clock snapshot acknowledgements age on: the monotonic clock in
+   * production, and on the manual loop the stepped server clock, so an unacknowledged frame ages
+   * by the frames stepped, never by how long the machine took to step them.
+   */
+  constructor(
+    gameEngine: GameEngine,
+    private readonly acknowledgementNow: () => number = () => globalThis.performance.now()
+  ) {
     this.gameEngine = gameEngine;
   }
 
@@ -131,12 +159,12 @@ export class GameStateBroadcaster {
       return; // Already running
     }
 
-    // Periodic game state broadcast (30 FPS)
+    // The realtime loop's 30 Hz broadcast: the manual loop's step() broadcasts on the same frames.
     this.broadcastInterval = setInterval(() => {
       if (this.gameEngine.getPlayerCount() > 0) {
         this.broadcastGameState();
       }
-    }, 1000 / 30); // 30 FPS (33.33ms)
+    }, GAME_TICK_MS * BROADCAST_EVERY_FRAMES);
   }
 
   public stopPeriodicBroadcast(): void {
@@ -166,11 +194,15 @@ export class GameStateBroadcaster {
     this.flushSatellitePickupCollections();
     for (const delivery of this.gameEngine.furnaceDeliveries.drainDeliveries()) {
       this.broadcastAsteroidDestruction(delivery.asteroidId, { consumedBy: 'furnace' });
-      this.broadcastToAll({ type: 'furnaceDelivery', data: delivery, timestamp: Date.now() });
+      this.broadcastToAll({
+        type: 'furnaceDelivery',
+        data: delivery,
+        timestamp: this.gameEngine.getServerTime(),
+      });
     }
     for (const data of this.gameEngine.laserCombat.drainShotSounds()) {
       this.broadcastToAll(
-        { type: 'playerShotFired', data, timestamp: Date.now() },
+        { type: 'playerShotFired', data, timestamp: this.gameEngine.getServerTime() },
         data.charged === true ? undefined : data.ownerId
       );
     }
@@ -178,16 +210,25 @@ export class GameStateBroadcaster {
       // Only pilots who could be inside the ring hear it; the interest square
       // is far wider than the ring's full radius.
       this.broadcastToAll(
-        { type: 'surgeRing', data: ring, timestamp: Date.now() },
+        { type: 'surgeRing', data: ring, timestamp: this.gameEngine.getServerTime() },
         undefined,
         (pilot) => isWithinWorldInterest(ring.origin, pilot.position)
       );
     }
+    this.flushImpacts();
+    for (const data of this.gameEngine.abilities.drainTowEvents()) {
+      // A cable's tug or snap is felt by every pilot near its cargo.
+      this.broadcastToAll(
+        { type: 'towEvent', data, timestamp: this.gameEngine.getServerTime() },
+        undefined,
+        (pilot) => isWithinWorldInterest(data.position, pilot.position)
+      );
+    }
     for (const data of this.gameEngine.abilities.drainTapEjections()) {
-      this.broadcastToAll({ type: 'tapEjected', data, timestamp: Date.now() });
+      this.broadcastToAll({ type: 'tapEjected', data, timestamp: this.gameEngine.getServerTime() });
     }
     for (const data of this.gameEngine.lootCollection.drainCollections()) {
-      const message = { type: 'lootCollected', data, timestamp: Date.now() };
+      const message = { type: 'lootCollected', data, timestamp: this.gameEngine.getServerTime() };
       if (isEquipmentId(data.kind)) {
         // Equipment drops are private to each eligible ship; do not reveal them to others.
         const ws = this.gameEngine.getPlayer(data.collectorId)?.ws;
@@ -202,7 +243,7 @@ export class GameStateBroadcaster {
     let capture: SnapshotBroadcastCapture | undefined;
     // Snapshot rows are the engine's live rows, so the engine's frame index covers them.
     const asteroidIndex = this.gameEngine.asteroidManager.spatialIndex();
-    const timestamp = Date.now();
+    const timestamp = this.gameEngine.getServerTime();
 
     for (const blast of this.gameEngine.laserCombat.drainLootBlasts()) {
       this.broadcastLootExploded(blast);
@@ -338,7 +379,8 @@ export class GameStateBroadcaster {
         const submission: SnapshotSubmission = {
           sequence,
           bytes,
-          submittedAt: globalThis.performance.now(),
+          inFlight: recipient.outstandingBytes + bytes,
+          submittedAt: this.acknowledgementNow(),
           kind: recovery ? 'recovery' : 'ordinary',
           generation: recipient.generation,
           applied: false,
@@ -376,6 +418,7 @@ export class GameStateBroadcaster {
           recipient.flights.push({
             sequence,
             bytes,
+            inFlight: submission.inFlight,
             submittedAt: submission.submittedAt,
             kind: submission.kind,
             ...(submission.atlas ? { atlas: submission.atlas } : {}),
@@ -422,8 +465,8 @@ export class GameStateBroadcaster {
 
   private canOfferSnapshot(ws: WebSocket, recipient: SnapshotRecipient): boolean {
     const oldest = recipient.flights[0] ?? recipient.pending;
-    const now = globalThis.performance.now();
-    const large = recipient.outstandingBytes > SNAPSHOT_APPLIED_WINDOW_BYTES;
+    const now = this.acknowledgementNow();
+    const large = this.largeFrameInFlight(recipient);
     if (
       oldest &&
       now - oldest.submittedAt >=
@@ -442,14 +485,21 @@ export class GameStateBroadcaster {
       recipient.recoverySequence !== undefined ||
       large ||
       (!recipient.resyncRequested &&
-        (recipient.flights.length >= SNAPSHOT_APPLIED_WINDOW_FRAMES ||
-          recipient.outstandingBytes >= SNAPSHOT_APPLIED_WINDOW_BYTES ||
+        (recipient.outstandingBytes >= SNAPSHOT_APPLIED_WINDOW_BYTES ||
+          recipient.link.isFull(recipient.outstandingBytes) ||
           (oldest && now - oldest.submittedAt >= SNAPSHOT_APPLIED_OFFER_MAX_AGE_MS)))
     ) {
       recordOutbound('snapshot', 'pressure-skipped', 0, bufferedBytes(ws));
       return false;
     }
     return true;
+  }
+
+  private largeFrameInFlight(recipient: SnapshotRecipient): boolean {
+    return (
+      recipient.flights.some(({ bytes }) => bytes > SNAPSHOT_LARGE_BYTES) ||
+      (recipient.pending?.bytes ?? 0) > SNAPSHOT_LARGE_BYTES
+    );
   }
 
   private canAdmitSnapshot(
@@ -462,15 +512,12 @@ export class GameStateBroadcaster {
       // debt stays charged until this complete replacement is actually applied.
       return recipient.recoverySequence === undefined;
     }
-    if (bytes > SNAPSHOT_APPLIED_WINDOW_BYTES) {
-      // Initial, recovery or interest-changing frames can exceed the window.
+    if (bytes > SNAPSHOT_LARGE_BYTES) {
+      // Initial, recovery or interest-changing frames can be this large.
       // One indivisible large frame may travel alone, never as a growing queue.
       return recipient.flights.length === 0;
     }
-    return (
-      recipient.flights.length < SNAPSHOT_APPLIED_WINDOW_FRAMES &&
-      recipient.outstandingBytes + bytes <= SNAPSHOT_APPLIED_WINDOW_BYTES
-    );
+    return recipient.outstandingBytes + bytes <= SNAPSHOT_APPLIED_WINDOW_BYTES;
   }
 
   /** Cumulative application credit belongs to the currently owning socket. */
@@ -507,11 +554,13 @@ export class GameStateBroadcaster {
 
   private applySnapshotCredit(recipient: SnapshotRecipient, sequence: number): void {
     recipient.appliedSequence = sequence;
+    const now = this.acknowledgementNow();
     let retired = 0;
     for (const flight of recipient.flights) {
       if (flight.sequence > sequence) {
         break;
       }
+      recipient.link.acknowledge(flight, now);
       recipient.outstandingBytes -= flight.bytes;
       if (flight.atlas?.transfer === recipient.atlasTransfer) {
         recipient.atlasApplied = flight.atlas.cursor;
@@ -533,7 +582,7 @@ export class GameStateBroadcaster {
     }
   }
 
-  /** Register the current snapshot-v3 recipient before the join acknowledgment. */
+  /** Register the current snapshot-v4 recipient before the join acknowledgment. */
   public negotiateSnapshot(ws: WebSocket, worldRemains = false): typeof SNAPSHOT_VERSION {
     const existing = this.snapshotRecipients.get(ws);
     if (existing) {
@@ -560,6 +609,7 @@ export class GameStateBroadcaster {
       appliedSequence: 0,
       flights: [],
       outstandingBytes: 0,
+      link: new SnapshotLink(),
       resyncRequested: false,
     });
     return SNAPSHOT_VERSION;
@@ -578,7 +628,7 @@ export class GameStateBroadcaster {
       if (options.recovery === true && recipient.resyncRequested && options.atlasReset !== true) {
         return recipient.recoverySequence ?? recipient.sequence + 1;
       }
-      if (options.recovery === true && recipient.outstandingBytes > SNAPSHOT_APPLIED_WINDOW_BYTES) {
+      if (options.recovery === true && this.largeFrameInFlight(recipient)) {
         // A rejected sole oversized frame cannot be followed by a second one
         // without violating the hard one-large-frame memory bound.
         this.closeSocketForRecovery(ws, 1013, 'Oversized snapshot recovery requires reconnect');
@@ -600,7 +650,7 @@ export class GameStateBroadcaster {
       data: {
         id: playerId,
       },
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     } as const;
 
     this.broadcastToAll(message, playerId);
@@ -614,16 +664,6 @@ export class GameStateBroadcaster {
       result.remainingHealth,
       result.isDestroyed
     );
-
-    if (result.destroyedAsteroidId != null && result.destroyedAsteroidId !== '') {
-      this.broadcastAsteroidDestruction(
-        result.destroyedAsteroidId,
-        result.origin !== undefined ? { origin: result.origin } : undefined
-      );
-      if (result.newAsteroids && result.newAsteroids.length > 0) {
-        this.broadcastAsteroidCreation(result.newAsteroids);
-      }
-    }
   }
 
   private broadcastPlayerDamaged(
@@ -642,7 +682,7 @@ export class GameStateBroadcaster {
         remainingHealth,
         isDestroyed,
       },
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     };
 
     const target = this.gameEngine.getPlayer(targetPlayerId);
@@ -671,8 +711,31 @@ export class GameStateBroadcaster {
     this.broadcastToAll({
       type: 'satellitePickupCollected',
       data,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
+  }
+
+  /**
+   * Physical contacts since the last broadcast, batched per pilot and limited
+   * to the pilot's interest square, like every other cosmetic cue.
+   */
+  private flushImpacts(): void {
+    const impacts = this.gameEngine.impacts.drain();
+    if (impacts.length === 0) {
+      return;
+    }
+    const timestamp = this.gameEngine.getServerTime();
+    for (const pilot of this.gameEngine.getAllPlayers()) {
+      if (!pilot.ws) {
+        continue;
+      }
+      const nearby = impacts.filter((impact) =>
+        isWithinWorldInterest(impact.position, pilot.position)
+      );
+      if (nearby.length > 0) {
+        this.sendToWebSocket(pilot.ws, { type: 'impacts', data: { impacts: nearby }, timestamp });
+      }
+    }
   }
 
   private flushSatellitePickupCollections(): void {
@@ -691,7 +754,7 @@ export class GameStateBroadcaster {
         this.sendToWebSocket(player.ws, {
           type: 'asteroidCreateBatch',
           data: { asteroids: nearby },
-          timestamp: Date.now(),
+          timestamp: this.gameEngine.getServerTime(),
         });
       }
     }
@@ -706,7 +769,7 @@ export class GameStateBroadcaster {
     this.broadcastToAll({
       type: 'lootExploded',
       data: event,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
   }
 
@@ -720,7 +783,7 @@ export class GameStateBroadcaster {
       {
         type: 'asteroidHit',
         data: event,
-        timestamp: Date.now(),
+        timestamp: this.gameEngine.getServerTime(),
       },
       undefined,
       (pilot) => isWithinWorldInterest(event.position, pilot.position)
@@ -729,16 +792,25 @@ export class GameStateBroadcaster {
 
   public broadcastAsteroidDestruction(
     asteroidId: string,
-    extras?: { origin?: { x: number; y: number }; consumedBy?: 'furnace' }
+    extras?: {
+      origin?: { x: number; y: number };
+      consumedBy?: 'furnace';
+      cause?: 'smash';
+      breakerId?: string;
+      debris?: BreakDebris;
+    }
   ): void {
     const message = {
       type: 'asteroidDestroy',
       data: {
         asteroidId,
         ...(extras?.origin !== undefined ? { origin: extras.origin } : {}),
+        ...(extras?.debris !== undefined ? { debris: extras.debris } : {}),
         ...(extras?.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
+        ...(extras?.cause === 'smash' ? { cause: 'smash' as const } : {}),
+        ...(extras?.breakerId !== undefined ? { breakerId: extras.breakerId } : {}),
       },
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     };
 
     this.broadcastToAll(message);
@@ -824,11 +896,13 @@ export class GameStateBroadcaster {
     this.sendSerialized(ws, messageStr, outboundClass(message));
   }
 
-  public sendError(ws: WebSocket, message: string): void {
+  /** `refusal` names why a join was refused, for the page to tell the pilot. */
+  public sendError(ws: WebSocket, message: string, refusal?: JoinRefusal): void {
     this.sendToWebSocket(ws, {
       type: 'error',
       data: message,
-      timestamp: Date.now(),
+      ...(refusal === undefined ? {} : { refusal }),
+      timestamp: this.gameEngine.getServerTime(),
     });
   }
 

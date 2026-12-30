@@ -3,6 +3,7 @@ import { sacPosition } from '../../shared/frontier';
 import type { Position } from '../../shared-types';
 import { getWorldCampaign } from '../network/worldCampaign';
 import { canvasManager } from './canvasSurface';
+import { valueFont } from './hud/hudStyle';
 
 /** Snapshot-local encounter art uses the same world-space hit radii as the server. */
 export function drawCampaign(viewer: Position, now: number): void {
@@ -12,7 +13,7 @@ export function drawCampaign(viewer: Position, now: number): void {
     return;
   }
   ctx.save();
-  ctx.font = '12px sans-serif';
+  ctx.font = valueFont(12.5, 700);
   ctx.textAlign = 'center';
   ctx.lineWidth = 2;
   for (const hive of campaign.hives) {
@@ -66,13 +67,6 @@ export function drawCampaign(viewer: Position, now: number): void {
         at.y + 110
       );
     }
-  }
-  ctx.strokeStyle = '#ffad72';
-  for (const meteor of campaign.meteors) {
-    const at = canvasManager.worldToScreen(meteor.position, viewer);
-    ctx.beginPath();
-    ctx.arc(at.x, at.y, 16, 0, Math.PI * 2);
-    ctx.stroke();
   }
   ctx.restore();
 }

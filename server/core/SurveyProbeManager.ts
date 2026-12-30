@@ -1,5 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import { segmentCircleContact } from '../../shared/asteroidPhenomena';
+import { isRockFragment } from '../../shared/physics/fragments';
+import { startAbilityRecharge } from '../../shared/shipAbilities';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { probePosition, SURVEY_PROBE } from '../../shared/surveyProbe';
 import { spiderHitRadius } from '../../shared/terrainSpider';
@@ -32,15 +33,8 @@ interface SurveyProbeLaunchHost {
   health: number;
   respawnTimer?: number;
   abilityCooldownFrames: number;
+  abilityRechargeFrames: number;
   utilityFlight?: import('../../shared-types').UtilityFlight | null;
-}
-
-interface SurveyProbeTarget {
-  id: string;
-  hostId: string;
-  position: Position;
-  radius: number;
-  ownerId: string;
 }
 
 interface SurveyProbePulse {
@@ -56,6 +50,8 @@ type ProbeScan = (pulse: SurveyProbePulse) => void;
 /** Owns transient Scout beacons while host DTOs carry their wire state. */
 export class SurveyProbeManager {
   private readonly hosts = new Map<string, { host: ProbeHost; lastPulseAt: number }>();
+  /** Names each probe `probe-N` in the order this world launched them; a save drops probes. */
+  private probeSeq = 0;
 
   public registerAsteroid(host: AsteroidData): void {
     const probe = host.probe;
@@ -112,7 +108,7 @@ export class SurveyProbeManager {
       hullRadiusForKit(scout.kitId),
       SURVEY_PROBE.LAUNCH_RANGE
     );
-    scout.abilityCooldownFrames = SURVEY_PROBE.COOLDOWN_FRAMES;
+    startAbilityRecharge(scout, SURVEY_PROBE.COOLDOWN_FRAMES);
     return true;
   }
 
@@ -144,7 +140,8 @@ export class SurveyProbeManager {
     const impact = firstToolFlightContact<ProbeHost>(
       start,
       end,
-      [...candidates, ...spiders],
+      // A probe never lands on a break fragment, which is gone in seconds.
+      [...candidates.filter((rock) => !isRockFragment(rock)), ...spiders],
       (candidate) =>
         'rotation' in candidate
           ? movingAsteroidContact(
@@ -217,7 +214,7 @@ export class SurveyProbeManager {
     );
     const radialAngle = Math.atan2(localY, localX) - (priorRotation + rotationDelta * fraction);
     const probe: AsteroidProbe = {
-      id: `survey-probe-${randomUUID()}`,
+      id: `probe-${++this.probeSeq}`,
       ownerId: scout.id,
       health: SURVEY_PROBE.MAX_HEALTH,
       maxHealth: SURVEY_PROBE.MAX_HEALTH,
@@ -280,25 +277,6 @@ export class SurveyProbeManager {
         maxY: position.y + SURVEY_PROBE.RANGE,
       }),
     });
-  }
-
-  public targetsIn(hosts: readonly ProbeHost[]): SurveyProbeTarget[] {
-    const nearby = new Set(hosts);
-    const targets: SurveyProbeTarget[] = [];
-    for (const { host } of this.hosts.values()) {
-      const probe = host.probe;
-      if (!probe || !nearby.has(host)) {
-        continue;
-      }
-      targets.push({
-        id: probe.id,
-        hostId: host.id,
-        position: probePosition(host, probe),
-        radius: SURVEY_PROBE.RADIUS,
-        ownerId: probe.ownerId,
-      });
-    }
-    return targets;
   }
 
   public damage(asteroidId: string, damage: number): boolean {

@@ -7,12 +7,13 @@ import {
   nearbyFurnaceTarget,
 } from '../input/furnaceActions';
 import { worldFurnaces } from '../network/worldExploration';
+import { hudPayoffQuiet } from '../rendering/hud/hudFx';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { canEnterTownStore, isAtTownSquare, openTownStore } from '../runtime/townStore';
 import { formatPoints } from '../utils/formatPoints';
 import { SCOUT_ONLY_BUILD_HINT } from './constants';
 import { hideFieldHints, setFieldHint } from './fieldHint';
-import { isPlayViewOn } from './uiUtils';
+import { isLaunchHoldOn, isPlayViewOn } from './uiUtils';
 import { shouldUseTouchControls } from './viewportChrome';
 
 /** Explain who can build, or the Scout's missing points, on a dark foundation. */
@@ -34,7 +35,7 @@ function darkLotBuildHint() {
   const lot = civicLotAt(ship.position);
   if (ship.kitId === 'scout' && lot && player.score < lot.cost) {
     const remaining = lot.cost - Math.max(0, player.score);
-    return `You need ${formatPoints(remaining)} more ${remaining === 1 ? 'point' : 'points'} to build this furnace`;
+    return `${formatPoints(remaining)} more ${remaining === 1 ? 'point' : 'points'} to build here`;
   }
   return undefined;
 }
@@ -53,7 +54,9 @@ export function syncFurnaceTravelPrompt(): void {
   if (typeof document === 'undefined') {
     return;
   }
-  const overlaysClosed = getOpenGameOverlay() === null;
+  // A payout at the intake owns the moment: the prompt steps aside until it has landed. So does an
+  // arrival: the new pilot sees their own ship and the crew's before anything is laid over them.
+  const overlaysClosed = getOpenGameOverlay() === null && !hudPayoffQuiet() && !isLaunchHoldOn();
   const player = PlayerManager.getInstance().getLocalPlayer();
   const candidate =
     player &&
@@ -63,12 +66,13 @@ export function syncFurnaceTravelPrompt(): void {
     isPlayViewOn()
       ? nearbyFurnaceTarget(player)
       : undefined;
-  const canBoard = canEnterTownStore();
+  // A pilot with a rock on the cable is here to deliver it: the way in is offered once it is free.
+  const towing = Boolean(player?.ship.harpoonTargetId);
+  const canBoard = canEnterTownStore() && !towing;
+  const action = candidate?.kind === 'foundation' ? 'build' : 'enter';
   const offer =
-    candidate && player
-      ? actionsForTarget(player, candidate).find(
-          (a) => a.action === (candidate.kind === 'foundation' ? 'build' : 'enter')
-        )
+    candidate && player && !(towing && action === 'enter')
+      ? actionsForTarget(player, candidate).find((a) => a.action === action)
       : undefined;
   const unavailableBuild = offer?.action === 'build' && offer.disabled;
   // Actions need the ship within FURNACE_ACTION_MARGIN of the footprint; farther away the furnace offers nothing.
@@ -94,11 +98,7 @@ export function syncFurnaceTravelPrompt(): void {
         label: actionLabel,
         run: () => {
           if (candidate && player) {
-            chooseFurnaceAction(
-              player,
-              candidate,
-              candidate.kind === 'foundation' ? 'build' : 'enter'
-            );
+            chooseFurnaceAction(player, candidate, action);
             syncFurnaceTravelPrompt();
           } else {
             boardFromTap();

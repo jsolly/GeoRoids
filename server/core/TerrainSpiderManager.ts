@@ -1,8 +1,6 @@
-import { segmentCircleContact } from '../../shared/asteroidPhenomena';
 import { FurnaceField } from '../../shared/furnaceField';
 import { GLOWTOY } from '../../shared/glowtoy';
 import { sampleGradient } from '../../shared/heightfield';
-import { SHIP_ABILITY } from '../../shared/shipKits';
 import { getTerrainField } from '../../shared/terrainField';
 import { SPIDER, spiderHitRadius } from '../../shared/terrainSpider';
 import { WORLD } from '../../shared/world';
@@ -18,7 +16,8 @@ interface SpiderActor {
   respawnTimer?: number;
   spawnProtectionTimer?: number;
   radius: number;
-  scanning?: boolean;
+  /** Reach of an active Mineral Scan; 0 or missing when not scanning. */
+  scanReach?: number;
   cargo?: number;
 }
 
@@ -43,13 +42,6 @@ export interface SpiderAttack {
 interface SpiderTow {
   owner: SpiderActor;
   friend: RuntimeSpider;
-}
-
-interface SpiderBodyHit {
-  kind: 'spider';
-  spiderId: string;
-  distance: number;
-  point: Position;
 }
 
 type Territory =
@@ -153,7 +145,8 @@ export class TerrainSpiderManager {
   private totalLimit: number = SPIDER.MAX_ACTIVE;
 
   public constructor(
-    private readonly random: () => number = Math.random,
+    /** The world's seeded draw. */
+    private readonly random: () => number,
     private readonly furnaces = new FurnaceField(),
     private readonly onNestCleared?: (position: Position) => void
   ) {}
@@ -425,54 +418,20 @@ export class TerrainSpiderManager {
     return attacks;
   }
 
-  /** Find the first spider body crossed by a swept laser segment. */
-  public findLaserHit(start: Position, end: Position): SpiderBodyHit | null {
-    const candidates: SpiderBodyHit[] = [];
-    for (const spider of this.spiders.values()) {
-      const fraction = segmentCircleContact(
-        start,
-        end,
-        spider.position,
-        spiderHitRadius(spider.id)
-      );
-      if (fraction === undefined) {
-        continue;
-      }
-      candidates.push({
-        kind: 'spider',
-        spiderId: spider.id,
-        distance: fraction * Math.hypot(end.x - start.x, end.y - start.y),
-        point: {
-          x: start.x + (end.x - start.x) * fraction,
-          y: start.y + (end.y - start.y) * fraction,
-        },
-      });
+  /** A bolt struck this spider. */
+  public strike(id: string, damage: number): void {
+    const spider = this.spiders.get(id);
+    if (!spider) {
+      return;
     }
-    return (
-      candidates.sort(
-        (a, b) => a.distance - b.distance || a.spiderId.localeCompare(b.spiderId)
-      )[0] ?? null
+    this.nextSpawnFrame = Math.max(
+      this.nextSpawnFrame ?? 0,
+      this.nowFrame + SPIDER.SPAWN_INTERVAL_FRAMES
     );
-  }
-
-  /** Apply damage only after this body wins the ordinary swept hit ordering. */
-  public resolveLaserHit(start: Position, end: Position, damage: number): SpiderBodyHit | null {
-    const hit = this.findLaserHit(start, end);
-    if (!hit) {
-      return null;
+    spider.health = Math.max(0, spider.health - damage);
+    if (spider.health === 0) {
+      this.removeSpider(id);
     }
-    const spider = this.spiders.get(hit.spiderId);
-    if (spider) {
-      this.nextSpawnFrame = Math.max(
-        this.nextSpawnFrame ?? 0,
-        this.nowFrame + SPIDER.SPAWN_INTERVAL_FRAMES
-      );
-      spider.health = Math.max(0, spider.health - damage);
-      if (spider.health === 0) {
-        this.removeSpider(spider.id);
-      }
-    }
-    return hit;
   }
 
   /** Keep untowed spiders outside ordinary protected areas. */
@@ -663,8 +622,8 @@ export class TerrainSpiderManager {
     const scanner = players
       .filter(
         (player) =>
-          player.scanning &&
-          distanceBetween(player.position, spider.position) <= SHIP_ABILITY.SCAN_RANGE
+          (player.scanReach ?? 0) > 0 &&
+          distanceBetween(player.position, spider.position) <= (player.scanReach ?? 0)
       )
       .sort(
         (a, b) =>
@@ -805,8 +764,8 @@ export class TerrainSpiderManager {
       !this.canOccupy(spider.position, spider.size) ||
       players.some(
         (player) =>
-          player.scanning &&
-          distanceBetween(player.position, spider.position) <= SHIP_ABILITY.SCAN_RANGE
+          (player.scanReach ?? 0) > 0 &&
+          distanceBetween(player.position, spider.position) <= (player.scanReach ?? 0)
       )
     ) {
       return;

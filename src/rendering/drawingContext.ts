@@ -26,8 +26,6 @@ export type DrawingContext = Pick<
   | 'save'
   | 'scale'
   | 'setLineDash'
-  | 'shadowBlur'
-  | 'shadowColor'
   | 'strokeRect'
   | 'strokeStyle'
   | 'textAlign'

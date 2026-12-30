@@ -31,7 +31,11 @@ export const SHIP = {
   TURN_SPEED: 540,
   THRUST: 5 * GAME.MOTION_SCALE * GAME.PLAYER_SPEED_SCALE,
   MAX_VELOCITY: 2 * GAME.MOTION_SCALE * GAME.PLAYER_SPEED_SCALE,
-  SIZE: 30, // Scout / classic hull height in pixels. Hauler uses kit size.
+  /**
+   * Scout hull length in world units (hit radius 38). Ships are the hero objects: at flight zoom a
+   * Scout spans about 107 px of a 1440x900 screen (12% of its short side). The Hauler uses its kit size.
+   */
+  SIZE: 76,
 
   // Combat
   MAX_LASERS: 5, // maximum lasers a ship can have at once
@@ -66,8 +70,6 @@ export const LASER = {
   SPEED: 300 * GAME.MOTION_SCALE, // pixels per second
   /** World units a shot travels before it expires; the server enforces the same reach. */
   MAX_TRAVEL_DISTANCE: 800,
-  EXPLODE_DURATION: 0.1, // seconds
-  PREDICTION_TIMEOUT_MS: 2000, // Bound unacknowledged local shots during connection loss
   /** Projectile thickness for hits. Ship hull radii stay independent. */
   HIT_RADIUS: 4,
 } as const;
@@ -86,8 +88,11 @@ export const ROID = {
   FAST_DRIFT_CHANCE: 0.07,
   /** Above the fastest ordinary drift, so streakers read as their own class. */
   FAST_DRIFT_SPEED_MIN: 3.2 * GAME.MOTION_SCALE,
-  /** Radians per server frame; heavy-tailed so most rocks turn slowly. */
-  SPIN_MIN: 0.0008,
+  /**
+   * Radians per server frame; heavy-tailed so most rocks turn slowly. The
+   * slowest still shows a new face within about five seconds.
+   */
+  SPIN_MIN: 0.005,
   SPIN_MAX: 0.024,
   /** Ordinary deposits stay below the colossal class. */
   DEPOSIT_SIZE_MIN: 12,
@@ -104,8 +109,10 @@ export const ROID = {
   /** Up to this many vertices beyond the material's base outline. */
   EXTRA_VERTICES: { crystal: 0, ice: 2, metal: 2, rubble: 3 },
   DEPOSIT_JAGGEDNESS: { rubble: 0.6, solid: 0.2 },
-  /** Laser hits that break a metal deposit; other materials break in one. */
+  /** Laser hits that break a metal deposit, and any other from `STURDY_MIN_SIZE` up; smaller ones break in one. */
   METAL_HITS: 3,
+  STURDY_HITS: 2,
+  STURDY_MIN_SIZE: 24,
   DEPOSIT_JAGGEDNESS_SPREAD: 0.15,
   SIZE: 50, // starting size in pixels
 
@@ -162,8 +169,11 @@ export const DEPOSIT_FIELD = {
   REGROWTH_FRACTION: 0.05,
   /** Generated deposits keep this far inside the world rim. */
   RIM_MARGIN: 100,
-  /** Generated deposits keep this far from the launch point. */
-  LAUNCH_CLEARANCE: 240,
+  /**
+   * Generated deposits keep this far, edge to edge, from the launch point: Town Square and the
+   * ring pilots arrive on stand clear in a new pilot's first view.
+   */
+  LAUNCH_CLEARANCE: 420,
   /**
    * Richness is capped near launch and blends to full strength between these
    * radii; fast drifters stay out of the launch neighborhood.

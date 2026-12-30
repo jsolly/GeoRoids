@@ -6,6 +6,7 @@ import {
   beltSlots,
 } from '../../shared/asteroidBelt';
 import { DEPOSIT_FIELD } from '../../shared/constants/gameplay';
+import { isRockFragment } from '../../shared/physics/fragments';
 import { parseSectorId, sectorAt, WORLD } from '../../shared/world';
 import type { AsteroidData, Position } from '../../shared-types';
 import type { AsteroidManager } from '../core/AsteroidManager';
@@ -179,11 +180,7 @@ export class RegionalAsteroidField {
     return grown;
   }
 
-  update(
-    manager: AsteroidManager,
-    observers: readonly Position[],
-    now = Date.now()
-  ): AsteroidData[] {
+  update(manager: AsteroidManager, observers: readonly Position[], now: number): AsteroidData[] {
     this.clockStart ??= now;
     const clockStart = this.clockStart;
     const wanted = new Set<string>();
@@ -273,7 +270,7 @@ export class RegionalAsteroidField {
   }
 
   /** Bounded to the fixed landmark, independent of explored-world size. */
-  reconcileBelt(manager: AsteroidManager, now = Date.now()): AsteroidData[] {
+  reconcileBelt(manager: AsteroidManager, now: number): AsteroidData[] {
     const created: AsteroidData[] = [];
     let changed = false;
     const next = this.belt.map((entry): BeltSlotState => {
@@ -318,7 +315,7 @@ export class RegionalAsteroidField {
     return this.belt;
   }
 
-  recoveryWarnings(now = Date.now()): BeltRecoveryWarning[] {
+  recoveryWarnings(now: number): BeltRecoveryWarning[] {
     return this.belt.flatMap((entry) => {
       if (entry.recoverAt === null || entry.recoverAt - now > ASTEROID_BELT.warningMs) {
         return [];
@@ -347,7 +344,13 @@ export class RegionalAsteroidField {
     const retained = new Set([...wanted, ...probeSectors]);
     // Partition current positions, including rocks carried across sector boundaries.
     const bySector = new Map<string, AsteroidData[]>([...this.active].map((id) => [id, []]));
+    const fragments: AsteroidData[] = [];
     for (const rock of manager.getAllAsteroids()) {
+      // Break fragments are never saved: a sector going to sleep drops its own.
+      if (isRockFragment(rock)) {
+        fragments.push(rock);
+        continue;
+      }
       const id = sectorAt(rock.position).id;
       let rows = bySector.get(id);
       if (!rows) {
@@ -373,6 +376,11 @@ export class RegionalAsteroidField {
       }
       for (const rock of rows) {
         manager.removeAsteroid(rock.id);
+      }
+    }
+    for (const fragment of fragments) {
+      if (!retained.has(sectorAt(fragment.position).id)) {
+        manager.removeAsteroid(fragment.id);
       }
     }
   }
@@ -401,6 +409,10 @@ export class RegionalAsteroidField {
     this.sleepDistantSectors(manager, this.active);
     const awake = new Map<string, AsteroidData[]>([...this.active].map((id) => [id, []]));
     for (const rock of manager.getAllAsteroids()) {
+      // A break fragment is transient: it is neither saved nor a change of membership.
+      if (isRockFragment(rock)) {
+        continue;
+      }
       const id = sectorAt(rock.position).id;
       const sector = awake.get(id);
       if (!sector) {

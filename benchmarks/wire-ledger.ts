@@ -755,14 +755,9 @@ export async function runWireLedgerSample(
           const actor = engine.getPlayer(stream.id);
           assert(actor, 'Wire fixture lost a participant');
           const motion = engine.playerMotion.getState(actor.id);
-          if (
-            actor.health > 0 &&
-            !actor.exploding &&
-            motion &&
-            ['free', 'handoff'].includes(motion.mode)
-          ) {
+          if (actor.health > 0 && !actor.exploding && motion && motion.mode !== 'carried') {
             work.motionOffered++;
-            const outcome = engine.playerMotion.acceptFreePose(
+            engine.playerMotion.acceptFreePose(
               stream.peer,
               {
                 epoch: motion.epoch,
@@ -773,10 +768,16 @@ export async function runWireLedgerSample(
                 thrusting: true,
                 contourLock: null,
               },
-              engine.getServerTime()
+              engine.getServerTime(),
+              (outcome) => {
+                assert(outcome.ok, 'Controlled public motion was rejected');
+                work.motionAccepted++;
+              }
             );
-            assert(outcome.ok, 'Controlled public motion was rejected');
-            work.motionAccepted++;
+            assert(
+              work.motionAccepted === work.motionOffered,
+              'Controlled public motion was not settled at once'
+            );
             if (measuring) {
               work.measuredMotionAccepted++;
             }

@@ -1,6 +1,7 @@
 import type { Position } from '../../shared-types';
 import { getContourBridges } from '../physics/terrain/contourBridgeSession';
 import { canvasManager } from './canvasSurface';
+import { labelFont } from './hud/hudStyle';
 
 export function drawContourBridges(viewer: Position): void {
   const ctx = canvasManager.getContext();
@@ -24,7 +25,7 @@ export function drawContourBridges(viewer: Position): void {
       ctx.beginPath();
       ctx.arc(from.x, from.y, 8 * scale, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.font = '10px monospace';
+      ctx.font = labelFont(10);
       ctx.fillStyle = '#a4eeff';
       ctx.fillText('3 · DRAFT', from.x + 10 * scale, from.y - 8 * scale);
     }

@@ -1,7 +1,9 @@
-import { containAsteroidPositionInto } from '../../../shared/asteroidMotion';
-import { isPoseInAsteroidField } from '../../../shared/boundary';
-
-import type { AsteroidData, AsteroidDestroyEvent } from '../../../shared-types';
+import type {
+  AsteroidData,
+  AsteroidDestroyEvent,
+  AsteroidHitEvent,
+  ImpactEvent,
+} from '../../../shared-types';
 import type { Roid } from '../../entities/roid/Roid';
 
 interface AsteroidFieldSyncResult {
@@ -59,58 +61,49 @@ export function partitionAsteroidSnapshot(
   return scratch;
 }
 
-/** Snap only when dead-reckoning has drifted; avoids 30 Hz teleport jitter. */
-const ASTEROID_POSE_SNAP_PX = 12;
-
-function shouldSnapAsteroidPose(
-  local: { x: number; y: number },
-  server: { x: number; y: number },
-  snapPx: number = ASTEROID_POSE_SNAP_PX
-): boolean {
-  return Math.hypot(server.x - local.x, server.y - local.y) > snapPx;
-}
-
 /**
- * Write server kinematics onto a local roid.
- * Velocity / spin always follow the server; position snaps when the
- * interpolated pose has drifted past ASTEROID_POSE_SNAP_PX *or* either
- * pose has escaped the belt (late-join / wrap leftover at 10k), then is
- * contained to the shared field.
+ * Write a row's shape, health and server metadata onto a local roid. Pose is
+ * not written here: `RockMotion` (`src/network/prediction/rockMotion.ts`)
+ * draws every rock from its tick-stamped samples, predicting the ones near
+ * the local hull.
  */
-export function applyAsteroidKinematics(
-  roid: Roid,
-  updates: AsteroidData,
-  options: { snapPosition?: boolean } = {}
-): void {
-  roid.applySnapshotMetadata(updates);
-  roid.offsets = [...updates.offsets];
-  roid.vertices = updates.vertices;
-  roid.jaggedness = updates.jaggedness;
-  const localEscaped = !isPoseInAsteroidField(roid.position.x, roid.position.y);
-  if (
-    options.snapPosition === true ||
-    localEscaped ||
-    shouldSnapAsteroidPose(roid.position, updates.position)
-  ) {
-    containAsteroidPositionInto(roid.position, updates.position.x, updates.position.y);
-  }
-  roid.velocity.x = updates.velocity.x;
-  roid.velocity.y = updates.velocity.y;
-  roid.r = updates.size;
-  roid.angle = updates.rotation;
-  roid.angularVelocity = updates.angularVelocity;
-  roid.health = updates.health;
-  roid.maxHealth = updates.maxHealth;
+export function applyAsteroidRow(roid: Roid, row: AsteroidData): void {
+  roid.applySnapshotMetadata(row);
+  roid.offsets = [...row.offsets];
+  roid.vertices = row.vertices;
+  roid.jaggedness = row.jaggedness;
+  roid.r = row.size;
+  roid.health = row.health;
+  roid.maxHealth = row.maxHealth;
 }
 
 type AsteroidFieldApplyHandlers = {
   readBelt: () => readonly { id: string }[];
-  onCreated: (asteroid: AsteroidData) => void;
-  onUpdated: (asteroidId: string, updates: AsteroidData) => void;
+  /** `tick` is the server tick the row was captured at. */
+  onCreated: (asteroid: AsteroidData, tick: number) => void;
+  onUpdated: (asteroidId: string, updates: AsteroidData, tick: number) => void;
   onDestroyed: (event: AsteroidDestroyEvent) => void;
   /** Snapshot reconciliation removes stale local rows without destruction VFX. */
   onReconciled: (asteroidId: string) => void;
 };
+
+/** How the client shows blows on rocks it holds. */
+type RockStrikeHandlers = {
+  /** A laser chipped a durable rock that survived. */
+  onHit: (event: AsteroidHitEvent) => void;
+  /** Physical contacts near this pilot since the last broadcast. */
+  onImpacts: (impacts: readonly ImpactEvent[]) => void;
+};
+
+let strikeHandlers: RockStrikeHandlers | null = null;
+
+export function bindRockStrikes(handlers: RockStrikeHandlers): void {
+  strikeHandlers = handlers;
+}
+
+export function unbindRockStrikes(): void {
+  strikeHandlers = null;
+}
 
 let applyHandlers: AsteroidFieldApplyHandlers | null = null;
 const EMPTY_BELT: readonly { id: string }[] = [];
@@ -131,17 +124,25 @@ export function notifyAsteroidDestroyed(event: string | AsteroidDestroyEvent): v
   applyHandlers?.onDestroyed(typeof event === 'string' ? { asteroidId: event } : event);
 }
 
+export function notifyAsteroidHit(event: AsteroidHitEvent): void {
+  strikeHandlers?.onHit(event);
+}
+
+export function notifyRockImpacts(impacts: readonly ImpactEvent[]): void {
+  strikeHandlers?.onImpacts(impacts);
+}
+
 function notifyAsteroidReconciled(asteroidId: string): void {
   applyHandlers?.onReconciled(asteroidId);
 }
 
 /** Fan a partition out to the bound belt handlers. Snapshot removals are reconciliation, not destroys. */
-export function applyAsteroidFieldPartition(result: AsteroidFieldSyncResult): void {
+export function applyAsteroidFieldPartition(result: AsteroidFieldSyncResult, tick: number): void {
   for (const asteroid of result.created) {
-    applyHandlers?.onCreated(asteroid);
+    applyHandlers?.onCreated(asteroid, tick);
   }
   for (const asteroid of result.updated) {
-    applyHandlers?.onUpdated(asteroid.id, asteroid);
+    applyHandlers?.onUpdated(asteroid.id, asteroid, tick);
   }
   for (const id of result.removed) {
     notifyAsteroidReconciled(id);

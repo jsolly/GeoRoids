@@ -3,10 +3,13 @@ import type { ExplorationMap } from '../../shared/exploration';
 import type { FurnaceField } from '../../shared/furnaceField';
 import type {
   AsteroidData,
+  BreakDebris,
   CooperativeRecord,
   CrewAction,
+  MeteorState,
   Position,
   ResumeRefusal,
+  RetryableResumeRefusal,
   ShipKitId,
 } from '../../shared-types';
 import type { CooperativeCampaign } from '../world/CooperativeCampaign';
@@ -31,6 +34,7 @@ import type { FurnaceDeliveryManager } from './FurnaceDeliveryManager';
 import type { FurnaceTravelManager } from './FurnaceTravelManager';
 import type { GlowtoyManager } from './GlowtoyManager';
 import type { HiveEncounters } from './HiveEncounters';
+import type { ImpactFeed } from './ImpactFeed';
 import type { ServerLaser } from './LaserCombat';
 import type { LootManager } from './LootManager';
 import type { PilotLedger } from './PilotLedger';
@@ -59,27 +63,47 @@ export interface CombatBroadcast {
 
   isDestroyed: boolean;
   targetType: 'player';
-  destroyedAsteroidId?: string;
-  newAsteroids?: AsteroidData[];
-  origin?: { x: number; y: number };
 }
 
 export type CombatSink = (result: CombatBroadcast) => void;
 
 export type ContactCombatInputs = {
   readonly actors: Pick<EntityManager, 'getEntity' | 'getAllEntities'>;
-  readonly motion: Pick<PlayerMotionService, 'releaseContourLock' | 'applyExternalImpulse'>;
-  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid'>;
-  readonly mining: Pick<AsteroidMining, 'hit' | 'apply'>;
+  readonly motion: Pick<
+    PlayerMotionService,
+    'releaseContourLock' | 'kick' | 'kickedVelocity' | 'clientFlies'
+  >;
+  readonly rocks: Pick<
+    AsteroidManager,
+    'spatialIndex' | 'getAsteroid' | 'turn' | 'courseOn' | 'coursesAt'
+  >;
+  readonly mining: Pick<AsteroidMining, 'apply'>;
   readonly damage: Pick<ShipDamage, 'apply'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
   readonly collisions: Pick<
     CollisionAuthority,
-    'collectAsteroidPickupHits' | 'collectShipAsteroidHits' | 'collectTowedAsteroidHits'
+    'collectAsteroidPickupHits' | 'collectShipAsteroidHits'
   >;
+  readonly impacts: Pick<ImpactFeed, 'record'>;
   readonly spiders: Pick<SpiderField, 'drainAttacks' | 'isAttackActive'>;
   readonly serverNow: () => number;
+  /** The current simulation tick, which pose ticks are measured against. */
+  readonly frame: () => number;
   readonly asteroidHits: Pick<AsteroidHitFeedback, 'emit'>;
+};
+
+export type RideWavesInputs = {
+  readonly actors: Pick<EntityManager, 'getAllEntities'>;
+  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'turn' | 'courseOn'>;
+  readonly furnaces: Pick<FurnaceField, 'intakeAt'>;
+  /** The current simulation tick, which pose ticks are measured against. */
+  readonly frame: () => number;
+};
+
+export type BeltPhysicsInputs = {
+  readonly actors: Pick<EntityManager, 'getAllEntities'>;
+  readonly rocks: Pick<AsteroidManager, 'wakeAround' | 'collideAwake'>;
+  readonly impacts: Pick<ImpactFeed, 'record'>;
 };
 
 export type ShipDamageOutcome =
@@ -258,7 +282,7 @@ export type PilotSessionJoin = {
 
 export type PilotSessionArrival =
   | { readonly ok: true; readonly actor: GameEntity; readonly resumeToken: string }
-  | { readonly ok: false; readonly error: string };
+  | { readonly ok: false; readonly refusal: RetryableResumeRefusal; readonly error: string };
 
 export type PilotSessionRegistration = {
   readonly actor: GameEntity;
@@ -304,6 +328,14 @@ export interface AppliedAsteroidHit {
   points: number;
   newAsteroids: AsteroidData[];
   origin?: Position;
+  /** Where on the rock's rim a laser struck; absent for blows with no single contact point. */
+  contact?: Position;
+  /** Share of a surviving rock's health spent once this hit landed (0..1). */
+  wear?: number;
+  /** Set on both rocks of a towed-cargo smash. */
+  smash?: true;
+  /** A destroyed rock's motion and stuff, for the browsers' cosmetic debris. */
+  debris?: BreakDebris;
 }
 
 export type AsteroidMiningInputs = {
@@ -358,7 +390,7 @@ export type WorldDiscoveryInputs = {
 
 export type ToolFlightInputs = {
   readonly actors: Pick<EntityManager, 'getAllEntities'>;
-  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid'>;
+  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'taken'>;
   readonly spiders: Pick<TerrainSpiderManager, 'getBodies'>;
   readonly hives: Pick<HiveEncounters, 'bodiesNear'>;
   readonly probes: Pick<SurveyProbeManager, 'advanceFlight' | 'pulseNow'>;
@@ -383,7 +415,8 @@ export type WorldHazardInputs = {
   readonly population: Pick<SpiderPopulationBudget, 'refresh'>;
   readonly spiders: Pick<TerrainSpiderManager, 'getBody' | 'spawnSpider' | 'removeSpider'>;
   readonly actors: Pick<EntityManager, 'getAllEntities'>;
-  readonly hit: (id: GameEntity['id']) => void;
+  /** A meteor landed on a pilot's hull. */
+  readonly hit: (id: GameEntity['id'], meteor: Pick<MeteorState, 'position' | 'velocity'>) => void;
 };
 
 export type HiveEncounterInputs = {
@@ -415,15 +448,15 @@ export type LaserCombatInputs = {
   readonly actors: Pick<EntityManager, 'getEntity' | 'getAllEntities'>;
   readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'isCharging'>;
   readonly motion: Pick<PlayerMotionService, 'legalSpeed'>;
-  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'recordMiningHit'>;
-  readonly mining: Pick<AsteroidMining, 'damageFor' | 'hit' | 'apply'>;
-  readonly probes: Pick<SurveyProbeManager, 'targetsIn' | 'damage'>;
-  readonly terrain: Pick<
-    TerrainSpiderManager,
-    'getBodies' | 'findLaserHit' | 'getBody' | 'resolveLaserHit'
+  readonly rocks: Pick<
+    AsteroidManager,
+    'spatialIndex' | 'getAsteroid' | 'recordMiningHit' | 'turn'
   >;
-  readonly crawlers: Pick<BeltCrawlerManager, 'findLaserHit' | 'getBody' | 'resolveLaserHit'>;
-  readonly hives: Pick<HiveEncounters, 'targetsNear' | 'hit'>;
+  readonly mining: Pick<AsteroidMining, 'damageFor' | 'hit' | 'apply'>;
+  readonly probes: Pick<SurveyProbeManager, 'damage'>;
+  readonly terrain: Pick<TerrainSpiderManager, 'getBodies' | 'strike'>;
+  readonly crawlers: Pick<BeltCrawlerManager, 'boltTargets' | 'strike'>;
+  readonly hives: Pick<HiveEncounters, 'boltBodiesNear' | 'hit'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
   readonly loot: Pick<LootManager, 'queryCircle' | 'get' | 'remove'>;
   readonly combat: Pick<ContactCombat, 'directedHit' | 'emit'>;

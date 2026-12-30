@@ -32,6 +32,9 @@ const METRICS = new Set([
   'updateMs',
   'renderMs',
   'frameCpuMs',
+  'sceneBuildMs',
+  'worldSubmitMs',
+  'hudPaintMs',
   'scanUpdateMs',
   'scanRenderMs',
   'scanFrameCpuMs',
@@ -39,7 +42,6 @@ const METRICS = new Set([
   'scanKeyframeDecodeMs',
   'scanDeltaDecodeMs',
   'scanApplyMs',
-  'scanSceneryBuildMs',
   'simpleScanRasterBuildMs',
   'simpleScanTerrainBuildMs',
   'inputToRenderMs',
@@ -56,7 +58,6 @@ const GRAPHICS_KEYS = [
   'effectiveDpr',
   'flightEffectiveDpr',
   'maxDpr',
-  'glow',
   'source',
   'touchControls',
   'cssWidth',
@@ -65,8 +66,6 @@ const GRAPHICS_KEYS = [
   'backingHeight',
   'flightBackingWidth',
   'flightBackingHeight',
-  'scanScenery',
-  'scanSceneryMaxPixels',
   'deviceCategory',
   'scanDetail',
   'scanDetailReason',
@@ -78,18 +77,6 @@ const GRAPHICS_KEYS = [
   'presentationPolicy',
 ];
 const SLOW_FRAME_LIMIT = 16;
-const SCENERY_FALLBACK_REASONS = [
-  'source',
-  'coverage',
-  'pixel-limit',
-  'dimension-limit',
-  'allocation',
-  'paint',
-  'composite',
-  'unsupported',
-  'backend',
-  'disabled',
-];
 
 function object(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -139,25 +126,6 @@ function text(value: unknown, limit: number): string {
   return value.slice(0, limit);
 }
 
-function sceneryFrame(value: unknown): Record<string, DebugJsonValue> {
-  const row = object(value);
-  const kind = row['kind'];
-  if (kind === 'native' || kind === 'cached') {
-    return { kind };
-  }
-  if (kind === 'built' && (row['cause'] === 'cold' || row['cause'] === 'pan')) {
-    return { kind, cause: row['cause'] };
-  }
-  if (
-    kind === 'fallback' &&
-    typeof row['reason'] === 'string' &&
-    SCENERY_FALLBACK_REASONS.includes(row['reason'])
-  ) {
-    return { kind, reason: row['reason'] };
-  }
-  throw new Error('Invalid scenery frame');
-}
-
 function previousFrame(value: unknown) {
   if (value === null) {
     return null;
@@ -169,7 +137,6 @@ function previousFrame(value: unknown) {
   }
   return {
     stage,
-    scenery: sceneryFrame(row['scenery']),
     visibleSpiders: count(row['visibleSpiders']),
     updateMs: number(row['updateMs']),
     renderMs: number(row['renderMs']),
@@ -454,7 +421,7 @@ export function summarizePhoneRecording(recording: Recording): Record<string, De
       observedSlowIntervals,
       selectionLimit: SLOW_FRAME_LIMIT,
       selection:
-        'Largest recorded intervals over 25 ms; CPU, scan stage, scenery and spiders belong to the preceding completed render. This is not a complete event timeline or GPU timing.',
+        'Largest recorded intervals over 25 ms; CPU, scan stage and spiders belong to the preceding completed render. This is not a complete event timeline or GPU timing.',
       values: slowFrames,
     },
     metrics,

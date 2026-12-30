@@ -1,20 +1,16 @@
-import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
 import { withinDarkFurnaceReach } from '../../shared/furnaceField';
 import { isTownSquareArrival } from '../../shared/furnaces';
 import { MAX_TICK_DEBT_MS } from '../../shared/gameClock';
-import {
-  createGuestKey,
-  PILOT_MOVED_CLOSE_CODE,
-  SHARED_GUEST_KEY_ERROR,
-} from '../../shared/pilotResume';
+import { createGuestKey, PILOT_MOVED_CLOSE_CODE } from '../../shared/pilotResume';
 import { sanitizePlayerName } from '../../shared/player';
 import { getShipKit } from '../../shared/shipKits';
 import { ASTEROID_INTERACTIONS_CAPABILITY } from '../../shared/snapshotProtocol';
 import { getTerrainSeed } from '../../shared/terrainField';
 import type {
   AbilityUsedEvent,
+  JoinRefusal,
   PlayerJoin,
   PlayerShotAcknowledgement,
   ResumeRefused,
@@ -29,10 +25,12 @@ import { SERVER_RELEASE_ID } from '../release';
 import type { GameStateBroadcaster } from '../services/GameStateBroadcaster';
 import { type ClientCommand, decodeClientCommand } from './clientCommandDecoder';
 
-/** The prefix of every pilot id the server mints. */
-const SERVER_PILOT_ID_PREFIX = 'pilot-';
-/** An id in the shape the server mints, `pilot-<uuid>`; no client chooses one. */
-const SERVER_PILOT_ID = /^pilot-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+/**
+ * An id in a shape the server mints, `pilot-<n>` from the world's counter or the `pilot-<uuid>`
+ * earlier servers saved; no client chooses one.
+ */
+const SERVER_PILOT_ID =
+  /^pilot-(?:[1-9][0-9]*|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/iu;
 
 type CommandOf<Type extends ClientCommand['type']> = Extract<ClientCommand, { type: Type }>;
 
@@ -57,7 +55,7 @@ export class MessageHandler {
 
   public handleMessage(message: unknown, ws: WebSocket): void {
     if (!this.gameEngine.checkpointer.healthy()) {
-      this.broadcaster.sendError(ws, 'World storage unavailable; server restarting');
+      this.broadcaster.sendError(ws, 'World storage unavailable; server restarting', 'restarting');
       return;
     }
     const decoded = decodeClientCommand(message);
@@ -87,12 +85,28 @@ export class MessageHandler {
         }
       }
       if (decoded.error != null && decoded.error !== '') {
-        this.broadcaster.sendError(ws, decoded.error);
+        this.broadcaster.sendError(
+          ws,
+          decoded.error,
+          decoded.messageType !== 'join'
+            ? undefined
+            : decoded.reason === 'invalid-name'
+              ? 'name-invalid'
+              : // A page that matches this server sends a join it can read.
+                'outdated-page'
+        );
       }
       return;
     }
     const command = decoded.command;
     const commandType = command.type;
+    if ('toolSequence' in command) {
+      // Named on the pilot's row whatever becomes of the command: a refusal is an answer too.
+      const pilot = this.gameEngine.getPlayerBySocket(ws);
+      if (pilot?.id === command.id) {
+        pilot.toolAck = command.toolSequence;
+      }
+    }
     if (
       this.gameEngine.getPlayerBySocket(ws)?.furnaceTransit &&
       ['update', 'shoot', 'useAbility', 'setHaulerUtility', 'setScoutUtility'].includes(commandType)
@@ -117,7 +131,7 @@ export class MessageHandler {
 
         case 'snapshotResync':
           if (this.gameEngine.getPlayerBySocket(ws)) {
-            this.logSnapshotResync(ws, Date.now(), this.gameEngine.getServerTime());
+            this.logSnapshotResync(ws, this.gameEngine.getServerTime());
             this.broadcaster.requestSnapshotKeyframe(ws, {
               recovery: true,
               atlasReset: command.atlasReset,
@@ -172,6 +186,9 @@ export class MessageHandler {
         case 'buyStoreItem':
           this.handleBuyStoreItem(ws, command);
           break;
+        case 'setLoadout':
+          this.handleSetLoadout(ws, command);
+          break;
 
         case 'update':
           this.handlePlayerUpdate(ws, command);
@@ -209,7 +226,11 @@ export class MessageHandler {
         },
         error
       );
-      this.broadcaster.sendError(ws, 'Internal server error');
+      this.broadcaster.sendError(
+        ws,
+        'Internal server error',
+        commandType === 'join' ? 'fault' : undefined
+      );
     }
   }
 
@@ -219,7 +240,7 @@ export class MessageHandler {
    * not, neither runs nor logs per message.
    */
   private admitJoinAttempt(ws: WebSocket): boolean {
-    const now = Date.now();
+    const now = this.gameEngine.getServerTime();
     let attempts = this.joinAttempts.get(ws);
     if (!attempts || now - attempts.startedAt >= 10_000) {
       attempts = { startedAt: now, count: 0 };
@@ -243,12 +264,16 @@ export class MessageHandler {
     );
 
     if (this.gameEngine.cooperative.activated && command.cooperativeVersion !== 1) {
-      this.broadcaster.sendError(ws, 'Refresh this client to join the cooperative campaign');
+      this.broadcaster.sendError(
+        ws,
+        'Refresh this client to join the cooperative campaign',
+        'outdated-page'
+      );
       return;
     }
     name = sanitizePlayerName(name);
     if (!name) {
-      this.broadcaster.sendError(ws, 'Player ID or name is missing or invalid');
+      this.broadcaster.sendError(ws, 'Player ID or name is missing or invalid', 'name-invalid');
       return;
     }
 
@@ -316,7 +341,7 @@ export class MessageHandler {
     } else {
       const created = this.newPilotId(ws, id, name, claim);
       if (!created.ok) {
-        this.broadcaster.sendError(ws, created.error);
+        this.broadcaster.sendError(ws, created.error, created.refusal);
         return;
       }
       id = created.id;
@@ -336,7 +361,7 @@ export class MessageHandler {
         claim,
       });
       if (!joined.ok) {
-        this.broadcaster.sendError(ws, joined.error);
+        this.broadcaster.sendError(ws, joined.error, joined.refusal);
         return;
       }
       player = joined.actor;
@@ -354,6 +379,12 @@ export class MessageHandler {
       }
     }
 
+    // This socket numbers its tool commands from 1, whatever an earlier one had reached.
+    player.toolAck = 0;
+    if (command.overlayHold) {
+      this.gameEngine.pilotSessions.setOverlayHold(id, true);
+    }
+    this.gameEngine.markLaunch(player);
     const snapshotVersion = this.broadcaster.negotiateSnapshot(ws, command.worldRemains === 1);
     // A pilot not saved yet has no provenance: no release has written its row.
     const unsaved = this.gameEngine.pilotLedger.unsaved(id) ? { unsaved: true as const } : {};
@@ -378,12 +409,12 @@ export class MessageHandler {
         ...unsaved,
         ...provenance,
       } satisfies PlayerJoin,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
     logger.info('STATE', 'player_joined', {
       releaseId: SERVER_RELEASE_ID,
       playerId: id,
-      joinedAt: Date.now(),
+      joinedAt: this.gameEngine.getServerTime(),
       gameTime: this.gameEngine.getDiagnostics().gameTime,
       resumed: resumedSession,
       snapshotVersion,
@@ -412,7 +443,7 @@ export class MessageHandler {
     this.broadcaster.sendToWebSocket(ws, {
       type: 'resumeRefused',
       data: { reason: refusal } satisfies ResumeRefused,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
   }
 
@@ -431,7 +462,7 @@ export class MessageHandler {
       'join_guest_key_shared',
       new Error(`A join presented the guest key saved pilots ${sharing.join(', ')} share`)
     );
-    this.broadcaster.sendError(ws, SHARED_GUEST_KEY_ERROR);
+    this.broadcaster.sendError(ws, "This browser's saved pilot cannot be loaded", 'saved-pilot');
     return true;
   }
 
@@ -444,7 +475,10 @@ export class MessageHandler {
       releaseId: SERVER_RELEASE_ID,
       refusal: 'unmatched',
     });
-    this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+    this.broadcaster.sendToWebSocket(ws, {
+      type: 'sessionExpired',
+      timestamp: this.gameEngine.getServerTime(),
+    });
   }
 
   /**
@@ -452,43 +486,60 @@ export class MessageHandler {
    * cached older client checks that `joined` names the id it sent for a new
    * pilot, and only its keyless join makes one, so that join keeps its id
    * when no pilot, live or saved, has it and is refused when one does, since
-   * any other id would fail on that client. It is also refused an id in the
-   * shape only the server mints (`pilot-<uuid>`): a forgotten unsaved
-   * pilot's id is not in the ledger, and no client may take it. A socket carries one pilot, and
-   * a new pilot may not take a name another live pilot flies under.
+   * any other id would fail on that client. It is also refused an id in a
+   * shape only the server mints (`pilot-<n>`, or an earlier server's
+   * `pilot-<uuid>`): a forgotten unsaved pilot's id is not in the ledger, and
+   * no client may take it. A socket carries one pilot, and a new pilot may not
+   * take a name another live pilot flies under.
    */
   private newPilotId(
     ws: WebSocket,
     requested: string,
     name: string,
     claim: PilotClaim
-  ): { ok: true; id: string } | { ok: false; error: string } {
+  ): { ok: true; id: string } | { ok: false; refusal: JoinRefusal; error: string } {
     if (this.gameEngine.getPlayerBySocket(ws)) {
-      return { ok: false, error: 'A gameplay socket can only own one pilot' };
+      return {
+        ok: false,
+        refusal: 'conflict',
+        error: 'A gameplay socket can only own one pilot',
+      };
     }
     const lowered = name.toLowerCase();
     if (this.gameEngine.getAllPlayers().some((pilot) => pilot.name.toLowerCase() === lowered)) {
-      return { ok: false, error: 'Another pilot is flying under that name' };
+      return {
+        ok: false,
+        refusal: 'name-taken',
+        error: 'Another pilot is flying under that name',
+      };
     }
     if (!seatAvailable(this.gameEngine.getAllPlayers())) {
-      return { ok: false, error: 'The game server is full' };
+      return { ok: false, refusal: 'capacity', error: 'The game server is full' };
     }
     const taken = (candidate: string): boolean =>
       this.gameEngine.getPlayer(candidate) !== undefined ||
       this.gameEngine.pilotLedger.has(candidate);
     if (claim.kind === 'legacy') {
       if (taken(requested)) {
-        return { ok: false, error: 'This pilot id is taken; refresh GeoRoids' };
+        return {
+          ok: false,
+          refusal: 'outdated-page',
+          error: 'This pilot id is taken; refresh GeoRoids',
+        };
       }
       // Older clients mint `client-<uuid>` ids; only the server mints this
       // shape, so such a request names a pilot the server made and forgot.
       return SERVER_PILOT_ID.test(requested)
-        ? { ok: false, error: 'Player ID or name is missing or invalid' }
+        ? {
+            ok: false,
+            refusal: 'outdated-page',
+            error: 'Player ID or name is missing or invalid',
+          }
         : { ok: true, id: requested };
     }
-    let id = `${SERVER_PILOT_ID_PREFIX}${randomUUID()}`;
+    let id = this.gameEngine.entityIds.next('pilot');
     while (taken(id)) {
-      id = `${SERVER_PILOT_ID_PREFIX}${randomUUID()}`;
+      id = this.gameEngine.entityIds.next('pilot');
     }
     return { ok: true, id };
   }
@@ -538,22 +589,37 @@ export class MessageHandler {
       // Ignore it without changing authoritative state or reporting a false failure.
       return;
     }
-    const beforeMode = socketPlayer.playerMotion?.mode;
-    const receivedAt = Date.now();
     const motionNow = this.gameEngine.getServerTime();
-    const outcome = this.gameEngine.playerMotion.acceptFreePose(
+    const { motionEpoch, motionSequence } = command;
+    this.gameEngine.playerMotion.acceptFreePose(
       ws,
       {
         epoch: command.motionEpoch,
         sequence: command.motionSequence,
+        ...(command.motionTick !== undefined ? { tick: command.motionTick } : {}),
         position: update.position,
         velocity: update.velocity,
         angle: update.angle,
         thrusting: update.thrusting,
         contourLock: update.contourLock ?? null,
+        ...(command.bounced !== undefined ? { bounced: command.bounced } : {}),
+        ...(command.kicked !== undefined ? { kicked: command.kicked } : {}),
       },
-      motionNow
+      motionNow,
+      (outcome, settledAt) =>
+        this.noteMotionOutcome(ws, id, motionEpoch, motionSequence, outcome, settledAt)
     );
+  }
+
+  /** Log what became of a pose, and end the life of a hull it shows at the wall. */
+  private noteMotionOutcome(
+    ws: WebSocket,
+    playerId: string,
+    epoch: number,
+    sequence: number,
+    outcome: MotionOutcome,
+    now: number
+  ): void {
     // A contact that ends a life is ordinary gameplay, already recorded by
     // `ShipDamage` as `player_died`, or as `player_downed` when
     // the cooperative campaign routes the hull into a rescue window instead.
@@ -561,35 +627,22 @@ export class MessageHandler {
     // loses nothing: that throttle window belongs to real envelope violations.
     // A contact the hull survives still logs, being the only record of a pilot
     // pinned against the wall.
-    if (!this.applyBoundaryContact(socketPlayer.id, outcome)) {
-      this.logMotionRejection(
-        ws,
-        'update',
-        outcome,
-        receivedAt,
-        command.motionEpoch,
-        command.motionSequence,
-        motionNow
-      );
+    if (!this.applyBoundaryContact(playerId, outcome)) {
+      this.logMotionRejection(ws, 'update', outcome, now, epoch, sequence, now);
     }
-    if (outcome.ok && beforeMode === 'handoff') {
-      this.logMotionTransition(
-        ws,
-        'motion_handoff_acknowledged',
-        receivedAt,
-        command.motionSequence
-      );
+    if (outcome.ok && outcome.tookOver) {
+      this.logMotionTransition(ws, 'motion_handoff_acknowledged', now, sequence);
     }
     // Only the first pose after a block carries its credit, so this fires once per
-    // stall: blocked time beyond the one-second client-silence cap
-    // (MAX_TICK_DEBT_MS) was credited and let the pose through.
+    // stall: the loop was blocked for longer than it can catch up on
+    // (MAX_TICK_DEBT_MS), and the time was credited to the pilot.
     if (outcome.ok && outcome.blockedMs >= MAX_TICK_DEBT_MS) {
       logger.warn('STATE', 'motion_blocked_time_credited', {
         releaseId: SERVER_RELEASE_ID,
-        playerId: socketPlayer.id,
-        receivedAt,
+        playerId,
+        receivedAt: now,
         gameTime: this.gameEngine.getDiagnostics().gameTime,
-        receivedSequence: command.motionSequence,
+        receivedSequence: sequence,
         blockedMs: outcome.blockedMs,
       });
     }
@@ -612,7 +665,7 @@ export class MessageHandler {
       this.broadcaster.sendToWebSocket(ws, {
         type: 'shotAcknowledged',
         data: acknowledgement,
-        timestamp: Date.now(),
+        timestamp: this.gameEngine.getServerTime(),
       });
     }
     if (!laser) {
@@ -686,13 +739,6 @@ export class MessageHandler {
    * is not proven reachable, and killing on one is the on-demand self-destruct
    * this rule replaced.
    *
-   * One gap in the proof worth knowing: in `handoff` mode `'boundary'` is still
-   * reached on the displacement credit (about `poseLeadFrames` of travel) even
-   * though the tighter `'anchor'` bound, which is checked after it, would have
-   * refused the pose. The authoritative hull is already at the rim in that
-   * case, so this costs nothing, but the bound is displacement's, not the
-   * anchor's.
-   *
    * The client does not predict this death — `CollisionManager` only flashes —
    * so the hull keeps flying outward and re-reports a deepening overlap until
    * one of its poses is judged here. Predicting it locally is what defeated an
@@ -735,9 +781,26 @@ export class MessageHandler {
               score: pilot?.score,
               purchases: pilot?.purchases,
             },
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
     if (issue == null || issue === '') {
+      this.broadcaster.broadcastGameState();
+    }
+  }
+
+  /** A refit: accepted at the Town Square dock or in the launch window after a join. */
+  private handleSetLoadout(ws: WebSocket, command: CommandOf<'setLoadout'>): void {
+    const socketPlayer = this.gameEngine.getPlayerBySocket(ws);
+    if (!socketPlayer || socketPlayer.id !== command.id) {
+      return;
+    }
+    const issue = this.gameEngine.refit(command.id, command.loadout);
+    this.broadcaster.sendToWebSocket(ws, {
+      type: 'loadoutResult',
+      data: issue === undefined ? { loadout: command.loadout } : { message: issue },
+      timestamp: this.gameEngine.getServerTime(),
+    });
+    if (issue === undefined) {
       this.broadcaster.broadcastGameState();
     }
   }
@@ -774,7 +837,7 @@ export class MessageHandler {
         data: activated
           ? this.gameEngine.civicTransactions.buildNotice()
           : (this.gameEngine.civicTransactions.buildIssue(playerId) ?? 'Furnace builder not ready'),
-        timestamp: Date.now(),
+        timestamp: this.gameEngine.getServerTime(),
       });
     }
     if (!activated) {
@@ -784,7 +847,7 @@ export class MessageHandler {
     if (!entity) {
       return;
     }
-    const sentAt = Date.now();
+    const sentAt = this.gameEngine.getServerTime();
     this.broadcaster.broadcastToAll({
       type: 'abilityUsed',
       data: {
@@ -817,11 +880,17 @@ export class MessageHandler {
 
       // A durable deposit survived the chip, so only its hit is audible; a
       // shatter is already audible as a destruction, and 'missing' and
-      // 'ignored' never applied, so both stay silent.
-      if (hit.outcome === 'damaged' && hit.origin !== undefined) {
+      // 'ignored' never applied, so both stay silent. A laser names the point
+      // on the rim it struck, so the crew sees the struck face flash.
+      const struck = hit.contact ?? hit.origin;
+      if (hit.outcome === 'damaged' && struck !== undefined) {
+        const rock = this.gameEngine.asteroidManager.getAsteroid(hit.asteroidId);
         this.broadcaster.broadcastAsteroidHit({
           asteroidId: hit.asteroidId,
-          position: hit.origin,
+          position: struck,
+          ...(rock?.material ? { material: rock.material } : {}),
+          ...(hit.wear === undefined ? {} : { wear: hit.wear }),
+          shooterId: hit.playerId,
         });
       }
 
@@ -829,10 +898,12 @@ export class MessageHandler {
         continue;
       }
 
-      this.broadcaster.broadcastAsteroidDestruction(
-        hit.asteroidId,
-        hit.origin !== undefined ? { origin: hit.origin } : undefined
-      );
+      this.broadcaster.broadcastAsteroidDestruction(hit.asteroidId, {
+        ...(hit.origin !== undefined ? { origin: hit.origin } : {}),
+        ...(hit.smash ? { cause: 'smash' as const } : {}),
+        breakerId: hit.playerId,
+        ...(hit.debris !== undefined ? { debris: hit.debris } : {}),
+      });
 
       if (hit.newAsteroids.length > 0) {
         this.broadcaster.broadcastAsteroidCreation(hit.newAsteroids);
@@ -843,7 +914,7 @@ export class MessageHandler {
   private handlePing(ws: WebSocket, probeId: number | undefined): void {
     this.broadcaster.sendToWebSocket(ws, {
       type: 'pong',
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
       ...(probeId === undefined ? {} : { probeId }),
     });
   }
@@ -857,7 +928,7 @@ export class MessageHandler {
     receivedSequence?: number,
     throttleAt = this.gameEngine.getServerTime()
   ): void {
-    if (outcome.ok) {
+    if (outcome.ok || outcome.superseded) {
       return;
     }
     const previous = this.motionRejections.get(ws);
@@ -890,9 +961,9 @@ export class MessageHandler {
     this.motionRejections.set(ws, { lastThrottleAt: throttleAt, suppressed: 0 });
   }
 
-  private logSnapshotResync(ws: WebSocket, receivedAt: number, throttleAt: number): void {
+  private logSnapshotResync(ws: WebSocket, receivedAt: number): void {
     const previous = this.snapshotResyncLogs.get(ws);
-    if (previous && throttleAt - previous.lastThrottleAt < 5000) {
+    if (previous && receivedAt - previous.lastThrottleAt < 5000) {
       previous.suppressed += 1;
       return;
     }
@@ -908,7 +979,7 @@ export class MessageHandler {
         ? { suppressed: previous.suppressed }
         : {}),
     });
-    this.snapshotResyncLogs.set(ws, { lastThrottleAt: throttleAt, suppressed: 0 });
+    this.snapshotResyncLogs.set(ws, { lastThrottleAt: receivedAt, suppressed: 0 });
   }
 
   private logMotionTransition(

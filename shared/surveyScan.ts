@@ -1,8 +1,10 @@
 import type { AsteroidMaterial, Position, ShipKitId } from '../shared-types';
-import { SHIP_ABILITY } from './shipKits';
+import type { ShipLoadout } from './loadout';
+import { loadoutScanReach } from './loadoutStats';
 
 type Scanner = {
   kitId: ShipKitId;
+  loadout?: ShipLoadout | undefined;
   position: Position;
   abilityActiveFrames: number;
   health: number;
@@ -33,5 +35,5 @@ export function scannedMaterial(
   }
   const dx = asteroid.position.x - scanner.position.x;
   const dy = asteroid.position.y - scanner.position.y;
-  return dx * dx + dy * dy <= SHIP_ABILITY.SCAN_RANGE ** 2 ? asteroid.material : undefined;
+  return dx * dx + dy * dy <= loadoutScanReach(scanner) ** 2 ? asteroid.material : undefined;
 }

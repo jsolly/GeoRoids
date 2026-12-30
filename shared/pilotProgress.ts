@@ -1,3 +1,4 @@
+import { type ShipLoadout, STOCK_LOADOUT, sameLoadout } from './loadout';
 import { purchasedHullColor } from './townStore';
 
 /** What a pilot holds that its player would lose with it. */
@@ -9,12 +10,13 @@ interface PilotHoldings {
   readonly hullColor?: string | undefined;
   readonly silk?: number | undefined;
   readonly equipment?: readonly string[] | undefined;
+  readonly loadout?: ShipLoadout | undefined;
 }
 
 /**
  * Whether a pilot's holdings are progress: banked points, cargo in the hold,
- * Town Square purchase receipts, a bought hull paint, silk, or salvaged
- * equipment. Its id, key, callsign, ship kit, pose, health and recent flight
+ * Town Square purchase receipts, a bought hull paint, silk, salvaged
+ * equipment, or a refit away from the stock loadout. Its id, key, callsign, ship kit, pose, health and recent flight
  * are not, since a fresh pilot under the same key starts the same way, and
  * neither is its release provenance.
  *
@@ -33,6 +35,7 @@ export function pilotHasProgress(pilot: PilotHoldings): boolean {
     (pilot.purchases?.length ?? 0) > 0 ||
     (pilot.hullColor !== undefined && purchasedHullColor(pilot.hullColor)) ||
     (pilot.silk ?? 0) > 0 ||
-    (pilot.equipment?.length ?? 0) > 0
+    (pilot.equipment?.length ?? 0) > 0 ||
+    (pilot.loadout !== undefined && !sameLoadout(pilot.loadout, STOCK_LOADOUT))
   );
 }

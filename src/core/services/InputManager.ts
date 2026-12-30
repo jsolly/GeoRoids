@@ -1,10 +1,10 @@
 import { PlayerManager } from '../../entities/player/PlayerManager';
-import { applyLocalOverlayHold } from '../../entities/ship/shipUtils';
 import { resetControlSources } from '../../input/controlSources';
 import {
   getPressedKeysForPlayer,
   keyDown,
   keyUp,
+  noteKeyPressed,
   reconcilePlayerInput,
   resetKeyboardCharge,
 } from '../../input/keybindings';
@@ -18,10 +18,12 @@ import {
   preventMiddleClickDefault,
   resetDesktopMouse,
 } from '../../input/mouse';
+import { updateMovementLock } from '../../input/movementLock';
 import {
   disposePlayfieldSelection,
   initializePlayfieldSelection,
 } from '../../input/playfieldSelection';
+import { isShortcut } from '../../input/shortcut';
 import { selectOwnedToolSlot } from '../../input/toolSwitching';
 import {
   closeGameOverlay,
@@ -73,12 +75,16 @@ export class InputManager {
     document.addEventListener(
       'keydown',
       (ev) => {
+        noteKeyPressed(ev);
         if (
           ev.target instanceof Element &&
           ev.target.closest(
             'input, textarea, select, button, summary, a[href], [role=button], [contenteditable]'
           )
         ) {
+          return;
+        }
+        if (isShortcut(ev)) {
           return;
         }
         // Shared overlay state gates gameplay synchronously before Svelte mounts
@@ -94,9 +100,6 @@ export class InputManager {
         if (this.gameStateManager.getIsGameRunning()) {
           if (
             !ev.repeat &&
-            !ev.ctrlKey &&
-            !ev.metaKey &&
-            !ev.altKey &&
             (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.code === 'Digit3')
           ) {
             selectOwnedToolSlot(localPlayer, Number(ev.code.slice('Digit'.length)) - 1);
@@ -197,7 +200,7 @@ export class InputManager {
   }
 
   releaseHeldInput(): void {
-    this.updateMovementLock();
+    updateMovementLock();
     const localPlayer = PlayerManager.getInstance().getLocalPlayer();
     resetDesktopMouse(localPlayer);
     resetControlSources();
@@ -221,19 +224,5 @@ export class InputManager {
     this.listenerScope = null;
     this.listenersInitialized = false;
     disposePlayfieldSelection();
-  }
-
-  /** Hold the ship and collisions while a map, tool picker, or town store is open. */
-  updateMovementLock(): void {
-    const player = PlayerManager.getInstance().getLocalPlayer();
-    const ship = player?.ship;
-    if (!ship) {
-      return;
-    }
-    const held = getOpenGameOverlay() !== null;
-    const changed = applyLocalOverlayHold(ship, held);
-    if (changed) {
-      PlayerManager.getInstance().updateNetworkState();
-    }
   }
 }

@@ -20,7 +20,7 @@ Human pilots fly on the same team, with informal duels at the [Ricochet Court](/
 
 ## AI Workers
 
-Green ships named AI Worker collect nearby loose point cargo and return it to a lit furnace, contributing to the shared settlement rather than a pilot's bank. Between jobs they hang back in your general vicinity with loiter targets safely inside the world boundary; they leave equipment, silk, and satellites for you. The world has one worker while pilots are connected, and it needs a lit furnace near the crew to offload.
+Bone-white ships named AI Worker collect nearby loose point cargo and return it to a lit furnace, contributing to the shared settlement rather than a pilot's bank. Between jobs they hang back in your general vicinity with loiter targets safely inside the world boundary; they leave equipment, silk, and satellites for you. The world has one worker while pilots are connected, and it needs a lit furnace near the crew to offload.
 
 ## Scan, tow, deliver
 
@@ -36,7 +36,7 @@ Every pilot reveals part of the persistent crew map, with Scout covering more gr
 
 ## Named furnaces
 
-Town Square starts lit; Scouts spend score to build outward through dark furnace foundations, and a Hauler crossing one is reminded that only Scouts can build. A lit furnace gains a fire trail back to the square and becomes a shared delivery site and spider refuge. See [furnace travel and store](/wiki/#controls) to ride your ship between lit stops or buy placeholders at Town Square.
+Town Square starts lit; Scouts spend score to build outward through dark furnace foundations, each a ring of stones with four dim teal lamps, and a Hauler crossing one is reminded that only Scouts can build. A lit furnace gains a fire trail back to the square and becomes a shared delivery site and spider refuge. See [furnace travel and store](/wiki/#controls) to ride your ship between lit stops or buy placeholders at Town Square.
 
 ## Persistent world
 
@@ -52,7 +52,7 @@ A loaded carrier draws nearby spiders. Escort the carrier and clear its route to
 
 ## Rescue downed crew
 
-On a campaign-enabled server, downed pilots automatically broadcast a rescue beacon that nearby crew see at the playfield edge and on the chart. Hold Revive beside one, or activate it with a keyboard or assistive control to start or cancel the countdown; a downed pilot can choose Give up to respawn. See [survival](/wiki/#combat-survival) for interruption and reconnect rules.
+On a campaign-enabled server, downed pilots automatically broadcast a rescue beacon that the whole crew sees at the playfield edge and on the chart. Hold Revive beside one, or activate it with a keyboard or assistive control to start or cancel the countdown; a downed pilot can choose Give up to respawn. See [survival](/wiki/#combat-survival) for interruption and reconnect rules.
 
 ## Restore the frontier
 

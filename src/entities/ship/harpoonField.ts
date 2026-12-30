@@ -4,7 +4,7 @@ import {
   type AbilityHost,
   clearHaulerLatch,
 } from '../../../shared/shipAbilities';
-import type { Position, UtilityFlight } from '../../../shared-types';
+import type { Position, TowCable, UtilityFlight } from '../../../shared-types';
 import { getWorldCampaign } from '../../network/worldCampaign';
 
 let field: readonly AbilityBody[] = [];
@@ -58,15 +58,22 @@ export function findHarpoonFieldBody(id: string | null | undefined): AbilityBody
   return getHarpoonField().find((body) => body.id === id);
 }
 
-interface HarpoonLatchSnapshot {
+type ToolLineHost = Pick<
+  AbilityHost,
+  'kitId' | 'harpoonTargetId' | 'harpoonLatchPos' | 'towCable' | 'utilityFlight'
+>;
+
+/** What a ship's tool has out in the world, as a row or an ability report names it. */
+interface ToolLineSnapshot {
   harpoonTargetId?: string | null;
   harpoonLatchPos?: Position;
+  towCable?: TowCable | null;
   utilityFlight?: UtilityFlight | null;
 }
 
 function rememberLatchPos(
   host: Pick<AbilityHost, 'harpoonTargetId' | 'harpoonLatchPos'>,
-  snapshot?: HarpoonLatchSnapshot
+  snapshot?: ToolLineSnapshot
 ): void {
   if (snapshot?.harpoonLatchPos) {
     host.harpoonLatchPos = { x: snapshot.harpoonLatchPos.x, y: snapshot.harpoonLatchPos.y };
@@ -78,14 +85,20 @@ function rememberLatchPos(
   }
 }
 
-/** Explicit null detaches the tow on every client. */
-export function applySharedHarpoonLatch(
-  host: Pick<AbilityHost, 'kitId' | 'harpoonTargetId' | 'harpoonLatchPos'>,
-  snapshot: HarpoonLatchSnapshot
-): void {
+/**
+ * Put a ship's outgoing line, or probe, and its latch where the server has them. Explicit null
+ * detaches the tow on every client; the row's cable follows it.
+ */
+export function applySharedToolLine(host: ToolLineHost, snapshot: ToolLineSnapshot): void {
+  if (snapshot.utilityFlight !== undefined) {
+    host.utilityFlight = snapshot.utilityFlight ? structuredClone(snapshot.utilityFlight) : null;
+  }
   if (host.kitId !== 'hauler') {
     clearHaulerLatch(host);
     return;
+  }
+  if (snapshot.towCable !== undefined) {
+    host.towCable = snapshot.towCable === null ? null : { ...snapshot.towCable };
   }
   if (snapshot.harpoonTargetId === undefined) {
     return;
@@ -93,6 +106,7 @@ export function applySharedHarpoonLatch(
   host.harpoonTargetId = snapshot.harpoonTargetId;
   if (host.harpoonTargetId === null) {
     delete host.harpoonLatchPos;
+    host.towCable = null;
   } else {
     rememberLatchPos(host, snapshot);
   }

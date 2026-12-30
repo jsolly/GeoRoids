@@ -106,6 +106,13 @@ current 30 Hz compression comparison leaves a material delivery bottleneck;
 consider a lower or zero presentation delay before adding another timeline.
 The documented 20 Hz adoption gate still requires physical-phone quality proof.
 
+Superseded (2026-12): snapshot v4 stamps every frame with its tick, and remote
+hulls, their cargo and rocks away from the local hull are now drawn on that
+timeline 100 ms behind the newest snapshot (`src/network/prediction/`), with no
+fallback to current hull positions, so the forward/backward jump above cannot
+occur. Remote bolts still render on their authoritative timeline, about six
+ticks ahead of their delayed shooter.
+
 ## Evidence and limits
 
 Raw artifacts remain in the working tree under these ignored directories:

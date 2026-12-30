@@ -1,0 +1,4815 @@
+{
+  "name": "a pilot riding a current keeps flying through lost segments",
+  "seed": 32,
+  "scene": {
+    "pilots": [{ "name": "Rider", "kit": "scout", "at": { "x": -9000, "y": 9000 } }],
+    "rocks": [],
+    "joinProtection": false
+  },
+  "frames": 301,
+  "inputs": [
+    {
+      "frame": 0,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 1,
+          "position": { "x": -8997.0521484375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 1,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 2,
+          "position": { "x": -8994.104296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 2,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 3,
+          "position": { "x": -8991.1564453125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 3,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 4,
+          "position": { "x": -8988.20859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 4,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 5,
+          "position": { "x": -8985.2607421875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 5,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 6,
+          "position": { "x": -8982.312890625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 6,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 7,
+          "position": { "x": -8979.3650390625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 7,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 8,
+          "position": { "x": -8976.4171875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 8,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 9,
+          "position": { "x": -8973.4693359375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 9,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 10,
+          "position": { "x": -8970.521484375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 10,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 11,
+          "position": { "x": -8967.5736328125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 11,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 12,
+          "position": { "x": -8964.62578125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 12,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 13,
+          "position": { "x": -8961.6779296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 13,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 14,
+          "position": { "x": -8958.730078125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 14,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 15,
+          "position": { "x": -8955.7822265625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 15,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 16,
+          "position": { "x": -8952.834375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 16,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 17,
+          "position": { "x": -8949.8865234375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 17,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 18,
+          "position": { "x": -8946.938671875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 18,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 19,
+          "position": { "x": -8943.9908203125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 19,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 20,
+          "position": { "x": -8941.04296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 20,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 21,
+          "position": { "x": -8938.0951171875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 21,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 22,
+          "position": { "x": -8935.147265625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 22,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 23,
+          "position": { "x": -8932.1994140625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 23,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 24,
+          "position": { "x": -8929.2515625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 24,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 25,
+          "position": { "x": -8926.3037109375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 25,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 26,
+          "position": { "x": -8923.355859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 26,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 27,
+          "position": { "x": -8920.4080078125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 27,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 28,
+          "position": { "x": -8917.46015625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 28,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 29,
+          "position": { "x": -8914.5123046875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 29,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 30,
+          "position": { "x": -8911.564453125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 30,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 31,
+          "position": { "x": -8908.6166015625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 31,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 32,
+          "position": { "x": -8905.66875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 32,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 33,
+          "position": { "x": -8902.7208984375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 33,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 34,
+          "position": { "x": -8899.773046875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 34,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 35,
+          "position": { "x": -8896.8251953125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 35,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 36,
+          "position": { "x": -8893.87734375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 36,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 37,
+          "position": { "x": -8890.9294921875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 37,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 38,
+          "position": { "x": -8887.981640625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 38,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 39,
+          "position": { "x": -8885.0337890625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 39,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 40,
+          "position": { "x": -8882.0859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 40,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 41,
+          "position": { "x": -8879.1380859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 41,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 42,
+          "position": { "x": -8876.190234375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 42,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 43,
+          "position": { "x": -8873.2423828125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 43,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 44,
+          "position": { "x": -8870.29453125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 44,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 45,
+          "position": { "x": -8867.3466796875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 45,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 46,
+          "position": { "x": -8864.398828125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 46,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 47,
+          "position": { "x": -8861.4509765625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 47,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 48,
+          "position": { "x": -8858.503125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 48,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 49,
+          "position": { "x": -8855.5552734375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 49,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 50,
+          "position": { "x": -8852.607421875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 50,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 51,
+          "position": { "x": -8849.6595703125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 51,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 52,
+          "position": { "x": -8846.71171875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 52,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 53,
+          "position": { "x": -8843.7638671875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 53,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 54,
+          "position": { "x": -8840.816015625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 54,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 55,
+          "position": { "x": -8837.8681640625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 55,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 56,
+          "position": { "x": -8834.9203125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 56,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 57,
+          "position": { "x": -8831.9724609375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 57,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 58,
+          "position": { "x": -8829.024609375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 58,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 59,
+          "position": { "x": -8826.0767578125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 59,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 60,
+          "position": { "x": -8823.12890625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 84,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 61,
+          "position": { "x": -8820.1810546875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 84,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 62,
+          "position": { "x": -8817.233203125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 84,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 63,
+          "position": { "x": -8814.2853515625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 84,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 64,
+          "position": { "x": -8811.3375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 84,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 65,
+          "position": { "x": -8808.3896484375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 84,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 66,
+          "position": { "x": -8805.441796875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 84,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 67,
+          "position": { "x": -8802.4939453125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 84,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 68,
+          "position": { "x": -8799.54609375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 84,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 69,
+          "position": { "x": -8796.5982421875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 84,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 70,
+          "position": { "x": -8793.650390625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 71,
+          "position": { "x": -8790.7025390625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 72,
+          "position": { "x": -8787.7546875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 73,
+          "position": { "x": -8784.8068359375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 74,
+          "position": { "x": -8781.858984375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 75,
+          "position": { "x": -8778.9111328125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 76,
+          "position": { "x": -8775.96328125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 77,
+          "position": { "x": -8773.0154296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 78,
+          "position": { "x": -8770.067578125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 79,
+          "position": { "x": -8767.1197265625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 80,
+          "position": { "x": -8764.171875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 81,
+          "position": { "x": -8761.2240234375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 82,
+          "position": { "x": -8758.276171875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 83,
+          "position": { "x": -8755.3283203125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 84,
+          "position": { "x": -8752.38046875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 85,
+          "position": { "x": -8749.4326171875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 86,
+          "position": { "x": -8746.484765625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 87,
+          "position": { "x": -8743.5369140625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 88,
+          "position": { "x": -8740.5890625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 89,
+          "position": { "x": -8737.6412109375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 90,
+          "position": { "x": -8734.693359375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 91,
+          "position": { "x": -8731.7455078125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 92,
+          "position": { "x": -8728.79765625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 93,
+          "position": { "x": -8725.8498046875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 94,
+          "position": { "x": -8722.901953125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 94,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 95,
+          "position": { "x": -8719.9541015625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 95,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 96,
+          "position": { "x": -8717.00625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 96,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 97,
+          "position": { "x": -8714.0583984375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 97,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 98,
+          "position": { "x": -8711.110546875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 98,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 99,
+          "position": { "x": -8708.1626953125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 99,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 100,
+          "position": { "x": -8705.21484375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 100,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 101,
+          "position": { "x": -8702.2669921875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 101,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 102,
+          "position": { "x": -8699.319140625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 102,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 103,
+          "position": { "x": -8696.3712890625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 103,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 104,
+          "position": { "x": -8693.4234375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 104,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 105,
+          "position": { "x": -8690.4755859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 105,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 106,
+          "position": { "x": -8687.527734375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 106,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 107,
+          "position": { "x": -8684.5798828125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 107,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 108,
+          "position": { "x": -8681.63203125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 108,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 109,
+          "position": { "x": -8678.6841796875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 109,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 110,
+          "position": { "x": -8675.736328125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 110,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 111,
+          "position": { "x": -8672.7884765625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 111,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 112,
+          "position": { "x": -8669.840625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 112,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 113,
+          "position": { "x": -8666.8927734375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 113,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 114,
+          "position": { "x": -8663.944921875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 114,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 115,
+          "position": { "x": -8660.9970703125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 115,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 116,
+          "position": { "x": -8658.04921875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 116,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 117,
+          "position": { "x": -8655.1013671875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 117,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 118,
+          "position": { "x": -8652.153515625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 118,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 119,
+          "position": { "x": -8649.2056640625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 119,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 120,
+          "position": { "x": -8646.2578125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 120,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 121,
+          "position": { "x": -8643.3099609375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 121,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 122,
+          "position": { "x": -8640.362109375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 122,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 123,
+          "position": { "x": -8637.4142578125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 123,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 124,
+          "position": { "x": -8634.46640625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 124,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 125,
+          "position": { "x": -8631.5185546875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 125,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 126,
+          "position": { "x": -8628.570703125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 126,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 127,
+          "position": { "x": -8625.6228515625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 127,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 128,
+          "position": { "x": -8622.675, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 128,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 129,
+          "position": { "x": -8619.7271484375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 129,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 130,
+          "position": { "x": -8616.779296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 130,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 131,
+          "position": { "x": -8613.8314453125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 131,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 132,
+          "position": { "x": -8610.88359375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 132,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 133,
+          "position": { "x": -8607.9357421875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 133,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 134,
+          "position": { "x": -8604.987890625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 134,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 135,
+          "position": { "x": -8602.0400390625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 135,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 136,
+          "position": { "x": -8599.0921875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 136,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 137,
+          "position": { "x": -8596.1443359375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 137,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 138,
+          "position": { "x": -8593.196484375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 138,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 139,
+          "position": { "x": -8590.2486328125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 139,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 140,
+          "position": { "x": -8587.30078125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 140,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 141,
+          "position": { "x": -8584.3529296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 141,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 142,
+          "position": { "x": -8581.405078125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 142,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 143,
+          "position": { "x": -8578.4572265625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 143,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 144,
+          "position": { "x": -8575.509375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 144,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 145,
+          "position": { "x": -8572.5615234375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 145,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 146,
+          "position": { "x": -8569.613671875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 146,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 147,
+          "position": { "x": -8566.6658203125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 147,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 148,
+          "position": { "x": -8563.71796875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 148,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 149,
+          "position": { "x": -8560.7701171875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 149,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 150,
+          "position": { "x": -8557.822265625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 150,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 151,
+          "position": { "x": -8554.8744140625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 151,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 152,
+          "position": { "x": -8551.9265625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 152,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 153,
+          "position": { "x": -8548.9787109375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 153,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 154,
+          "position": { "x": -8546.030859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 154,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 155,
+          "position": { "x": -8543.0830078125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 155,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 156,
+          "position": { "x": -8540.13515625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 156,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 157,
+          "position": { "x": -8537.1873046875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 157,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 158,
+          "position": { "x": -8534.239453125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 158,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 159,
+          "position": { "x": -8531.2916015625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 159,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 160,
+          "position": { "x": -8528.34375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 160,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 161,
+          "position": { "x": -8525.3958984375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 161,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 162,
+          "position": { "x": -8522.448046875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 162,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 163,
+          "position": { "x": -8519.5001953125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 163,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 164,
+          "position": { "x": -8516.55234375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 164,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 165,
+          "position": { "x": -8513.6044921875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 165,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 166,
+          "position": { "x": -8510.656640625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 166,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 167,
+          "position": { "x": -8507.7087890625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 167,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 168,
+          "position": { "x": -8504.7609375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 168,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 169,
+          "position": { "x": -8501.8130859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 169,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 170,
+          "position": { "x": -8498.865234375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 170,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 171,
+          "position": { "x": -8495.9173828125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 171,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 172,
+          "position": { "x": -8492.96953125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 172,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 173,
+          "position": { "x": -8490.0216796875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 173,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 174,
+          "position": { "x": -8487.073828125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 174,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 175,
+          "position": { "x": -8484.1259765625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 175,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 176,
+          "position": { "x": -8481.178125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 176,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 177,
+          "position": { "x": -8478.2302734375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 177,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 178,
+          "position": { "x": -8475.282421875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 178,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 179,
+          "position": { "x": -8472.3345703125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 179,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 180,
+          "position": { "x": -8469.38671875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 180,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 181,
+          "position": { "x": -8466.4388671875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 181,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 182,
+          "position": { "x": -8463.491015625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 182,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 183,
+          "position": { "x": -8460.5431640625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 183,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 184,
+          "position": { "x": -8457.5953125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 184,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 185,
+          "position": { "x": -8454.6474609375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 185,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 186,
+          "position": { "x": -8451.699609375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 186,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 187,
+          "position": { "x": -8448.7517578125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 187,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 188,
+          "position": { "x": -8445.80390625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 188,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 189,
+          "position": { "x": -8442.8560546875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 189,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 190,
+          "position": { "x": -8439.908203125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 190,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 191,
+          "position": { "x": -8436.9603515625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 191,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 192,
+          "position": { "x": -8434.0125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 192,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 193,
+          "position": { "x": -8431.0646484375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 193,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 194,
+          "position": { "x": -8428.116796875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 194,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 195,
+          "position": { "x": -8425.1689453125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 195,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 196,
+          "position": { "x": -8422.22109375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 196,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 197,
+          "position": { "x": -8419.2732421875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 197,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 198,
+          "position": { "x": -8416.325390625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 198,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 199,
+          "position": { "x": -8413.3775390625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 199,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 200,
+          "position": { "x": -8410.4296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 224,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 201,
+          "position": { "x": -8407.4818359375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 224,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 202,
+          "position": { "x": -8404.533984375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 224,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 203,
+          "position": { "x": -8401.5861328125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 227,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 204,
+          "position": { "x": -8398.63828125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 227,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 205,
+          "position": { "x": -8395.6904296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 227,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 206,
+          "position": { "x": -8392.742578125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 227,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 207,
+          "position": { "x": -8389.7947265625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 227,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 208,
+          "position": { "x": -8386.846875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 232,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 209,
+          "position": { "x": -8383.8990234375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 232,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 210,
+          "position": { "x": -8380.951171875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 232,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 211,
+          "position": { "x": -8378.0033203125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 232,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 212,
+          "position": { "x": -8375.05546875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 232,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 213,
+          "position": { "x": -8372.1076171875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 214,
+          "position": { "x": -8369.159765625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 215,
+          "position": { "x": -8366.2119140625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 216,
+          "position": { "x": -8363.2640625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 217,
+          "position": { "x": -8360.3162109375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 218,
+          "position": { "x": -8357.368359375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 219,
+          "position": { "x": -8354.4205078125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 220,
+          "position": { "x": -8351.47265625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 221,
+          "position": { "x": -8348.5248046875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 222,
+          "position": { "x": -8345.576953125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 223,
+          "position": { "x": -8342.6291015625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 224,
+          "position": { "x": -8339.68125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 225,
+          "position": { "x": -8336.7333984375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 226,
+          "position": { "x": -8333.785546875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 227,
+          "position": { "x": -8330.8376953125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 228,
+          "position": { "x": -8327.88984375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 229,
+          "position": { "x": -8324.9419921875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 230,
+          "position": { "x": -8321.994140625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 231,
+          "position": { "x": -8319.0462890625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 232,
+          "position": { "x": -8316.0984375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 233,
+          "position": { "x": -8313.1505859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 234,
+          "position": { "x": -8310.202734375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 235,
+          "position": { "x": -8307.2548828125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 236,
+          "position": { "x": -8304.30703125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 237,
+          "position": { "x": -8301.3591796875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 237,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 238,
+          "position": { "x": -8298.411328125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 238,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 239,
+          "position": { "x": -8295.4634765625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 239,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 240,
+          "position": { "x": -8292.515625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 240,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 241,
+          "position": { "x": -8289.5677734375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 241,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 242,
+          "position": { "x": -8286.619921875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 242,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 243,
+          "position": { "x": -8283.6720703125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 243,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 244,
+          "position": { "x": -8280.72421875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 244,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 245,
+          "position": { "x": -8277.7763671875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 245,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 246,
+          "position": { "x": -8274.828515625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 246,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 247,
+          "position": { "x": -8271.8806640625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 247,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 248,
+          "position": { "x": -8268.9328125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 248,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 249,
+          "position": { "x": -8265.9849609375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 249,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 250,
+          "position": { "x": -8263.037109375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 250,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 251,
+          "position": { "x": -8260.0892578125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 251,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 252,
+          "position": { "x": -8257.14140625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 252,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 253,
+          "position": { "x": -8254.1935546875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 253,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 254,
+          "position": { "x": -8251.245703125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 254,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 255,
+          "position": { "x": -8248.2978515625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 255,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 256,
+          "position": { "x": -8245.35, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 256,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 257,
+          "position": { "x": -8242.4021484375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 257,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 258,
+          "position": { "x": -8239.454296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 258,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 259,
+          "position": { "x": -8236.5064453125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 259,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 260,
+          "position": { "x": -8233.55859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 260,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 261,
+          "position": { "x": -8230.6107421875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 261,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 262,
+          "position": { "x": -8227.662890625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 262,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 263,
+          "position": { "x": -8224.7150390625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 263,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 264,
+          "position": { "x": -8221.7671875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 264,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 265,
+          "position": { "x": -8218.8193359375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 265,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 266,
+          "position": { "x": -8215.871484375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 266,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 267,
+          "position": { "x": -8212.9236328125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 267,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 268,
+          "position": { "x": -8209.97578125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 268,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 269,
+          "position": { "x": -8207.0279296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 269,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 270,
+          "position": { "x": -8204.080078125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 270,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 271,
+          "position": { "x": -8201.1322265625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 271,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 272,
+          "position": { "x": -8198.184375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 272,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 273,
+          "position": { "x": -8195.2365234375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 273,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 274,
+          "position": { "x": -8192.288671875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 274,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 275,
+          "position": { "x": -8189.3408203125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 275,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 276,
+          "position": { "x": -8186.39296875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 276,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 277,
+          "position": { "x": -8183.4451171875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 277,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 278,
+          "position": { "x": -8180.497265625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 278,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 279,
+          "position": { "x": -8177.5494140625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 279,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 280,
+          "position": { "x": -8174.6015625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 280,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 281,
+          "position": { "x": -8171.6537109375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 281,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 282,
+          "position": { "x": -8168.705859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 282,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 283,
+          "position": { "x": -8165.7580078125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 283,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 284,
+          "position": { "x": -8162.81015625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 284,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 285,
+          "position": { "x": -8159.8623046875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 285,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 286,
+          "position": { "x": -8156.914453125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 286,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 287,
+          "position": { "x": -8153.9666015625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 287,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 288,
+          "position": { "x": -8151.01875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 288,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 289,
+          "position": { "x": -8148.0708984375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 289,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 290,
+          "position": { "x": -8145.123046875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 290,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 291,
+          "position": { "x": -8142.1751953125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 291,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 292,
+          "position": { "x": -8139.22734375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 292,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 293,
+          "position": { "x": -8136.2794921875, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 293,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 294,
+          "position": { "x": -8133.331640625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 294,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 295,
+          "position": { "x": -8130.3837890625, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 295,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 296,
+          "position": { "x": -8127.4359375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 296,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 297,
+          "position": { "x": -8124.4880859375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 297,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 298,
+          "position": { "x": -8121.540234375, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 298,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 299,
+          "position": { "x": -8118.5923828125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    },
+    {
+      "frame": 299,
+      "pilot": "Rider",
+      "send": {
+        "type": "update",
+        "data": {
+          "id": "Rider",
+          "motionEpoch": 2,
+          "motionSequence": 300,
+          "position": { "x": -8115.64453125, "y": 9000 },
+          "velocity": { "x": 1.3359375, "y": 0 },
+          "angle": 0,
+          "thrusting": true
+        }
+      }
+    }
+  ],
+  "expect": {
+    "ships": { "Rider": { "position": { "x": -8115.64453125, "y": 9000 } } }
+  }
+}

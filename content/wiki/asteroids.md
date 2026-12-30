@@ -17,19 +17,27 @@ media:
 
 ## Field and materials
 
-Rocks gather in rich fields separated by quiet voids, and they come in every size, speed, and spin. Ice breaks easily, metal takes repeated hits, and larger rubble fragments into smaller pieces. Harvested deposits slowly regrow out of sight, so a mined field fills back in.
+Rocks gather in rich fields separated by quiet voids, and they come in every size, speed, and spin. Each material has its own shape and look: chunky bergs of deep blue ice webbed with white veins, hammered, torn gold nuggets that glint as they turn, charcoal lumps of rubble split by molten orange seams, and bold clusters of violet crystal lit from inside. They roll as they drift, so every rock keeps showing you another face. Near pilots they collide: rocks bounce off each other, heavy metal shoves light ice aside, a glancing knock sets both spinning, and two big ones meeting flare, throw chips of both and keep a glowing scar that cools over a few seconds. Ice breaks easily, metal takes repeated hits, and larger rubble fragments into smaller pieces. Harvested deposits slowly regrow out of sight, so a mined field fills back in.
 
 ## Mining and score
 
-Ordinary ice and crystal rocks break on the first laser hit, whatever their size; metal takes repeated hits, larger rubble fragments, and colossal deposits need sustained mining. Mining leaves collectible points and salvage to haul home. Delivery contributors share banked furnace rewards.
+The smallest rocks pop on one Scout laser hit. Bigger ice, rubble and crystal rocks crack open on the first hit and break on the second; metal takes three. Larger rubble fragments, and colossal deposits need sustained mining. A Hauler hits twice as hard.
+
+You can watch a deposit weaken from where you struck it. Hot fissures run out from that spot, chunks break away and the rock leans back from each shot. When it stands open in loose slabs that tremble and pulse, it is about to go. Bolts and tools land at a rock's edge, the same circle your hull bumps.
+
+Each material breaks its own way: ice splits down one plane, metal tears in white sparks, rubble goes up in rolling fire and crystal goes off point by point. The break leaves points and a glowing shard in its color to collect and haul home. Delivery contributors share banked furnace rewards.
+
+## Break fragments
+
+A big rock breaks into a few tumbling fragments that keep its drift and spin, fly apart, and bounce off rocks and hulls before fading out after about three seconds. Every pilot nearby sees the same pieces. A hard blow from one can hurt your hull, so each flies in a black outline with a burning rim; anything without one is harmless debris. Fragments hold no ore, pay nothing, and no tool latches onto them.
 
 ## Mining sound
 
-With Sound Effects on, every laser hit a durable deposit survives plays a directional chip from the rock, so you can tell a shot landed without watching it. Only rocks on screen are audible, and the chip sounds the same for every hit, so it marks contact rather than remaining health. Ordinary ice and crystal rocks break on the first hit and play their shatter instead.
+With Sound Effects on, every laser hit a durable deposit survives plays a directional chip from the rock, so you can tell a shot landed without watching it. Ice, crystal, metal and rubble each ring differently when hit and when they break; a bigger rock breaks lower with a longer rattle, and big rocks and towed rocks smashed into others add a blast and briefly pull the music down. Each chip on a deposit rings a little higher as the rock wears down, and a worn rock goes on groaning and cracking between your shots, faster as it nears its break; rocks your wingmen break are a dull, distant weight off to the side, so the loud ones are yours, and yours in quick succession climb in pitch. A hard knock thuds by how hard it hit, and grinding along a rock is one steady scrape. Only rocks on screen are audible.
 
 ## Colossal deposits
 
-These rare, stationary landmarks resist rams and need many laser hits to fragment. Move one with two Tow Cables, or launch it with a Boost Coupling: alone it crawls, and a second coupling brings it to full speed. Both Haulers earn delivery credit.
+These rare, stationary landmarks barely move when rammed, never shatter from a blow, and need many laser hits to fragment. Move one with two Tow Cables, or launch it with a Boost Coupling: alone it crawls, and a second coupling brings it to full speed. Both Haulers earn delivery credit.
 
 ## Reflection and charge
 

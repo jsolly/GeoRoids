@@ -1,8 +1,8 @@
 import { WebSocket } from 'ws';
+import { HANG_GUARD_MS } from './hang-guard';
 
-const WIRE_TIMEOUT_MS = 2_000;
 type WirePayload = Record<string, unknown>;
-export type WireMessage = { type: string; data?: unknown };
+type WireMessage = { type: string; data?: unknown; refusal?: unknown };
 
 function isRecord(value: unknown): value is WirePayload {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -18,6 +18,7 @@ function decodeMessage(text: string): WireMessage {
   return {
     type: parsed['type'],
     ...(Object.hasOwn(parsed, 'data') ? { data: parsed['data'] } : {}),
+    ...(Object.hasOwn(parsed, 'refusal') ? { refusal: parsed['refusal'] } : {}),
   };
 }
 
@@ -67,7 +68,7 @@ export class WireClient {
     });
   }
 
-  waitFor<T>(read: () => T | undefined, label: string, timeout = WIRE_TIMEOUT_MS): Promise<T> {
+  waitFor<T>(read: () => T | undefined, label: string): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(timer);
@@ -91,7 +92,7 @@ export class WireClient {
           fail(error);
         }
       };
-      const timer = setTimeout(() => fail(new Error(`Timed out: ${label}`)), timeout);
+      const timer = setTimeout(() => fail(new Error(`Timed out: ${label}`)), HANG_GUARD_MS);
       this.pending.add(check);
       check();
     });
@@ -146,7 +147,7 @@ export class WireClient {
       const timer = setTimeout(() => {
         cleanup();
         reject(new Error('Timed out: socket close'));
-      }, WIRE_TIMEOUT_MS);
+      }, HANG_GUARD_MS);
       this.ws.once('close', closed);
       try {
         this.ws.close();

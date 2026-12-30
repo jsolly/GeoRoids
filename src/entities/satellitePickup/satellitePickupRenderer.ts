@@ -1,9 +1,5 @@
-import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import type { Position } from '../../../shared-types';
-import { VISUAL } from '../../constants';
 import { canvasManager } from '../../rendering/canvasSurface';
-import { resolveGlow } from '../../rendering/renderQuality';
-import { drawEoSatelliteOutline } from '../satellite/eoOutlines';
 import type { SatellitePickup } from './SatellitePickup';
 import { drawSatelliteHealth } from './satelliteHealthRenderer';
 import { drawSatellitePickupGlow } from './satellitePickupGlow';
@@ -24,15 +20,7 @@ function drawSatellitePickup(pickup: SatellitePickup, viewer: Position): void {
 
   const screen = canvasManager.worldToScreen(pickup.position, viewer);
   const radius = Math.max(5, pickup.radius * canvasManager.getPlayfieldScale());
-  const color = pickup.color || WIRE_PALETTE.SATELLITE;
+  // The lit hardware is a scene mesh; this pass paints its pickup glow and health.
   drawSatellitePickupGlow(ctx, pickup, screen, radius);
-  ctx.save();
-  ctx.translate(screen.x, screen.y);
-  ctx.shadowColor = color;
-  ctx.shadowBlur = pickup.state === 'loose' ? resolveGlow(VISUAL.SHIP_GLOW) : 0;
-  ctx.globalAlpha = pickup.state === 'orbiting' ? 0.9 : 1;
-  drawEoSatelliteOutline(ctx, pickup.typeId, radius, pickup.angle, color);
-  ctx.restore();
-
   drawSatelliteHealth(ctx, pickup, screen, radius);
 }

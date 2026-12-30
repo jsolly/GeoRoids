@@ -2,6 +2,8 @@ import { TOWN_HEARTH } from '../../shared/furnaces';
 import { litTravelDestinations, nearestTravelFurnace } from '../../shared/furnaceTravel';
 import { insideTownStore, STORE_OFFERS, storeOffer } from '../../shared/townStore';
 import { PlayerManager } from '../entities/player/PlayerManager';
+import { takeControls } from '../input/movementLock';
+import { isShortcut } from '../input/shortcut';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { getSettlement, worldFurnaces } from '../network/worldExploration';
 import { isPlayViewOn } from '../ui/uiUtils';
@@ -203,6 +205,7 @@ export function requestFurnaceTravel(id: string): void {
   if (!destinations.some((destination) => destination.id === id)) {
     return;
   }
+  takeControls();
   network.sendMessage({ type: 'travelFurnace', id: player.id, data: { destinationId: id } });
   status = 'Preparing rocket…';
   publish();
@@ -241,6 +244,9 @@ function editable(target: EventTarget | null): boolean {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
+  if (isShortcut(event)) {
+    return;
+  }
   const open = isGameOverlayOpen('town-store');
   if (event.code === 'KeyF') {
     if (!open && (editable(event.target) || !canEnterTownStore())) {

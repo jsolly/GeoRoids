@@ -4,10 +4,16 @@ The playable roster is Scout and Hauler. Scout uses the delta-wing
 scout with a forward dish; Hauler uses the cargo yoke with twin towers
 and two engine bells. Runtime and SVG geometry live in
 `src/entities/ship/hullOutlines.ts`.
-The current pack is `georoids-art/ships-v2/{scout,hauler}.svg`.
-Stroke is `#5EEAD4` on `#000011`. Scout play-scale is `SHIP.SIZE` (30px);
-Hauler is `2×` that barge footprint on the playfield. Hull outlines stay
-normalized; kit `size` sets draw, collision, and latch radii.
+The silhouette pack is `georoids-art/ships-v2/{scout,hauler}.svg`.
+The lit hull is not drawn from that outline: it is the hangar's own hero model
+(`scripts/models/play/`) with the pilot's fitted modules, seen from straight above
+(`src/rendering/scene/shipBake.ts`) and
+lit as the [art canon](style-guide.md#crew-hulls) describes. Its painted plates take the pilot's
+callsign color, so two teammates differ without their labels. The Scout
+is `SHIP.SIZE` (76 world units) across and the Hauler 96, about 1.25 times that; the
+[camera](style-guide.md#camera-and-space) says how large that is on a screen. `hullRadiusForKit` (half the kit `size`) is the one hit circle for
+draw, collision and latch, and the lit hull's farthest point sits on it
+([one shape per body](style-guide.md#one-shape-per-body)).
 
 | Kit | Hull | Role |
 | --- | --- | --- |
@@ -15,14 +21,14 @@ normalized; kit `size` sets draw, collision, and latch radii.
 | Hauler | U-shaped cargo yoke with twin towers | Tow cargo to furnaces; stronger mining lasers |
 
 All players share one crew. Ownership colors identify the
-local pilot (teal) and other players (sky). Kit silhouettes identify
+local pilot (teal) and each other player, one color apiece. Kit silhouettes identify
 their jobs. There are no faction marks or enemy colors on the crew scoreboard.
 
 ## Harpoon (Hauler only)
 
 - Only the Hauler kit may activate or draw harpoon
-- Latch one nearby rock (forward hemisphere preferred, else nearest in range)
-- Preserve cable length and tow the rock; press E again to release
+- The line flies out where the ship aims and holds the first rock or spider it meets; a miss reels back
+- The cable is a damped spring: cargo swings, settles and holds the Hauler back; press E again to release
 - Deliver to a revealed furnace for shared Hauler and Scout rewards
 - Tether VFX is Hauler only — cream line `#E8D5A3` + amber tip `#FDE68A`
 - Never draw the cream harpoon cable on Scout
@@ -33,8 +39,7 @@ for the client asteroid field, and `drawHaulerHarpoonVfx` in
 
 ## Scout scan
 
-Surveyed radar asteroids retain circles for ice, squares for metal, and triangles
-for rubble. The active scan shows a hull ring and clears shared fog farther than
+Surveyed ore wears a cut gem in its mineral's color on the radar. The active scan widens the camera to its range and clears shared fog farther than
 passive exploration. The local radar shows nearby contacts; the full-screen
 universe map shows revealed furnaces and valuable drops across the world.
 
@@ -46,6 +51,6 @@ The source pack contained briefs but no EO vector assets. Codex completed the ha
 
 ## Mineral asteroids
 
-Ice has clean crystal facets and straight spreading shards. Metal has compact plated facets, survives three Scout shots or two Hauler shots, shows progressive cracks and yields a denser shard. Rubble has a broken perimeter and separates into three unequal fragments when large enough. Fragment size and the field cap bound growth. All three retain neutral asteroid ink; all remain readable beneath the material survey overlay.
+The [art canon](style-guide.md#identity-colors) describes each mineral's shape and light: a berg of deep blue ice, a hammered gold nugget, a charcoal lump with molten seams and a cluster of violet spars. Metal takes three Scout shots or two Hauler shots, fissures as it fails and yields a denser shard. Large rubble separates into three unequal fragments. Fragment size and the field cap bound growth. All remain readable beneath the survey overlay.
 
-`personality-roids/` contains the matching SVGs and a play-scale contact sheet. The server owns composition, health, fragments and rewards; clients render the same material after join or reconnect.
+`personality-roids/` keeps the retired outline rocks as SVGs, with a play-scale contact sheet. The server owns composition, health, fragments and rewards; clients render the same material after join or reconnect.

@@ -98,6 +98,21 @@ alone is undone by the next merge of any pull request.
    the same way and checks that the next deployment logs
    `node v<version> from /mise/installs/…`.
 
+### An older server on a newer world
+
+A server older than `WORLD.generation` 3 exits at start with
+`Saved sector … asteroid … is invalid` when it opens a generation-3 world, so
+reverting that release, or rolling the deployment back, leaves production down
+until the world file changes too. Land the revert on `main` first: Railway
+deploys every push to `main`, and a generation-3 server erases an older world as
+soon as it opens it. John then does one of these in the Railway dashboard, with
+the older server deployed:
+
+- Restore a `world-data` volume backup from before the generation-3 deploy. That
+  brings the old world back.
+- Set `GEOROIDS_WORLD_PATH` to a new file directly under `/data`, such as
+  `/data/world-1.sqlite`. That starts a new world and keeps the other file.
+
 ## Human-owned world configuration
 
 The `world-data` volume mounts at `/data` on one `iad` replica, and

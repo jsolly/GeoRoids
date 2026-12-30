@@ -1,16 +1,22 @@
+import { isAsteroidMaterial } from '../../../shared/asteroidMaterials';
+import { STOCK_LOADOUT, sameLoadout } from '../../../shared/loadout';
+import { loadoutShotCooldown } from '../../../shared/loadoutStats';
+import { readImpacts } from '../../../shared/physics/impact';
+import { readTowEvent } from '../../../shared/physics/towSpring';
 import {
   createPageSessionId,
   isGuestKey,
+  isJoinRefusal,
   isRetryableResumeRefusal,
   PILOT_MOVED_CLOSE_CODE,
   readResumeRefused,
-  SHARED_GUEST_KEY_ERROR,
 } from '../../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES, sanitizePlayerName } from '../../../shared/player';
+import { CONNECTION_STALE_TIMEOUT_MS } from '../../../shared/playerMotion';
 import { readReleaseId, releaseField } from '../../../shared/releaseId';
 import { setScoutUtilityOnHost } from '../../../shared/shipAbilities';
 import { applyShipKitToShip, DEFAULT_SHIP_KIT_ID, isShipKitId } from '../../../shared/shipKits';
-import { isTowCableUtility, scoutUtilityOf } from '../../../shared/shipUtilities';
+import { isTowCableUtility } from '../../../shared/shipUtilities';
 import { isAsteroidDto, isLootKind } from '../../../shared/snapshotDto';
 import {
   ASTEROID_INTERACTIONS_CAPABILITY,
@@ -28,9 +34,12 @@ import type {
   AsteroidData,
   AsteroidDestroyEvent,
   AsteroidHitEvent,
+  BreakDebris,
   ClientGameplayMessage,
+  ClientToolMessage,
   ClientWireMessage,
   FurnaceDelivery,
+  JoinRefusal,
   LootCollected,
   PingMessage,
   PlayerJoin,
@@ -42,18 +51,11 @@ import type {
   SatellitePickupCollected,
   ServerGameSnapshot,
 } from '../../../shared-types';
-import { playDestructionSound } from '../../audio/destructionSounds';
-import { playFeedback } from '../../audio/feedbackSounds';
-import { playHitSound, playLaserSound } from '../../audio/gameSounds';
-import {
-  playAbilityActivation,
-  playHarpoonRelease,
-  playOrbitalPickup,
-} from '../../audio/interactionSounds';
 import { playLootPickup, playTapEjection, resetResourceMusic } from '../../audio/resourceMusic';
-import { resetRouteMusic } from '../../audio/routeMusic';
 import { stopSatelliteOrbit, syncSatelliteOrbit } from '../../audio/satelliteOrbitSound';
+import { playCue } from '../../audio/soundEngine';
 import { withoutWorldAudio } from '../../audio/spatialAudio';
+import { playImpacts, playRockChip, playSettlementMilestone } from '../../audio/worldSounds';
 import { GameStateManager } from '../../core/services/GameStateManager';
 import {
   noteDebugPingSent,
@@ -62,29 +64,38 @@ import {
   resetDebugHudSession,
 } from '../../diagnostics/debugHudMetrics';
 import { clientPerformance } from '../../diagnostics/performanceMetrics';
-import { AuthoritativeProjectileField } from '../../entities/laser/AuthoritativeProjectileField';
 import type { Laser } from '../../entities/laser/Laser';
 import { LootField } from '../../entities/loot/LootField';
 import { createPlayer } from '../../entities/player/createPlayer';
-import type { Player } from '../../entities/player/Player';
+import type { Player, SnapshotTiming } from '../../entities/player/Player';
 import { PlayerManager } from '../../entities/player/PlayerManager';
 import { SatellitePickupManager } from '../../entities/satellitePickup/SatellitePickupManager';
 import { setHoldEmptyHarpoonField } from '../../entities/ship/harpoonField';
 import type { ShipCombatNetwork } from '../../entities/ship/shipCombatNetwork';
-import { shouldApplyDamagedHealth } from '../../entities/ship/shipUtils';
+import { isShipCollisionImmune, shouldApplyDamagedHealth } from '../../entities/ship/shipUtils';
 import { playLocalHaptic } from '../../fx/haptics';
 import { reconcilePlayerInput } from '../../input/keybindings';
 import { setSettlement } from '../../network/worldExploration';
 import { setContourBridges } from '../../physics/terrain/contourBridgeSession';
 import { setRolyPolys } from '../../physics/terrain/rolyPolySession';
-import { setSpiderField } from '../../physics/terrain/spiderSession';
+import { getSpiderField, setSpiderField } from '../../physics/terrain/spiderSession';
 import { setBeltRecovery } from '../../rendering/beltRenderer';
 import { clearSurgeRings, noteSurgeRing } from '../../rendering/surgeRingRenderer';
+import { getPreferredLoadout } from '../../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../../runtime/shipSelection';
 import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
 import { logger } from '../../utils/Logger';
-import { setWorldCampaign } from '../worldCampaign';
+import { landMeteor, resetMeteorClock } from '../meteorField';
+import { BoltMotion } from '../prediction/boltMotion';
+import { BoltTargets } from '../prediction/boltTargets';
+import { LocalCorrection } from '../prediction/localCorrection';
+import { localHullRams } from '../prediction/localShipContacts';
+import { MotionDiagnostics } from '../prediction/motionDiagnostics';
+import { NetClock } from '../prediction/netClock';
+import { rideAhead } from '../prediction/rideAhead';
+import { RockMotion } from '../prediction/rockMotion';
+import { getWorldCampaign, setWorldCampaign } from '../worldCampaign';
 import {
   resetAtlasState,
   resetWorldExploration,
@@ -97,12 +108,13 @@ import {
   applyAsteroidFieldPartition,
   createAsteroidFieldSyncScratch,
   notifyAsteroidDestroyed,
+  notifyAsteroidHit,
+  notifyRockImpacts,
   partitionAsteroidSnapshot,
   readAsteroidBelt,
 } from './asteroidFieldSync';
 import {
   CONNECTION_HANDSHAKE_TIMEOUT_MS,
-  CONNECTION_STALE_TIMEOUT_MS,
   HEARTBEAT_INTERVAL_MS,
   isConnectionStale,
   JOIN_COMPLETION_TIMEOUT_MS,
@@ -124,6 +136,7 @@ import {
   storeFirstSavedRelease,
   storeResumeIdentity,
 } from './resumeCredential';
+import { ToolReconciliation } from './ToolReconciliation';
 
 interface ConnectionState {
   isConnected: boolean;
@@ -135,6 +148,7 @@ interface ServerMessageEnvelope {
   readonly data?: unknown;
   readonly timestamp?: unknown;
   readonly probeId?: unknown;
+  readonly refusal?: unknown;
 }
 
 let nextConnectionId = 0;
@@ -146,6 +160,23 @@ function isServerMessageEnvelope(value: unknown): value is ServerMessageEnvelope
     !Array.isArray(value) &&
     'type' in value &&
     typeof value.type === 'string'
+  );
+}
+
+/** A break's debris report, when it is whole and finite. */
+function isBreakDebris(value: unknown): value is BreakDebris {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'velocity' in value &&
+    'spin' in value &&
+    'size' in value &&
+    isFinitePosition(value.velocity) &&
+    typeof value.spin === 'number' &&
+    Number.isFinite(value.spin) &&
+    typeof value.size === 'number' &&
+    Number.isFinite(value.size) &&
+    (!('material' in value) || isAsteroidMaterial(value.material))
   );
 }
 
@@ -320,7 +351,12 @@ function captureClientPlayerState(player: Player) {
 }
 
 /** How a join the player started ended; see `joinAndWaitForWorld`. */
-export type PlayerJoinOutcome = boolean | 'elsewhere' | 'unloadable';
+export type PlayerJoinOutcome = boolean | 'elsewhere' | RefusedJoin;
+
+/** Why the server refused a join; `pilotSaved` when it was a resume whose pilot the key still names. */
+export type RefusedJoin =
+  | { readonly refusal: JoinRefusal; readonly pilotSaved?: never }
+  | { readonly refusal: RetryableResumeRefusal; readonly pilotSaved: true };
 
 export class ConnectionManager {
   private static instance: ConnectionManager;
@@ -374,7 +410,38 @@ export class ConnectionManager {
         takeover: boolean;
       }
     | undefined;
-  private readonly motionReconciliation = new PlayerMotionReconciliation();
+  /** Maps local frames onto server ticks for prediction and interpolation. */
+  readonly netClock = new NetClock();
+  /** What the local ship's and nearby rocks' corrections looked like; read by `motionReport`. */
+  readonly motionDiagnostics = new MotionDiagnostics();
+  /** The render-only offset that eases a server correction of the local hull. */
+  readonly localCorrection = new LocalCorrection();
+  /** Every rock's drawn pose: predicted near the local hull, interpolated elsewhere. */
+  readonly rockMotion = new RockMotion(this.motionDiagnostics);
+  /** Every bolt's drawn pose, flown on the tick of whoever fired it. */
+  readonly boltMotion = new BoltMotion(
+    this.netClock,
+    this.rockMotion,
+    new BoltTargets(() => ({
+      localId: this.localPlayerId,
+      hulls: this.getAllPlayers().map(({ id, ship, serverSpawnProtectionTimer }) => ({
+        id,
+        position: ship.position,
+        kitId: ship.kitId,
+        immune: serverSpawnProtectionTimer > 0 || isShipCollisionImmune(ship),
+      })),
+      spiders: getSpiderField().spiders,
+      hives: getWorldCampaign()?.hives ?? [],
+      loot: LootField.getInstance().getAll(),
+      satellites: SatellitePickupManager.getInstance().getAll(),
+    }))
+  );
+  private readonly tools = new ToolReconciliation();
+  private readonly motionReconciliation = new PlayerMotionReconciliation(
+    this.netClock,
+    this.localCorrection,
+    this.motionDiagnostics
+  );
   private snapshotResyncPending: boolean = false;
 
   private localPlayerName: string = '';
@@ -382,7 +449,8 @@ export class ConnectionManager {
   private allPlayers: Map<string, Player> = new Map();
   private readonly playerListCache = new PlayerListCache<Player>();
   private readonly snapshotEntityIds = new Set<string>();
-  private cargoDepositBaseline: { cargo: number; banked: number } | null = null;
+  /** Settlement level of the last accepted snapshot; null until a baseline arrives. */
+  private settlementLevelHeard: number | null = null;
   private readonly playedLootCollectionIds = new Set<string>();
   private readonly playedTapEjectionIds = new Set<string>();
   private readonly playedLootExplosionIds = new Set<string>();
@@ -400,6 +468,8 @@ export class ConnectionManager {
   private joinCompletionTimer: ReturnType<typeof setTimeout> | null = null;
   private joinCompletionPending: boolean = false;
   private joinAcknowledged: boolean = false;
+  /** The refit this join asked for has no answer yet. */
+  private refitUnanswered = false;
   private joinWait?: { resolve: (outcome: PlayerJoinOutcome) => void };
 
   // Only unexpected closes retry; terminal join failures already report an error.
@@ -430,13 +500,24 @@ export class ConnectionManager {
       get isConnected() {
         return connection.isConnected;
       },
+      get pilotId() {
+        return connection.getLocalPlayerId();
+      },
+      rideAhead: (ship, rail, pose, after) => rideAhead(ship, rail, pose, after, this.rockMotion),
       sendCharge: (action) =>
         this.chargedWeapons &&
         this.joinAcknowledged &&
         this.sendMessage({ type: 'chargeWeapon', id: this.getLocalPlayerId(), data: { action } }),
       sendShoot: (laser) => this.sendShootEvent(laser),
-      sendAbility: () =>
-        this.sendMessage({ type: 'useAbility', id: this.getLocalPlayerId(), data: {} }),
+      sendAbility: (letsLineGo) =>
+        this.sendTool(
+          (toolSequence) => ({
+            type: 'useAbility',
+            id: this.getLocalPlayerId(),
+            data: { toolSequence },
+          }),
+          letsLineGo
+        ),
     };
     this.state = {
       isConnected: false,
@@ -600,7 +681,7 @@ export class ConnectionManager {
               const message = result.message;
               // Events queued before this pilot joined may precede the baseline.
               // Apply their state, but do not announce a world not yet received.
-              // A refused join is not world audio: its loss cue must sound.
+              // A refused reconnect is not world audio: its loss cue must sound.
               if (
                 this.lastAcceptedSnapshotSequence === 0 &&
                 message.type !== 'error' &&
@@ -667,7 +748,8 @@ export class ConnectionManager {
     const wasConnected = this.state.isConnected;
     const serverReleaseId = this.serverReleaseId;
     const lastAcceptedSnapshotSequence = this.lastAcceptedSnapshotSequence;
-    this.motionReconciliation.transportClosed();
+    this.motionReconciliation.awaitAuthoritativePose();
+    this.netClock.resync();
     for (const player of this.allPlayers.values()) {
       player.resetMotionPresentation();
     }
@@ -767,7 +849,7 @@ export class ConnectionManager {
   disconnect(options?: {
     newSession?: boolean;
     reason?: 'requested' | 'join-failed';
-    refusal?: ResumeRefusedReason | 'unloadable';
+    refusal?: ResumeRefusedReason | JoinRefusal;
     /** For a refusal: whether a join was waiting for its answer; assumed so. */
     joinPending?: boolean;
   }): void {
@@ -795,6 +877,7 @@ export class ConnectionManager {
       this.retireSocket(socket);
     }
     this.motionReconciliation.reset();
+    this.netClock.resync();
     const localShip = PlayerManager.getInstance().getLocalShip();
     if (localShip) {
       localShip.thrusting = false;
@@ -809,7 +892,7 @@ export class ConnectionManager {
     this.state.socket = null;
     this.allPlayers.clear();
     this.playerListCache.invalidate();
-    this.applyAuthoritativeAsteroids([], true);
+    this.applyAuthoritativeAsteroids([], 0, true);
     LootField.getInstance().clear();
     SatellitePickupManager.getInstance().clear();
     this.localPlayerId = '';
@@ -850,8 +933,9 @@ export class ConnectionManager {
         }
         clientPerformance.recoveryRefused();
       }
-      // A menu join that rode these retries ends at the title screen.
-      this.settleJoinWait(false);
+      // A menu join that rode these retries ends at the title screen, which says why.
+      const told = refusal !== null && this.joinWait !== undefined;
+      this.settleJoinWait(refusal === null ? false : { refusal, pilotSaved: true });
       // The run is over and the transport ended, as a failed join ends it: a
       // later connect opens a first connection, not attempt six of this run.
       // The key and the last refusal stay for the next join.
@@ -864,7 +948,7 @@ export class ConnectionManager {
           detail:
             refusal === null
               ? { reason: 'Reconnect exhausted' }
-              : { reason: 'Reconnect exhausted', refusal },
+              : { reason: 'Reconnect exhausted', refusal, pilotSaved: true, told },
         })
       );
       return;
@@ -928,8 +1012,8 @@ export class ConnectionManager {
    * The join the player started (Enter Universe or Play here): it takes the
    * pilot over. It resolves `true` once the pilot is in its world, `'elsewhere'`
    * when another tab took the pilot first (the Play here banner says so),
-   * `'unloadable'` when saved rows share this browser's key (its banner says
-   * what to do), and `false` for any other end.
+   * the refusal when the server named one (the title says what to do), and
+   * `false` for any other end.
    */
   joinAndWaitForWorld(): Promise<PlayerJoinOutcome> {
     return new Promise((resolve) => {
@@ -969,44 +1053,34 @@ export class ConnectionManager {
     }, JOIN_COMPLETION_TIMEOUT_MS);
   }
 
-  /** `refusal` names a resume the server kept valid, so the banner offers a retry. */
-  private failJoinCompletion(
-    error: Error,
-    force = false,
-    refusal?: RetryableResumeRefusal,
-    unloadable = false
-  ): void {
+  /** `refused` when the server answered the join, and why. */
+  private failJoinCompletion(error: Error, force = false, refused?: RefusedJoin): void {
     if (!force && !this.joinCompletionPending) {
       return;
     }
     this.clearJoinCompletionTimer();
-    // A key the server cannot load ends the join as `unloadable`: the banner
-    // says what to do, so the menu adds no generic join error beside it.
-    this.settleJoinWait(unloadable ? 'unloadable' : false);
-    if (unloadable) {
-      // The server kept the saved pilots: a refused join and recovery, not failures.
-      logger.warn('NETWORK', 'Server cannot load this browser’s saved pilot', { error });
-      clientPerformance.recoveryRefused();
-      this.disconnect({ reason: 'join-failed', refusal: 'unloadable' });
-    } else if (refusal === undefined) {
+    // The title tells a pilot who asked for this join why it was refused; a
+    // reconnect has nobody at the title, so its banner does.
+    const told = refused !== undefined && this.joinWait !== undefined;
+    this.settleJoinWait(refused ?? false);
+    if (refused === undefined || refused.refusal === 'fault') {
       // Settle recovery before intentional teardown clears it. disconnect()
       // settles any pending join and leaves both methods idempotent when idle.
       clientPerformance.recoveryFailed();
       logger.error('NETWORK', 'Failed to complete server join', error);
       this.disconnect({ reason: 'join-failed' });
     } else {
-      // The server kept the credential: a retry, so disconnect() records a
-      // refused join and cancels any recovery instead of counting failures.
-      logger.warn('NETWORK', 'Server refused the resume for now', { refusal });
-      this.disconnect({ reason: 'join-failed', refusal });
+      // The server is well and said no: a refused join and recovery, not failures.
+      logger.warn('NETWORK', 'Server refused the join', { ...refused, error });
+      clientPerformance.recoveryRefused();
+      this.disconnect({ reason: 'join-failed', refusal: refused.refusal });
     }
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
-        detail: unloadable
-          ? { reason: 'Saved pilot cannot be loaded', unloadable: true }
-          : refusal === undefined
+        detail:
+          refused === undefined
             ? { reason: 'Join did not complete' }
-            : { reason: 'Resume refused', refusal },
+            : { reason: 'Join refused', ...refused, told },
       })
     );
   }
@@ -1102,6 +1176,11 @@ export class ConnectionManager {
     return this.sendPlayerState({ id: this.getLocalPlayerId(), ...state });
   }
 
+  /** Whether the server moves the local hull on the step being flown (`PlayerMotionReconciliation`). */
+  serverMovesHull(): boolean {
+    return this.motionReconciliation.serverMovesHull();
+  }
+
   // Send player state to server
   private sendPlayerState(playerState: PlayerUpdate): boolean {
     if (
@@ -1119,19 +1198,36 @@ export class ConnectionManager {
     if (!ship || ship.furnaceTransit) {
       return false;
     }
-    const pose = this.motionReconciliation.buildHandoffPose(ship);
+    const pose = this.motionReconciliation.buildPose(ship, this.rockMotion.takeBounces());
     if (pose) {
       Object.assign(playerState, pose);
     }
-    if (!pose && this.motionReconciliation.shouldSuppressPose()) {
+    if (!pose && this.serverMovesHull()) {
       return false;
     }
     this.updateEnvelope.data = playerState;
-    return this.sendPayload(this.updateEnvelope);
+    const sent = this.sendPayload(this.updateEnvelope);
+    if (sent && pose) {
+      // Rocks near the hull are carried through this pose's contacts until a snapshot reads it.
+      const local = PlayerManager.getInstance().getLocalPlayer();
+      this.rockMotion.notePoseSent(
+        pose.motionSequence,
+        pose.motionTick,
+        pose,
+        local !== null && localHullRams(ship, local.serverSpawnProtectionTimer)
+      );
+    }
+    return sent;
   }
 
-  // Send shoot event to server
+  /** Fly the shot at once, and ask the server for it; a page with no server to ask just flies it. */
   private sendShootEvent(laser: Laser): void {
+    const player = PlayerManager.getInstance().getLocalPlayer();
+    const ship = player?.ship;
+    if (!ship) {
+      throw new Error('A shot was fired with no local ship to fire it');
+    }
+    const requestId = this.boltMotion.fire(laser, ship);
     if (
       !this.state.isConnected ||
       !this.state.socket ||
@@ -1141,25 +1237,17 @@ export class ConnectionManager {
       return;
     }
 
-    const player = PlayerManager.getInstance().getLocalPlayer();
-    const ship = player?.ship;
     if (
-      !player ||
       !this.localPlayerId ||
       player.id !== this.localPlayerId ||
-      !ship?.lasers.includes(laser) ||
+      !ship.lasers.includes(laser) ||
       ship.exploding ||
       ship.health <= 0
     ) {
       return;
     }
-    // The shot budget uses the authoritative pose. Keep its current handoff
-    // immediately ahead of the shot on this socket, using the normal allocator.
-    if (!this.sendPlayerState({ id: this.localPlayerId, ...player.getStateForNetwork() })) {
-      return;
-    }
-    const field = AuthoritativeProjectileField.getInstance();
-    const requestId = field.trackShot(ship, laser);
+    // The server judges the shot from the last pose, sent as its step was flown, so this one stands
+    // behind it on the same socket. A pose sent again here would claim a step no hull flew.
     const message: Extract<ClientWireMessage, { type: 'shoot' }> = {
       type: 'shoot',
       id: this.localPlayerId,
@@ -1171,7 +1259,7 @@ export class ConnectionManager {
     };
 
     if (!this.sendPayload(message)) {
-      field.acknowledgeShot({ requestId, projectileId: null });
+      this.boltMotion.acknowledge({ requestId, projectileId: null });
     }
   }
 
@@ -1232,6 +1320,7 @@ export class ConnectionManager {
         ...(presented === undefined ? {} : { resumeToken: presented }),
         pageSession: this.pageSessionId,
         ...(takeover ? { takeover: true as const } : {}),
+        ...(localPlayer?.ship.movementLocked === true ? { overlayHold: true as const } : {}),
       },
     };
 
@@ -1268,6 +1357,19 @@ export class ConnectionManager {
     return true;
   }
 
+  /**
+   * Send a command that uses or changes the ship's tool, numbered so the server's rows can name it.
+   * One that changes it, or lets cargo go, `letsLineGo`: the ship has dropped them already.
+   */
+  sendTool(build: (toolSequence: number) => ClientToolMessage, letsLineGo = false): boolean {
+    const toolSequence = this.tools.nextSequence();
+    const sent = this.sendMessage(build(toolSequence));
+    if (sent) {
+      this.tools.noteSent(toolSequence, letsLineGo);
+    }
+    return sent;
+  }
+
   private handleServerMessage(message: ServerMessageEnvelope): void {
     const data = 'data' in message ? message.data : undefined;
     switch (message.type) {
@@ -1277,23 +1379,33 @@ export class ConnectionManager {
         noteDebugPong(message.probeId, now);
         return;
       }
-      case 'playerShotFired':
+      case 'playerShotFired': {
         if (
-          data !== null &&
-          typeof data === 'object' &&
-          'ownerId' in data &&
-          typeof data.ownerId === 'string' &&
-          (data.ownerId !== PlayerManager.getInstance().getLocalPlayer()?.id ||
-            ('charged' in data && data.charged === true)) &&
-          'position' in data &&
-          isFinitePosition(data.position)
+          data === null ||
+          typeof data !== 'object' ||
+          !('ownerId' in data) ||
+          typeof data.ownerId !== 'string' ||
+          !('position' in data) ||
+          !isFinitePosition(data.position)
         ) {
-          playLaserSound(data.position);
-          if ('charged' in data && data.charged === true) {
+          break;
+        }
+        const own = data.ownerId === PlayerManager.getInstance().getLocalPlayer()?.id;
+        const charged = 'charged' in data && data.charged === true;
+        // The pilot's own plain shots already sounded on the trigger; a
+        // charged release is heard when the server fires it. Anyone else's
+        // gun sits a layer back.
+        if (!own || charged) {
+          playCue(own ? 'shot' : 'wing-shot', {
+            at: data.position,
+            kit: this.allPlayers.get(data.ownerId)?.ship.kitId ?? 'scout',
+          });
+          if (charged) {
             playLocalHaptic(data.ownerId === this.getLocalPlayerId(), 'shot');
           }
         }
         break;
+      }
       case 'shotAcknowledged':
         if (
           data !== null &&
@@ -1304,7 +1416,7 @@ export class ConnectionManager {
           (data.projectileId === null ||
             (typeof data.projectileId === 'string' && data.projectileId.length > 0))
         ) {
-          AuthoritativeProjectileField.getInstance().acknowledgeShot({
+          this.boltMotion.acknowledge({
             requestId: data.requestId,
             projectileId: data.projectileId,
           });
@@ -1325,7 +1437,6 @@ export class ConnectionManager {
         setWorldCampaign();
         setRolyPolys();
         setContourBridges();
-        resetRouteMusic();
         setBeltRecovery();
         const localPlayer = PlayerManager.getInstance().getLocalPlayer();
         if (localPlayer?.id != null && localPlayer.id !== '') {
@@ -1365,6 +1476,12 @@ export class ConnectionManager {
       case 'surgeRing':
         this.handleSurgeRing(data);
         break;
+      case 'impacts':
+        this.handleImpacts(data);
+        break;
+      case 'towEvent':
+        this.handleTowEvent(data);
+        break;
       case 'satellitePickupCollected':
         this.handleSatellitePickupCollected(data as SatellitePickupCollected);
         break;
@@ -1401,6 +1518,11 @@ export class ConnectionManager {
       case 'townStoreResult':
         window.dispatchEvent(new CustomEvent('townStoreResult', { detail: data }));
         break;
+      case 'loadoutResult':
+        // Every world after this one shows the ship as it was answered.
+        this.refitUnanswered = false;
+        window.dispatchEvent(new CustomEvent('loadoutResult', { detail: data }));
+        break;
       case 'furnaceDelivery':
         this.handleFurnaceDelivery(data as FurnaceDelivery);
         break;
@@ -1410,20 +1532,17 @@ export class ConnectionManager {
       case 'error':
         if (this.joinCompletionPending && !this.joinAcknowledged) {
           const messageText = typeof data === 'string' ? data : 'Server rejected the join request';
-          // Saved rows share this page's key: no retry or join can load it,
-          // so the banner tells the player what to do. The page lets go of
-          // the key, so once the player clears this site's data the next
-          // join makes a new one instead of writing this one back.
-          if (data === SHARED_GUEST_KEY_ERROR) {
+          // Every refusal is named; an answer without a known name is a server fault.
+          const refusal = isJoinRefusal(message.refusal) ? message.refusal : 'fault';
+          // Saved rows share this page's key: no retry or join can load it.
+          // The page lets go of the key, so once the player clears this
+          // site's data the next join makes a new one instead of writing
+          // this one back.
+          if (refusal === 'saved-pilot') {
             this.guestKey = undefined;
             this.flownPilotId = undefined;
           }
-          this.failJoinCompletion(
-            new Error(messageText),
-            false,
-            undefined,
-            data === SHARED_GUEST_KEY_ERROR
-          );
+          this.failJoinCompletion(new Error(messageText), false, { refusal });
           break;
         }
         // Post-join command errors are expected to be reported without
@@ -1483,7 +1602,10 @@ export class ConnectionManager {
       this.retireSocket(pending.socket);
       return;
     }
-    this.failJoinCompletion(new Error('Server refused the resume for now'), false, refused.reason);
+    this.failJoinCompletion(new Error('Server refused the resume for now'), false, {
+      refusal: refused.reason,
+      pilotSaved: true,
+    });
   }
 
   /**
@@ -1527,13 +1649,12 @@ export class ConnectionManager {
     setSpiderField(undefined);
     setRolyPolys();
     setContourBridges();
-    resetRouteMusic();
+    this.settlementLevelHeard = null;
     setBeltRecovery();
-    AuthoritativeProjectileField.getInstance().clear();
+    this.boltMotion.clear();
     this.clearJoinCompletionTimer();
     this.joinAcknowledged = false;
     this.snapshotDecoder.reset();
-    this.cargoDepositBaseline = null;
     clientPerformance.resetSnapshotWitness();
     this.currentProtocolReady = false;
     this.chargedWeapons = false;
@@ -1574,6 +1695,7 @@ export class ConnectionManager {
               receivedSequence: metadata.sequence,
               receivedKind: metadata.kind,
               ...(metadata.baseline !== undefined ? { receivedBaseline: metadata.baseline } : {}),
+              ...(metadata.tick !== undefined ? { receivedTick: metadata.tick } : {}),
             }
           : {}),
         ...(this.serverReleaseId != null && this.serverReleaseId !== ''
@@ -1665,7 +1787,13 @@ export class ConnectionManager {
         clientPerformance.stateApplied();
       }
     }
-    if (this.joinCompletionPending && this.joinAcknowledged && localStateApplied) {
+    // The refit a join asks for is part of it: the pilot enters in the ship they fly.
+    if (
+      this.joinCompletionPending &&
+      this.joinAcknowledged &&
+      localStateApplied &&
+      !this.refitUnanswered
+    ) {
       this.clearJoinCompletionTimer();
       this.settleJoinWait(true);
       this.completeReconnect();
@@ -1711,50 +1839,78 @@ export class ConnectionManager {
       // Tow cues follow authoritative state transitions in Player, shared by
       // ability events and snapshots. Other tools keep their activation cue.
       if (abilityId !== 'harpoon' || !isTowCableUtility(entity.ship)) {
-        playAbilityActivation(abilityId, entity.ship.position);
+        playCue(abilityId === 'harpoon' ? 'tow-launch' : 'scan', { at: entity.ship.position });
       }
       playLocalHaptic(isLocalAbility, 'ability');
     }
     if (
       isHarpoonRelease &&
+      // The pilot's own release sounded when they pressed.
+      !(isLocalAbility && this.tools.lineIsLetGo) &&
       !isTowCableUtility(entity.ship) &&
       (entity.ship.harpoonTargetId == null || entity.ship.harpoonTargetId === '')
     ) {
-      playHarpoonRelease(entity.ship.position);
+      playCue('tow-release', { at: entity.ship.position });
     }
     if (
       abilityId === 'harpoon' &&
       isHarpoonRelease &&
       isFinitePosition(data.boostIgnitionPosition)
     ) {
-      playFeedback('boostIgnite', data.boostIgnitionPosition);
+      playCue('boost', { at: data.boostIgnitionPosition });
       playLocalHaptic(isLocalAbility, 'asteroidIgnition');
     }
-    const latch = {
-      ...(data.utilityFlight !== undefined ? { utilityFlight: data.utilityFlight } : {}),
-      ...(data.abilityActiveFrames !== undefined
-        ? { abilityActiveFrames: data.abilityActiveFrames }
-        : {}),
-      ...(data.harpoonTargetId !== undefined ? { harpoonTargetId: data.harpoonTargetId } : {}),
-      ...(data.harpoonLatchPos !== undefined ? { harpoonLatchPos: data.harpoonLatchPos } : {}),
-    };
-    entity.updateFromServer(latch);
-    if (localPlayer && localPlayer !== entity && localPlayer.id === data.id) {
-      localPlayer.updateFromServer(latch);
+    // The local ship's timers and line come from its rows alone: a row names the command it
+    // answers, and this report does not.
+    if (!isLocalAbility) {
+      entity.updateFromServer({
+        ...(data.utilityFlight !== undefined ? { utilityFlight: data.utilityFlight } : {}),
+        ...(data.abilityActiveFrames !== undefined
+          ? { abilityActiveFrames: data.abilityActiveFrames }
+          : {}),
+        ...(data.harpoonTargetId !== undefined ? { harpoonTargetId: data.harpoonTargetId } : {}),
+        ...(data.harpoonLatchPos !== undefined ? { harpoonLatchPos: data.harpoonLatchPos } : {}),
+      });
     }
   }
 
+  /**
+   * The server has restarted and counts its ticks from zero again: drop all this page still holds in
+   * the old ones. The rest that is kept in ticks (the bolts, the crew's drawn paths, the tools'
+   * recharge, where the hull was last placed) goes with every socket.
+   */
+  private startNewTimeline(): void {
+    this.rockMotion.clear();
+    resetMeteorClock();
+  }
+
   private handleSnapshotState(data: ServerGameSnapshot): void {
-    setWorldCampaign(data.cooperativeActive, data.campaign);
+    if (this.netClock.startsNewTimeline(data.gameTime)) {
+      this.startNewTimeline();
+    }
+    setWorldCampaign(data.cooperativeActive, data.campaign, data.gameTime);
     setSpiderField(data.spiderField);
     setRolyPolys(data.rolyPolys);
     setContourBridges(data.contourBridges);
     setBeltRecovery(data.beltRecovery);
     applyTerrainSeed(data.terrainSeed);
     setWorldMapAssets(data.mapAssets);
+    if (this.settlementLevelHeard !== null && data.settlement.level > this.settlementLevelHeard) {
+      playSettlementMilestone();
+    }
+    this.settlementLevelHeard = data.settlement.level;
     setSettlement(data.settlement);
     worldFurnaces.replaceLit(data.civicModules);
     setWorldExploration(data.exploration);
+
+    this.netClock.noteSnapshot(
+      data.gameTime,
+      data.entities?.find((entity) => entity.id === this.localPlayerId)?.playerMotion?.ack
+    );
+    const timing: SnapshotTiming = {
+      tick: data.gameTime,
+      renderTick: this.netClock.interpolationTick(),
+    };
 
     // Update local game state from server using unified entity system
     if (data.entities != null) {
@@ -1832,6 +1988,14 @@ export class ConnectionManager {
           delete entity.ship.playerMotion;
         }
         entity.name = entityData.name;
+        const loadout = entityData.loadout ?? STOCK_LOADOUT;
+        if (!sameLoadout(entity.ship.loadout, loadout)) {
+          entity.ship.loadout = loadout;
+          entity.ship.shotCooldown = loadoutShotCooldown(entity.ship);
+          if (entity.type === 'local') {
+            window.dispatchEvent(new CustomEvent('loadoutChanged'));
+          }
+        }
         if (entityData.botRole) {
           entity.botRole = entityData.botRole;
         } else {
@@ -1840,55 +2004,32 @@ export class ConnectionManager {
         if (entity.type !== 'local') {
           entityData.kitId ??= DEFAULT_SHIP_KIT_ID;
         }
-        const snapshotUtility =
-          entity.type === 'local'
-            ? scoutUtilityOf(entity.ship)
-            : (entityData.scoutUtility ?? scoutUtilityOf(entity.ship));
-        const scoutToolSelected =
-          entity.ship.kitId === 'scout' && snapshotUtility !== 'mineral_scan';
-        const serverCooldown = entityData.abilityCooldownFrames ?? 0;
-        // Mineral Scan predicts its timers on send. A snapshot that still
-        // reads 0 must not reverse its camera before the server echo. Death
-        // and the first live echo after death always accept authority. Failed
-        // probe launches and furnace builds stay at 0 and remain usable.
-        if (
-          entity.type !== 'local' ||
-          entity.ship.kitId !== 'scout' ||
-          scoutToolSelected ||
-          entityData.health <= 0 ||
-          entityData.exploding ||
-          entity.ship.health <= 0 ||
-          entity.ship.exploding ||
-          serverCooldown > 0 ||
-          entity.ship.abilityCooldownFrames <= 0
-        ) {
-          entity.ship.abilityCooldownFrames = serverCooldown;
-          entity.ship.abilityActiveFrames = scoutToolSelected
-            ? 0
-            : (entityData.abilityActiveFrames ?? 0);
+        if (entity.type === 'local') {
+          this.tools.reconcile(
+            entityData,
+            entity.ship,
+            data.gameTime,
+            Math.round(this.netClock.predictionTick())
+          );
         }
 
         entity.ship.furnaceClockOffsetMs = data.serverTime - Date.now();
-        if (isLocalPlayer && entityData.bankedCargo !== undefined) {
-          const previous = this.cargoDepositBaseline;
-          const banked = entityData.bankedCargo;
-          const cargo = entityData.cargo;
-          if (
-            previous &&
-            previous.cargo > 0 &&
-            cargo === 0 &&
-            banked - previous.banked >= previous.cargo &&
-            entityData.health > 0 &&
-            !entityData.exploding
-          ) {
-            playFeedback('delivery');
-          }
-          this.cargoDepositBaseline = { cargo, banked };
-        }
-        entity.updateFromServer(entityData);
+        const placedX = entity.ship.position.x;
+        const placedY = entity.ship.position.y;
+        entity.updateFromServer(entityData, timing);
         if (isLocalPlayer) {
-          this.motionReconciliation.rebase(entityData, entity.ship, Date.now());
-          entity.ship.serverOwnsMotion = this.motionReconciliation.shouldSuppressShipMove();
+          // The row only places the local hull itself on a respawn or a
+          // furnace ride: a teleport, shown at once and never measured as a snap.
+          if (
+            Math.abs(entity.ship.position.x - placedX) +
+              Math.abs(entity.ship.position.y - placedY) >
+            0
+          ) {
+            this.localCorrection.clear();
+            this.motionDiagnostics.noteTeleport();
+          }
+          this.motionReconciliation.rebase(entityData, entity.ship, data.gameTime, Date.now());
+          entity.ship.serverOwnsMotion = this.serverMovesHull();
         }
 
         if (isLocalPlayer && entity.type === 'local') {
@@ -1905,7 +2046,7 @@ export class ConnectionManager {
 
     // Apply the authoritative field: create unseen roids, then keep pose in sync
     // so late joiners and every client share the same moving asteroids.
-    this.applyAuthoritativeAsteroids(data.asteroids, true);
+    this.applyAuthoritativeAsteroids(data.asteroids, data.gameTime, true);
 
     LootField.getInstance().applySnapshot(data.loot);
     SatellitePickupManager.getInstance().syncFromServer(data.satellitePickups);
@@ -1914,11 +2055,7 @@ export class ConnectionManager {
         (pickup) => pickup.ownerId === this.localPlayerId && pickup.state === 'orbiting'
       )
     );
-    const projectileField = AuthoritativeProjectileField.getInstance();
-    projectileField.sync(data.playerProjectiles);
-    for (const player of this.allPlayers.values()) {
-      projectileField.reconcileShip(player.ship, player.id);
-    }
+    this.boltMotion.receive(data.playerProjectiles, data.gameTime, this.localPlayerId);
   }
 
   private handleLootExploded(data: {
@@ -1936,9 +2073,8 @@ export class ConnectionManager {
       return;
     }
 
-    LootField.getInstance().remove(data.lootId);
-    playDestructionSound('loot', data.position);
-    LootField.getInstance().noteBlast(data.position, data.radius);
+    LootField.getInstance().explode(data.lootId, data.position, data.radius);
+    playCue('loot-break', { at: data.position });
   }
 
   private handleTapEjected(data: unknown): void {
@@ -1984,12 +2120,17 @@ export class ConnectionManager {
     window.dispatchEvent(new CustomEvent('furnaceDelivery', { detail: data }));
   }
 
-  private applyAuthoritativeAsteroids(asteroids: AsteroidData[], complete = false): void {
+  private applyAuthoritativeAsteroids(
+    asteroids: AsteroidData[],
+    tick: number,
+    complete = false
+  ): void {
     if (complete) {
       setHoldEmptyHarpoonField(false);
     }
     applyAsteroidFieldPartition(
-      partitionAsteroidSnapshot(asteroids, readAsteroidBelt(), this.asteroidScratch, complete)
+      partitionAsteroidSnapshot(asteroids, readAsteroidBelt(), this.asteroidScratch, complete),
+      tick
     );
   }
 
@@ -2051,16 +2192,17 @@ export class ConnectionManager {
       ...releaseField('scoreReleaseId', data.scoreReleaseId),
       ...releaseField('clientReleaseId', getClientReleaseId()),
     });
-    AuthoritativeProjectileField.getInstance().clear();
+    this.boltMotion.clear();
     this.snapshotDecoder.reset();
     resetAtlasState();
-    this.cargoDepositBaseline = null;
     clientPerformance.resetSnapshotWitness();
     this.snapshotResyncPending = false;
     // A restored pilot keeps its ID but starts a new motion epoch. The joined
     // acknowledgment is the boundary after which old movement counters expire.
     this.motionReconciliation.reset();
     this.motionReconciliation.awaitAuthoritativePose();
+    this.tools.reset();
+    this.netClock.resync();
     this.joinAcknowledged = true;
     this.reconnectRefusal = null;
     this.chargedWeapons = data.chargedWeapons === 1;
@@ -2107,6 +2249,9 @@ export class ConnectionManager {
     if (localPlayer) {
       localPlayer.resetCombatLifecycle();
       if (data.position != null) {
+        // A join places the hull where the server holds it: a teleport.
+        this.localCorrection.clear();
+        this.motionDiagnostics.noteTeleport();
         localPlayer.ship.position.x = data.position.x;
         localPlayer.ship.position.y = data.position.y;
       }
@@ -2132,20 +2277,28 @@ export class ConnectionManager {
       if (localPlayer.ship.kitId === 'hauler') {
         const utility = 'tow_cable';
         localPlayer.ship.haulerUtility = utility;
-        this.sendMessage({
+        this.sendTool((toolSequence) => ({
           type: 'setHaulerUtility',
           id: localPlayer.id,
-          data: { utilityId: utility },
-        });
+          data: { utilityId: utility, toolSequence },
+        }));
       }
       if (localPlayer.ship.kitId === 'scout') {
         const utility = 'mineral_scan';
         setScoutUtilityOnHost(localPlayer.ship, utility);
-        this.sendMessage({
+        this.sendTool((toolSequence) => ({
           type: 'setScoutUtility',
           id: localPlayer.id,
-          data: { utilityId: utility },
-        });
+          data: { utilityId: utility, toolSequence },
+        }));
+      }
+      // A pilot who comes back with a recharge running reads it from the first world they hear.
+      this.tools.adoptNextRow();
+      // The title hangar's refit flies with the pilot inside the launch window.
+      const refit = getPreferredLoadout();
+      this.refitUnanswered = refit !== null;
+      if (refit) {
+        this.sendMessage({ type: 'setLoadout', id: localPlayer.id, data: { loadout: refit } });
       }
     }
   }
@@ -2172,23 +2325,94 @@ export class ConnectionManager {
         });
       }
     }
-    this.applyAuthoritativeAsteroids(valid);
+    // A create batch is current with the newest snapshot this socket applied.
+    this.applyAuthoritativeAsteroids(valid, this.netClock.newestSnapshotTick());
   }
 
   private handleAsteroidDestroyed(data: AsteroidDestroyEvent): void {
+    const debris = isBreakDebris(data.debris) ? data.debris : undefined;
+    if (data.debris !== undefined && !debris) {
+      // The rock still broke: only its dust and sparks are lost with the report.
+      logger.error('NETWORK', 'Rejected invalid break debris', undefined, {
+        asteroidId: data.asteroidId,
+      });
+    }
     notifyAsteroidDestroyed({
       asteroidId: data.asteroidId,
       ...(data.origin !== undefined ? { origin: data.origin } : {}),
+      ...(debris ? { debris } : {}),
       ...(data.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
+      ...(data.cause === 'smash' ? { cause: 'smash' as const } : {}),
+      ...(typeof data.breakerId === 'string' ? { breakerId: data.breakerId } : {}),
     });
   }
 
-  /** A durable deposit took a chip; its shatter plays a destruction sound instead. */
+  /**
+   * A durable deposit took a chip; its shatter plays a destruction sound
+   * instead. The pilot's own chips ring up front and drive the score; a
+   * wingman's ring a layer back.
+   */
   private handleAsteroidHit(data: AsteroidHitEvent): void {
-    if (!data?.asteroidId || !isFinitePosition(data.position)) {
+    if (
+      !data?.asteroidId ||
+      !isFinitePosition(data.position) ||
+      typeof data.shooterId !== 'string'
+    ) {
       return;
     }
-    playHitSound(data.position);
+    notifyAsteroidHit(data);
+    const own = data.shooterId === PlayerManager.getInstance().getLocalPlayer()?.id;
+    playRockChip(
+      {
+        asteroidId: data.asteroidId,
+        at: data.position,
+        own,
+        ...(isAsteroidMaterial(data.material) ? { material: data.material } : {}),
+        ...(typeof data.wear === 'number' && Number.isFinite(data.wear) ? { wear: data.wear } : {}),
+      },
+      performance.now()
+    );
+  }
+
+  /**
+   * Physical contacts near this pilot since the last broadcast, heard through
+   * `playImpacts`: hulls and towed cargo knock by how hard they were struck,
+   * and loose rocks clatter against each other.
+   */
+  private handleImpacts(data: unknown): void {
+    const impacts = readImpacts(data);
+    if (!impacts) {
+      logger.warn('NETWORK', 'Ignored a malformed impacts message', { data });
+      return;
+    }
+    const now = performance.now();
+    for (const impact of impacts) {
+      if (impact.meteor) {
+        landMeteor(impact.position, now);
+      }
+    }
+    notifyRockImpacts(impacts);
+    playImpacts(impacts, now);
+  }
+
+  /**
+   * A nearby cable took hold or snapped. A fresh cable flashes taut on its
+   * Hauler; a snap cracks where the cargo broke free.
+   */
+  private handleTowEvent(data: unknown): void {
+    const event = readTowEvent(data);
+    if (!event) {
+      logger.warn('NETWORK', 'Ignored a malformed towEvent message', { data });
+      return;
+    }
+    if (event.kind === 'snap') {
+      playCue('tow-snap', { at: event.position });
+      return;
+    }
+    const host = this.allPlayers.get(event.hostId);
+    if (host) {
+      host.ship.cablePulseAt = performance.now();
+    }
   }
 
   /** A nearby surge rock broke; the server already owns the push this ring draws. */
@@ -2206,7 +2430,7 @@ export class ConnectionManager {
       return;
     }
     noteSurgeRing(data.origin);
-    playFeedback('boostIgnite', data.origin);
+    playCue('boost', { at: data.origin });
   }
 
   private handleSatellitePickupCollected(data: SatellitePickupCollected): void {
@@ -2214,7 +2438,7 @@ export class ConnectionManager {
       return;
     }
     if (isFinitePosition(data.position)) {
-      playOrbitalPickup(data.position);
+      playCue('satellite-collect', { at: data.position });
     }
     playLocalHaptic(data.playerId === this.getLocalPlayerId(), 'pickup');
     window.dispatchEvent(new CustomEvent('satellitePickupCollected', { detail: data }));
@@ -2260,12 +2484,13 @@ export class ConnectionManager {
 
     this.applyAuthoritativeDamageHealth(targetPlayer, data.remainingHealth, data.isDestroyed);
 
-    if (data.remainingHealth > 0 && data.damage > 0) {
-      targetPlayer.ship.takeDamage(0);
-      if (isLocalTarget && beforeHealth !== undefined && data.remainingHealth < beforeHealth) {
-        playFeedback('hullDamage');
-        playLocalHaptic(true, 'hit');
-      }
+    if (
+      isLocalTarget &&
+      beforeHealth !== undefined &&
+      data.remainingHealth > 0 &&
+      data.remainingHealth < beforeHealth
+    ) {
+      playLocalHaptic(true, 'hit');
     }
 
     if (data.isDestroyed && !targetPlayer.ship.exploding) {

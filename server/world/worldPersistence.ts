@@ -11,8 +11,15 @@ export interface WorldCheckpoint {
   pilots: readonly PersistentPilot[];
 }
 
+/** A saved world erased on open because it named another `WORLD.generation`. */
+export interface DiscardedWorld {
+  generation: number;
+}
+
 /** The saved world, parsed and validated once before the loop starts. */
 export interface LoadedWorld {
+  /** Present when opening erased a world from another generation; nothing below came from it. */
+  discarded?: DiscardedWorld;
   cooperative?: CooperativeWorld;
   economy?: SavedEconomy;
   world: SavedWorld | undefined;

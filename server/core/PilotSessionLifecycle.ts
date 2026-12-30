@@ -3,6 +3,8 @@ import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { cargoCapacity } from '../../shared/economy';
+import { STOCK_LOADOUT } from '../../shared/loadout';
+import { refitShip } from '../../shared/loadoutStats';
 import { createGuestKey, isGuestKey, PILOT_HOLDER_MEMORY_MS } from '../../shared/pilotResume';
 import { sanitizePlayerName } from '../../shared/player';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
@@ -412,7 +414,7 @@ export class PilotSessionLifecycle {
    */
   private refuseHeld(
     id: GameEntity['id']
-  ): Extract<PilotSessionResumeOutcome, { ok: false }> | undefined {
+  ): { ok: false; refusal: 'restarting'; error: string } | undefined {
     if (!this.inputs.ledger.withheld().has(id)) {
       return undefined;
     }
@@ -515,6 +517,7 @@ export class PilotSessionLifecycle {
     this.fitCargo(actor);
     actor.silk = saved.silk ?? 0;
     actor.equipment = [...(saved.equipment ?? [])];
+    refitShip(actor, saved.loadout ?? STOCK_LOADOUT);
     if (flight && !downed) {
       this.restoreRecentFlight({ actor, flight, requestedKit });
     }
@@ -631,8 +634,7 @@ export class PilotSessionLifecycle {
     const departing = this.inputs.actors.getEntity(id);
     if (departing) {
       this.inputs.abilities.cancelArmedBoost(departing.id, departing.harpoonTargetId);
-      departing.harpoonTargetId = null;
-      delete departing.harpoonLatchPos;
+      clearHaulerLatch(departing);
     }
     this.inputs.pickups.releaseOwner(id);
   }
@@ -667,7 +669,6 @@ export class PilotSessionLifecycle {
       entity.contourLock = null;
       entity.overlayHold = true;
       entity.velocity = { x: 0, y: 0 };
-      entity.knockbackVelocityLimit = 0;
       entity.thrusting = false;
       return;
     }
@@ -690,8 +691,7 @@ export class PilotSessionLifecycle {
     if (requestedKit && requestedKit !== actor.kitId) {
       applyShipKitStats(actor, requestedKit);
       this.fitCargo(actor);
-      actor.harpoonTargetId = null;
-      delete actor.harpoonLatchPos;
+      clearHaulerLatch(actor);
       if (invalidateMotionOnKitChange) {
         this.inputs.motion.invalidateLife(actor.id, this.inputs.now());
       }

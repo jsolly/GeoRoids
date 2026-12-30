@@ -342,7 +342,7 @@
       }
     },
     {
-      "includes": ["tests/**", "benchmarks/**", "scripts/**", ".gauntlet/**"],
+      "includes": ["tests/**", "benchmarks/**", "scripts/**"],
       "linter": {
         "rules": {
           "performance": {
@@ -353,8 +353,8 @@
       }
     },
     {
-      "includes": ["tests/**", "benchmarks/**", ".gauntlet/**"],
-      // Test and harness code never ships: the unstable nursery group and
+      "includes": ["tests/**", "benchmarks/**"],
+      // Test code never ships: the unstable nursery group and
       // noShadow stay on for src/, server/ and shared/ only.
       "linter": {
         "rules": {

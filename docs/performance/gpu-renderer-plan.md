@@ -1,5 +1,10 @@
 # GeoRoids performance implementation plan
 
+This plan is historical. Its opt-in WebGL2 rear layer and "Canvas remains
+default" disposition are superseded by the
+[art canon](../../georoids-art/style-guide.md#renderers): a hand-written WebGL2
+world renderer with a Canvas 2D twin that shares one shading model.
+
 Goal: smoother phones and tablets, preserving full desktop quality, controls, shared world and server authority. User requests research and implementation and authorizes renderer replacement where useful. Baseline e1342e82238c8440b37650a1f5ef0d28a0be9b98, codex/performance-gpu. Separate unshipped fixes remain in other worktrees.
 
 The user revised the stopping rule on October 2: continue until completion and diminishing returns, with no minimum duration. Finish useful implementation and honest verification; retain conservative defaults when a candidate cannot qualify. The saved goal API exposes status changes only, so its displayed objective could not be rewritten. The revised instruction is also retained in `.performance/goal-adjustment-2026-10-02.json`.

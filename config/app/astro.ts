@@ -7,6 +7,11 @@ import { defineConfig } from 'astro/config';
 import { clientViteConfig } from '../../scripts/client-build';
 
 const vite = clientViteConfig();
+const assets = `_vercel/immutable/${createHash('sha256')
+  .update(process.env['VERCEL_HASH_SALT'] ?? 'georoids-local')
+  .digest('hex')
+  .slice(0, 24)}`;
+
 export default defineConfig({
   root: fileURLToPath(new URL('../../', import.meta.url)),
   site: 'https://www.georoids.com',
@@ -15,10 +20,7 @@ export default defineConfig({
   trailingSlash: 'ignore',
   build: {
     format: 'directory',
-    assets: `_vercel/immutable/${createHash('sha256')
-      .update(process.env['VERCEL_HASH_SALT'] ?? 'georoids-local')
-      .digest('hex')
-      .slice(0, 24)}`,
+    assets,
   },
   server: { host: '127.0.0.1', port: vite.server.port },
   integrations: [
@@ -33,5 +35,13 @@ export default defineConfig({
       },
     },
   ],
-  vite: { ...vite, plugins: [...vite.plugins, tailwindcss()] },
+  vite: {
+    ...vite,
+    plugins: [...vite.plugins, tailwindcss()],
+    worker: {
+      // Astro's own pattern for the page: a file both the page and a worker load
+      // must have one name, or every first visit downloads it twice.
+      rolldownOptions: { output: { assetFileNames: `${assets}/[name].[hash][extname]` } },
+    },
+  },
 });

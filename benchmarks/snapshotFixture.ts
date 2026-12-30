@@ -1,6 +1,6 @@
 import { emptySettlement } from '../shared/economy';
 import { SATELLITE_PROFILES } from '../shared/eoSatellites';
-import { EMPTY_EXPLORATION } from '../shared/exploration';
+import { OPENING_CHART } from '../shared/exploration';
 import type { AsteroidMaterial, ServerGameSnapshot, ShipKitId } from '../shared-types';
 
 function emptySnapshotFixture(tick = 0): ServerGameSnapshot {
@@ -11,14 +11,14 @@ function emptySnapshotFixture(tick = 0): ServerGameSnapshot {
     beltRecovery: [],
 
     settlement: emptySettlement(),
-    exploration: EMPTY_EXPLORATION,
+    exploration: OPENING_CHART,
     mapAssets: [],
     entities: [],
     asteroids: [],
     loot: [],
     satellitePickups: [],
     playerProjectiles: [],
-    gameTime: tick / 30,
+    gameTime: tick,
     isPaused: false,
     terrainSeed: 2345,
   };
@@ -53,7 +53,9 @@ export function snapshotFixture(tick = 0): ServerGameSnapshot {
         mass: 4,
         kitId,
         abilityCooldownFrames: 0,
+        abilityRechargeFrames: 0,
         abilityActiveFrames: 0,
+        toolAck: 0,
       };
     }),
     asteroids: Array.from({ length: 80 }, (_, i) => {

@@ -1,11 +1,14 @@
 import type {
   AsteroidBoost,
   AsteroidData,
+  AsteroidMaterial,
+  AsteroidPhenomenon,
   HaulerUtilityId,
   Position,
   ScoutUtilityId,
   ShipKitId,
   ToolTargetPose,
+  TowCable,
   UtilityFlight,
   Velocity,
 } from '../shared-types';
@@ -19,6 +22,19 @@ import {
 import { segmentCircleContact } from './asteroidPhenomena';
 import { asteroidCrewNeeded, isColossalAsteroid } from './asteroidScale';
 import type { FurnaceField } from './furnaceField';
+import type { ShipLoadout } from './loadout';
+import { loadoutScanCooldownFrames, loadoutTowPull, loadoutTowReach } from './loadoutStats';
+import {
+  attachTowCable,
+  emptyTowStep,
+  stepTowSpring,
+  type TowCargo,
+  type TowEnd,
+  type TowStep,
+  towCargoDrag,
+  towCargoInvMass,
+  towHullInvMass,
+} from './physics/towSpring';
 import { getShipKit, hullRadiusForKit, SHIP_ABILITY, type ShipAbilityId } from './shipKits';
 import {
   haulerUtilityOf,
@@ -34,7 +50,6 @@ import {
   movingAsteroidContact,
   relativeFlightStart,
 } from './toolFlightContact';
-import { attachTowCable, tickTowCable } from './towCable';
 import { advanceUtilityFlight, launchUtilityFlight, missUtilityFlight } from './utilityFlight';
 
 export interface AbilityHost {
@@ -46,21 +61,27 @@ export interface AbilityHost {
   exploding: boolean;
   health: number;
   abilityCooldownFrames: number;
+  /** The whole length of the recharge `abilityCooldownFrames` is counting down. */
+  abilityRechargeFrames: number;
   abilityActiveFrames: number;
 
   harpoonTargetId: string | null;
   harpoonLatchPos?: Position;
+  /** The attached tow cable, on the row itself; see `shared/physics/towSpring.ts`. */
+  towCable?: TowCable | null;
   utilityFlight?: UtilityFlight | null;
   haulerUtility?: HaulerUtilityId;
   scoutUtility?: ScoutUtilityId;
   tapExtractFrames?: number;
   tapExtractCompleted?: boolean;
   mass?: number;
+  /** Mounted modules: the tow rig sets the line's reach, the scanner the scan's recharge. */
+  loadout?: ShipLoadout | undefined;
 }
 
 /** Asteroid geometry shared by offline ability simulation and authoritative towing. */
 export interface AbilityBody
-  extends Partial<Pick<AsteroidData, 'rotation' | 'vertices' | 'offsets'>> {
+  extends Partial<Pick<AsteroidData, 'rotation' | 'vertices' | 'offsets' | 'fragment'>> {
   kind?: 'spider' | 'asteroid';
   boost?: AsteroidBoost | null;
   id: string;
@@ -70,6 +91,9 @@ export interface AbilityBody
   health?: number;
   r?: number;
   size?: number;
+  /** A rock's mineral sets its mass and drag on a cable (`shared/physics/towSpring.ts`). */
+  material?: AsteroidMaterial;
+  phenomenon?: AsteroidPhenomenon | null;
 }
 
 export interface AbilityWorld {
@@ -92,13 +116,38 @@ export function canActivateAbility(host: AbilityHost): boolean {
   );
 }
 
-export function abilityCooldownFramesFor(host: { kitId: unknown; scoutUtility?: unknown }): number {
+/**
+ * Start the one recharge all of a ship's tools share, and note how long it is: the meters read
+ * that length, because the pilot may wheel to another tool, or refit, while it runs.
+ */
+export function startAbilityRecharge(
+  host: Pick<AbilityHost, 'abilityCooldownFrames' | 'abilityRechargeFrames'>,
+  frames: number
+): void {
+  host.abilityCooldownFrames = frames;
+  host.abilityRechargeFrames = frames;
+}
+
+/** The share of the running recharge still to come: 1 as it starts, 0 once the tools are ready. */
+export function abilityRechargeLeft(
+  host: Pick<AbilityHost, 'abilityCooldownFrames' | 'abilityRechargeFrames'>
+): number {
+  return host.abilityCooldownFrames > 0 && host.abilityRechargeFrames > 0
+    ? Math.min(1, host.abilityCooldownFrames / host.abilityRechargeFrames)
+    : 0;
+}
+
+/** How long a recharge the equipped tool starts when it is used. */
+export function abilityCooldownFramesFor(host: {
+  kitId: unknown;
+  scoutUtility?: unknown;
+  loadout?: ShipLoadout | undefined;
+}): number {
   const kitId = getShipKit(host.kitId).id;
-  if (
-    kitId === 'scout' &&
-    scoutUtilityOf({ kitId, scoutUtility: host.scoutUtility }) === 'survey_probe'
-  ) {
-    return SURVEY_PROBE.COOLDOWN_FRAMES;
+  if (kitId === 'scout') {
+    return scoutUtilityOf({ kitId, scoutUtility: host.scoutUtility }) === 'survey_probe'
+      ? SURVEY_PROBE.COOLDOWN_FRAMES
+      : loadoutScanCooldownFrames({ kitId, loadout: host.loadout });
   }
   return SHIP_ABILITY.COOLDOWN_FRAMES[kitId];
 }
@@ -106,11 +155,12 @@ export function abilityCooldownFramesFor(host: { kitId: unknown; scoutUtility?: 
 export function clearHaulerLatch(
   host: Pick<
     AbilityHost,
-    'harpoonTargetId' | 'harpoonLatchPos' | 'tapExtractFrames' | 'tapExtractCompleted'
+    'harpoonTargetId' | 'harpoonLatchPos' | 'towCable' | 'tapExtractFrames' | 'tapExtractCompleted'
   >
 ): void {
   host.harpoonTargetId = null;
   delete host.harpoonLatchPos;
+  host.towCable = null;
   delete host.tapExtractFrames;
   delete host.tapExtractCompleted;
 }
@@ -122,6 +172,7 @@ export function setHaulerUtilityOnHost(
     | 'haulerUtility'
     | 'harpoonTargetId'
     | 'harpoonLatchPos'
+    | 'towCable'
     | 'tapExtractFrames'
     | 'tapExtractCompleted'
     | 'utilityFlight'
@@ -158,8 +209,13 @@ export function setScoutUtilityOnHost(
   return true;
 }
 
+/** A break fragment is debris on its way out: no tow line or coupling takes hold of it. */
 function isHarpoonableBody(body: AbilityBody): boolean {
-  return body.exploding !== true && (body.health === undefined || body.health > 0);
+  return (
+    body.exploding !== true &&
+    (body.health === undefined || body.health > 0) &&
+    body.fragment === undefined
+  );
 }
 
 export function tickAbilityHost(host: AbilityHost): void {
@@ -271,39 +327,101 @@ function canLatchBoostedBody(host: AbilityHost, body: AbilityBody): boolean {
   return owners.length < asteroidCrewNeeded(abilityBodySize(body));
 }
 
-/** Hauler-only: advance the authoritative tow cable. Resource Tap holds without haul. */
+/**
+ * Whether `host`'s cable still holds `target`: the cable names the latch, the
+ * hull is alive, and the cargo is there and unbroken.
+ */
+function towCableHolds(host: AbilityHost, target: AbilityBody | undefined): boolean {
+  const cable = host.towCable;
+  return (
+    cable != null &&
+    target !== undefined &&
+    host.harpoonTargetId != null &&
+    host.harpoonTargetId !== '' &&
+    host.harpoonTargetId === cable.targetId &&
+    target.id === cable.targetId &&
+    !host.exploding &&
+    host.health > 0 &&
+    target.health !== 0
+  );
+}
+
+/** Scratch ends for `pullHarpoonTarget`; it runs one cable at a time. */
+const hostEnd: TowEnd = { position: { x: 0, y: 0 }, velocity: { x: 0, y: 0 }, invMass: 0 };
+const cargoEnd: TowCargo = {
+  position: { x: 0, y: 0 },
+  velocity: { x: 0, y: 0 },
+  invMass: 0,
+  drag: 0,
+};
+const scratchStep = emptyTowStep();
+
+/**
+ * Hauler-only: advance the authoritative tow cable one tick. A cable that no
+ * longer holds its cargo drops. While the crew can haul it, the cable runs
+ * the shared spring (`stepTowSpring`) between the hull and the cargo and
+ * returns what it did; a cable that snaps drops its latch. `hull` is the end
+ * the cable pulls on: by default the host itself, whose velocity takes the
+ * hull's share; a caller that does not move the hull passes a copy.
+ * Resource Tap holds without hauling.
+ */
 export function pullHarpoonTarget(
   host: AbilityHost,
   bodies: readonly AbilityBody[],
-  canHaul = true
-): void {
+  canHaul = true,
+  hull?: TowEnd,
+  out: TowStep = scratchStep
+): TowStep | undefined {
   if (host.kitId !== 'hauler') {
-    tickTowCable(host, undefined);
     clearHaulerLatch(host);
-    return;
+    return undefined;
   }
   if (host.harpoonTargetId == null || host.harpoonTargetId === '') {
-    tickTowCable(host, undefined);
-    return;
+    host.towCable = null;
+    return undefined;
   }
 
   const targetId = host.harpoonTargetId;
   const target = bodies.find((body) => body.id === targetId);
   // A missing authoritative target detaches the cable.
   if (!target || !latchStillValid(host, target, SHIP_ABILITY.HARPOON_RANGE * 3)) {
-    tickTowCable(host, undefined);
     clearHaulerLatch(host);
-    return;
+    return undefined;
   }
 
   if (!isTowCableUtility(host)) {
-    tickTowCable(host, undefined);
+    host.towCable = null;
     host.harpoonLatchPos = { x: target.position.x, y: target.position.y };
-    return;
+    return undefined;
   }
 
-  tickTowCable(host, target, canHaul);
+  if (!towCableHolds(host, target)) {
+    host.towCable = null;
+    host.harpoonLatchPos = { ...target.position };
+    return undefined;
+  }
   host.harpoonLatchPos = { ...target.position };
+  const cable = host.towCable;
+  if (!canHaul || !cable) {
+    return undefined;
+  }
+  let end = hull;
+  if (!end) {
+    hostEnd.position = host.position;
+    hostEnd.velocity = host.velocity;
+    hostEnd.invMass = towHullInvMass(host);
+    hostEnd.pull = loadoutTowPull(host);
+    end = hostEnd;
+  }
+  cargoEnd.position = target.position;
+  cargoEnd.velocity = target.velocity;
+  cargoEnd.invMass = towCargoInvMass(target);
+  cargoEnd.drag = towCargoDrag(target);
+  stepTowSpring(end, cargoEnd, cable.restLength, out);
+  if (out.state === 'snapped') {
+    clearHaulerLatch(host);
+  }
+  return out;
 }
 
 export function tickTapExtract(
@@ -374,7 +492,7 @@ function activateAbility(
         latchStillValid(host, target, SHIP_ABILITY.HARPOON_RANGE * 3)
       ) {
         target.boost = igniteBoost(armed, furnaceHeading(target.position, world?.furnaces));
-        host.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES.hauler;
+        startAbilityRecharge(host, SHIP_ABILITY.COOLDOWN_FRAMES.hauler);
       } else if (world) {
         if (ownsArmedBoost && host.id != null && host.id !== '' && armed && target) {
           target.boost = removeBoostOwner(armed, host.id);
@@ -396,7 +514,7 @@ function activateAbility(
   }
   const kit = getShipKit(host.kitId);
   if (kit.abilityId === 'surveyScan') {
-    host.abilityCooldownFrames = abilityCooldownFramesFor(host);
+    startAbilityRecharge(host, abilityCooldownFramesFor(host));
     host.abilityActiveFrames =
       scoutUtilityOf(host) === 'mineral_scan' ? SHIP_ABILITY.SCAN_FRAMES : 0;
     return { activated: true, abilityId: kit.abilityId };
@@ -410,12 +528,12 @@ function activateAbility(
         host,
         'tow',
         hostHullRadius(host),
-        SHIP_ABILITY.HARPOON_RANGE
+        loadoutTowReach(host)
       );
-      host.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES.hauler;
+      startAbilityRecharge(host, SHIP_ABILITY.COOLDOWN_FRAMES.hauler);
       return { activated: true, abilityId: 'harpoon' };
     }
-    const latchRange = SHIP_ABILITY.HARPOON_RANGE;
+    const latchRange = loadoutTowReach(host);
     const target = findHarpoonTarget(
       host,
       candidates.filter((body) => canLatchBoostedBody(host, body)),
@@ -431,7 +549,7 @@ function activateAbility(
       if (target.boost?.phase === 'burning') {
         // A late coupling joins the burn instead of holding a latch.
         target.boost = addBoostOwner(target.boost, host.id);
-        host.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES[kit.id];
+        startAbilityRecharge(host, SHIP_ABILITY.COOLDOWN_FRAMES[kit.id]);
         return { activated: true, abilityId: 'harpoon' };
       }
       target.boost = target.boost
@@ -442,7 +560,7 @@ function activateAbility(
             angle: furnaceHeading(target.position, world?.furnaces),
           };
     }
-    host.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES[kit.id];
+    startAbilityRecharge(host, SHIP_ABILITY.COOLDOWN_FRAMES[kit.id]);
     host.harpoonTargetId = target.id;
     host.tapExtractFrames = 0;
     host.tapExtractCompleted = false;
@@ -492,6 +610,7 @@ export function tickTowLine(
               rotation: body.rotation,
               vertices: body.vertices,
               offsets: body.offsets,
+              ...(body.phenomenon ? { phenomenon: body.phenomenon } : {}),
             },
             previous
           )

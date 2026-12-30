@@ -1,4 +1,9 @@
-export type GameOverlayId = 'ship-tools' | 'town-store' | 'universe-map' | 'debug-report';
+export type GameOverlayId =
+  | 'ship-tools'
+  | 'town-store'
+  | 'universe-map'
+  | 'debug-report'
+  | 'hangar';
 type OverlayListener = (next: GameOverlayId | null, previous: GameOverlayId | null) => void;
 
 let current: GameOverlayId | null = null;

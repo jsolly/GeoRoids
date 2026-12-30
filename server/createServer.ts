@@ -15,6 +15,7 @@ import { WebSocketCore } from './communication/WebSocketCore';
 import { readServerConfiguration } from './configuration';
 import { GameEngine } from './core/GameEngine';
 import { MAX_PLAYERS } from './core/pilotSeats';
+import { SteppedServerClock } from './core/ServerClock';
 import { DebugReportWorker } from './debugReports/client';
 import {
   type DebugReportConfiguration,
@@ -30,6 +31,7 @@ import {
 } from './performanceMetrics';
 import { SERVER_RELEASE_ID } from './release';
 import { ClientLogger, type createClientLogger } from './services/ClientLogger';
+import { BROADCAST_EVERY_FRAMES } from './services/GameStateBroadcaster';
 import { createStaticClient } from './staticClient';
 import { renderStatusPage } from './statusPage';
 import {
@@ -39,10 +41,33 @@ import {
 } from './testHttpHandlers';
 import { openWorldPersistence } from './world/openWorldPersistence';
 
-type CreateServerOptions = {
+/**
+ * How the world moves. `realtime`, the production default, runs the 60 Hz game loop and the
+ * 30 Hz broadcast on timers against the real clock. `manual` runs neither: the server's clock is
+ * a `SteppedServerClock` and the world, its broadcasts and its saves advance only through
+ * `step(frames)`, so a scenario plays the same frames on every run.
+ */
+type LoopOptions =
+  | {
+      loop?: 'realtime';
+      clock?: never;
+      /** The new world's seed, `TERRAIN.DEFAULT_SEED` when absent; a saved world keeps its own. */
+      seed?: number;
+    }
+  | {
+      loop: 'manual';
+      /** The stepped clock; give one to keep time running on across a restart. */
+      clock?: SteppedServerClock;
+      /**
+       * The new world's seed, named by every scenario so its rocks, spawns and drops are the same
+       * on every run; a saved world keeps its own.
+       */
+      seed: number;
+    };
+
+type CreateServerOptions = LoopOptions & {
   port?: number;
   nodeEnv?: string;
-  seed?: number;
   worldPath?: string;
   localPlayground?: boolean;
   /** Built client directory served from this origin; set only for preview environments. */
@@ -75,9 +100,22 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     options.debugReports === false
       ? undefined
       : (options.debugReports ?? readDebugReportConfiguration(process.env, NODE_ENV));
+  // The manual loop waits for the report worker however slow the machine is: no request, close
+  // or handover deadline decides an outcome there, and the test runner bounds a hang.
+  const reportDeadlines =
+    options.loop === 'manual'
+      ? {
+          requestDeadlineMs: Number.POSITIVE_INFINITY,
+          closeDeadlineMs: Number.POSITIVE_INFINITY,
+          handoverDeadlineMs: Number.POSITIVE_INFINITY,
+        }
+      : {};
   const reportWorker =
-    reportConfiguration !== undefined ? new DebugReportWorker(reportConfiguration) : undefined;
+    reportConfiguration !== undefined
+      ? new DebugReportWorker(reportConfiguration, reportDeadlines)
+      : undefined;
   const reportHttp = createDebugReportHttp(reportWorker, {
+    ...(options.loop === 'manual' ? { requestDeadlineMs: Number.POSITIVE_INFINITY } : {}),
     sameOriginClient: Boolean(options.serveClientFrom),
     allowedOrigins: [
       'https://www.georoids.com',
@@ -326,7 +364,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       const admissionDecision = admission.admit(
         clientIp,
         url.pathname,
-        performance.now(),
+        admissionTime(),
         reservedLogSockets.size
       );
       if (!admissionDecision.accepted) {
@@ -363,7 +401,10 @@ export function createServerInstance(options: CreateServerOptions = {}) {
   // Per-connection inbound message budget, on the same footing as the
   // connection limiter: a flood cannot load the single game loop, and honest
   // 60 Hz clients stay well inside it. Off in test/dev like the IP limiter.
-  const messageBudget = new GameplayMessageBudget();
+  // The manual loop counts its windows on the stepped clock, like connection admission.
+  const messageBudget = new GameplayMessageBudget(
+    options.loop === 'manual' ? { now: admissionTime } : {}
+  );
 
   // Debug logging for environment detection
   if (limitsDisabled) {
@@ -373,9 +414,27 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       NODE_ENV_ENV: process.env['NODE_ENV'],
     });
   }
-  const cleanupInterval = setInterval(() => {
-    admission.prune(performance.now());
-  }, CONNECTION_ADMISSION_WINDOW_MS);
+  if (options.loop === 'manual' && !Number.isSafeInteger(options.seed)) {
+    // A JavaScript caller can omit what the type requires; a manual world without its own seed
+    // would quietly play the production default instead of the scenario's.
+    throw new TypeError('A server on the manual loop needs an integer seed');
+  }
+  const manualClock =
+    options.loop === 'manual' ? (options.clock ?? new SteppedServerClock()) : undefined;
+  /**
+   * The time connection admission counts its windows in: the monotonic clock in production, and
+   * on the manual loop the stepped clock, so a window passes only as frames are stepped.
+   */
+  function admissionTime(): number {
+    return manualClock === undefined ? performance.now() : manualClock.now();
+  }
+  // Housekeeping only: admission reads its windows on every upgrade, so the manual loop skips it.
+  const cleanupInterval =
+    manualClock === undefined
+      ? setInterval(() => {
+          admission.prune(performance.now());
+        }, CONNECTION_ADMISSION_WINDOW_MS)
+      : undefined;
 
   wss.on('error', (error) => {
     logger.error('❌ WebSocket server error:', error);
@@ -383,23 +442,61 @@ export function createServerInstance(options: CreateServerOptions = {}) {
 
   const persistence =
     options.worldPath != null && options.worldPath !== ''
-      ? openWorldPersistence(options.worldPath)
+      ? openWorldPersistence(
+          options.worldPath,
+          manualClock === undefined
+            ? {}
+            : {
+                shutdownTimeoutMs: Number.POSITIVE_INFINITY,
+                stallTimeoutMs: Number.POSITIVE_INFINITY,
+              }
+        )
       : undefined;
   const gameEngine = new GameEngine(
     options.seed,
-    undefined,
+    manualClock,
     persistence,
     NODE_ENV === 'development' && options.localPlayground === true
   );
   acquireServerPerformanceMetrics();
-  // Ensure the server-side game loop runs
-  gameEngine.startGameLoop();
+  if (manualClock === undefined) {
+    gameEngine.startGameLoop();
+  }
   gameEngine.pause.pauseIfEmpty();
-  const wsCore = new WebSocketCore(gameEngine);
+  const wsCore = new WebSocketCore(
+    gameEngine,
+    manualClock === undefined ? undefined : () => gameEngine.getServerTime()
+  );
   gameEngine.asteroidHitFeedback.setListener((hits) => {
     wsCore.getMessageHandler().broadcastAppliedAsteroidHits(hits);
   });
-  wsCore.startPeriodicGameStateBroadcast();
+  if (manualClock === undefined) {
+    wsCore.startPeriodicGameStateBroadcast();
+  }
+
+  /**
+   * On the manual loop, plays `frames` game ticks: each lets one tick of server time pass and
+   * runs one frame (its saves on their own frame cadence included), and every second frame
+   * sends pilots the broadcast the 30 Hz timer would.
+   */
+  function step(frames: number): void {
+    if (manualClock === undefined) {
+      throw new Error('Only a server on the manual loop can be stepped');
+    }
+    if (!Number.isSafeInteger(frames) || frames < 0) {
+      throw new RangeError('Step a whole, non-negative number of frames');
+    }
+    for (let frame = 0; frame < frames; frame++) {
+      manualClock.tick();
+      gameEngine.advanceOneFrame();
+      if (
+        gameEngine.getSimulationClock().gameTime % BROADCAST_EVERY_FRAMES === 0 &&
+        gameEngine.getPlayerCount() > 0
+      ) {
+        wsCore.getBroadcaster().broadcastGameState();
+      }
+    }
+  }
 
   wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     const url = new URL(req.url ?? '/', 'http://localhost').pathname;
@@ -530,18 +627,25 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     if (closing !== undefined) {
       return closing;
     }
-    clearInterval(cleanupInterval);
+    if (cleanupInterval !== undefined) {
+      clearInterval(cleanupInterval);
+    }
     wsCore.stopPeriodicGameStateBroadcast();
     gameEngine.stopGameLoop();
     releaseServerPerformanceMetrics();
     const stopTransports = new Promise<void>((resolve, reject) => {
-      const deadline = setTimeout(() => {
-        for (const socket of wss.clients) {
-          socket.terminate();
-        }
-        httpServer.closeAllConnections();
-        reject(new Error('Server shutdown timed out; remaining connections were terminated'));
-      }, 2000);
+      // Production gives the transports two of Railway's ten SIGTERM seconds. A manual world
+      // waits for its sockets however long the machine takes; the test runner bounds a hang.
+      const deadline =
+        manualClock === undefined
+          ? setTimeout(() => {
+              for (const socket of wss.clients) {
+                socket.terminate();
+              }
+              httpServer.closeAllConnections();
+              reject(new Error('Server shutdown timed out; remaining connections were terminated'));
+            }, 2000)
+          : undefined;
       const stopWebSockets = new Promise<void>((done, fail) => {
         wss.close((error) => (error ? fail(error) : done()));
         for (const socket of wss.clients) {
@@ -583,7 +687,9 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         );
       }
       try {
-        await gameEngine.checkpointer.shutdown();
+        await gameEngine.checkpointer.shutdown(
+          manualClock === undefined ? undefined : Number.POSITIVE_INFINITY
+        );
       } catch (cause) {
         errors.push(new Error('Persistent world checkpoint failed', { cause }));
       }
@@ -594,7 +700,11 @@ export function createServerInstance(options: CreateServerOptions = {}) {
           errors.push(new Error('Debug report worker shutdown failed', { cause }));
         }
       }
-      if (!(await clientLogger.flushPending())) {
+      if (
+        !(await clientLogger.flushPending(
+          manualClock === undefined ? undefined : Number.POSITIVE_INFINITY
+        ))
+      ) {
         errors.push(new Error('Timed out flushing forwarded client logs'));
       }
       if (errors.length === 1) {
@@ -614,8 +724,11 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     wss,
     wsCore,
     gameEngine,
+    /** The debug report worker, when reporting is configured. */
+    reportWorker,
     listening,
     getPort,
+    step,
     close,
   };
 }

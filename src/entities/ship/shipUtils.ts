@@ -1,3 +1,4 @@
+import { MUZZLE_REACH } from '../../../shared/boltFlight';
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
 import type { Position, Velocity } from '../../../shared-types';
 import { addPositions, createPositionFromAngle } from '../../utils/mathUtils';
@@ -156,7 +157,7 @@ export function shouldApplyDamagedHealth(
   return isDestroyed || remainingHealth < currentHealth;
 }
 
-/** Short phosphor ring so a roid graze is visible before the server health packet. */
+/** Short impact ring so a roid graze is visible before the server health packet. */
 export function applyShipImpactFlash(ship: ShipImpactFlashState): void {
   ship.impactFlashFrames = SHIP.IMPACT_FLASH_FRAMES;
 }
@@ -167,39 +168,29 @@ export function tickShipImpactFlash(ship: ShipImpactFlashState): void {
   }
 }
 
-export function calculateHealthAfterDamage(
-  currentHealth: number,
-  damage: number,
-  maxHealth: number
-): number {
-  const afterDamage = currentHealth - damage;
-  // Clamp between 0 and maxHealth
-  return Math.min(maxHealth, Math.max(0, afterDamage));
-}
-
 export function calculateLaserStartPosition(
   shipPosition: Position,
   shipAngle: number,
   shipRadius: number
 ): Position {
-  const noseOffset = createPositionFromAngle(shipAngle, (4 / 3) * shipRadius);
+  const noseOffset = createPositionFromAngle(shipAngle, MUZZLE_REACH * shipRadius);
   return addPositions(shipPosition, noseOffset);
 }
 
 /**
  * Thrust / friction step for ships carrying combat knockback.
- * Callers pass their own friction so local and server-owned policies stay explicit.
+ * Callers pass their own thrust (`loadoutThrust`; 0 coasts) and friction.
  */
 export function applyThrustOrFriction(
   velocity: Velocity,
   angle: number,
-  thrusting: boolean,
+  acceleration: number,
   frictionCoefficient: number,
-  maxVelocity: number = SHIP.MAX_VELOCITY
+  maxVelocity: number
 ): Velocity {
-  if (thrusting) {
-    const nextX = velocity.x + (Math.cos(angle) * SHIP.THRUST) / GAME.FPS;
-    const nextY = velocity.y - (Math.sin(angle) * SHIP.THRUST) / GAME.FPS;
+  if (acceleration > 0) {
+    const nextX = velocity.x + Math.cos(angle) * acceleration;
+    const nextY = velocity.y - Math.sin(angle) * acceleration;
     const currentSpeed = Math.hypot(nextX, nextY);
     if (currentSpeed > maxVelocity) {
       const scale = maxVelocity / currentSpeed;

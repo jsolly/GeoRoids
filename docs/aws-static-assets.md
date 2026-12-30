@@ -22,13 +22,21 @@ At main `1982ff0d4bfcc85dcfd913b512e570829dea6c63` the media inventory is:
 | Wiki generator fonts | 2 | 825,388 | Tracked build inputs |
 | Total | 87 | 33,967,450 | 54 candidates, 32,102,101 bytes |
 
-`scripts/assets/references.ts` follows actual production sound/music catalogs,
+The audio overhaul later replaced the Ogg/MP3 music beds and M4A effects with
+generated MP3 files under `public/audio/sfx/` and `public/audio/music/`
+([sounds](sounds.md)); with the scored sections and layered effects that is 362
+files, so the manifest now holds 386 candidates: 272 effects, 90 music files, 22 Wiki GIFs and posters, one
+upload and the favicon. [Shipped assets](asset-pipeline.md#shipped-assets) lists
+where each came from. The fonts, meshes and textures of the 2.5D overhaul stay
+with the Vercel client and are not candidates.
+
+`scripts/assets/references.ts` follows the production audio catalog (`src/audio/soundBank.ts`),
 parsed published Wiki articles, their active demonstrations and first-party
-Wiki page image metadata. The one upload, `/wiki/uploads/georoids-first-flight.png`,
+Wiki page image metadata. The one upload, `/wiki/uploads/georoids-first-flight.jpg`,
 is already published as the Wiki OG image. Arbitrary files under `public/` do not
 become candidates just because they exist. Missing referenced bytes fail.
 
-The art/review/provenance tree, music README and reproduction instructions,
+The art/review/provenance tree, reproduction instructions,
 generators, `public/wiki/media/manifest.json`, font licenses and font inputs remain
 tracked. They are not blindly uploaded. Generated application JS/CSS, server
 code/data, tests, private runtime state and unrelated source assets are excluded.
@@ -51,10 +59,10 @@ Each committed manifest row pins the existing root-relative path, full SHA-256,
 byte length, content type and immutable key:
 
 ```text
-sha256/<full SHA-256>/music/menu-bed.ogg
+sha256/<full SHA-256>/audio/music/title-1.mp3
 ```
 
-Content types distinguish Ogg, MP3, M4A, GIF, PNG/WebP/JPEG and ICO. Every upload
+Content types distinguish MP3, GIF, PNG/WebP/JPEG and ICO. Every upload
 uses `Cache-Control: public, max-age=31536000, immutable` and
 `If-None-Match: *`. Existing correct objects are resumable; mismatched objects
 stop the upload. There is no destructive sync, delete or deliberate overwrite.
@@ -148,8 +156,7 @@ unchanged public paths from deployment artifacts. The current preparation adds
 no network dependency to ordinary builds and performs no materialization or Git
 removal yet.
 
-Preserving these paths keeps both Ogg and MP3 selection, Howler decoding and
-crossfades, published Wiki links, no-JavaScript posters, reduced-motion behavior
+Preserving these paths keeps the game's own sound decoding, published Wiki links, no-JavaScript posters, reduced-motion behavior
 and Linux-generated GIF/poster signatures intact. Browser audio does not switch
 to CloudFront, so no new CORS policy is required here. A future direct-origin
 rewrite or cross-origin design needs separate review and real audio/CORS evidence;
@@ -157,7 +164,7 @@ a 302 to CloudFront does not preserve same-origin behavior.
 
 Before removing exactly the selected tracked media:
 
-1. Verify all 54 objects and save the exact-manifest receipt and independent
+1. Verify every object in the manifest and save the exact-manifest receipt and independent
    original source snapshot. Confirm unauthenticated S3 reads fail while intended
    CloudFront URLs work.
 2. Implement repository-owned atomic hydration, precise ignore rules and verified

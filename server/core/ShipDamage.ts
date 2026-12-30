@@ -2,6 +2,7 @@ import { logger } from '../../setup/serverLogger';
 import { isCombatantImmune, isWorldHazard } from '../../shared/combat';
 import { calculateHealthRegenDelayFrames } from '../../shared/constants/health';
 import { ECONOMY } from '../../shared/economy';
+import { shareBlow } from '../../shared/shipDamage';
 import { GROWTH } from '../../shared/shipGrowth';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { captureDiagnosticActorState } from '../../shared/stateDiagnostics';
@@ -20,9 +21,10 @@ export class ShipDamage {
 
   /**
    * Apply damage through one path. Protection, loot, and deathCause stay on
-   * the tip helpers; health/cargo stay server-owned.
+   * the tip helpers; health/cargo stay server-owned. A hit ends a contour ride,
+   * except where the pilot `ridesOn`: a rock shouldered off the rail.
    */
-  apply(targetId: string, attackerId: string, damage: number): ShipDamageOutcome {
+  apply(targetId: string, attackerId: string, damage: number, ridesOn = false): ShipDamageOutcome {
     logger.debug('handleShipDamage called', { targetId, attackerId, damage });
     // Crew remain safe from allied fire and rams. World hazards, including
     // bounced lasers, use the same authoritative damage path.
@@ -34,7 +36,9 @@ export class ShipDamage {
     if (!existing) {
       return { applied: false, isDestroyed: false };
     }
-    this.inputs.motion.releaseContourLock(existing.id, this.inputs.serverNow());
+    if (!ridesOn) {
+      this.inputs.motion.releaseContourLock(existing.id, this.inputs.serverNow());
+    }
     if (existing.furnaceTransit || isCombatantImmune(existing)) {
       return { applied: false, isDestroyed: false };
     }
@@ -44,14 +48,13 @@ export class ShipDamage {
     }
     this.inputs.rescue.cancel(existing.id);
     const healthBefore = existing.health;
-    const spilled = Math.min(existing.cargo, Math.ceil(damage * ECONOMY.cargoPointsPerHp));
+    const { ore: spilled, hull: hullDamage } = shareBlow(damage, existing.cargo);
     if (spilled > 0) {
       existing.cargo -= spilled;
       this.spillCargo(existing, spilled);
       existing.healthRegenTimer = calculateHealthRegenDelayFrames();
       this.inputs.ledger.capture(existing.id);
     }
-    const hullDamage = Math.max(0, damage - spilled / ECONOMY.cargoPointsPerHp);
     const damaged = this.inputs.actors.damageEntity(targetId, hullDamage);
     if (!damaged) {
       return { applied: false, isDestroyed: false };

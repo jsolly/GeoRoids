@@ -1,7 +1,7 @@
-import { SHIP } from '../../shared/constants/gameplay';
 import { CONTOUR_BRIDGE } from '../../shared/contourBridge';
 import { contourLockVelocity } from '../../shared/contourLock';
 import { sampleGradient, sampleHeight } from '../../shared/heightfield';
+import { loadoutCruise } from '../../shared/loadoutStats';
 import { getTerrainField } from '../../shared/terrainField';
 import { WORLD } from '../../shared/world';
 import type { ContourBridge, ContourLockState, Position } from '../../shared-types';
@@ -11,7 +11,7 @@ import type { PlayerMotionService } from './PlayerMotionService';
 type Entry = { bridge: ContourBridge; created: number; expires: number; used: Set<string> };
 interface ContourBridgeInputs {
   readonly actors: Pick<EntityManager, 'getAllEntities'>;
-  readonly motion: Pick<PlayerMotionService, 'handoffActor' | 'finishContourBridge'>;
+  readonly motion: Pick<PlayerMotionService, 'carryActor' | 'handoffActor' | 'finishContourBridge'>;
 }
 
 export class CooperativeContourBridges {
@@ -29,7 +29,9 @@ export class CooperativeContourBridges {
         actor.overlayHold === true ||
         actor.furnaceTransit
       ) {
-        delete actor.contourTransit;
+        if (actor.contourTransit) {
+          this.inputs.motion.handoffActor(actor.id, now);
+        }
         continue;
       }
       if (!actor.contourTransit) {
@@ -37,7 +39,7 @@ export class CooperativeContourBridges {
         if (!bridge) {
           continue;
         }
-        this.inputs.motion.handoffActor(actor.id, now);
+        this.inputs.motion.carryActor(actor.id, now);
         actor.contourTransit = {
           from: { ...actor.position },
           to: { ...bridge.to },
@@ -59,7 +61,7 @@ export class CooperativeContourBridges {
       const velocity = contourLockVelocity(
         actor.position,
         transit.target,
-        SHIP.MAX_VELOCITY * CONTOUR_BRIDGE.draftMultiplier
+        loadoutCruise(actor) * CONTOUR_BRIDGE.draftMultiplier
       );
       actor.velocity = velocity ?? { x: 0, y: 0 };
       actor.angle = Math.atan2(-actor.velocity.y, actor.velocity.x);
@@ -80,7 +82,7 @@ export class CooperativeContourBridges {
     const to = { ...from };
     const field = getTerrainField();
     for (let step = 0; step < 8; step++) {
-      const gradient = sampleGradient(field, to.x, to.y, 0.25);
+      const gradient = sampleGradient(field, to.x, to.y);
       const squared = gradient.x ** 2 + gradient.y ** 2;
       if (squared < 1e-16) {
         return;

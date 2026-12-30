@@ -18,6 +18,7 @@ import type { LootManager } from './LootManager';
 import type { PilotLedger } from './PilotLedger';
 import type { PilotSessionLifecycle } from './PilotSessionLifecycle';
 import type { SettlementLedger } from './SettlementLedger';
+import type { WorldIds } from './WorldIds';
 
 /**
  * How long shutdown waits for an in-flight commit before giving up on the
@@ -69,10 +70,18 @@ interface CheckpointInputs {
   readonly campaign: Pick<CooperativeCampaign, 'checkpoint' | 'saved'>;
   readonly exploration: Pick<ExplorationMap, 'snapshot'>;
   readonly furnaces: Pick<FurnaceField, 'litModules'>;
+  readonly ids: Pick<WorldIds, 'revision' | 'saved'>;
   readonly seed: number;
   readonly startedAt: number;
   readonly now: () => number;
   readonly frame: () => number;
+  /**
+   * The world runs on the manual loop. A save there never waits on the writer's own timing: one
+   * that finds a batch still committing throws instead of deferring to whenever the disk finishes,
+   * which would land it between two frames the disk picked. The stepping side awaits `whenIdle()`
+   * after a frame that handed the writer a batch.
+   */
+  readonly stepped: boolean;
 }
 
 /**
@@ -89,7 +98,12 @@ export class WorldCheckpointer {
   private failure: Error | undefined;
   private lastFlushedWorldRow: FlushedWorldRow | undefined;
   private lastSavedEconomy:
-    | { settlement: SettlementState; pointRevision: number; botCargo: boolean }
+    | {
+        settlement: SettlementState;
+        pointRevision: number;
+        botCargo: boolean;
+        entityIds: number;
+      }
     | undefined;
   private waitingForIdle = false;
 
@@ -158,11 +172,16 @@ export class WorldCheckpointer {
       return;
     }
     if (!this.idle()) {
+      if (this.inputs.stepped) {
+        throw new Error(
+          'A manual-loop save found the world writer still committing; await checkpointer.whenIdle() before stepping the next frame'
+        );
+      }
       this.flushWhenIdle(persistence);
       return;
     }
     try {
-      const { ledger, settlement, loot, campaign } = this.inputs;
+      const { ledger, settlement, loot, campaign, ids } = this.inputs;
       this.reportWithheldPilots();
       for (const actor of this.inputs.actors.getHumanPlayers()) {
         if (final) {
@@ -182,7 +201,8 @@ export class WorldCheckpointer {
         this.lastSavedEconomy?.settlement !== settlement.current() ||
         this.lastSavedEconomy?.pointRevision !== loot.pointRevision ||
         botCargo.length > 0 ||
-        this.lastSavedEconomy?.botCargo === true;
+        this.lastSavedEconomy?.botCargo === true ||
+        this.lastSavedEconomy?.entityIds !== ids.revision();
       const cooperative = campaign.checkpoint();
       persistence.persist({
         ...(cooperative ? { cooperative } : {}),
@@ -191,6 +211,7 @@ export class WorldCheckpointer {
               economy: {
                 settlement: settlement.current(),
                 pointLoot: [...loot.savedPoints(), ...botCargo],
+                entityIds: ids.saved(),
               },
             }
           : {}),
@@ -206,6 +227,7 @@ export class WorldCheckpointer {
         settlement: settlement.current(),
         pointRevision: loot.pointRevision,
         botCargo: botCargo.length > 0,
+        entityIds: ids.revision(),
       };
       ledger.submitted();
       campaign.saved();
@@ -228,16 +250,16 @@ export class WorldCheckpointer {
     if (!persistence) {
       return true;
     }
-    const deadline = globalThis.performance.now() + timeoutMs;
+    return await settledWithin(this.drain(persistence), timeoutMs);
+  }
+
+  /** Settles once nothing is in flight, including a flush that was waiting for the writer. */
+  private async drain(persistence: WorldPersistence): Promise<void> {
     while (this.waitingForIdle || !this.idle()) {
-      const remaining = deadline - globalThis.performance.now();
-      if (!(await settledWithin(persistence.whenIdle(), remaining))) {
-        return false;
-      }
+      await persistence.whenIdle();
       // Let a coalesced flush that was waiting on the same idle post its batch.
       await Promise.resolve();
     }
-    return true;
   }
 
   /**
@@ -246,15 +268,17 @@ export class WorldCheckpointer {
    * A writer that does not drain within the shutdown budget forfeits the
    * final flush: the worker is still closed on its own deadline, and the
    * skipped flush is reported so the exit is not mistaken for a clean one.
+   * A manual-loop world passes an unbounded wait: it judges game state, not
+   * how fast the machine drained.
    */
-  async shutdown(): Promise<void> {
+  async shutdown(idleWaitMs = SHUTDOWN_IDLE_WAIT_MS): Promise<void> {
     const { persistence } = this.inputs;
     if (!persistence) {
       return;
     }
     let drained = false;
     try {
-      drained = await this.whenIdle(SHUTDOWN_IDLE_WAIT_MS);
+      drained = await this.whenIdle(idleWaitMs);
       if (drained && !this.failure) {
         this.requestFullFlush();
         this.flush({ final: true });
@@ -267,7 +291,7 @@ export class WorldCheckpointer {
     this.throwIfFailed();
     if (!drained) {
       throw new Error(
-        `World writer did not drain within ${SHUTDOWN_IDLE_WAIT_MS} ms; the final flush was skipped`
+        `World writer did not drain within ${idleWaitMs} ms; the final flush was skipped`
       );
     }
   }

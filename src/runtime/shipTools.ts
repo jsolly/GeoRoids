@@ -10,11 +10,12 @@ import {
   scoutUtilityOf,
 } from '../../shared/shipUtilities';
 import type { HaulerUtilityId, ScoutUtilityId } from '../../shared-types';
-import { playFeedback } from '../audio/feedbackSounds';
+import { playCue } from '../audio/soundEngine';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { HAULER_UTILITY } from '../entities/ship/haulerUtility';
 import { SCOUT_UTILITY } from '../entities/ship/scoutUtility';
+import { takeControls } from '../input/movementLock';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { openGameOverlay } from './overlayState';
@@ -56,17 +57,16 @@ export function readShipToolsView(): ShipToolsView {
   return Object.freeze({ kitName: getShipKit(kitId).name, tools: Object.freeze(tools) });
 }
 
-/** A long press on the pilot's own ship opens the picker; phones also have the Equipment menu. */
-export function openShipTools(inPlay: boolean): boolean {
+/** The phone's tool key opens the picker; a desktop switches tools with its wheel and number keys. */
+export function openShipTools(inPlay: boolean): void {
   if (
     !inPlay ||
     !shouldUseTouchControls() ||
     !canChooseTools(PlayerManager.getInstance().getLocalPlayer())
   ) {
-    return false;
+    return;
   }
   openGameOverlay('ship-tools');
-  return true;
 }
 
 export function equipShipTool(
@@ -82,30 +82,40 @@ export function equipShipTool(
   if (ship.kitId === 'hauler' && isHaulerUtilityId(id)) {
     const changed = haulerUtilityOf(ship) !== id;
     if (changed) {
-      playFeedback('interface');
+      takeControls();
+      playCue('ui-tick');
+      ship.unansweredTools = null;
     }
     setHaulerUtilityOnHost(ship, id);
     if (network.isConnected) {
-      network.sendMessage({
-        type: 'setHaulerUtility',
-        id: network.getLocalPlayerId() || player.id,
-        data: { utilityId: id },
-      });
+      network.sendTool(
+        (toolSequence) => ({
+          type: 'setHaulerUtility',
+          id: network.getLocalPlayerId() || player.id,
+          data: { utilityId: id, toolSequence },
+        }),
+        changed
+      );
     }
     return changed;
   }
   if (ship.kitId === 'scout' && isScoutUtilityId(id)) {
     const changed = scoutUtilityOf(ship) !== id;
     if (changed) {
-      playFeedback('interface');
+      takeControls();
+      playCue('ui-tick');
+      ship.unansweredTools = null;
     }
     setScoutUtilityOnHost(ship, id);
     if (network.isConnected) {
-      network.sendMessage({
-        type: 'setScoutUtility',
-        id: network.getLocalPlayerId() || player.id,
-        data: { utilityId: id },
-      });
+      network.sendTool(
+        (toolSequence) => ({
+          type: 'setScoutUtility',
+          id: network.getLocalPlayerId() || player.id,
+          data: { utilityId: id, toolSequence },
+        }),
+        changed
+      );
     }
     return changed;
   }

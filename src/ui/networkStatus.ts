@@ -1,8 +1,9 @@
 /** Shows reconnecting and terminal-loss status; clears it on a successful connection. */
 let listenerScope: AbortController | null = null;
 
-import type { RetryableResumeRefusal } from '../../shared-types';
-import { playFeedback } from '../audio/feedbackSounds';
+import type { JoinRefusal, RetryableResumeRefusal } from '../../shared-types';
+import { playCue } from '../audio/soundEngine';
+import type { RefusedJoin } from '../network/services/ConnectionManager';
 import { logger } from '../utils/Logger';
 
 export interface NetworkStatusView {
@@ -40,11 +41,20 @@ const PLAYING_ELSEWHERE_BANNER_TEXT = 'Your pilot is playing in another tab.';
 /** A join made a new pilot in place of one this page flew; the old one was not found. */
 const PILOT_REPLACED_BANNER_TEXT =
   "Your previous pilot could not be found; you're flying a new pilot.";
-/** A guest key saved rows share: the server refuses it, and only new site data plays on. */
-const SAVED_PILOT_UNLOADABLE_BANNER_TEXT =
-  "This browser's saved pilot can't be loaded. Close other GeoRoids tabs, then clear this site's data to start a new pilot; the saved pilot is kept for repair.";
+/** Why the server refused a join, and what the pilot can do about it. */
+const JOIN_REFUSED_TEXT: Record<JoinRefusal, string> = {
+  capacity: 'The server is full; wait for a pilot to leave, then select Enter Universe.',
+  conflict: 'The server could not let you in; select Enter Universe to try again.',
+  restarting: 'The server is restarting; wait a minute, then select Enter Universe.',
+  fault: 'The server could not let you in; select Enter Universe to try again.',
+  'name-invalid': "That name can't be used; pick another name.",
+  'name-taken': 'A pilot online has that name; pick another.',
+  'outdated-page': 'This page is out of date; reload it to join.',
+  'saved-pilot':
+    "This browser's saved pilot can't be loaded. Close other GeoRoids tabs, then clear this site's data to start a new pilot; the saved pilot is kept for repair.",
+};
 /** The server kept the pilot's credential; Enter Universe resumes the same pilot. */
-const RESUME_REFUSED_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
+const RESUME_REFUSED_TEXT: Record<RetryableResumeRefusal, string> = {
   capacity: 'Server full. Your pilot is saved; select Enter Universe to try again.',
   conflict: 'Rejoin refused. Your pilot is saved; select Enter Universe to try again.',
   restarting: 'Server restarting. Your pilot is saved; select Enter Universe to try again.',
@@ -76,6 +86,13 @@ function refusalBanner(
     new Error(`Unknown resume refusal: ${String(refusal).slice(0, 64)}`)
   );
   return fallback;
+}
+
+/** The one sentence a refused join shows, at the title or, for a lost game, on the banner. */
+export function joinRefusedText(refused: RefusedJoin): string {
+  return refused.pilotSaved === true
+    ? RESUME_REFUSED_TEXT[refused.refusal]
+    : JOIN_REFUSED_TEXT[refused.refusal];
 }
 
 function showNetworkBanner(message: string, action?: 'play-here'): void {
@@ -122,31 +139,38 @@ export function mountNetworkStatus(): () => void {
     'networkPermanentlyDisconnected',
     (event) => {
       const detail = (
-        event as CustomEvent<{ reason?: string; refusal?: unknown; unloadable?: unknown } | null>
+        event as CustomEvent<
+          | ({ reason?: string; told?: boolean } & (
+              | RefusedJoin
+              | { refusal: 'elsewhere' }
+              | { refusal?: never }
+            ))
+          | null
+        >
       ).detail;
       const reason = detail?.reason;
-      const refusal = detail?.refusal;
-      if (refusal === 'elsewhere') {
+      if (detail?.refusal === 'elsewhere') {
         // The pilot flies on in another tab: nothing was lost, so no loss cue.
         showNetworkBanner(PLAYING_ELSEWHERE_BANNER_TEXT, 'play-here');
         logger.info('NETWORK', 'Displayed the pilot-in-another-tab banner', { reason });
         return;
       }
-      if (!lossAnnounced) {
-        playFeedback('connectionLost');
-        lossAnnounced = true;
-      }
-      if (detail?.unloadable === true) {
-        showNetworkBanner(SAVED_PILOT_UNLOADABLE_BANNER_TEXT);
-        logger.warn('NETWORK', 'Displayed the unloadable saved pilot banner', { reason });
+      if (detail?.told === true) {
+        // No game was lost: the title says why beside the name, so no banner or loss cue.
+        hideNetworkBanner();
         return;
       }
+      if (!lossAnnounced) {
+        playCue('connection-lost');
+        lossAnnounced = true;
+      }
       showNetworkBanner(
-        refusal === undefined
-          ? DISCONNECT_BANNER_TEXT
-          : refusalBanner(RESUME_REFUSED_BANNER_TEXT, refusal, DISCONNECT_BANNER_TEXT)
+        detail?.refusal === undefined ? DISCONNECT_BANNER_TEXT : joinRefusedText(detail)
       );
-      logger.warn('NETWORK', 'Displayed permanent disconnect banner', { reason, refusal });
+      logger.warn('NETWORK', 'Displayed permanent disconnect banner', {
+        reason,
+        refusal: detail?.refusal,
+      });
     },
     { signal }
   );

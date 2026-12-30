@@ -13,7 +13,11 @@ related:
 ---
 ## Start flying
 
-Choose Scout to explore with Mineral Scan, or Hauler to deliver ore with Tow Cable; your pick comes forward on its pad, and its bars compare hull, cargo, agility and fire rate with the other ship's. Drag the ship to turn it; it turns back when you let go. Then select Enter Universe (a blank callsign gets a random one, your last is remembered, and names must be unique among online pilots). The view closes in on your pilot at the throttle, the engines ignite, and the camera follows your ship through a bank of cloud into the live universe. It brakes at a clear spot beside Town Square, with both in view, and the HUD slides in. Your ship stays parked there, out of harm, until you first steer, brake, fire or use a tool, then a bubble surrounds it briefly while nothing can hurt it (enter before your ship is ready and it lifts off once it is, or, if that takes too long, you start without the flight; any key or tap skips the wait or the rest of the flight; with Motion off, or your device's reduced-motion setting, there is no flight and your ship waits parked the same way). Other tools must be salvaged before you can equip them. Your ship flies forward on its own: steer it, and hold the brake to stop. Learn [steering and firing](/wiki/#controls) before heading out.
+Choose Scout to explore with Mineral Scan, or Hauler to deliver ore with Tow Cable. Your pick comes forward on its pad, and its bars compare hull, cargo, agility and fire rate with the other ship's. Drag the ship to turn it. A blank callsign gets a random one, your last is remembered, and two pilots online cannot share a name.
+
+Then select Enter Universe. The view closes in on your pilot, the engines ignite, and your ship flies through a bank of cloud and brakes at a clear spot beside Town Square. Any key or tap skips the rest of the flight. If your ship is still loading, it lifts off once it is ready; after about four seconds you start without the flight. With Motion off, or your device's reduced-motion setting, there is no flight.
+
+Your ship stays parked there, out of harm, until you first steer, brake, fire or use a tool; then a bubble protects it briefly. It flies forward on its own: steer it, and hold the brake to stop. Other tools must be salvaged before you can equip them. Learn [steering and firing](/wiki/#controls) before heading out.
 
 ![A Scout cruises forward on automatic thrust, turns while steered, and stops while the brake is held.](/wiki/uploads/georoids-first-flight.png)
 

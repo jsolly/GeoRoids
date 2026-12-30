@@ -59,6 +59,7 @@ import { noteLocalDelivery } from '../rendering/hud/hudFx';
 import { HUD_INK } from '../rendering/hud/hudStyle';
 import { noteCrewChip, noteLocalChip } from '../rendering/hud/rockTarget';
 import { cutRocksAhead } from '../rendering/scene/rockEffects';
+import { fitOf, ownHullReady, ShipHullError } from '../rendering/scene/shipHulls';
 import { isGameOverlayOpen } from '../runtime/overlayState';
 import { getPreferredLoadout, launchNotice } from '../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
@@ -262,13 +263,19 @@ export class GameController {
         setPlayView(false);
         return joined;
       }
-      setPlayView(true);
-      this.gameStateManager.setIsGameRunning(true);
-
       const pilot = this.playerManager.getLocalPlayer();
       if (!pilot) {
         throw new Error('Cannot initialize input listeners without a local player');
       }
+      // The title stays up until this ship can be drawn as it is fitted; it is parked, out of harm,
+      // all the while.
+      await ownHullReady(fitOf(pilot.ship));
+      if (generation !== this.joinGeneration) {
+        return undefined;
+      }
+      setPlayView(true);
+      this.gameStateManager.setIsGameRunning(true);
+
       // The join asks for the hangar's refit, so name it before the server's answer lands.
       this.gameStateManager.setNotice(
         launchNotice(pilot.ship.kitId, getPreferredLoadout() ?? pilot.ship.loadout)
@@ -291,6 +298,9 @@ export class GameController {
       this.gameStateManager.setIsGameRunning(false);
       this.networkManager.disconnect();
       setPlayView(false);
+      if (error instanceof ShipHullError) {
+        throw error;
+      }
       const reportedError = boundedDiagnosticError(error, 'Unknown connection failure');
       const errorMessage = reportedError.message;
 

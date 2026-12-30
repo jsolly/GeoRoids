@@ -346,6 +346,45 @@ test('A pilot can type a name and enter while the title is still being dressed, 
   }
 });
 
+/** Half a second: the join is answered on the first frame or two. */
+const JOINED_FRAMES = 30;
+
+test('A pilot with Motion off who enters before their ship is built stays on the title until it is, and then is in play', async ({
+  game,
+  browser,
+}) => {
+  const context = await newVisitor(browser, 'desktop');
+  const { promise: built, resolve: build } = Promise.withResolvers<void>();
+  await context.route('**/shipBake.worker*.js', async (route) => {
+    await built;
+    await route.continue();
+  });
+  try {
+    const page = await heldPage(context, 14);
+    const errors = collectErrors(page);
+    await page.goto(`${game.origin}/${GAME_QUERY}`);
+    await waitForIslands(page);
+    const frames = new Frames([page], game);
+    const start = startScreen(page);
+    await page.locator('#preference-motion').click();
+    await start.pilotName.fill('Mira');
+    await frames.act(() => start.join.click());
+    await frames.play(JOINED_FRAMES);
+    // They are in the world, but play would show them no ship.
+    expect((await game.health()).world.players).toBe(1);
+    expect(await start.join.isVisible()).toBe(true);
+    expect(await playfield(page).isVisible()).toBe(false);
+
+    build();
+    await playfield(page).waitFor({ state: 'visible' });
+    await openUniverseMap(page, false);
+    expect(errors).toEqual([]);
+  } finally {
+    build();
+    await context.close();
+  }
+});
+
 test('A pilot on a tall screen reads the ship cards larger than on a laptop, with Enter Universe still in view', async ({
   game,
   browser,

@@ -48,6 +48,7 @@ import { prepareTerrain } from '../physics/terrain/terrainSession';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
 import { crewCallsigns } from '../rendering/crewCallsigns';
 import { warmHud } from '../rendering/hud/hudWarmUp';
+import { ShipHullError } from '../rendering/scene/shipHulls';
 import { drawnHull } from '../rendering/scene/shipScene';
 import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
@@ -711,9 +712,12 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
                 joinError = 'The game could not join the server. Please try again.';
               }
             },
-            () => {
+            (error: unknown) => {
               if (!disposed) {
-                joinError = 'Cannot connect to the game server. Please try again.';
+                joinError =
+                  error instanceof ShipHullError
+                    ? 'Your ship could not be built. Check your connection and enter again.'
+                    : 'Cannot connect to the game server. Please try again.';
               }
             }
           )

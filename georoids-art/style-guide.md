@@ -809,6 +809,7 @@ play uses it.
   launch. A pilot who enters before the stage is drawn waits on the still, which fills the
   screen under one word. Drawn within four seconds, the ship lifts off once its picture is up; not
   drawn by then, play begins without it. Any key or tap goes straight to play, as it does in flight.
+  Either way play begins only once the pilot's own hull is baked, so nobody arrives without a ship.
   The page sets up one canvas at a time: play's world waits for that first picture, or for the pilot
   to enter without it.
 - **Hangar models.** The hangar's hulls and modules are modelled in Blender

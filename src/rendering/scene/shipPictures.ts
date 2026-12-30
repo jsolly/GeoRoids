@@ -56,6 +56,11 @@ export interface ShipBake {
   readonly reach: Float32Array;
 }
 
+/** What the bake worker answers a fit with. */
+export type ShipBakeAnswer =
+  | { readonly fit: ShipFit; readonly bake: ShipBake }
+  | { readonly fit: ShipFit; readonly failure: string };
+
 /**
  * How many times its own height a hull counts while it rolls. Seen straight down a hull hides its
  * height, and one rolled 25 degrees only narrows by a tenth on both sides alike. Counting its

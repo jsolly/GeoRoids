@@ -20,7 +20,7 @@ import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
 import { caughtUp } from '../hangar/hero/glProgram';
 import { followHeroMeshes } from '../hangar/hero/loadHeroMeshes';
-import { requestStockShips } from '../scene/shipHulls';
+import { fitOf, requestOwnShip, requestStockShips } from '../scene/shipHulls';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer, releasePrograms, stagePrograms } from './glStageRenderer';
@@ -243,8 +243,8 @@ function skipsLaunch(event: Event): boolean {
  * The title's stage, made in a worker with the ship cards' pictures (`stageKit.worker.ts`), while the
  * browser builds its programs: the menu answers from the moment it shows. Until the stage is there
  * this only keeps what the menu last asked of it; a pilot who launches first sees the ship off as
- * soon as it stands. Play's own hulls (`shipBake.worker.ts`) are baked after it: side by side they
- * slow each other, and the ship on its pad is wanted first.
+ * soon as it stands. Play's own hulls (`shipBake.worker.ts`) are baked after it and the cards, or
+ * once the pilot launches: side by side they slow each other, and play waits for the pilot's own.
  */
 export function mountTitleStage(
   canvas: HTMLCanvasElement,
@@ -278,6 +278,11 @@ export function mountTitleStage(
   /** Play's world has the graphics card, or is about to. */
   let cleared = false;
 
+  /** Have play's hulls baked, the pilot's own first. */
+  const bakeHulls = () => {
+    requestOwnShip(fitOf({ kitId: menu.kit, loadout: menu.loadout }));
+    requestStockShips();
+  };
   const makeWay = () => {
     if (cleared) {
       return;
@@ -339,7 +344,7 @@ export function mountTitleStage(
     if (lift === null || stage === null || !stage.stands()) {
       return;
     }
-    liftOff = null;
+    waitForStage(null);
     stage.launch();
     lift();
     const play = release();
@@ -347,11 +352,11 @@ export function mountTitleStage(
       stage.arrive(...play);
     }
   }
-  /** Play goes on without the launch it was held back for. */
+  /** Play goes on, or will once it is there, without the launch it was held back for. */
   function goOn() {
+    waitForStage(null);
     const play = release();
     if (play) {
-      liftOff = null;
       enterPlay(...play);
     }
   }
@@ -360,6 +365,17 @@ export function mountTitleStage(
       goOn();
     }
   };
+  /** Keep this launch until the stage can fly it or the pilot skips it, play being there or not. */
+  function waitForStage(launch: typeof liftOff) {
+    liftOff = launch;
+    for (const input of ['keydown', 'pointerdown']) {
+      if (launch) {
+        window.addEventListener(input, skip, true);
+      } else {
+        window.removeEventListener(input, skip, true);
+      }
+    }
+  }
   function hold(...play: Parameters<TitleStage['arrive']>) {
     held = play;
     heldTimer = window.setTimeout(() => {
@@ -368,8 +384,6 @@ export function mountTitleStage(
         goOn();
       }
     }, LAUNCH_WAIT_MS);
-    window.addEventListener('keydown', skip, true);
-    window.addEventListener('pointerdown', skip, true);
     setPlayCovered(true);
     play[1].waits(true);
   }
@@ -378,8 +392,6 @@ export function mountTitleStage(
     if (play) {
       held = null;
       window.clearTimeout(heldTimer);
-      window.removeEventListener('keydown', skip, true);
-      window.removeEventListener('pointerdown', skip, true);
       setPlayCovered(false);
       play[1].waits(false);
     }
@@ -387,7 +399,6 @@ export function mountTitleStage(
   }
   const enterPlay: TitleStage['arrive'] = (read, launch) => {
     stopMaking();
-    requestStockShips();
     if (stage) {
       stage.arrive(read, launch);
     } else {
@@ -407,7 +418,6 @@ export function mountTitleStage(
         made = takeStage(delivery.setting, ships);
         // Taking it over and starting on it are each a step of their own.
         window.requestAnimationFrame(open);
-        requestStockShips();
         if (liftOff) {
           stopMaking();
         }
@@ -418,6 +428,7 @@ export function mountTitleStage(
     cards(urls) {
       delivered = ordered;
       hooks.cards(urls);
+      bakeHulls();
       // The hangar shows every module: what no ship here wears follows once the title is whole.
       followHeroMeshes().catch(missing);
     },
@@ -425,7 +436,7 @@ export function mountTitleStage(
       // The next visit to the title asks again.
       ordered = delivered;
       missing(reason);
-      requestStockShips();
+      bakeHulls();
       goOn();
       makeWay();
     },
@@ -458,18 +469,19 @@ export function mountTitleStage(
       stage?.select(next);
     },
     launch(lift) {
+      bakeHulls();
+      if (stage || made || !menu.motion) {
+        stopMaking();
+      }
       if (!menu.motion) {
         lift();
         return;
       }
-      liftOff = lift;
-      if (stage || made) {
-        stopMaking();
-      }
+      waitForStage(lift);
       takeOff();
     },
     resetLaunch() {
-      liftOff = null;
+      waitForStage(null);
       stage?.resetLaunch();
       order();
     },
@@ -486,7 +498,7 @@ export function mountTitleStage(
     },
     resume(next) {
       release();
-      liftOff = null;
+      waitForStage(null);
       menu.up = true;
       menu.kit = next;
       canvas.hidden = false;
@@ -512,6 +524,7 @@ export function mountTitleStage(
     },
     dispose() {
       menu.up = false;
+      waitForStage(null);
       release();
       maker.dispose();
       if (stage) {

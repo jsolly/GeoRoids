@@ -19,7 +19,6 @@
  */
 
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
-import { haulerUtilityOf } from '../../../shared/shipUtilities';
 import type { ShipKitId } from '../../../shared-types';
 import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import type { Ship } from '../../entities/ship/Ship';
@@ -39,7 +38,7 @@ import {
   type SceneFrame,
 } from './sceneFrame';
 import { type CrewRole, hexToRgb, type Rgb } from './shading';
-import { requestShip, type ShipHull, shipHull } from './shipHulls';
+import { fitOf, requestShip, type ShipHull, shipHull } from './shipHulls';
 import { BEACONS } from './shipLight';
 import {
   GIMBAL_MOST,
@@ -49,7 +48,6 @@ import {
   HULL_ROLL,
   type HullMount,
   type ShipBake,
-  type ShipFit,
 } from './shipPictures';
 
 /**
@@ -632,12 +630,6 @@ function plumeHeat(cooled: number, shocks: number): number {
 
 /** Where a drawn hull stands and how it is turned and rolled. */
 type HullStand = Pick<HullRow, 'x' | 'y' | 'scale' | 'angle' | 'bank'>;
-
-/** What a ship's hull is baked from. */
-function fitOf(ship: Ship): ShipFit {
-  const { kitId, loadout } = ship;
-  return { kitId, utility: kitId === 'hauler' ? haulerUtilityOf(ship) : null, loadout };
-}
 
 /** The hull's farthest planar reach at a bank: dividing by it keeps the drawn hull on its hit radius. */
 function reachAt({ bake }: ShipHull, bank: number): number {

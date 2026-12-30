@@ -526,7 +526,7 @@ export const CUES = {
       { asset: 'body-metal', gainDb: -5, sizePitch: [2, -5] },
       { asset: 'impact-sub', gainDb: -3, sizeGainDb: [-10, 0] },
     ],
-    gainDb: -23.5,
+    gainDb: -21.5,
     duck: [4, 0.12],
     voices: 2,
     pitchJitter: 1.5,

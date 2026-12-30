@@ -11,6 +11,7 @@
 
 import {
   type LoadoutSlot,
+  modulesForSlot,
   type ShipLoadout,
   type ShipModuleId,
   sameLoadout,
@@ -342,8 +343,8 @@ export class HangarStageController {
   private subject: HangarSubject | null = null;
   /** What is left to fit out before the doors part; each step says if this frame may go on to the next. */
   private fitting: Iterator<boolean, void> | null = null;
-  /** The shadow of the ship as it would be with the module held up, worked out while it is looked over: fitting it then costs the page nothing. */
-  private warming: Iterator<void, unknown> | null = null;
+  /** What is left to make of the open mount's modules, a step a frame, so fitting one holds nothing up. */
+  private warming: Iterator<void, void> | null = null;
   /** What the page last asked for: a stage still being fitted out catches up with it. */
   private readonly asked: {
     exploded: boolean;
@@ -566,6 +567,7 @@ export class HangarStageController {
     this.asked.slot = slot;
     if (!this.fitting) {
       this.stage.select(slot);
+      this.warming = this.warmUp();
     }
   }
 
@@ -580,8 +582,39 @@ export class HangarStageController {
       subject?.kind === 'ship' && id !== null
         ? buildHangarModel(subject.kitId, withModule(subject.loadout, id), subject.utility)
         : null;
-    this.warming = held && workOutGrid(held.shading);
     this.stage.compare(held);
+    this.warming = this.warmUp();
+  }
+
+  /**
+   * Build the ship with each module of the open mount, and its shadow: the one held up at once, the
+   * rest while nothing moves, as building a part takes a frame of its own.
+   */
+  private *warmUp(): Generator<void, void> {
+    const { subject } = this;
+    const { slot, compared } = this.asked;
+    if (subject?.kind !== 'ship' || slot === null) {
+      return;
+    }
+    if (compared !== null) {
+      yield* this.make(subject, compared);
+    }
+    for (const { id } of modulesForSlot(slot)) {
+      while (!this.stage.atRest(this.stageTime)) {
+        yield;
+      }
+      yield* this.make(subject, id);
+    }
+  }
+
+  /** The ship with one module changed, and its shadow. */
+  private *make(
+    { kitId, loadout, utility }: Extract<HangarSubject, { kind: 'ship' }>,
+    id: ShipModuleId
+  ): Generator<void, void> {
+    const { shading } = buildHangarModel(kitId, withModule(loadout, id), utility);
+    yield;
+    yield* workOutGrid(shading);
   }
 
   /** Light a module from outside the stage (its row in the list under the pointer). */

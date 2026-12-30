@@ -2315,3 +2315,14 @@ play, ride a contour across the court and see that the ride runs on.
 Known limits: the ride's sound is even and hardly follows speed or bends; a dense belt stacks many bright systems on
 the floor; red and pink mean several things; the terraces are smooth up close and do not shift against each other; on
 a phone the radar and keys cover the lower third, where a downward rail leads; the court's panels look solid to a hull.
+
+## Where the final join stands (Dec 30)
+
+- 8843869b on `gauntlet/aaa-2-5d-next-r10`: all pieces, own loss, sound mix, hangar framing, title framing and the red
+  line under Brake. Suite 293 of 293; a round 9 save opens.
+- Next: the tone and smoke pass, Town Square charted from the start of a new world, small leftovers; then the frame-cost
+  pass, the title start if it is approved, and the Wiki media once; then two fresh reviews.
+- Town Square: a Hauler first into a new world could land beside an empty floor, since the town is drawn only on charted
+  ground. Round 9 has it too. The wipe at merge makes a new world, so in the live play enter as a Hauler first.
+- Further known limits: a fit without a look first holds one frame for 0.15 to 0.25 s, 0.43 s at worst; on a sideways
+  phone the ship can rest near the top or bottom edge after landing.

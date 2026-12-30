@@ -2220,6 +2220,7 @@ sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for 
 | Rocks | 14 | 7 of 12, 1 more tied | 7.5 | 29fedab3 |
 | HUD | 12 | 11 of 12, 1 tied | 8 | eaeee84b |
 | Roly-poly | 2 | reviewed, not blind | approved | bc7a5696 |
+| Sound | 14 | 8 of 11 | 6.5 | ed6889f3 |
 
 **Ships: ship as they are, with one tone pass in the final join, no new models.** Every close-up still they lost,
 they lost on lit metal: level or at rest a hull is one even mid tone. In the coherence pass, on material and light
@@ -2245,3 +2246,12 @@ once. No rule and no respawn time changes.
 
 Known limits: up to eight danger signals at once at 1 hull; a forecast loss and a taken loss look nearly alike; solid
 keys and panels hide rocks and partners under them; the radar shows no terrain.
+
+**Sound: ship round 14, with one mix pass in the final join.** It scored under round 13 (7.8), but round 13's biggest
+gap was a cable creak as loud as the smash, and round 14 cured it. Launch, mining, delivery, smash and the hull hit
+won; cruise, tow and turns lost, because the music in flight has almost no low end and the engine covers its beat.
+The pass (levels, timing and notes only) runs on the sound's own branch: body in cruise and haul, the pilot's own
+break heard over a crowd, the fanfare with the number, the low punch on the contact frame, a latch that is heard, and
+pickup variants.
+
+Known limits: no critic or builder can hear, so whether the tune is hummable is for the owner to say.

@@ -1124,13 +1124,6 @@
     .hangar-note {
       display: none;
     }
-    /* Moving panels would carry that door with them: on a phone they only fade. */
-    .start-screen[data-motion='on'] .bay {
-      animation-name: fade-in;
-    }
-    .start-screen[data-motion='on'].launching .bay {
-      animation-name: fade-out;
-    }
     .dock {
       grid-template-columns: minmax(0, 1fr);
       gap: 8px;
@@ -1255,6 +1248,14 @@
 
   /* A phone names the crew on the invite's own key: who is out there, then how to bring a friend. */
   @media (max-width: 760px), (max-height: 520px) and (min-width: 561px) {
+    /* The hangar's door is placed by the screen, not by its panel, and a panel that moves would
+       carry the door with it: on a phone, either way up, the panel only fades. */
+    .start-screen[data-motion='on'] .bay {
+      animation-name: fade-in;
+    }
+    .start-screen[data-motion='on'].launching .bay {
+      animation-name: fade-out;
+    }
     .crew.crewed {
       position: relative;
     }

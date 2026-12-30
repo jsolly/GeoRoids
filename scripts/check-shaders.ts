@@ -34,7 +34,7 @@ import * as shaders from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glShaders
 import * as heroes from ${JSON.stringify(join(ROOT, 'src/rendering/gl/heroShaders.ts'))};
 import { GlStageRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/glStageRenderer.ts'))};
 import { stageFloorLines, stageGrids } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageFloor.ts'))};
-import { stageModels } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageModels.ts'))};
+import { stageModels, stageShips } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageModels.ts'))};
 import { stageStars } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
 import { GlHangarRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/glHangarRenderer.ts'))};
 import { STOCK_LOADOUT } from ${JSON.stringify(join(ROOT, 'shared/loadout.ts'))};
@@ -94,7 +94,7 @@ globalThis.georoidsShaderCheck = async () => {
     const stageGl = document.createElement('canvas').getContext('webgl2');
     new GlStageRenderer(
       stageGl,
-      stageModels(STOCK_LOADOUT),
+      stageModels(stageShips(STOCK_LOADOUT)),
       stageFloorLines(),
       stageGrids(),
       stageStars()

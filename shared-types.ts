@@ -230,6 +230,22 @@ export type RetryableResumeRefusal = 'capacity' | 'conflict' | 'restarting';
  */
 export type ResumeRefusedReason = RetryableResumeRefusal | 'elsewhere';
 
+/**
+ * Why the server refused a join, named as `refusal` on its `error` reply. The
+ * page words it for the pilot (`src/ui/networkStatus.ts`); `data` stays the
+ * server's own text, for logs and older pages. `capacity`, `conflict` and
+ * `restarting` mean what they do for a resume, with no saved pilot to keep.
+ * `saved-pilot`: saved rows share this browser's guest key, so it names none
+ * of them. `fault`: the server failed while it handled the join.
+ */
+export type JoinRefusal =
+  | RetryableResumeRefusal
+  | 'fault'
+  | 'name-invalid'
+  | 'name-taken'
+  | 'outdated-page'
+  | 'saved-pilot';
+
 /** The `resumeRefused` reply: the key still resumes the pilot, but not by this join. */
 export interface ResumeRefused {
   reason: ResumeRefusedReason;

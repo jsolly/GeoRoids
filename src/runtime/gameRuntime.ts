@@ -60,7 +60,12 @@ import {
   subscribeFieldHints,
 } from '../ui/fieldHint';
 import type { FurnaceSite, FurnaceTravelView } from '../ui/furnaceTravelMap';
-import { mountNetworkStatus, readNetworkStatus, subscribeNetworkStatus } from '../ui/networkStatus';
+import {
+  joinRefusedText,
+  mountNetworkStatus,
+  readNetworkStatus,
+  subscribeNetworkStatus,
+} from '../ui/networkStatus';
 import { isPlayViewOn, launchFlying, resetPlayView, setLaunchArrival } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
@@ -245,6 +250,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     let joining = false;
     let launchWaits = false;
     let joinError: string | null = null;
+    let nameRefused = false;
     let failureNotice: string | null = null;
     let pilotsOnline: number | null = null;
 
@@ -321,6 +327,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
 
         joining,
         joinError,
+        nameRefused,
         failureNotice,
         overlay: getOpenGameOverlay(),
         shipTools: isGameOverlayOpen('ship-tools') ? readShipToolsView() : null,
@@ -696,6 +703,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         activateAudio();
         joining = true;
         joinError = null;
+        nameRefused = false;
         failureNotice = null;
         presentation.transition();
         titleStage.launch(() => {
@@ -708,14 +716,16 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           .startGame(pilotName, getSelectedShipKitId())
           .then(
             (outcome) => {
-              // Another tab took the pilot, or its key cannot be loaded: a
-              // banner says so, so no generic error is added beside it.
-              if (
-                !disposed &&
-                outcome !== 'elsewhere' &&
-                outcome !== 'unloadable' &&
-                !controller.getIsGameRunning()
-              ) {
+              // Another tab took the pilot: a banner says so, so no generic
+              // error is added beside it.
+              if (disposed || outcome === 'elsewhere' || controller.getIsGameRunning()) {
+                return;
+              }
+              if (typeof outcome === 'object') {
+                joinError = joinRefusedText(outcome);
+                nameRefused =
+                  outcome.refusal === 'name-taken' || outcome.refusal === 'name-invalid';
+              } else {
                 joinError = 'The game could not join the server. Please try again.';
               }
             },

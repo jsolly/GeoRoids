@@ -769,11 +769,11 @@ is about to restart on) or `elsewhere` reason; the key stays valid and the
 browser keeps it. On 4001 or `elsewhere` the browser stops, shows that the
 pilot is playing in another tab with a Play here button, and never reconnects
 on its own; Play here is a player join that takes the pilot back. A menu join refused on its own socket ends at the
-title screen at once with the refusal's banner. An automatic reconnect,
+title screen at once, which says why beside the pilot's name. An automatic reconnect,
 including a menu join whose socket dropped before `joined`, counts the refusal
 as a failed attempt and keeps backing off, showing why until an attempt fails
-for another reason; when the run is exhausted it reaches the title screen, with
-the refusal's banner if its last attempt was refused. The browser announces a
+for another reason; when the run is exhausted it reaches the title screen, which
+says why if its last attempt was refused. The browser announces a
 reconnect only when the resumed join completes (`joined`, then the pilot's first
 world), not when its socket opens, and a run keeps its attempt count until
 then, so sockets that open and drop before `joined` still exhaust it. It acts
@@ -788,6 +788,30 @@ opt-outs. Leaving preserves
 progress; resetting the test world forgets it, and the same key then makes a new
 pilot. The browser stores its guest key locally; see
 [pilot identity](../persistent-world.md#pilot-identity). Unsupported joins are rejected before a pilot is created.
+
+A join the server refuses for any reason but a resume's is answered
+`{type:"error",data:<text>,refusal:<reason>,timestamp}`. `data` is the server's
+own text, for logs; the page never matches it. `refusal` is one of:
+
+- `name-taken`: another live pilot flies under that name, whatever its capitals.
+- `name-invalid`: the name is missing, too long or has no usable character.
+- `capacity`: every seat is taken.
+- `restarting`: world storage failed, or a failure holds this pilot, until the
+  restart that follows.
+- `outdated-page`: the join lacks a required capability or is not one this
+  server can read; a reloaded page sends one that is.
+- `saved-pilot`: saved rows share this guest key, so it names none of them.
+- `conflict`: the socket already carries a pilot.
+- `fault`: the server failed while it handled the join.
+
+A pilot who chose Enter Universe reads one sentence for the reason at the title,
+beside the name field (`joinRefusedText` in `src/ui/networkStatus.ts`), with no
+disconnect banner or connection-lost cue: no game was lost. A refusal that ends an
+automatic reconnect lost one, so its banner gives the same sentence with the cue. An
+`error` that answers a pending join with no known `refusal` reads as `fault`. An
+`error` outside a join carries no `refusal` and never ends play. A browser cannot
+read a refused WebSocket upgrade, so a page turned away with HTTP 426 says it cannot
+connect, beside the update notice.
 
 Optional asteroid `phenomenon` metadata is preserved on first creation and
 complete/delta updates. `playerProjectiles` carries stable process-unique shot

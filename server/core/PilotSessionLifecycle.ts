@@ -414,7 +414,7 @@ export class PilotSessionLifecycle {
    */
   private refuseHeld(
     id: GameEntity['id']
-  ): Extract<PilotSessionResumeOutcome, { ok: false }> | undefined {
+  ): { ok: false; refusal: 'restarting'; error: string } | undefined {
     if (!this.inputs.ledger.withheld().has(id)) {
       return undefined;
     }

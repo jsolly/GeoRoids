@@ -27,6 +27,7 @@
     onleft,
     initializationError,
     joinError,
+    nameRefused,
     onjoin,
     onretry,
     onselectship,
@@ -43,6 +44,8 @@
     onleft: () => void;
     initializationError: string | null;
     joinError: string | null;
+    /** `joinError` is about the pilot name. */
+    nameRefused: boolean;
     onjoin: (name: string) => void;
     onretry: () => void;
     onselectship: (kit: ShipKitId) => void;
@@ -72,6 +75,15 @@
       onjoin(playerName);
     }
   }
+
+  let nameField = $state<HTMLInputElement | null>(null);
+  /** A refused name is ready to type over, except on a touch screen, whose keyboard only a tap opens. */
+  $effect(() => {
+    if (nameRefused && !leaving && !window.matchMedia('(pointer: coarse)').matches) {
+      nameField?.focus();
+      nameField?.select();
+    }
+  });
 
   /** Everyone shares one universe, so the game's own address is the invitation. */
   function inviteLink(): string {
@@ -226,6 +238,7 @@
       <div class="pilot">
         <label for="playerNameInput" class="eyebrow">Pilot name</label>
         <Input
+          bind:ref={nameField}
           id="playerNameInput"
           name="pilotName"
           type="text"
@@ -235,6 +248,7 @@
           placeholder={view.fallbackName}
           disabled={leaving}
           aria-describedby={joinError ? 'join-error' : undefined}
+          aria-invalid={nameRefused ? 'true' : undefined}
           class="pilot-input"
         />
       </div>

@@ -117,14 +117,14 @@ gets a key the server makes, returned in `joined.resumeToken`. Saved rows load
 unchanged, since their `tokenHash` is already a key's digest. Rows that share
 one digest are copied data: the world still loads, `saved_pilots_share_guest_key`
 is logged at error level with the pilot ids (never the digest), and the key
-names none of them. A join presenting it is refused with an error
-(`SHARED_GUEST_KEY_ERROR`) and `join_guest_key_shared` at error level, which
+names none of them. A join presenting it is refused with an `error` whose
+`refusal` is `saved-pilot` and `join_guest_key_shared` at error level, which
 is the operator's alert, and makes no pilot, so no third row joins them; the
 rows stay saved for a human to repair. If the server drops one of those rows
 while running, the digest forgets it, and once one sharer remains the key
 names that pilot again, logged as `saved_pilot_guest_key_unshared` with its
 id. The browser keeps the key in storage
-and its banner says the saved pilot can't be loaded and to close other
+and the title says the saved pilot can't be loaded and to close other
 GeoRoids tabs, then clear this site's data to start a new pilot while the saved
 one is kept for repair (another open tab that has flown a pilot writes its key
 back). The page
@@ -225,7 +225,7 @@ never reconnects on its own, so two tabs cannot take the pilot back and forth.
 Nothing was lost, so it plays no connection-lost cue. It counts as a refused
 join only when a join the player started was still waiting for its answer, and
 as a refused recovery when it ends a reconnect run. An Enter Universe that ends
-this way shows that banner alone, without the generic join error.
+this way shows that banner alone, with no join error beside it.
 
 A join or resume records the key's digest only as its last step (a new
 pilot's row is written once it has progress). Credential
@@ -242,7 +242,7 @@ answered with `resumeRefused` and its typed reason, and the browser keeps its
 key: on `capacity`, `conflict` or `restarting` an automatic reconnect keeps
 retrying with backoff, and a join from the menu ends so Enter Universe can try
 again; on `elsewhere` it stops and offers Play here. A run of reconnects whose
-last attempt is refused ends the same way, with the saved-pilot banner. A full
+last attempt is refused ends the same way, with the saved-pilot message. A full
 motion session table refuses a saved resume before its arrival admits, vacates
 or places anything. A key never moves its pilot onto a socket carrying another
 pilot, whether the live session or the saved row names it: that is a

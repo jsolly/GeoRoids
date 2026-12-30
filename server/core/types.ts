@@ -9,6 +9,7 @@ import type {
   MeteorState,
   Position,
   ResumeRefusal,
+  RetryableResumeRefusal,
   ShipKitId,
 } from '../../shared-types';
 import type { CooperativeCampaign } from '../world/CooperativeCampaign';
@@ -281,7 +282,7 @@ export type PilotSessionJoin = {
 
 export type PilotSessionArrival =
   | { readonly ok: true; readonly actor: GameEntity; readonly resumeToken: string }
-  | { readonly ok: false; readonly error: string };
+  | { readonly ok: false; readonly refusal: RetryableResumeRefusal; readonly error: string };
 
 export type PilotSessionRegistration = {
   readonly actor: GameEntity;

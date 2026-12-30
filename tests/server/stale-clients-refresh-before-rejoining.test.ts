@@ -94,6 +94,7 @@ test('A pilot can learn to refresh when their join offers a missing, retired or 
     await expect(error).resolves.toMatchObject({
       type: 'error',
       data: 'Client update required; refresh GeoRoids',
+      refusal: 'outdated-page',
     });
     expect(world.engine.getPlayerCount()).toBe(0);
   }

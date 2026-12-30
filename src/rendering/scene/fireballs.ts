@@ -63,12 +63,12 @@ const LOOK = {
   shading: 1.25,
   /** How hard the light slants across the billows. */
   slant: 0.9,
-  /** How much depth of smoke is solid. */
-  solid: 0.3,
+  /** How much depth of fire and smoke is solid: a thin edge of either is soft, never a cut outline. */
+  solid: 0.7,
   /** When it starts to go, how deep into it that eats, and how ragged its billows make the edge. */
-  goesFrom: 0.52,
-  eats: 0.86,
-  torn: 0.6,
+  goesFrom: 0.16,
+  eats: 0.9,
+  torn: 1.1,
 } as const;
 
 /** Which blast a particle's `seed` plays, which way it is turned (radians) and whether it is mirrored. */

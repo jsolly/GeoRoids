@@ -305,8 +305,17 @@ const ENGINE_TRAIL = {
   kickMs: 170,
   /** An idling engine still burns this low, in the pilot's own colour: a ship at rest is never dead. */
   idle: 0.24,
-  /** And its hot metal never lights the plates round it by less than this, thrust or none. */
-  embers: 0.6,
+  /**
+   * And its hot metal never lights the plates round it by less than this, thrust or none: at rest the
+   * core breathes by this share of it, so many radians per second, and burns steadily for less motion.
+   */
+  embers: 0.95,
+  breath: 0.36,
+  breathRate: 2.6,
+  /** How much of the fire's flicker (`lightFlicker`) a ship at rest loses, so that breath shows. */
+  calm: 0.75,
+  /** How hot the glow round a bell stays with the thrust cut: a pilot light, not the crew's colour alone. */
+  pilotLight: 0.6,
   /** The bells soak up heat as fast as this and give it back slower: orange for about half a second. */
   soakMs: 90,
   coolMs: 230,
@@ -853,9 +862,12 @@ export class ShipScene {
       pushLine(frame, 'floor', drawX, drawY, drawX, drawY, pool);
     }
 
-    // The fire on the floor behind the bells, never steady.
+    // The fire on the floor behind the bells jumps about, but for a ship at rest or less motion.
     pose.blaze += (this.random() - pose.blaze) * (1 - Math.exp(-dt / 28));
-    const blaze = 1 + ENGINE_TRAIL.lightFlicker * (pose.blaze - 0.5);
+    const jumps = alive * ENGINE_TRAIL.lightFlicker * (1 - ENGINE_TRAIL.calm * hover);
+    const blaze = 1 + jumps * (pose.blaze - 0.5);
+    const embers =
+      ENGINE_TRAIL.embers * (1 + ENGINE_TRAIL.breath * hover * beat(ENGINE_TRAIL.breathRate));
     const fire = Math.max(ENGINE_TRAIL.idle, pose.engine * catching(pose)) * ignition;
     if (fire > 0) {
       const behind = ENGINE_TRAIL.floorBehind * ship.r;
@@ -914,7 +926,7 @@ export class ShipScene {
       reach: ship.r + spread * scale,
       spread,
       identity: color,
-      engine: Math.max(fire, 0.4 * pose.heat * ignition, ENGINE_TRAIL.embers * ignition) * blaze,
+      engine: Math.max(fire, 0.4 * pose.heat * ignition, embers * ignition) * blaze,
       heat: pose.heat * ignition,
       struck: pose.struck,
       wound: pose.wound,
@@ -1414,6 +1426,7 @@ export class ShipScene {
       trail.lastY = bellY;
       if (ignition > 0) {
         // The bell's halo: a one-frame glow the bloom pass spreads, on at idle as a pilot light.
+        const warm = Math.max(pose.heat, ENGINE_TRAIL.pilotLight);
         const halo =
           ship.r * ENGINE_TRAIL.haloPerRadius * (0.45 + 0.55 * level) * plume.halo * kick;
         frame.particles.spawn({
@@ -1426,9 +1439,9 @@ export class ShipScene {
           life: 0.004,
           size0: halo,
           size1: halo,
-          r: flame[0] + (ENGINE_TRAIL.sheath[0] - flame[0]) * pose.heat,
-          g: flame[1] + (ENGINE_TRAIL.sheath[1] - flame[1]) * pose.heat,
-          b: flame[2] + (ENGINE_TRAIL.sheath[2] - flame[2]) * pose.heat,
+          r: flame[0] + (ENGINE_TRAIL.sheath[0] - flame[0]) * warm,
+          g: flame[1] + (ENGINE_TRAIL.sheath[1] - flame[1]) * warm,
+          b: flame[2] + (ENGINE_TRAIL.sheath[2] - flame[2]) * warm,
           a: (0.34 + 0.3 * level) * ignition * dim,
           kind: PARTICLE_KIND.glow,
           drag: 0,

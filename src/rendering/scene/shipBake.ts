@@ -34,7 +34,7 @@ const BAKE = {
   soot: 0.3,
   /** Reach of the open-sky test, in model units, and how much deeper than life its shade is. */
   skyReach: [0.018, 0.034, 0.062, 0.11] as const,
-  skyDepth: 1.7,
+  skyDepth: 2.6,
   /** Nothing is thinner than this, or a sight line down through a rolled hull steps over it. */
   thick: 0.05,
   /** Reach of the bells' and the guns' light over the plating. */

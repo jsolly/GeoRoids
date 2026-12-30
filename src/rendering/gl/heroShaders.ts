@@ -140,7 +140,7 @@ void main() {
 }`;
 
 /** Strength of the line of light along the outlines of two hulls that cross. */
-const CROSSING_GLOW = 0.95;
+const CROSSING_GLOW = 0.5;
 
 /** Lay the finished tiles over the composited world, supersampled down, the local hull last. */
 export const HULL_QUAD_VERTEX = `${HEADER}
@@ -194,10 +194,10 @@ void main() {
     c += u_rim.rgb * h.a * smoothstep(0.95, 0.45, near) * ${glslFloat(CROSSING_GLOW)};
   }
   if (max(h.a, near) <= 0.0) { discard; }
-  // Glare over the hull brightens it mostly in its own hue: a furnace's amber turns no teal lime.
+  // No flash or fire is laid over a hull: only a trace of its glare, mostly in the hull's own hue.
   vec3 glare = texture(u_bloom, v_screen).rgb;
   float strongest = max(glare.r, max(glare.g, glare.b));
-  c += mix(glare, strongest * h.rgb / max(max(h.r, max(h.g, h.b)), 0.02), 0.7) * u_bloomGain * 0.35 * h.a;
+  c += mix(glare, strongest * h.rgb / max(max(h.r, max(h.g, h.b)), 0.02), 0.7) * u_bloomGain * 0.12 * h.a;
   c = screenFinish(c, v_screen, u_aspect, 1.0);
   // Past the edge the same glow falls off over whatever lies below.
   float halo = smoothstep(0.0, 0.6, near) * (1.0 - h.a) * ${glslFloat(CROSSING_GLOW)};

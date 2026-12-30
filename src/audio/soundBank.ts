@@ -105,7 +105,7 @@ export const SFX_ASSETS = {
   'furnace-swallow': { kind: 'oneShot', variants: 2 },
   'furnace-reward': { kind: 'oneShot', variants: 1 },
   'reward-glitter': { kind: 'oneShot', variants: 2 },
-  'loot-pickup': { kind: 'oneShot', variants: 1 },
+  'loot-pickup': { kind: 'oneShot', variants: 6 },
   'tap-eject': { kind: 'oneShot', variants: 1 },
   'loot-break': { kind: 'oneShot', variants: 4 },
   'satellite-collect': { kind: 'oneShot', variants: 1 },

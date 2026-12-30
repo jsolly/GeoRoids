@@ -260,7 +260,7 @@ export function playCargoSpill(ore: number): void {
 
 /**
  * A furnace took a rock at `at` that pays the pilot: the band stops with the swallow's hit, on
- * the frame that draws it, and waits for the payout (`playPayoutLanded`).
+ * the frame that draws it, and waits for the payout (`playPayoutFanfare`).
  */
 export function playDeliveryAccepted(at: Position, now: number): void {
   frameSounds.push({
@@ -269,11 +269,24 @@ export function playDeliveryAccepted(at: Position, now: number): void {
   });
 }
 
+/** The fanfare lands this long after a payout's figure appears, ms: its count climbs into it. */
+const FANFARE_AFTER_MS = 170;
+
+/**
+ * A delivered rock's figure is counting out at the furnace, and has been for `age` ms: the delivery stinger
+ * lands at the top of its count, a quarter second after the swallow, and brings the band back
+ * in under the last of its chord.
+ */
+export function playPayoutFanfare(age: number): void {
+  playStinger('delivery', {
+    delaySeconds: framePresentationDelay() + Math.max(0, FANFARE_AFTER_MS - age) / 1000,
+  });
+}
+
 /**
  * A payout's figure landed in the HUD's credits counter, heard on the frame that shows it. A
- * furnace's rings the counter's confirm, and a delivered rock adds the reward chord, its coin
- * glitter and the delivery stinger, which brings the band back in on the next downbeat. Points
- * earned in the field are a light tick.
+ * furnace's rings the counter's confirm, and a delivered rock adds the reward chord and its coin
+ * glitter under the last of the fanfare. Points earned in the field are a light tick.
  */
 export function playPayoutLanded(source: 'rock' | 'ore' | 'field'): void {
   const delaySeconds = framePresentationDelay();
@@ -283,7 +296,6 @@ export function playPayoutLanded(source: 'rock' | 'ore' | 'field'): void {
       delaySeconds,
       semitones: rewardShift(readScoreChord(delaySeconds) ?? 'C'),
     });
-    playStinger('delivery', { delaySeconds });
   }
 }
 

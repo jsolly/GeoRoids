@@ -441,23 +441,23 @@ function impactSub(variant: number): Stereo {
 
 /**
  * The drop under a towed rock's smash, and under nothing else: a sine falling
- * from 95 to 36 Hz over a third of a second and holding the floor for a fifth of
- * another, driven until its harmonics reach a small speaker.
+ * from 95 to 36 Hz within a tenth of a second, at its deepest there and gone over
+ * the third after it, driven until its harmonics reach a small speaker.
  */
 function smashDrop(variant: number): Stereo {
   const seed = 9130 + variant;
   const floor = [36, 39, 34][variant - 1] ?? 36;
   return oneShot(1.5, seed, null, (bus, rng) => {
-    const fall = oscillator(1.4, (t) => floor + 62 * Math.exp(-t / 0.11), 'sine', 0.25);
-    // It blooms over 35 ms, so the crack and the burst have the first instant to themselves.
+    const fall = oscillator(1.4, (t) => floor + 62 * Math.exp(-t / 0.032), 'sine', 0.25);
+    // It blooms over 12 ms: the burst has the first instant, and the deepest of it is spent within a tenth of a second.
     shape(
       fall,
       (t) =>
-        (0.35 + 0.65 * Math.min(1, t / 0.035)) *
+        (0.35 + 0.65 * Math.min(1, t / 0.012)) *
         Math.min(1, t / 0.0015) *
-        Math.exp(-Math.max(0, t - 0.07) / 0.2)
+        Math.exp(-Math.max(0, t - 0.035) / 0.13)
     );
-    saturate(fall, 2.6);
+    saturate(fall, 2);
     place(bus, fall, 0, 1, 0);
     // Air shoved out of the way: a dark push that keeps the drop from reading as a note.
     const push = noise(0.9, rng, 'brown');
@@ -520,7 +520,7 @@ function breakBoom(variant: number): Stereo {
   const seed = 9110 + variant;
   const tune = [1, 0.92, 1.08, 0.97][variant - 1] ?? 1;
   return oneShot(1.1, seed, null, (bus, rng) => {
-    const fall = oscillator(1, (t) => tune * (44 + 62 * Math.exp(-t / 0.07)), 'sine', 0.25);
+    const fall = oscillator(1, (t) => tune * (44 + 62 * Math.exp(-t / 0.035)), 'sine', 0.25);
     shape(fall, (t) => Math.min(1, t / 0.0015) * Math.exp(-Math.max(0, t - 0.06) / 0.17));
     saturate(fall, 3);
     place(bus, fall, 0, 1, 0);
@@ -1869,19 +1869,34 @@ function rewardGlitter(variant: number): Stereo {
   });
 }
 
-function lootPickup(): Stereo {
+/**
+ * One piece of ore after another, each struck a little differently: how glassy its bell is (the FM ratio and
+ * how hard it is driven), how long it rings, which harmonic its edge is, and how much grit falls off it.
+ */
+const LOOT_STRIKES = [
+  { ratio: 3, drive: 2.5, ring: 0.22, edge: 4, grit: 0.2 },
+  { ratio: 2, drive: 1.7, ring: 0.27, edge: 6, grit: 0.11 },
+  { ratio: 4, drive: 1.9, ring: 0.16, edge: 3, grit: 0.28 },
+  { ratio: 1, drive: 2.9, ring: 0.24, edge: 5, grit: 0.15 },
+  { ratio: 5, drive: 1.2, ring: 0.13, edge: 4, grit: 0.34 },
+  { ratio: 3, drive: 1, ring: 0.31, edge: 8, grit: 0.08 },
+] as const;
+
+function lootPickup(variant: number): Stereo {
+  const { ratio, drive, ring, edge, grit } = LOOT_STRIKES[variant - 1] ?? LOOT_STRIKES[0];
+  const seed = 11200 + (variant - 1) * 10;
   // Tuned to C5: the resource phrase transposes this by exact semitones.
-  return oneShot(0.9, 11200, SMALL_ROOM, (bus, rng) => {
+  return oneShot(0.9, seed, SMALL_ROOM, (bus, rng) => {
     const hz = midiHz(72);
-    const bell = fm(0.8, hz, 3, (t) => 2.5 * Math.exp(-t / 0.05) + 0.3);
-    shape(bell, strike(0.0008, 0.22));
-    mixStereo(bus, widen(bell, 0.4, 11201), 0, 0.6);
-    const plink = oscillator(0.1, hz * 4, 'sine', 0);
+    const bell = fm(0.8, hz, ratio, (t) => drive * Math.exp(-t / 0.05) + 0.3);
+    shape(bell, strike(0.0008, ring));
+    mixStereo(bus, widen(bell, 0.4, seed + 1), 0, 0.6);
+    const plink = oscillator(0.1, hz * edge, 'sine', 0);
     shape(plink, strike(0.0005, 0.02));
     place(bus, plink, 0, 0.3, 0);
     const sparkle = shards(rng, 0.5, hz * 3, 5, 2);
     shape(sparkle, strike(0.0005, 0.1));
-    mixStereo(bus, widen(sparkle, 1, 11202), 0.005, 0.2);
+    mixStereo(bus, widen(sparkle, 1, seed + 2), 0.005, grit);
   });
 }
 
@@ -3354,7 +3369,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'furnace-swallow': (v) => furnaceSwallow(v),
   'furnace-reward': () => furnaceReward(),
   'reward-glitter': (v) => rewardGlitter(v),
-  'loot-pickup': () => lootPickup(),
+  'loot-pickup': (v) => lootPickup(v),
   'tap-eject': () => tapEject(),
   'loot-break': (v) => lootBreak(v),
   'satellite-collect': () => satelliteCollect(),

@@ -1,7 +1,7 @@
 /**
  * The mix graph every GeoRoids sound passes through.
  *
- *   world beds (loops) ─ beds ─ thin ─ carve ────────────────── width ─┐
+ *   world beds (loops) ─ beds ─ pump ─ thin ─ carve ─ note ──── width ─┐
  *   world effects ──────── sfx ────────────────────────────────┤
  *   air past the hull ──── air ──────────────────────────────── width ─┤
  *   score ─ layers ─ music ─ breath ─ lows ─ hole ─ settled ─ side-chain ─ carve ─ width ┤
@@ -27,6 +27,10 @@
  * go out on `air`, which plays like `sfx` but keys nothing: a pilot passes a
  * rock every second or two, and the groove has to run through that.
  *
+ * The world's loops give way to the band as well: the engines hold one note, an A at 110 Hz, right where
+ * the kick and the bass speak, so a fixed dip is cut there (`BEDS_NOTE_HZ`) and every kick, keyed by the
+ * drums on `beat`, pushes the loops down for its own length (`PUMP_MAX_DB`).
+ *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
  * continuous world loops (engines, tow strain, furnace roar) down 9-14 dB
  * within about 10 ms of the hit and lets them back over about 400 ms, and
@@ -44,7 +48,7 @@
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp; it closes at most once a second
  * and never for longer than a breath, so a run of hits never buries the mix. The last stage is a soft clipper
- * whose curve never exceeds -2.8 dBFS, oversampled so inter-sample peaks stay
+ * whose curve never exceeds -3.8 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
  * ceiling, so the biggest smash can never clip the output. The
  * margin under the usual -1 dBTP is for a sharp crack's overshoot, in the
@@ -62,7 +66,7 @@
  */
 
 /** Overall level into the limiter. */
-const MASTER_GAIN = 5.6;
+const MASTER_GAIN = 5.1;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
 /**
@@ -88,7 +92,7 @@ const DUCK_RELEASE = 0.13;
  * score always stays under it: with nothing there it was heard as a dropout.
  */
 const HOLE_BEDS_DB = 14;
-const HOLE_DB = 3;
+const HOLE_DB = 5;
 const HOLE_HZ = 1100;
 const HOLE_CLOSE = 0.02;
 const HOLE_OPEN = 0.03;
@@ -117,6 +121,15 @@ const CARVE_HZ = 320;
 const CARVE_Q = 0.7;
 const BEDS_CARVE_DB = -8;
 const SCORE_CARVE_DB = -4;
+/** The dip in the world's loops at the engines' own note, 90-140 Hz: the kick and the bass live there. */
+const BEDS_NOTE_HZ = 112;
+const BEDS_NOTE_Q = 1.1;
+const BEDS_NOTE_DB = -6;
+/** The kick pushing the loops down: the most it takes, dB, and the drums it listens to, Hz. */
+const PUMP_MAX_DB = 6;
+const PUMP_KEY_HZ = 150;
+const PUMP_SENSE = 12;
+const PUMP_SMOOTH_HZ = 14;
 /**
  * The score rides under the world's effects the way a mixer's side-chain
  * compressor does: the one-shots on `sfx` and `focus` (not the looping beds)
@@ -165,16 +178,16 @@ const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Time constant of the muffle opening again, s: about 95% open within half a second. */
 const MUFFLE_RELEASE = 0.16;
-/** Output ceiling of the final clipper, linear (-2.8 dBFS). */
-const TRUE_PEAK_CEILING = 10 ** (-2.8 / 20);
-/** Below this the clipper is a straight wire (-5 dBFS). */
-const CLIP_KNEE = 10 ** (-5 / 20);
+/** Output ceiling of the final clipper, linear (-3.8 dBFS). */
+const TRUE_PEAK_CEILING = 10 ** (-3.8 / 20);
+/** Below this the clipper is a straight wire (-6 dBFS). */
+const CLIP_KNEE = 10 ** (-6 / 20);
 /**
  * The clipper's own oversampling filter rings up to 1.5 dB over its ceiling on the first sample of a square
- * front. A second, plain clipper takes only that: straight to -2.8 dBFS, never over -2.5.
+ * front. A second, plain clipper takes only that: straight to -3.8 dBFS, never over -3.5.
  */
-const GUARD_CEILING = 10 ** (-2.5 / 20);
-const GUARD_KNEE = 10 ** (-2.8 / 20);
+const GUARD_CEILING = 10 ** (-3.5 / 20);
+const GUARD_KNEE = 10 ** (-3.8 / 20);
 const MUFFLE_OPEN_HZ = 20000;
 /**
  * The limiter sits above the clipper's knee and lets go fast. A crack's first
@@ -208,6 +221,8 @@ export interface Mixer {
   readonly accents: GainNode;
   /** The world's continuous loops (engines, tow strain, furnace roar), ducked with the score. */
   readonly beds: GainNode;
+  /** The score's drums, heard by nobody: they only push the loops down on every kick. */
+  readonly beat: GainNode;
   /** Stand the score back, quieter and behind a low-pass, for as long as a sheet covers the game. */
   settleScore(settled: boolean): void;
   /** Pull the whole score and the world's loops down under a big moment, then let them breathe back. */
@@ -305,10 +320,10 @@ function rectifierCurve(points = 2049): Float32Array<ArrayBuffer> {
   return curve;
 }
 
-/** Smoothed key level to the gain the score loses: 0 at rest, approaching the full cut. */
-function sidechainCurve(points = 2049): Float32Array<ArrayBuffer> {
+/** Smoothed key level to the gain the ducked bus loses: 0 at rest, approaching the full cut. */
+function sidechainCurve(maxDb: number, points = 2049): Float32Array<ArrayBuffer> {
   const curve = new Float32Array(points);
-  const most = 1 - 10 ** (-SIDECHAIN_MAX_DB / 20);
+  const most = 1 - 10 ** (-maxDb / 20);
   for (let index = 0; index < points; index++) {
     const x = (index / (points - 1)) * 2 - 1;
     curve[index] = x <= 0 ? 0 : -most * (1 - Math.exp(-2.5 * x));
@@ -318,31 +333,30 @@ function sidechainCurve(points = 2049): Float32Array<ArrayBuffer> {
 
 /**
  * The audio-rate side-chain: `key` in, a gain offset on `target` out. The
- * target's own gain stays 1 and the shaped key is added to it (and, in
- * decibels, to the `lows` shelf), so the score
- * sits at full level whenever the effects are quiet.
+ * target's own gain stays 1 and the shaped key is added to it, so the target
+ * sits at full level whenever the key is quiet. Returns its nodes, the shaped key last.
  */
-function sidechain(
+function follow(
   context: AudioContext,
-  key: AudioNode[],
+  key: readonly AudioNode[],
   target: GainNode,
-  lows: BiquadFilterNode
+  { sense: drive, smoothHz, maxDb }: { sense: number; smoothHz: number; maxDb: number }
 ): AudioNode[] {
   const sense = context.createGain();
-  sense.gain.value = SIDECHAIN_SENSE;
+  sense.gain.value = drive;
   const rectify = context.createWaveShaper();
   rectify.curve = rectifierCurve();
   const smooth = (): BiquadFilterNode => {
     const node = context.createBiquadFilter();
     node.type = 'lowpass';
-    node.frequency.value = SIDECHAIN_SMOOTH_HZ;
+    node.frequency.value = smoothHz;
     node.Q.value = 0.5;
     return node;
   };
   const first = smooth();
   const second = smooth();
   const amount = context.createWaveShaper();
-  amount.curve = sidechainCurve();
+  amount.curve = sidechainCurve(maxDb);
   for (const node of key) {
     node.connect(sense);
   }
@@ -351,12 +365,27 @@ function sidechain(
   first.connect(second);
   second.connect(amount);
   amount.connect(target.gain);
+  return [sense, rectify, first, second, amount];
+}
+
+/** The score giving way to the effects: its whole level and, in decibels, its `lows` shelf. */
+function sidechain(
+  context: AudioContext,
+  key: readonly AudioNode[],
+  target: GainNode,
+  lows: BiquadFilterNode
+): AudioNode[] {
+  const nodes = follow(context, key, target, {
+    sense: SIDECHAIN_SENSE,
+    smoothHz: SIDECHAIN_SMOOTH_HZ,
+    maxDb: SIDECHAIN_MAX_DB,
+  });
   // The shaped key runs from 0 to -(1 - the full cut); scale it to the shelf's decibels.
   const shelf = context.createGain();
   shelf.gain.value = SIDECHAIN_LOWS_DB / (1 - 10 ** (-SIDECHAIN_MAX_DB / 20));
-  amount.connect(shelf);
+  nodes.at(-1)?.connect(shelf);
   shelf.connect(lows.gain);
-  return [sense, rectify, first, second, amount, shelf];
+  return [...nodes, shelf];
 }
 
 /** Asymmetric soft saturation: odd and even harmonics of whatever bass it is fed. */
@@ -462,11 +491,16 @@ function widen(context: AudioContext, from: AudioNode, to: AudioNode): AudioNode
   return [split, right, side, left, opposite, merge];
 }
 
-function carve(context: AudioContext, depthDb: number): BiquadFilterNode {
+function carve(
+  context: AudioContext,
+  depthDb: number,
+  hz: number = CARVE_HZ,
+  q: number = CARVE_Q
+): BiquadFilterNode {
   const filter = context.createBiquadFilter();
   filter.type = 'peaking';
-  filter.frequency.value = CARVE_HZ;
-  filter.Q.value = CARVE_Q;
+  filter.frequency.value = hz;
+  filter.Q.value = q;
   filter.gain.value = depthDb;
   return filter;
 }
@@ -540,7 +574,13 @@ export function createMixer(context: AudioContext): Mixer {
   const bedsLows = context.createBiquadFilter();
   bedsLows.type = 'lowshelf';
   bedsLows.frequency.value = TOW_THIN_HZ;
+  const bedsPump = context.createGain();
   const bedsCarve = carve(context, BEDS_CARVE_DB);
+  const bedsNote = carve(context, BEDS_NOTE_DB, BEDS_NOTE_HZ, BEDS_NOTE_Q);
+  const beat = context.createGain();
+  const kick = context.createBiquadFilter();
+  kick.type = 'lowpass';
+  kick.frequency.value = PUMP_KEY_HZ;
   const bedsOpen = context.createGain();
   const heldSfx = context.createGain();
   const heldAir = context.createGain();
@@ -548,9 +588,17 @@ export function createMixer(context: AudioContext): Mixer {
   const musicCarve = carve(context, SCORE_CARVE_DB);
   const musicSide = context.createGain();
   beds.connect(bedsDuck);
-  bedsDuck.connect(bedsLows);
+  bedsDuck.connect(bedsPump);
+  bedsPump.connect(bedsLows);
   bedsLows.connect(bedsCarve);
-  bedsCarve.connect(bedsOpen);
+  bedsCarve.connect(bedsNote);
+  bedsNote.connect(bedsOpen);
+  beat.connect(kick);
+  const pumped = follow(context, [kick], bedsPump, {
+    sense: PUMP_SENSE,
+    smoothHz: PUMP_SMOOTH_HZ,
+    maxDb: PUMP_MAX_DB,
+  });
   bedsOpen.connect(heldBeds);
   heldBeds.connect(spread);
   const small = hasSmallSpeakers();
@@ -625,7 +673,11 @@ export function createMixer(context: AudioContext): Mixer {
     beds,
     bedsDuck,
     bedsLows,
+    bedsPump,
     bedsCarve,
+    bedsNote,
+    beat,
+    kick,
     bedsOpen,
     heldSfx,
     heldAir,
@@ -635,6 +687,7 @@ export function createMixer(context: AudioContext): Mixer {
     ...voiced,
     ...breath,
     ...keyed,
+    ...pumped,
     ...width,
     ...speaker,
   ];
@@ -648,6 +701,7 @@ export function createMixer(context: AudioContext): Mixer {
     layers,
     accents,
     beds,
+    beat,
     settleScore: (standsBack) => {
       const now = context.currentTime;
       for (const [param, target] of [

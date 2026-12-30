@@ -1,9 +1,9 @@
 /**
  * The title theme and the stingers.
  *
- * One hook runs through both: a syncopated 3-3-2 figure in A minor (E-A-G-E, D-E, C-D-E),
- * whose first four notes (up a fourth, a step back, home) are the game's motif: the title opens on it,
- * the score's homecoming (`score.ts`) sings it in C, and a delivery is paid with it.
+ * One tune runs through both: the theme (`theme` in `harmony.ts`), E-A-G-E-D-E in A minor. The title's hook
+ * is the theme whole and a three-note answer, every section of the score (`score.ts`) sings it its own way, and a
+ * delivery is paid with it.
  *
  * Chord-aware stingers (rock breaks, deliveries, discoveries) render once per
  * chord of `STINGER_CHORDS`; the runtime plays the one nearest the chord that
@@ -39,7 +39,7 @@ import {
   surround,
   widen,
 } from './dsp';
-import { CHORDS, type Chord, type Grid, grid, type Phrase, stepsWhere } from './harmony';
+import { CHORDS, type Chord, type Grid, grid, type Phrase, stepsWhere, theme } from './harmony';
 import {
   bassVoice,
   bellVoice,
@@ -80,14 +80,15 @@ function phrase(pitches: readonly number[]): Phrase {
   return RHYTHM.map((step, index) => [step, LENGTHS[index] ?? 2, pitches[index] ?? 76] as const);
 }
 
+/** The theme on each chord in turn, each with an answer of its own; twice the band leaves it to climb over the top. */
 const HOOK: readonly Phrase[] = [
   phrase([76, 81, 79, 76, 74, 76, 72, 74, 76]), // Am
   phrase([77, 81, 79, 77, 76, 77, 76, 72, 69]), // F
-  phrase([76, 79, 81, 79, 76, 74, 72, 74, 76]), // C
-  phrase([74, 79, 83, 81, 79, 76, 74, 71, 74]), // G
+  phrase([79, 84, 83, 79, 77, 79, 76, 74, 76]), // C
+  phrase([74, 79, 77, 74, 72, 74, 71, 74, 79]), // G
   phrase([76, 81, 79, 76, 74, 76, 81, 83, 84]), // Am, answered an octave up
   phrase([84, 81, 79, 77, 79, 81, 79, 77, 76]), // F
-  phrase([77, 81, 84, 81, 79, 77, 76, 74, 77]), // Dm
+  phrase([81, 86, 84, 81, 79, 81, 77, 76, 77]), // Dm
   phrase([74, 79, 83, 86, 83, 81, 79, 81, 83]), // G, climbing back to the top
 ];
 
@@ -527,17 +528,15 @@ function stingerDelivery(chordName: StingerChord): Stereo {
   place(bus, kick(rng, 1.2), 0, 0.55, 0);
   place(bus, tom(rng, midiHz(chord.bass + 24)), 0, 0.4, -0.25);
   place(bus, crash(rng, 2.8), 0, 0.26, 0.15);
-  // The motif over it, in the chord that is sounding: the fifth, the root, a step back, home.
-  const { root: rootClass, minor } = CHORD_ROOTS[chordName];
-  const tonic = 72 + rootClass;
-  const motif = [tonic - 5, tonic, tonic - (minor ? 2 : 1), tonic - 5, tonic + 7].map(
-    (midi, k) => ({
-      time: ([0, 3, 6, 8, 12][k] ?? 0) * g.step,
-      length: ([3, 3, 2, 4, 8][k] ?? 2) * g.step * 0.95,
-      midi,
-      velocity: 1,
-    })
-  );
+  // The theme over it, in the chord that is sounding, its landing thrown up to the top instead.
+  const tonic = 67 + CHORD_ROOTS[chordName].root;
+  const opening = theme(chordName, tonic, { notes: [0, 4] });
+  const motif = [...opening, [12, 8, tonic + 12] as const].map(([step, length, midi]) => ({
+    time: step * g.step,
+    length: length * g.step * 0.95,
+    midi,
+    velocity: 1,
+  }));
   playPart(bus, motif, hookVoice, 0.26, 0, seed + 11);
   playPart(
     bus,

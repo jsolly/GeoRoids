@@ -111,8 +111,8 @@ const SECTION_ORDER: Record<ScoreSection, number> = {
 const LIFT_STEP = 0.1;
 /** How much of each layer a complete build takes away, on top of its lows: a step back, never a stop: the hole just before the hit is the engine's (`openHole`). */
 const BUILD_CUT: Record<ScoreLayer, number> = { kit: 0.3, bed: 0.15, lift: 0.3 };
-/** And how much a line at its limit on the heaviest rock takes: the pads and the tune make way for the cable, and the drums pull on. */
-const STRAIN_CUT: Record<ScoreLayer, number> = { kit: 0, bed: 0.6, lift: 0.3 };
+/** And how much a line at its limit on the heaviest rock takes: the pads and the tune lean back from the cable, and the drums pull on. */
+const STRAIN_CUT: Record<ScoreLayer, number> = { kit: 0, bed: 0.3, lift: 0.2 };
 /**
  * The title theme sits level with a working score and 4 dB under danger: the
  * loudest thing in a session is something the player does in it.

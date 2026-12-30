@@ -23,12 +23,6 @@ const STEAL_FADE_SECONDS = 0.03;
 const CHOKE_SPARES_SECONDS = 0.12;
 /** The share of a cue's duck that a quick repeat takes (`duckRestSeconds`). */
 const REPEAT_DUCK = 0.35;
-/**
- * The hole a great blow lands in: how far everything steps down, dB, and what it is held open past the
- * predicted contact, s, for the server's word of the hit to arrive. A blow that never comes lets it close again softly.
- */
-const HOLE_DB = 14;
-const HOLE_SPARE_SECONDS = 0.07;
 /** Whatever is still sounding of these when it opens is cut: the pilot's own small noises and all of the crew's. */
 const HOLE_CHOKES = [
   'shot',
@@ -169,6 +163,7 @@ class SoundEngine {
   private readonly lastVariant = new Map<SfxAssetId, number>();
   private scoreSettled = false;
   private worldHeld = false;
+  private bedsThin = false;
   /** Context time until which a hole is held open for a great blow. */
   private holeUntil = 0;
 
@@ -177,6 +172,9 @@ class SoundEngine {
     mixer.settleScore(this.scoreSettled);
     if (this.worldHeld) {
       mixer.holdWorld(true);
+    }
+    if (this.bedsThin) {
+      mixer.thinBeds(true);
     }
     for (const id of Object.keys(SFX_ASSETS) as SfxAssetId[]) {
       void requestAsset(mixer.context, id);
@@ -330,6 +328,9 @@ class SoundEngine {
         startAt
       );
     }
+    if (spec.dipLows) {
+      mixer.dipLows(spec.dipLows[0], spec.dipLows[1]);
+    }
     if (spec.muffle) {
       mixer.muffle(spec.muffle[0], spec.muffle[1]);
     }
@@ -343,8 +344,8 @@ class SoundEngine {
   }
 
   /**
-   * A great blow lands in `seconds` (a towed rock's smash, a colossal rock's break, a ram that costs
-   * hull): the score, its bass, the loops and the crew are gone until it does, so it is a door opening
+   * A great blow is about to land (a towed rock's smash, a colossal rock's break, a ram that crushes the
+   * hull): for `seconds` the loops and the crew are gone and the score is behind a wall, so it is a door opening
    * rather than one more thing on the pile.
    */
   openHole(seconds: number): void {
@@ -353,8 +354,16 @@ class SoundEngine {
       return;
     }
     this.choke(HOLE_CHOKES);
-    this.holeUntil = mixer.context.currentTime + seconds + HOLE_SPARE_SECONDS;
-    mixer.duckBeds(HOLE_DB, seconds + HOLE_SPARE_SECONDS);
+    this.holeUntil = mixer.context.currentTime + seconds;
+    mixer.openHole(seconds);
+  }
+
+  /** A rock hangs on the pilot's line, or no longer does: the world's loops thin out under the score's low end. */
+  thinBeds(thin: boolean): void {
+    if (thin !== this.bedsThin) {
+      this.bedsThin = thin;
+      getRunningMixer()?.thinBeds(thin);
+    }
   }
 
   /** Keep the world's sounds back while the title's launch flies in; they return behind its landing. */

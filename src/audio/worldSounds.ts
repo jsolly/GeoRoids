@@ -47,7 +47,7 @@ interface FrameSound {
   /** When the event arrived; for a break, its first frame once that has come. */
   queuedAt: number;
   play: () => void;
-  /** A break that has yet to burst: whether a frame has drawn it holding. */
+  /** A break that has yet to burst: whether a frame has drawn it holding. A smash is heard from its first. */
   holding?: boolean;
 }
 let frameSounds: FrameSound[] = [];
@@ -157,7 +157,7 @@ export function playRockDestroyed(event: RockDestruction, now: number): void {
   frameSounds.push({
     queuedAt: now,
     play: () => voiceRockDestroyed(event),
-    ...(event.consumedBy ? {} : { holding: false }),
+    ...(event.consumedBy || event.smash === true ? {} : { holding: false }),
   });
 }
 
@@ -350,6 +350,19 @@ export function playShipRespawned(at: Position, local: boolean): void {
   if (local) {
     resumeScoreAfterDeath();
   }
+}
+
+/** Frames of a contour ride that let go in next to silence, and those that let go in full, and the range between, dB. */
+const RIDE_BRIEF_FRAMES = 30;
+const RIDE_FULL_FRAMES = 210;
+const RIDE_RANGE_DB = 24;
+
+/** The pilot let a contour line go after riding it for `frames`: the longer the ride, the bigger its light goes off. */
+export function playContourRelease(frames: number): void {
+  const share = (frames - RIDE_BRIEF_FRAMES) / (RIDE_FULL_FRAMES - RIDE_BRIEF_FRAMES);
+  playCue('contour-release', {
+    levelDb: -RIDE_RANGE_DB * (1 - Math.min(1, Math.max(0, share))) ** 1.6,
+  });
 }
 
 /** Contacts gentler than these (speed change, px per tick) never knock: they only feed a scrape. */

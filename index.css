@@ -87,6 +87,8 @@
      how wide the ship stands, and the still hangs from the ship's place in it. */
   .stage-window {
     container-type: size;
+    /* The still reaches past the window's foot, and must not make the title scroll. */
+    contain: layout;
   }
   .stage-window::before {
     --u: min(102cqw, 145cqh);

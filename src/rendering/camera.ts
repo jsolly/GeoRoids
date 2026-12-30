@@ -11,7 +11,8 @@
  * past `VIEW_REACH`, where the server's rocks end: the speed zoom and the framing give way.
  *
  * One view leaves that box: a pilot who has just arrived at Town Square and not flown off yet sees
- * the whole of it beside their ship (`arriveBeside`), on any screen that can hold both.
+ * the whole of it beside their ship (`arriveBeside`), on any screen that can hold both. An upright
+ * screen is too narrow for that: there the ship keeps the middle and the Square runs off the side.
  */
 
 import { VIEW_REACH, widestViewZoom } from './playfieldCamera';
@@ -57,6 +58,8 @@ const CAMERA_TUNING = {
   /** Room kept round the ship, and past the far edge of the place it arrives beside, in world units. */
   besideRoom: 64,
   besideEdge: 30,
+  /** The most an upright screen moves the ship off its middle for the place, as a share of its width. */
+  besideUpright: 0.08,
   /** Farther than this from the place, in world units, an arrival has nothing to be shown beside. */
   besideReach: 300,
   /** Speed that ends the arrival's view, as a share of cruise, and how gently it ends. */
@@ -272,7 +275,9 @@ export class PresentationCamera {
       if (this.leaving) {
         this.besideShare *= Math.exp(-dt / CAMERA_TUNING.besideMs);
       }
-      frameX += besideOffset(awayX, landmark.radius, width / zoom) * this.besideShare;
+      const most = width < height ? (CAMERA_TUNING.besideUpright * width) / zoom : Infinity;
+      const besideX = besideOffset(awayX, landmark.radius, width / zoom);
+      frameX += Math.max(-most, Math.min(most, besideX)) * this.besideShare;
       frameY += besideOffset(awayY, landmark.radius, height / zoom) * this.besideShare;
       if (this.besideShare < 0.002) {
         this.landmark = null;

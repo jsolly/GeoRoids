@@ -23,6 +23,7 @@ import {
   GAME_QUERY,
   joinAs,
   openGame,
+  reportedHeadings,
   reportedHolds,
   runUntilVisible,
   type Seen,
@@ -418,6 +419,51 @@ test('A phone pilot who watches the whole launch is held still and out of harm u
     const flown = (await reportedHolds(pilot.page)).slice(parked.length);
     expect(flown.length).toBeGreaterThan(0);
     expect(flown.some((held) => held)).toBe(false);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+/** A second and a half of play: the camera is at rest, or a braked ship has turned to a still thumb. */
+const COME_TO_REST = 90;
+/** The middle of an upright phone, as shares of its width: the pilot's own ship stands in it. */
+const MIDDLE = { left: 0.4, right: 0.6 } as const;
+
+test('A pilot who arrives on an upright phone finds their own ship in the middle of the screen, with Town Square beside it', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'phone', 21);
+  const { page } = pilot;
+  const frames = new Frames([page], game);
+  try {
+    await joinParked(page, frames, 'Juno');
+    await frames.play(COME_TO_REST);
+    const field = await boxOf(playfield(page));
+    const touches = await page.context().newCDPSession(page);
+    // With Brake held the ship stays where it arrived and turns its nose to a thumb: up and to the
+    // left for a thumb over the middle's left edge, and to the right for one over its right edge.
+    await frames.act(() => page.keyboard.down('KeyS'));
+    const noseTo = async (share: number) => {
+      const thumb = { x: field.x + field.width * share, y: field.y + field.height * 0.3 };
+      const touch = (type: 'touchStart' | 'touchEnd') =>
+        touches.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchStart' ? [thumb] : [],
+        });
+      await frames.act(() => touch('touchStart'));
+      await frames.play(COME_TO_REST);
+      const nose = (await reportedHeadings(page)).at(-1) ?? 0;
+      await frames.act(() => touch('touchEnd'));
+      return { up: Math.sin(nose), right: Math.cos(nose) };
+    };
+    const left = await noseTo(MIDDLE.left);
+    const right = await noseTo(MIDDLE.right);
+    expect(left.up).toBeGreaterThan(0.5);
+    expect(right.up).toBeGreaterThan(0.5);
+    expect(left.right).toBeLessThan(0);
+    expect(right.right).toBeGreaterThan(0);
     expect(pilot.errors).toEqual([]);
   } finally {
     await pilot.context.close();

@@ -1297,10 +1297,31 @@
     }
   }
 
+  /* The settings keep to the console's own width, off the furnace's fire: the manual is its sign alone. */
+  @media (max-height: 520px) and (min-width: 761px) {
+    .manual-link {
+      justify-content: center;
+      width: 44px;
+      padding: 0;
+    }
+    .manual-link span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
   /* The smallest phones on their side: the Hangar key fills the shot's foot. */
   @media (max-height: 520px) and (min-width: 561px) and (max-width: 760px) {
     .cues {
       display: none;
+    }
+  }
+  @media (max-height: 370px) and (min-width: 561px) {
+    .bay {
+      padding: 4px 0;
     }
   }
   @media (max-height: 350px) and (min-width: 561px) {

@@ -418,6 +418,8 @@ interface CruiseRock {
  * lanes a side so neighbours never touch.
  */
 const CRUISE_COUNT = 34;
+/** The stretch of the flight path they stand along, as shares of it. */
+const CRUISE_RUN = { from: 0.1, to: 0.92 } as const;
 const CRUISE_ROCKS: readonly CruiseRock[] = (() => {
   const next = scatter(0xc4015e);
   return Array.from({ length: CRUISE_COUNT }, (_, i) => {
@@ -426,7 +428,7 @@ const CRUISE_ROCKS: readonly CruiseRock[] = (() => {
     return {
       mesh: rock.mesh,
       material: rock.material,
-      along: 0.1 + (i / CRUISE_COUNT) * 0.82,
+      along: lerp(CRUISE_RUN.from, CRUISE_RUN.to, i / CRUISE_COUNT),
       side:
         (i % 2 === 0 ? 1 : -1) * (1.25 + size / 62 + (Math.floor(i / 2) % 3) * 1.7 + next() * 0.6),
       z: 0.1 + next() * 1.5,
@@ -447,8 +449,25 @@ const NEAR_MISSES = [
   { passes: 0.3, side: -0.95, up: 0.3, size: 24, rock: 0 },
   { passes: 0.345, side: 0.9, up: 0.1, size: 24, rock: 4 },
 ] as const;
+/**
+ * A launch that waits for the join meets them over and over: every so many shares of the dive, each
+ * time a round, growing out of the distance from `lead` ahead of the lens, full size `grown` later.
+ */
+const MISS_AGAIN = { every: 0.22, lead: 0.4, grown: 0.16 } as const;
 /** The light such a rock throws on the hull it passes. */
 const NEAR_LIGHT = { gain: 26, reach: 1.1 } as const;
+
+/** One in sight: `passes` is when, and `along` where on the flight path, in shares of each. */
+interface DueMiss {
+  readonly passes: number;
+  readonly along: number;
+  readonly side: number;
+  readonly up: number;
+  readonly size: number;
+  readonly rock: number;
+  /** How far it has tumbled, in radians. */
+  readonly turned: number;
+}
 
 /** A seeded random stream for the stage's scatter (motes, far stars): the same every visit. */
 function scatter(seed: number): () => number {
@@ -940,6 +959,11 @@ const LAUNCH = {
   pullOut: 0.4,
   /** The retro burst that stops the ship over its landing: when it lights, as a share of the dive. */
   brake: 0.86,
+  /**
+   * Out of the cloud the hull is small over bright rocks until it brakes. There its jets burn this
+   * much harder and its bells glow this much brighter, over a pool of their light under the hull.
+   */
+  approach: { burn: 0.8, glow: 2.2, pool: { radius: 2.4, strength: 0.42 } },
   /** How far ahead of its camera the ship runs at full speed, in hull radii: the brake lets it catch up. */
   lead: 0.5,
   /** Seconds after the release the raw fire takes to clear to the ship's own teal jets. */
@@ -1304,6 +1328,23 @@ function flown(dive: number): number {
   return lerp(FLOWN[step] as number, FLOWN[step + 1] as number, at - step);
 }
 
+/** Shares of the flight path flown in one of the dive at the pace a launch keeps while it waits for the join. */
+const WAITING_PACE = (flown(REVEAL.from + 0.01) - flown(REVEAL.from - 0.01)) / 0.02;
+/**
+ * The contour floor ends, so a launch that waits long flies the same stretch of it again: out to
+ * this far from Town Square, where the lines have faded out over the last `fade`, in world units.
+ */
+const FLOOR_RUN = { reach: 1150 * STAGE_SCALE, fade: 250 * STAGE_SCALE } as const;
+
+/**
+ * Where something beside the flight path is once a waiting launch has flown `past` more of it: it
+ * goes by, and from behind the lens comes round again far ahead. All in shares of the path.
+ */
+function streamed(along: number, past: number, from: number, to: number): number {
+  const span = to - from;
+  return from + ((((along - past - from) % span) + span) % span);
+}
+
 interface Beacon {
   readonly at: Vec3;
   readonly color: Readonly<Rgb>;
@@ -1479,6 +1520,9 @@ export class TitleStageScene {
   private arrivalHeading = DEFAULT_ARRIVAL.heading;
   private path: DivePath | null = null;
   private lastHeading: number | null = null;
+  /** How long the launch has waited in flight for the join, in seconds, and how much more of its path it has flown meanwhile. */
+  private waited = 0;
+  private further = 0;
   private bank = 0;
   /** Where the bells were as the pad let go, and which way they blew: the smoke stays there. */
   private ignition: Ignition | null = null;
@@ -1578,10 +1622,29 @@ export class TitleStageScene {
     }
   }
 
-  /** Hold a launch in flight at `at` seconds in until play knows where the pilot is. */
+  /**
+   * Hold a launch in flight at `at` seconds in until play knows where the pilot is. The ship flies
+   * on at its cruise and takes the rest of its path along, so the launch only gets longer.
+   */
   holdLaunch(seconds: number, at: number): void {
-    if (this.launchAt !== null && seconds - this.launchAt > at) {
-      this.launchAt = seconds - at;
+    const over = this.launchAt === null ? 0 : seconds - this.launchAt - at;
+    if (over <= 0) {
+      return;
+    }
+    this.launchAt = seconds - at;
+    const { path } = this;
+    if (path) {
+      const further = (over / LAUNCH.dive) * WAITING_PACE;
+      const { tx, ty } = pathAt(path, flown(REVEAL.from));
+      const on = ([x, y]: readonly [number, number]) =>
+        [x + tx * further, y + ty * further] as const;
+      this.path = {
+        from: [...on([path.from[0], path.from[1]]), path.from[2]],
+        control: on(path.control),
+        to: on(path.to),
+      };
+      this.waited += over;
+      this.further += further;
     }
   }
 
@@ -1601,6 +1664,8 @@ export class TitleStageScene {
     this.launchAt = null;
     this.launchDrift = null;
     this.path = null;
+    this.waited = 0;
+    this.further = 0;
     this.arrival = DEFAULT_ARRIVAL;
     this.arrivalHeading = DEFAULT_ARRIVAL.heading;
     this.lastHeading = null;
@@ -1730,6 +1795,9 @@ export class TitleStageScene {
       since < 0 ? 0 : smooth(since / LAUNCH.hold) * (1 - smooth(Math.max(0, loose) / 0.4));
     const diveEase = easeInOutCubic(dive);
     const crossed = dive >= REVEAL.crossed;
+    /** The run in over play's rocks, from the closed cloud to the brakes. */
+    const approach =
+      smooth((dive - REVEAL.crossed + 0.06) / 0.06) * (1 - smooth((dive - LAUNCH.brake) / 0.06));
     const braking = clamp01(
       (since - LAUNCH.hold - LAUNCH.dive * LAUNCH.brake) /
         (LAUNCH.dive * (1 - LAUNCH.brake) + LAUNCH_HANDOFF)
@@ -1845,8 +1913,10 @@ export class TitleStageScene {
         if (since >= 0) {
           pose = loose >= 0 ? this.flyingPose(pose, dive, dt) : pose;
           const full = 0.75 + 0.75 * smooth(since / LAUNCH.hold);
-          burn = lerp(0.35, full + 0.9 * release, 1 - diveEase);
-          glow = lerp(0.9, 2.2 + 1.4 * swell + 4 * burst, 1 - diveEase);
+          burn = lerp(0.35, full + 0.9 * release, 1 - diveEase) + LAUNCH.approach.burn * approach;
+          glow =
+            lerp(0.9, 2.2 + 1.4 * swell + 4 * burst, 1 - diveEase) +
+            LAUNCH.approach.glow * approach;
         }
       } else if (!chosen && loose >= 0) {
         const late = clamp01(dive - WINGMAN.delay);
@@ -2126,6 +2196,17 @@ export class TitleStageScene {
       if (chosen && motion && dark < 1) {
         this.idle(hero, seconds, 1 - dark, weld, { fires, streaks });
       }
+      if (chosen && approach > 0) {
+        const { radius, strength } = LAUNCH.approach.pool;
+        const under = toStage(place, ship, [0, 0, -0.1]);
+        bed.push({
+          a: under,
+          b: under,
+          radius: radius * pose.scale,
+          color: LOOKS.engine,
+          intensity: strength * approach,
+        });
+      }
       if (chosen && braking > 0) {
         const settled = loose - LAUNCH.dive;
         this.brake(place, ship, pose.scale, { braking, settled, seconds }, { bed, bedFires, wake });
@@ -2307,8 +2388,11 @@ export class TitleStageScene {
     const inShot = (fire: StageFire) => (fire.kind === 'puff' ? fire : shortened(view, fire));
     const path = this.path;
     // The floor is placed under the dive so the path ends over the spawn point play reports.
-    const floorX = path ? path.to[0] - this.arrival.x : 0;
-    const floorY = path ? path.to[1] - this.arrival.y : 0;
+    const past = this.floorPast();
+    const floorX = path ? path.to[0] - this.arrival.x - past.x : 0;
+    const floorY = path ? path.to[1] - this.arrival.y - past.y : 0;
+    const spread = Math.max(0, loose) + this.waited;
+    const [onX, onY] = this.flownOn();
     let landing: StageLanding | null = null;
     if (path && since >= 0) {
       const at = projectPoint(view, path.to[0], path.to[1], 0, this.projected);
@@ -2346,18 +2430,18 @@ export class TitleStageScene {
       foundry,
       rocks,
       ink: {
-        focusX: lerp(focus[0], shipAt[0], diveEase),
-        focusY: lerp(focus[1], shipAt[1], diveEase),
+        focusX: lerp(focus[0] + onX, shipAt[0], diveEase),
+        focusY: lerp(focus[1] + onY, shipAt[1], diveEase),
         fadeRadius: lerp(520, 2100, diveEase) * STAGE_SCALE,
         ringX: home[0],
         ringY: home[1],
-        ringRadius: loose > 0 ? loose * 1300 * STAGE_SCALE : 0,
+        ringRadius: spread * 1300 * STAGE_SCALE,
         ringWidth: 70 * STAGE_SCALE,
-        ringStrength: loose > 0 ? 1.4 * Math.exp(-loose * 2.2) : 0,
+        ringStrength: loose > 0 ? 1.4 * Math.exp(-spread * 2.2) : 0,
         shadeX: behind[0],
         shadeY: behind[1],
         shadeRadius: Math.max(1, QUIET.radius * HERO * (1 - smooth(dive / 0.12))),
-        alpha: 1 - 0.75 * hush,
+        alpha: (1 - 0.75 * hush) * past.shown,
         lights: this.lights,
         lightCount,
       },
@@ -2673,6 +2757,37 @@ export class TitleStageScene {
     };
   }
 
+  /** How far a launch that waited for the join has flown past where its path first ran, in world units. */
+  private flownOn(): readonly [number, number] {
+    if (!this.path) {
+      return [0, 0];
+    }
+    const { tx, ty } = pathAt(this.path, flown(REVEAL.from));
+    return [tx * this.further, ty * this.further];
+  }
+
+  /** How much of the floor a waiting launch has put behind it, and how much its lines show there (`FLOOR_RUN`). */
+  private floorPast(): { readonly x: number; readonly y: number; readonly shown: number } {
+    const { path, arrival } = this;
+    if (!path || this.further === 0) {
+      return { x: 0, y: 0, shown: 1 };
+    }
+    const at = pathAt(path, flown(REVEAL.from));
+    const pace = Math.hypot(at.tx, at.ty) || 1;
+    const [ux, uy] = [at.tx / pace, at.ty / pace];
+    // Where over the floor the wait began, and the straight run across it from there.
+    const [x, y] = [at.x - path.to[0] + arrival.x, at.y - path.to[1] + arrival.y];
+    const along = x * ux + y * uy;
+    const reach = Math.max(FLOOR_RUN.reach, Math.hypot(x, y) + 1.2 * FLOOR_RUN.fade);
+    const half = Math.sqrt(reach ** 2 - (x * uy - y * ux) ** 2);
+    const now = streamed(along, -this.further * pace, -half, half);
+    return {
+      x: ux * (now - along),
+      y: uy * (now - along),
+      shown: smooth((half - Math.abs(now)) / FLOOR_RUN.fade),
+    };
+  }
+
   /** Dust along the flight path, drawn out into speed lines, over banks of lit cloud. */
   private rushPast(dive: number, streaks: StageStreak[], backdrop: StageStreak[]): void {
     const path = this.path;
@@ -2688,14 +2803,15 @@ export class TitleStageScene {
     // Under the climbing camera the lines sink to the floor, or they would cross its lens.
     const sunk = 1 - 0.85 * smooth((dive - LAUNCH.rise[0] + 0.05) / 0.2);
     for (const cloud of CLOUDS) {
-      const at = pathAt(path, cloud.along);
+      const along = streamed(cloud.along, this.further, 0.06, 0.92);
+      const at = pathAt(path, along);
       const size = Math.hypot(at.tx, at.ty) || 1;
       const p: [number, number, number] = [
         at.x - (at.ty / size) * cloud.side * HERO,
         at.y + (at.tx / size) * cloud.side * HERO,
         cloud.z * HERO,
       ];
-      const near = Math.exp(-(((cloud.along - here - 0.08) / 0.3) ** 2));
+      const near = Math.exp(-(((along - here - 0.08) / 0.3) ** 2));
       backdrop.push({
         a: p,
         b: p,
@@ -2705,12 +2821,13 @@ export class TitleStageScene {
       });
     }
     for (const rush of RUSH) {
-      const at = pathAt(path, rush.along);
+      const along = streamed(rush.along, this.further, 0.04, 1);
+      const at = pathAt(path, along);
       const size = Math.hypot(at.tx, at.ty) || 1;
       const px = at.x - (at.ty / size) * rush.side;
       const py = at.y + (at.tx / size) * rush.side;
       // Drawn out while the ship is passing, and dim well ahead of it and behind.
-      const near = Math.exp(-(((rush.along - here) / 0.26) ** 2));
+      const near = Math.exp(-(((along - here) / 0.26) ** 2));
       const half = (rush.length * Math.min(1, speed / 2.2)) / 2;
       streaks.push({
         a: [px - dx * half, py - dy * half, rush.z * sunk],
@@ -2728,14 +2845,19 @@ export class TitleStageScene {
     if (!path) {
       return [];
     }
+    const turned = dive + this.waited / LAUNCH.dive;
     return CRUISE_ROCKS.map((item, i) => {
-      const at = pathAt(path, item.along);
+      const along = streamed(item.along, this.further, CRUISE_RUN.from, CRUISE_RUN.to);
+      const at = pathAt(path, along);
+      // One that comes round again grows out of the distance.
+      const again = item.along - this.further < CRUISE_RUN.from;
+      const grown = again ? smooth((CRUISE_RUN.to - along) / 0.12) : 1;
       const reach = Math.hypot(at.tx, at.ty) || 1;
       return stageRock(
         item.mesh,
         item.material,
-        axisRotation([0.3 + (i % 3) * 0.3, 0.7, 0.4], i + dive * item.spin * 3),
-        item.size * STAGE_SCALE,
+        axisRotation([0.3 + (i % 3) * 0.3, 0.7, 0.4], i + turned * item.spin * 3),
+        item.size * grown * STAGE_SCALE,
         [
           at.x - (at.ty / reach) * item.side * near * HERO,
           at.y + (at.tx / reach) * item.side * near * HERO,
@@ -2743,6 +2865,41 @@ export class TitleStageScene {
         ]
       );
     });
+  }
+
+  /** The near misses in sight at `dive`: the launch's own, and those a wait for the join adds. */
+  private missesDue(dive: number): DueMiss[] {
+    const waited = this.waited / LAUNCH.dive;
+    const turned = 9 * (dive + waited);
+    const due = NEAR_MISSES.map(
+      (miss): DueMiss => ({
+        ...miss,
+        passes: miss.passes - waited,
+        along: flown(miss.passes) - this.further,
+        turned: miss.passes * 40 + turned,
+      })
+    ).filter(({ passes }) => dive <= passes + 0.03 && dive >= passes - 0.2);
+    const { every, lead, grown } = MISS_AGAIN;
+    for (let round = 1; round * every < waited + lead; round++) {
+      for (const miss of NEAR_MISSES) {
+        // It comes into sight during the wait or not at all, so nothing appears close by.
+        const first = miss.passes + round * every - REVEAL.from;
+        const passes = REVEAL.from + first - waited;
+        if (first < lead || first - lead > waited || dive > passes + 0.03) {
+          continue;
+        }
+        due.push({
+          ...miss,
+          passes,
+          along: flown(REVEAL.from) + (passes - REVEAL.from) * WAITING_PACE,
+          side: round % 2 === 0 ? miss.side : -miss.side,
+          rock: miss.rock + round,
+          turned: (miss.passes + round) * 40 + turned,
+          size: miss.size * smooth((lead - passes + REVEAL.from) / grown),
+        });
+      }
+    }
+    return due;
   }
 
   /**
@@ -2760,12 +2917,9 @@ export class TitleStageScene {
       return null;
     }
     let lit: { at: Vec3; color: Rgb; close: number } | null = null;
-    for (const miss of NEAR_MISSES) {
-      if (dive > miss.passes + 0.03 || dive < miss.passes - 0.2) {
-        continue;
-      }
+    for (const miss of this.missesDue(dive)) {
       const rock = ROCKS[miss.rock % ROCKS.length] as Rock;
-      const at = pathAt(path, flown(miss.passes));
+      const at = pathAt(path, miss.along);
       const size = Math.hypot(at.tx, at.ty) || 1;
       const [fx, fy] = [at.tx / size, at.ty / size];
       const back = LAUNCH.chaseDistance * Math.cos(LAUNCH.chaseElevation) * HERO;
@@ -2780,7 +2934,7 @@ export class TitleStageScene {
         stageRock(
           rock.mesh,
           rock.material,
-          axisRotation([0.5, 0.6, 0.3], miss.passes * 40 + dive * 9),
+          axisRotation([0.5, 0.6, 0.3], miss.turned),
           miss.size * STAGE_SCALE,
           p
         )
@@ -2797,7 +2951,7 @@ export class TitleStageScene {
 
   /** What a rock sheds as it goes by: chips that tumble with it, and dust its own light shows. */
   private litter(
-    miss: (typeof NEAR_MISSES)[number],
+    miss: DueMiss,
     [x, y, z]: Vec3,
     [fx, fy]: readonly [number, number],
     seconds: number,
@@ -3584,10 +3738,11 @@ export class TitleStageScene {
     const lead = (LAUNCH.lead * HERO * speedAt(dive) * rise) / (Math.hypot(tx, ty) || 1);
     // The whole flight trembles with the thrust, less as the ship settles into its cruise.
     const rumble = LAUNCH.rumble * HERO * Math.min(1.4, speedAt(dive)) * (1 - 0.8 * rise);
+    const felt = flight + this.waited;
     return {
-      targetX: seen[0] - tx * lead + rumble * Math.sin(flight * 57) * Math.sin(flight * 13),
-      targetY: seen[1] - ty * lead + rumble * Math.sin(flight * 49 + 1) * Math.sin(flight * 11 + 2),
-      targetZ: seen[2] + rumble * Math.sin(flight * 63 + 2),
+      targetX: seen[0] - tx * lead + rumble * Math.sin(felt * 57) * Math.sin(felt * 13),
+      targetY: seen[1] - ty * lead + rumble * Math.sin(felt * 49 + 1) * Math.sin(felt * 11 + 2),
+      targetZ: seen[2] + rumble * Math.sin(felt * 63 + 2),
       azimuth: lerpAngle(lerpAngle(Math.atan2(ex, ey), Math.atan2(-tx, -ty), whip), 0, rise),
       elevation: lerp(lerp(Math.asin(ez / reach), LAUNCH.chaseElevation, whip), Math.PI / 2, rise),
       distance: Math.exp(lerp(Math.log(lerp(gap, chase, whip)), Math.log(playDistance), pull)),

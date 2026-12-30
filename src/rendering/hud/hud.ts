@@ -1,4 +1,4 @@
-import { DOCK_ARM, TOWN_DECK_RADIUS, TOWN_HEARTH, townDockArms } from '../../../shared/furnaces';
+import { TOWN_GROUND } from '../../../shared/furnaces';
 import { METEOR } from '../../../shared/meteors';
 import { SPIDER } from '../../../shared/terrainSpider';
 import type { LootData, Position } from '../../../shared-types';
@@ -79,11 +79,6 @@ const STILL = 0;
 /** Your own ring's radius, as `ShipTags` draws it: the shares of the hull and its least size. */
 const OWN_RING = { share: 1.35, phone: 17, desktop: 20 } as const;
 
-/** Town Square with its longest arms: words that shout keep off it where they can. */
-const TOWN_GROUND = {
-  position: TOWN_HEARTH.position,
-  r: TOWN_DECK_RADIUS + DOCK_ARM.length * townDockArms(Number.POSITIVE_INFINITY).modules,
-};
 /** A ship this near the page's tip about the radar puts it away, in HUD units. */
 const TIP_ROOM = 48;
 
@@ -389,7 +384,7 @@ export function drawHud(
 
   /** What a strike's words should cross the least of: the rocks, and Town Square with its arms. */
   const groundOnScreen = () =>
-    [...roids, TOWN_GROUND].map(({ position, r }) => {
+    [...roids, { position: TOWN_GROUND.position, r: TOWN_GROUND.radius }].map(({ position, r }) => {
       const at = { x: 0, y: 0, r: r * worldScale };
       project(at, position);
       return at;

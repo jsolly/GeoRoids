@@ -29,6 +29,12 @@ export function townDockArms(level: number): { readonly count: number; readonly 
   };
 }
 
+/** Town Square's whole ground, its docking arms at their longest: a circle in world units. */
+export const TOWN_GROUND = {
+  position: TOWN_HEARTH.position,
+  radius: TOWN_DECK_RADIUS + DOCK_ARM.length * townDockArms(Number.POSITIVE_INFINITY).modules,
+} as const;
+
 /** Always-lit hearths. Furnace lots start dark and join this set when built. */
 export const FURNACES = [TOWN_HEARTH] satisfies {
   id: string;

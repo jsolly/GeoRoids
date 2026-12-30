@@ -351,10 +351,4 @@ export class ExplorationMap {
     this.encoded = tiles.map((tile) => ({ ...tile }));
     this.encodedStale = false;
   }
-  reset(): void {
-    this.tiles.clear();
-    this.clearAtlasIndex();
-    this.encoded = [];
-    this.encodedStale = false;
-  }
 }

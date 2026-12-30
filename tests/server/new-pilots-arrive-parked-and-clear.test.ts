@@ -1,5 +1,6 @@
 /* @vitest-environment node */
 import { expect, test } from 'vitest';
+import { explorationCellAt, isCellExplored } from '../../shared/exploration';
 import { TOWN_SPAWN_RADIUS } from '../../shared/furnaces';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import { createGuestKey, createPageSessionId } from '../../shared/pilotResume';
@@ -120,6 +121,18 @@ test('A Scout and a Hauler whose pages ask for a spot on one of Town Square’s 
       hullRadiusForKit(kit) + armWidth / 2 - 1e-6
     );
   }
+});
+
+test('A Hauler who is the first to land in a new world, on the far side of Town Square, finds the town on the chart before they move', async () => {
+  const world = await testWorld({ seed: 71, scene: { pilots: [], rocks: [] } });
+  // Northwest on the ring, where a Hauler's own survey stops short of the town's middle.
+  const spot = { x: -TOWN_SPAWN_RADIUS * Math.SQRT1_2, y: -TOWN_SPAWN_RADIUS * Math.SQRT1_2 };
+  const bo = await world.join('Bo', 'hauler', createGuestKey(), createPageSessionId(), spot);
+  const { state } = await bo.frame();
+  expect(state.entities.find((entity) => entity.id === bo.id)?.position).toEqual(spot);
+  const town = state.mapAssets.find((asset) => asset.name === 'Town Square');
+  const cell = town ? explorationCellAt(town.position) : null;
+  expect(cell !== null && isCellExplored(state.exploration, cell)).toBe(true);
 });
 
 test('A pilot arrives off the path of a boulder drifting toward the spot their page asks for, which passes them by', async () => {

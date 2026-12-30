@@ -3,9 +3,11 @@ import { expect, it as test } from 'vitest';
 import { rockMiningHealth } from '../../shared/asteroidScale';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { CONTOUR_LOCK, contourLockSpeed } from '../../shared/contourLock';
+import { TOWN_HEARTH } from '../../shared/furnaces';
 import { hullImpactDamage, IMPACT } from '../../shared/physics/impact';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { ensureTerrain } from '../../shared/terrainField';
+import type { Position } from '../../shared-types';
 import {
   actor,
   alongRail,
@@ -14,14 +16,17 @@ import {
   face,
   flyTogether,
   gap,
+  headingAlong,
   hold,
   latchAhead,
   latestFrame,
   PredictingClient,
   RIDE_SCENE,
+  reflectiveMetalRock,
   riding,
   rockIn,
   rockSpread,
+  type Steer,
   speedOf,
   testWorld,
   theOtherWay,
@@ -38,6 +43,14 @@ const BEFORE_THE_NEXT_BEAT = 165;
 const PUSHED_AND_SEEN = 35;
 /** What a pilot needs to let go, hop or brake once the line ahead turns red, in frames. */
 const TIME_TO_ACT = 1.5 * GAME.FPS;
+/** A rock that no hull shoulders aside and no wave clears off the line in time. */
+const BOULDER = { material: 'metal', size: 84 } as const;
+/** A line of the same world that runs by Town Square, closest to its furnace `nearest` px on. */
+const PAST_TOWN = {
+  at: { x: -104, y: -386 },
+  rail: { height: 0.192, direction: 1 },
+  nearest: 270,
+} as const;
 
 test('A rider’s wave parts the belt ahead: light rocks fly, middling ones slide clear and the heaviest barely stirs, alike on every page and at no gain or harm', async () => {
   const { world, client, partner, rail } = await riding('scout');
@@ -214,6 +227,157 @@ test('The wave leaves alone a rock a crewmate has on their tow cable, and shoves
   expect(Math.abs(speedOf(rockIn(frame, 'towed')) - speedOf(towed))).toBeLessThan(0.1);
 });
 
+test('The wave leaves alone a rock lying on a lit furnace, and shoves the loose one on the other side of the line', async () => {
+  ensureTerrain(RIDE_SCENE.seed);
+  const { at, rail, nearest } = PAST_TOWN;
+  const abreast = alongRail(at, rail, nearest);
+  const [aside, size] = [55, 40];
+  const out = gap(abreast, TOWN_HEARTH.position);
+  const from = (distance: number) => ({
+    x: (abreast.x * distance) / out,
+    y: (abreast.y * distance) / out,
+  });
+  const world = await testWorld({
+    seed: RIDE_SCENE.seed,
+    scene: {
+      pilots: [{ name: 'Rider', kit: 'scout', at }],
+      rocks: [
+        { id: 'on the furnace', material: 'rubble', size, at: from(out - aside) },
+        { id: 'loose', material: 'rubble', size, at: from(out + aside) },
+      ],
+      joinProtection: false,
+    },
+  });
+  const pilot = world.pilot('Rider');
+  const client = new PredictingClient(pilot, await pilot.frame(), RIDE_SCENE.oneWayFrames);
+  const heading = headingAlong(at, rail);
+  await flyTogether(world, [client], 30, () => face(heading));
+  expect(client.lockContour()).toEqual(rail);
+  await flyTogether(world, [client], 25, () => cruise(client.ship.angle));
+  const frame = latestFrame(pilot);
+  expect(speedOf(rockIn(frame, 'loose'))).toBeGreaterThan(0.5);
+  expect(speedOf(rockIn(frame, 'on the furnace'))).toBe(0);
+  expect(client.roid('on the furnace')).toMatchObject({ velocity: { x: 0, y: 0 } });
+});
+
+test('The wave leaves a burning boost on its course, and shoves the loose rock beside it', async () => {
+  ensureTerrain(RIDE_SCENE.seed);
+  const { at, rail } = westboundRail(RIDE_SCENE.near);
+  const onTheLine = alongRail(at, rail, 480);
+  const world = await testWorld({
+    seed: RIDE_SCENE.seed,
+    scene: {
+      pilots: [
+        { name: 'Rider', kit: 'scout', at },
+        // Further from the rock than the reach within which it would keep a loose one still.
+        { name: 'Hauler', kit: 'hauler', at: { x: onTheLine.x - 200, y: onTheLine.y } },
+      ],
+      rocks: [
+        { id: 'boosted', material: 'rubble', size: 20, at: onTheLine },
+        { id: 'loose', material: 'rubble', size: 20, at: alongRail(at, rail, 400) },
+      ],
+      joinProtection: false,
+    },
+  });
+  const [rider, hauler] = [world.pilot('Rider'), world.pilot('Hauler')];
+  // A Hauler who has picked up a Boost Coupling.
+  world.engine.updatePlayer(hauler.id, { equipment: ['boost_coupling'] });
+  hauler.send('setHaulerUtility', { utilityId: 'boost_coupling' });
+  const client = new PredictingClient(rider, await rider.frame(), RIDE_SCENE.oneWayFrames);
+  await flyTogether(world, [client], 30, () => face(Math.PI));
+  // Couples to the rock and lights the boost at once; the rider's page hears of it before the lock.
+  hauler.send('useAbility');
+  hauler.send('useAbility');
+  await flyTogether(world, [client], RIDE_SCENE.oneWayFrames + 3, () => face(Math.PI));
+  const lit = rockIn(latestFrame(rider), 'boosted');
+  expect(lit.boost?.phase).toBe('burning');
+  const course = Math.atan2(lit.velocity.y, lit.velocity.x);
+  client.lockContour();
+  await flyTogether(world, [client], 25, () => WEST);
+  const frame = latestFrame(rider);
+  expect(speedOf(rockIn(frame, 'loose'))).toBeGreaterThan(0.5);
+  for (const burning of [rockIn(frame, 'boosted'), client.roid('boosted')]) {
+    expect(burning && speedOf(burning)).toBeGreaterThan(0.3);
+    expect(burning && Math.atan2(burning.velocity.y, burning.velocity.x)).toBeCloseTo(course, 1);
+  }
+});
+
+test('With Brake held the line ahead turns red for what the crawl will reach, not for what the ride at speed would, and at full engine again once it is let go', async () => {
+  const { world, client, rail } = await riding('scout');
+  await flyTogether(world, [client], 90, () => hold);
+  const crawl = speedOf(client.ship);
+  const reach = hullRadiusForKit('scout') + BOULDER.size;
+  const red = () => Boolean(client.ship.rideEnd(rail)?.blocker);
+  // Five seconds of the ride at speed cover this much line several times over, and the crawl none of it.
+  const far = alongRail(client.ship.position, rail, 560);
+  world.addRock({ id: 'boulder', ...BOULDER, at: far });
+  await flyTogether(world, [client], RIDE_SCENE.oneWayFrames + 3, () => hold);
+  expect(gap(far, client.ship.position) - reach).toBeGreaterThan(5 * GAME.FPS * crawl);
+  expect(red()).toBe(false);
+  await flyTogether(world, [client], GAME.FPS, () => WEST);
+  expect(red()).toBe(true);
+  expect(client.forecast.next()?.id).toBe('boulder');
+  // Judged at once by where the brake will bring the ride, before it has slowed the hull.
+  await flyTogether(world, [client], 3, () => hold);
+  expect(red()).toBe(false);
+  await flyTogether(world, [client], 87, () => hold);
+  expect(red()).toBe(false);
+  expect(client.forecast.threats()).toEqual([]);
+  // Down the line at a crawl, up to a rock no wave can move: it turns red in time to act, and stays
+  // red until the hulls meet.
+  world.engine.asteroidLifecycle.remove('boulder');
+  const bumper = hullRadiusForKit('scout') + 25;
+  const near = alongRail(client.ship.position, rail, bumper + 5 * GAME.FPS * crawl + 40);
+  world.engine.asteroidLifecycle.insert(reflectiveMetalRock('bumper', near));
+  let warned = 0;
+  for (let frame = 0; frame < 12 * GAME.FPS && client.ship.contourLock; frame++) {
+    await flyTogether(world, [client], 1, () => hold);
+    if (client.ship.contourLock) {
+      warned = red() ? warned + 1 : 0;
+    }
+  }
+  expect(client.ship.contourLock).toBeNull();
+  expect(warned).toBeGreaterThanOrEqual(TIME_TO_ACT);
+  expect(client.epochs.size).toBe(1);
+});
+
+test('With Brake held the wave shoves only the rocks the crawl will come to, and reaches down the line again once it is let go', async () => {
+  const { world, client, rail } = await riding('scout');
+  await flyTogether(world, [client], 90, () => hold);
+  const from = { ...client.ship.position };
+  for (const [id, distance] of [
+    ['near', 85],
+    ['far', 280],
+  ] as const) {
+    world.addRock({ id, material: 'rubble', size: 14, at: besideRail(from, rail, distance, 4) });
+  }
+  // The fastest each rock goes until the next beat has been seen, on the server and on the rider's page.
+  const fastest = async (steer: Steer) => {
+    const speeds = { near: 0, far: 0, farOnPage: 0 };
+    await flyTogether(
+      world,
+      [client],
+      GAME.FPS + PUSHED_AND_SEEN,
+      () => steer,
+      () => {
+        const { asteroids } = latestFrame(client.pilot).state;
+        const speed = (rock?: { velocity: Position }) => (rock ? speedOf(rock) : 0);
+        const served = (id: string) => speed(asteroids.find((row) => row.id === id));
+        speeds.near = Math.max(speeds.near, served('near'));
+        speeds.far = Math.max(speeds.far, served('far'));
+        speeds.farOnPage = Math.max(speeds.farOnPage, speed(client.roid('far')));
+      }
+    );
+    return speeds;
+  };
+  const braked = await fastest(hold);
+  expect(braked.near).toBeGreaterThan(0.5);
+  expect(braked).toMatchObject({ far: 0, farOnPage: 0 });
+  const letGo = await fastest(WEST);
+  expect(letGo.far).toBeGreaterThan(0.5);
+  expect(letGo.farOnPage).toBeGreaterThan(0.5);
+});
+
 test('A pilot who holds Brake on a line slows smoothly to a crawl, still locked to it, and gathers speed again once it is let go', async () => {
   const { world, client, rail } = await riding('scout');
   const speeds = [speedOf(client.ship)];
@@ -302,7 +466,7 @@ test('A rock a rider shatters is out of the way at once, and one met square on s
   }
 });
 
-test('Two crewmates riding one line at each other both see it red in time to act', async () => {
+test('Two crewmates riding one line at each other both see it red in time to act, and not while both hold Brake far apart', async () => {
   ensureTerrain(RIDE_SCENE.seed);
   const { at, rail } = westboundRail(RIDE_SCENE.near);
   const apart = alongRail(at, rail, 1000);
@@ -327,6 +491,12 @@ test('Two crewmates riding one line at each other both see it red in time to act
   await flyTogether(world, pages, 30, (each) => face(each === west ? Math.PI : 0));
   expect(west?.lockContour()).toEqual(rail);
   expect(east?.lockContour()).toEqual(theOtherWay(rail));
+  const seesRed = ({ ship }: PredictingClient) =>
+    Boolean(ship.contourLock && ship.rideEnd(ship.contourLock)?.blocker);
+  await flyTogether(world, pages, 30, (each) => cruise(each === west ? Math.PI : 0));
+  // Each page hears that the other brakes a trip up and a trip down later.
+  await flyTogether(world, pages, 2 * RIDE_SCENE.oneWayFrames + 3, () => hold);
+  expect(pages.map(seesRed)).toEqual([false, false]);
   // How long each page has shown the line red without a break, up to where the hulls touch.
   const red = pages.map(() => 0);
   let touching = false;
@@ -334,25 +504,27 @@ test('Two crewmates riding one line at each other both see it red in time to act
     await flyTogether(world, pages, 1, (each) => cruise(each === west ? Math.PI : 0));
     const [one, other] = pages.map(({ ship }) => ship.position);
     touching = one && other ? gap(one, other) < 2 * hullRadiusForKit('scout') : false;
-    for (const [i, { ship }] of touching ? [] : pages.entries()) {
-      red[i] = ship.contourLock && ship.rideEnd(ship.contourLock)?.blocker ? (red[i] ?? 0) + 1 : 0;
+    for (const [i, page] of touching ? [] : pages.entries()) {
+      red[i] = seesRed(page) ? (red[i] ?? 0) + 1 : 0;
     }
   }
   expect(touching).toBe(true);
   expect(Math.min(...red)).toBeGreaterThanOrEqual(TIME_TO_ACT);
+  // The ram ends both rides.
+  await flyTogether(world, pages, PUSHED_AND_SEEN, (each) => cruise(each === west ? Math.PI : 0));
+  expect(pages.map(({ ship }) => ship.contourLock)).toEqual([null, null]);
 });
 
 test('A press with a boulder close both ways along the line in reach is refused for the rock', async () => {
   ensureTerrain(RIDE_SCENE.seed);
   const { at, rail } = westboundRail(RIDE_SCENE.near);
-  const boulder = { material: 'metal', size: 84 } as const;
   const world = await testWorld({
     seed: RIDE_SCENE.seed,
     scene: {
       pilots: [{ name: 'Rider', kit: 'scout', at }],
       rocks: [
-        { id: 'ahead', ...boulder, at: alongRail(at, rail, 190) },
-        { id: 'astern', ...boulder, at: alongRail(at, theOtherWay(rail), 190) },
+        { id: 'ahead', ...BOULDER, at: alongRail(at, rail, 190) },
+        { id: 'astern', ...BOULDER, at: alongRail(at, theOtherWay(rail), 190) },
       ],
       joinProtection: false,
     },

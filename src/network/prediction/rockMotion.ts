@@ -128,6 +128,7 @@ interface PredictingHull {
   harpoonTargetId: string | null;
   towCable?: TowCable | null;
   contourDraftFrames?: number;
+  thrusting: boolean;
   exploding: boolean;
   health: number;
 }
@@ -141,6 +142,8 @@ export interface CrewHull {
   readonly loadout?: ShipLoadout | undefined;
   readonly contourDraftFrames?: number;
   readonly contourLock?: ContourLockState | null | undefined;
+  /** False while its pilot brakes. */
+  readonly thrusting: boolean;
   /** Protected: hulls pass through it. */
   readonly immune: boolean;
 }
@@ -793,7 +796,7 @@ export class RockMotion {
     }
     return {
       beat,
-      course: rideCourse(rail, pose, rideEngine(hull), RIDE_WAVE.ticks),
+      course: rideCourse(rail, pose, rideEngine(hull, !hull.thrusting), RIDE_WAVE.ticks),
       hullRadius: hullRadiusForKit(hull.kitId),
       spared,
     };

@@ -1,8 +1,6 @@
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
 import { CONTOUR_BRIDGE } from '../../../shared/contourBridge';
 import {
-  acceleratedContourVelocity,
-  brakedContourVelocity,
   CONTOUR_LOCK,
   canReachContour,
   contourLockVelocity,
@@ -14,7 +12,7 @@ import { type LoadoutSlot, type ShipLoadout, STOCK_LOADOUT } from '../../../shar
 import { loadoutCruise, loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
-import { rideEngine } from '../../../shared/rideWave';
+import { rideEngine, rideStep } from '../../../shared/rideWave';
 import {
   type AbilityHost,
   type AbilityWorld,
@@ -797,14 +795,16 @@ class Ship {
       kitId: this.kitId,
       loadout: this.loadout,
     };
+    const engine = rideEngine(this, !this.thrusting);
     const held = this.cargoHover || this.movementLocked;
     let rail = held || this.throwSpeed > loadoutCruise(this) ? null : this.contourLock;
     const poses = [
       { position: hull.position, velocity: { ...hull.velocity }, contourLock: rail && { ...rail } },
     ];
     for (let frame = 1; frame <= frames; frame++) {
-      const speed = frame === 1 ? this.shoulderedTo : null;
-      const step = rail && this.railFlight(rail, hull, speed ?? undefined);
+      const speed =
+        (frame === 1 ? this.shoulderedTo : null) ?? Math.hypot(hull.velocity.x, hull.velocity.y);
+      const step = rail && rideStep(hull.position, rail, engine, speed);
       if (held) {
         hull.velocity = { x: 0, y: 0 };
       } else if (step) {
@@ -863,7 +863,8 @@ class Ship {
    * the hull goes, the rail decides where, as the server checks it.
    */
   private railVelocity(rail: ContourLockState, pullX: number, pullY: number): Velocity | null {
-    const target = this.railFlight(rail, this, this.shoulderedTo ?? undefined);
+    const speed = this.shoulderedTo ?? Math.hypot(this.velocity.x, this.velocity.y);
+    const target = rideStep(this.position, rail, rideEngine(this, !this.thrusting), speed);
     this.shoulderedTo = null;
     if (!target) {
       return null;
@@ -877,8 +878,10 @@ class Ship {
   private turnAlongRail(rail: ContourLockState): void {
     const pose = { position: this.position, velocity: this.velocity };
     const frames = Math.max(RIDE_HEADING.ahead, RIDE_HEADING.join - this.contourRideFrames++);
+    const engine = rideEngine(this, false);
     for (let frame = 0; frame < frames; frame++) {
-      const step = this.railStep(rail, pose);
+      const speed = Math.hypot(pose.velocity.x, pose.velocity.y);
+      const step = rideStep(pose.position, rail, engine, speed);
       if (!step) {
         break;
       }
@@ -891,27 +894,6 @@ class Ship {
       const left = wrapAngle(Math.atan2(-dy, dx) - this.angle);
       this.angle = wrapAngle(this.angle + left * RIDE_HEADING.turn);
     }
-  }
-
-  /** One tick along `rail` from `pose` and `speed`: under this ship's engine, or its brake while that is held. */
-  private railFlight(
-    rail: ContourLockState,
-    pose: { position: Position; velocity: Velocity },
-    speed = Math.hypot(pose.velocity.x, pose.velocity.y)
-  ): Velocity | null {
-    return this.thrusting
-      ? this.railStep(rail, pose, speed)
-      : brakedContourVelocity(pose.position, rail, rideEngine(this).cruise, speed);
-  }
-
-  /** One tick along `rail` from `pose`, at the speed this ship's engine brings `speed` to. */
-  private railStep(
-    rail: ContourLockState,
-    pose: { position: Position; velocity: Velocity },
-    speed = Math.hypot(pose.velocity.x, pose.velocity.y)
-  ): Velocity | null {
-    const { cruise, thrust } = rideEngine(this);
-    return acceleratedContourVelocity(pose.position, rail, cruise, speed, thrust);
   }
 }
 

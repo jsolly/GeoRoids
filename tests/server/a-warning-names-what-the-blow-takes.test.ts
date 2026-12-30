@@ -7,6 +7,8 @@ import {
   besideRail,
   cruise,
   flyTogether,
+  gap,
+  hold,
   latestFrame,
   PredictingClient,
   RIDE_SCENE,
@@ -20,6 +22,8 @@ import {
 const FIELD = { x: -9_000, y: 9_000 };
 const BOULDER = 40;
 const TOUCHING = hullRadiusForKit('scout') + BOULDER;
+/** A rock that no hull shoulders aside and no wave clears off the line. */
+const HEAVY = { material: 'metal', size: 84 } as const;
 /** The page is this many frames from the server, each way. */
 const ONE_WAY_FRAMES = 4;
 
@@ -85,7 +89,7 @@ test('A rail rider is warned of exactly what the boulder that ends the ride then
   for (const [id, material, size, distance, aside] of [
     ['shouldered', 'rubble', 13, 165, 3],
     ['cleared', 'rubble', 34, 420, 4],
-    ['boulder', 'metal', 84, 900, 4],
+    ['boulder', HEAVY.material, HEAVY.size, 900, 4],
   ] as const) {
     world.addRock({ id, material, size, at: besideRail(position, rail, distance, aside) });
   }
@@ -108,4 +112,41 @@ test('A rail rider is warned of exactly what the boulder that ends the ride then
   expect(client.ship.contourLock).toBeNull();
   expect(lost).toBeGreaterThan(0);
   expect([...warned]).toEqual([['boulder', { ore: 0, hull: lost }]]);
+});
+
+test('A rail rider who brakes for a boulder too late to stop is told at once of the lighter blow the brake leaves, and takes that one', async () => {
+  const { world, client, rail } = await riding('scout', {
+    frames: GAME.FPS + RIDE_SCENE.oneWayFrames + 3,
+  });
+  const { position } = client.ship;
+  world.addRock({ id: 'boulder', ...HEAVY, at: besideRail(position, rail, 520, 4) });
+  /** From here a held brake takes the ride down to where the boulder no longer crushes the hull. */
+  const BRAKES_AT = hullRadiusForKit('scout') + HEAVY.size + 80;
+  let braking = false;
+  const steer = () => (braking ? hold : cruise(Math.PI));
+  const told: { hull: number; braking: boolean; red: boolean }[] = [];
+  for (let frame = 0; frame < 6 * GAME.FPS && client.ship.contourLock; frame++) {
+    const boulder = client.roid('boulder');
+    braking ||= boulder !== undefined && gap(boulder.position, client.ship.position) < BRAKES_AT;
+    await flyTogether(world, [client], 1, steer);
+    const next = client.forecast.next();
+    if (next && client.ship.contourLock) {
+      const red = Boolean(client.ship.rideEnd(rail)?.blocker);
+      told.push({ hull: Math.round(next.stakes.hull), braking, red });
+    }
+  }
+  await flyTogether(world, [client], 2 * RIDE_SCENE.oneWayFrames, () => hold);
+  const lost = 100 - actor(latestFrame(client.pilot), client.pilot.id).health;
+
+  // At speed the boulder would crush the hull; braked, it costs half that, as the HUD then said.
+  expect(client.ship.contourLock).toBeNull();
+  expect(lost).toBe(25);
+  expect(told.filter((frame) => !frame.braking).every(({ hull }) => hull === 2 * lost)).toBe(true);
+  expect(told.at(-1)).toEqual({ hull: lost, braking: true, red: true });
+  // A fifth of a second after the brake, the last of the old price is gone for good.
+  const braked = told.filter((frame) => frame.braking);
+  expect(braked.length).toBeGreaterThan(GAME.FPS / 5);
+  expect(braked.slice(GAME.FPS / 5).every(({ hull }) => hull === lost)).toBe(true);
+  // The floor and the HUD agree all the way: the line is red for as long as the blow is told.
+  expect(told.every(({ red }) => red)).toBe(true);
 });

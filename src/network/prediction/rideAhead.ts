@@ -21,7 +21,7 @@ function crewStrikes(
   reach: number
 ): number | null {
   const { ticks, places } = course;
-  const theirs = rideCourse(rail, crew, rideEngine(crew), ago + LOOK_AHEAD_FRAMES);
+  const theirs = rideCourse(rail, crew, rideEngine(crew, !crew.thrusting), ago + LOOK_AHEAD_FRAMES);
   let from = placeOn(theirs, ago);
   for (let i = 0; i + 1 < places.length; i++) {
     const here = places[i];
@@ -84,7 +84,10 @@ interface RidePose {
 
 /**
  * The first `frames` frames of a ride of `rail` from `pose`, `after` frames from now, with the rail's
- * own guidance and the ship's own engine, and the rock that ends it on the way, if one does.
+ * own guidance and the engine the ship has, a held brake included, and the rock that ends it on the
+ * way, if one does (`rockInTheWay`, where the belt will have each rock by then). The floor's red line
+ * and the HUD's forecast of a blow both read it. A ride yet to begin is judged with the brake let go,
+ * whatever is held: a press must not catch a line that a rock closes the moment it is.
  */
 function rideThrough(
   ship: Ship,
@@ -95,7 +98,8 @@ function rideThrough(
   rocks: RockMotion
 ): { course: RideCourse; struck: RailBlow | null } {
   const next = rocks.nextBeat(after);
-  const course = rideCourse(rail, pose, rideEngine(ship), frames, next.wait);
+  const engine = rideEngine(ship, ship.contourLocked && !ship.thrusting);
+  const course = rideCourse(rail, pose, engine, frames, next.wait);
   return { course, struck: rockInTheWay(ship, course, next, after, rocks) };
 }
 
@@ -111,9 +115,9 @@ export function railBlowAhead(
 
 /**
  * Where a ride of `rail` ends if its pilot never steers: the ride is flown ahead (`rideThrough`)
- * against every rock where the belt will have it by then (`rockInTheWay`), and every crewmate on a rail where their own ride
- * will. Rocks the hull will shoulder aside, or that will be clear of the line, end nothing. Null
- * while the ride runs on as far as a pilot looks.
+ * against every rock in the belt, and every crewmate on a rail where their own ride will have them.
+ * Rocks the hull will shoulder aside, or that will be clear of the line, end nothing. Null while the
+ * ride runs on as far as a pilot looks.
  */
 export function rideAhead(
   ship: Ship,

@@ -900,7 +900,7 @@ export class RockMotion {
     return bounced;
   }
 
-  /** A new world: forget every rock, the hull's history and its poses. */
+  /** A new world, or a new timeline of the same one: forget every rock and all that is kept in ticks. */
   clear(): void {
     this.tracks.clear();
     this.hullHistory.clear();
@@ -910,6 +910,7 @@ export class RockMotion {
     this.touchedAt.clear();
     this.predictedRocks.length = 0;
     this.frame = undefined;
+    this.predictionTick = 0;
   }
 
   /** The rocks the local hull's contacts act on this frame. */

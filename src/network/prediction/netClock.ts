@@ -22,8 +22,6 @@ export const DRAWN_BEHIND_TICKS =
   MAX_CATCH_UP_TICKS + RENDER_RESYNC_TICKS + INTERPOLATION_DELAY_TICKS;
 /** The most the drawn timeline runs fast or slow while it eases onto its target. */
 const RENDER_SLEW = 0.1;
-/** A tick this far below the newest one starts a new server timeline (a restart). */
-const TIMELINE_RESET_TICKS = GAME.FPS * 10;
 
 interface Sample {
   frame: number;
@@ -58,6 +56,8 @@ export class NetClock {
   /** `tick - frame sent` for each acknowledged pose: the smallest is the one-way lead. */
   private leads: Sample[] = [];
   private newestTick = -1;
+  /** The last tick heard on any socket: a server's own ticks never count back. */
+  private lastTick = -1;
   /** The offsets above are from before a `resync`: the next snapshot starts them over. */
   private outdated = false;
   /** Ticks a pose is read past the newest one heard, as last measured before a `resync`. */
@@ -130,17 +130,26 @@ export class NetClock {
   }
 
   /**
+   * Whether a snapshot stamped `tick` comes from a server that has restarted: its ticks count from
+   * zero again, so whatever this page holds in the ticks it heard before means nothing now. A server
+   * that ran on while the page was away counts on, and what the page holds stays true.
+   */
+  startsNewTimeline(tick: number): boolean {
+    return tick < this.lastTick;
+  }
+
+  /**
    * A snapshot stamped `tick` arrived, acknowledging pose `ack` when the local
-   * pilot's row carried one. A tick far below the newest starts over: the
-   * server restarted onto a new timeline.
+   * pilot's row carried one. One on a new timeline measures everything afresh.
    */
   noteSnapshot(tick: number, ack?: number): void {
     if (!Number.isSafeInteger(tick) || tick < 0) {
       throw new RangeError(`Snapshot tick ${tick} is not a tick`);
     }
-    if (tick < this.newestTick - TIMELINE_RESET_TICKS) {
+    if (this.startsNewTimeline(tick)) {
       this.resync();
     }
+    this.lastTick = tick;
     if (this.outdated) {
       this.outdated = false;
       const heard = this.newestReceipt();
@@ -150,7 +159,7 @@ export class NetClock {
       this.receipts = [];
       this.leads = [];
     }
-    this.newestTick = Math.max(this.newestTick, tick);
+    this.newestTick = tick;
     pushSample(this.receipts, this.frame, tick - this.frame);
     // Only the first snapshot to acknowledge a pose measures its trip. A page that sends nothing
     // while it is stalled hears the same acknowledgement over and over, later every time.

@@ -294,6 +294,12 @@ export async function noseOff(page: Page, point: { x: number; y: number }): Prom
   return Math.abs(headingChange(nose, bearing));
 }
 
+/** A point of the page straight below its ship, which is south of it. */
+export async function southOf(page: Page): Promise<{ x: number; y: number }> {
+  const field = await boxOf(playfield(page));
+  return { x: field.x + field.width / 2, y: field.y + field.height };
+}
+
 /** Fingers held on a phone's screen, each down until it is lifted, whatever the others do. */
 export class Fingers {
   private readonly down = new Map<string, { x: number; y: number; id: number }>();

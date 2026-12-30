@@ -69,8 +69,11 @@ tick count rather than seconds. The decoder rejects, as a malformed frame, one
 whose `tick` is missing, fractional or negative, or differs from the decoded
 `gameTime` (`Snapshot tick does not match its state`), and a delta whose `tick`
 is lower than its baseline's (`Snapshot tick moved backwards`). A keyframe may
-start a new timeline, as after a server restart. A rejected frame takes the
-ordinary recovery path below, and its rejection log carries the received tick.
+start a new timeline, as after a server restart. A page left open through the
+restart sees the tick count back, on whichever socket, and drops what it holds in
+the old timeline's ticks (`ConnectionManager.startNewTimeline`); after a reconnect
+to a server that ran on it keeps them. A rejected frame takes the ordinary
+recovery path below, and its rejection log carries the received tick.
 
 Ship rows carry `towCable: {targetId, restLength}` while a Hauler's tow cable
 holds a rock, and `null` otherwise. `targetId` always equals the row's

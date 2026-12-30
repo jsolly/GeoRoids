@@ -85,7 +85,7 @@ import { getSelectedShipKitId } from '../../runtime/shipSelection';
 import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
 import { logger } from '../../utils/Logger';
-import { landMeteor } from '../meteorField';
+import { landMeteor, resetMeteorClock } from '../meteorField';
 import { BoltMotion } from '../prediction/boltMotion';
 import { BoltTargets } from '../prediction/boltTargets';
 import { LocalCorrection } from '../prediction/localCorrection';
@@ -1876,7 +1876,20 @@ export class ConnectionManager {
     }
   }
 
+  /**
+   * The server has restarted and counts its ticks from zero again: drop all this page still holds in
+   * the old ones. The rest that is kept in ticks (the bolts, the crew's drawn paths, the tools'
+   * recharge, where the hull was last placed) goes with every socket.
+   */
+  private startNewTimeline(): void {
+    this.rockMotion.clear();
+    resetMeteorClock();
+  }
+
   private handleSnapshotState(data: ServerGameSnapshot): void {
+    if (this.netClock.startsNewTimeline(data.gameTime)) {
+      this.startNewTimeline();
+    }
     setWorldCampaign(data.cooperativeActive, data.campaign, data.gameTime);
     setSpiderField(data.spiderField);
     setRolyPolys(data.rolyPolys);

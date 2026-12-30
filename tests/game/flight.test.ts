@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import { playfield } from '../../scripts/ci-browser-sanity-controls';
 import { CONTOUR_LOCK } from '../../shared/contourLock';
-import { Frames } from '../helpers/browser';
+import { Frames, restartUnder } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
   drawnFlight,
@@ -9,9 +9,11 @@ import {
   hudCalls,
   joinAs,
   latestFlownTick,
+  noseOff,
   openGame,
   reportedHeadings,
   reportedRide,
+  southOf,
   stopPainting,
 } from './game.helpers';
 
@@ -329,6 +331,93 @@ test('A pilot on a phone nosing into a boulder reads that Contour Lock waits for
     await frames.play(RIDE_FRAMES);
     expect(await pad.getAttribute('aria-pressed')).toBe('true');
     expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
+/**
+ * Half on that line, well under a second down it: only the wave that goes out as a ride begins shoves
+ * it clear in time, so no ride is offered past it without one.
+ */
+const BOULDER_DOWN_THE_LINE = { x: 780, y: 470 };
+/** Near enough to a heading to be flying that way, in radians. */
+const FACING = 0.5;
+/** Long enough to ride past where it stood. */
+const PAST_THE_BOULDER_FRAMES = 120;
+/** Longer than a page waits to try a dropped connection again. */
+const RECONNECT_FRAMES = 60;
+/** The restart cuts the socket a page sends its logs on as well, and the page reports that itself. */
+const LOG_SOCKET_DROPPED = /\[LOG_FORWARD\]|\/logs'/u;
+
+test('A pilot whose page stays open while the server restarts is offered the line past a boulder as before, and their wave clears it for them as before', async ({
+  savedGame: game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'half-desktop', 7);
+  const { page, seen } = pilot;
+  const frames = new Frames([page], game, 2);
+  const lock = page.locator('#touch-contour-lock');
+  let pressedAt = 0;
+  const ridePastTheBoulder = async () => {
+    const id = await seen.pilotId();
+    // The brake holds the ship on the line until its pilot takes it.
+    await frames.act(() => page.keyboard.down('KeyS'));
+    game.place(id, ON_THE_LINE);
+    game.leaveBouldersAt(BOULDER_DOWN_THE_LINE);
+    // The line runs south from here, and the ride goes the way the nose points.
+    await frames.act(() => page.keyboard.down('ArrowRight'));
+    await frames.until(
+      async () => (await noseOff(page, await southOf(page))) < FACING,
+      'the nose comes round to the south',
+      TWO_SECONDS
+    );
+    await frames.act(() => page.keyboard.up('ArrowRight'));
+    await frames.play(PAD_FRAMES);
+    const offers = await lock.getAttribute('title');
+    await drawnFlight(page, true);
+    await frames.act(() => page.keyboard.up('KeyS'));
+    await seen.refresh();
+    pressedAt = seen.tick;
+    await frames.act(() => page.keyboard.press('Shift'));
+    const calls = new Set<string>();
+    for (let frame = 0; frame < PAST_THE_BOULDER_FRAMES; frame += FRAMES_TO_REPORT) {
+      await frames.play(FRAMES_TO_REPORT);
+      calls.add((await hudCalls(page)).incoming);
+    }
+    await seen.refresh();
+    const { hardCorrections, blendedCorrections } = await drawnFlight(page);
+    return {
+      offers,
+      calls: [...calls],
+      way: (await reportedRide(page)).way,
+      hull: seen.poses.get(id)?.hull,
+      corrections: hardCorrections + blendedCorrections,
+    };
+  };
+  const asEver = {
+    offers: 'Contour Lock: lock onto the nearest contour',
+    calls: [''],
+    way: -1,
+    hull: 1,
+    corrections: 0,
+  };
+  try {
+    await frames.act(() => joinAs(page, 'Pilot'));
+    await playfield(page).focus();
+    expect(await ridePastTheBoulder()).toEqual(asEver);
+    const { tick } = seen;
+
+    await restartUnder(page, () => game.restart());
+    await frames.until(
+      async () => (await game.health()).world.players === 1,
+      'the page joins the next server',
+      RECONNECT_FRAMES
+    );
+    expect(await ridePastTheBoulder()).toEqual(asEver);
+    // The next server counted from zero, so that press came at a tick the page had flown before.
+    expect(pressedAt).toBeLessThan(tick);
+    expect(pilot.errors.filter((error) => !LOG_SOCKET_DROPPED.test(error))).toEqual([]);
   } finally {
     await pilot.context.close();
   }

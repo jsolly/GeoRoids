@@ -2176,6 +2176,9 @@ Kept here as each last round reports, so that the joiner has them in one place.
   limit. Joining the title was tried on a scratch tree and passed the suite; the steps are in its report. In short:
   keep its `glStageRenderer.ts` constructor, add `u_lens`, `u_wind`, `u_over`, `u_smear` and `u_rock` to the veil
   program in `stagePrograms()`, and take the title's side of `shipBake.ts`.
+  Review 1 said no: a pilot who skips the launch, or has reduced motion on, starts play with an empty shield and no
+  ship for 1.5 to 3 s. Play must wait for the pilot's own hull. Round 2 is the last: if it is turned down, the join
+  ships the title's own start (e9120916) and the faster start goes on the follow-up list.
 - **Round 9's play check (997cd6a3 is live):** on a phone held sideways, Enter makes the Hangar key jump onto the
   hull figures for 200 ms while the panel fades (`StartScreen.svelte`, `.launching .bay`): fix it. Page work a frame
   in Hauler flight is up from 4.2 to 4.75 ms, so look at processor time as well as graphics time. Opening the hangar

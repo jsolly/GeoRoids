@@ -91,8 +91,9 @@ test('A cruising pilot whose page stops painting for a moment keeps their ship a
   game,
   browser,
 }) => {
-  const pilot = await openGame(browser, game, 'desktop', 7);
-  const frames = new Frames([pilot.page], game);
+  // A small window drawn 30 times a second: the flight is as long, at a quarter of the painting.
+  const pilot = await openGame(browser, game, 'half-desktop', 7);
+  const frames = new Frames([pilot.page], game, 2);
   try {
     await frames.act(() => joinAs(pilot.page, 'Pilot'));
     const id = await pilot.seen.pilotId();

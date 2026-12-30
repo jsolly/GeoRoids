@@ -345,6 +345,8 @@ test('A Hauler on a slow connection who wheels to another tool straight after a 
 
 /** Frames for the line to reach the boulder, and for the prompt to follow what the cable does. */
 const CAUGHT_FRAMES = 60;
+/** Frames for a tap to let the rock go: a rock still on the cable stays on it for longer. */
+const LET_GO_FRAMES = 40;
 /** Let go beside the hearth, the rock is a delivery, and its payout has the moment first. */
 const PAID_FRAMES = 6 * 60;
 
@@ -397,7 +399,7 @@ test('A Hauler on a phone with a rock on the cable reads Release on the tool pad
     expect(await pad.getAttribute('aria-label')).toBe('Release rock');
 
     await frames.act(() => pad.tap());
-    await frames.until(() => says('Tow'), 'the rock is off the cable', PAID_FRAMES);
+    await frames.until(() => says('Tow'), 'the rock is off the cable', LET_GO_FRAMES);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

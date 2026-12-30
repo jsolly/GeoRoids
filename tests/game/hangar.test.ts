@@ -292,13 +292,13 @@ test('A pilot on a phone steering with one finger opens the hangar with a tap of
 });
 
 // The slowest of these: each picture of the ship takes seconds without a graphics card, so the phone
-// is a small one on its side, whose stage has the fewest pixels to draw.
+// is a small one on its side, whose stage has the fewest pixels to draw, and it draws 30 a second.
 test('A pilot on a small phone sees the bay doors part on the ship, and part again on the next visit', async ({
   game,
   browser,
 }) => {
   const { context, page, errors } = await openGame(browser, game, 'phone', 57);
-  const frames = new Frames([page], game);
+  const frames = new Frames([page], game, 2);
   try {
     await frames.act(() => page.setViewportSize({ width: 568, height: 320 }));
     await openHangar(page, frames);

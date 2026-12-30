@@ -1021,7 +1021,7 @@ export const CUES = {
       { asset: 'smash-roll', gainDb: -7, delayMs: 15, sizePitch: [-3, -3] },
       { asset: 'debris-metal', gainDb: -13, delayMs: 70, sizePitch: [-4, -4] },
     ],
-    gainDb: -20.6,
+    gainDb: -24,
     voices: 1,
     pitchJitter: 0,
     gainJitterDb: 0,

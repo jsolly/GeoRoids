@@ -2150,7 +2150,8 @@ Kept here as each last round reports, so that the joiner has them in one place.
 - **Ride crew round (4fa4f88c): REJECTED, do not merge it.** A rider can shove a parked partner sideways at up to full
   speed, into a rock, and cost them hull: 20 of 160 staged scenes at 50 ms, none at 045ef0a2. The nudge adds speed
   every tick and is only checked for rocks a short way out. The half that was good, a red line that tells the truth
-  under Brake, is being split out on `gauntlet/aaa-2-5d-rides-redline` and joins instead. Known limit: any bump with a
+  under Brake, is split out as be32a140
+  on `gauntlet/aaa-2-5d-rides-redline` (suite 260 of 260) and joins instead. Known limit: any bump with a
   crewmate ends a ride, as in 045ef0a2.
 - **Title start (4ffaf5e0):** ready for its fresh review. An early launch has a hitch of about 0.6 s, 0.9 s at worst,
   against 0.3 and 0.57 in the round 9 join: spread play's warm-up over several frames if that is small, else a known

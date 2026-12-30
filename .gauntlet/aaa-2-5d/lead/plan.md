@@ -2165,6 +2165,12 @@ Kept here as each last round reports, so that the joiner has them in one place.
   sits at most 8% of the width off the pilot's ship; a waiting flight streams on; a sideways phone does not scroll.
   Not pictured after the change, so look at each in the final preview's play: a Hauler landing, a sideways phone's
   landing, early entry, reduced motion, the return after a loss.
+- **Tone and smoke pass (e1e56b93, one commit on 90c55a2d):** suite 282 of 282. Hulls have a lit and a shaded side,
+  the rim lies only away from the key light, the fireball's edge is soft, metal and rubble smoke tears into wisps,
+  glare over a hull is cut. It clashes with the join in `shipLight.ts` only: keep the hangar's bar of light over new
+  parts (`refitAt`, `u_glint`) beside the new tones. Known limits: some Haulers have up to 0.34 of the hull very
+  dark at the worst heading; the first white-hot frames keep round lobes; hull edges are stepped at desktop size;
+  graphics time during breaks was not measured.
 - **Ride crew round (4fa4f88c): REJECTED, do not merge it.** A rider can shove a parked partner sideways at up to full
   speed, into a rock, and cost them hull: 20 of 160 staged scenes at 50 ms, none at 045ef0a2. The nudge adds speed
   every tick and is only checked for rocks a short way out. The half that was good, a red line that tells the truth

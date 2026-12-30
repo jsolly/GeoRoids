@@ -272,9 +272,14 @@ export function drawGame(
   const roids = currRoidBelt.getRoids().filter(({ health }) => health > 0);
   const loot = LootField.getInstance().getAll();
   const satellitePickups = SatellitePickupManager.getInstance().getAll();
-  blowForecast.observe(currPlayer, rocks, fallingMeteors(), now);
   localHit.observe(currPlayer, now);
   ownLoss.observe(currPlayer, now);
+  if (ownLoss.call(now)?.kind === 'lost') {
+    // The call over the wreck speaks alone: what was on course for the ship has nothing left to take.
+    blowForecast.reset();
+  } else {
+    blowForecast.observe(currPlayer, rocks, fallingMeteors(), now);
+  }
   const localId = currPlayer.id;
   const navigable = !currShip.exploding && currShip.health > 0 && !currShip.furnaceTransit;
   // Resolve against the genuine flight viewport, before world painters enlarge it for Scan.

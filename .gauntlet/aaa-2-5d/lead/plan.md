@@ -2151,6 +2151,10 @@ Kept here as each last round reports, so that the joiner has them in one place.
   hull figures for 200 ms while the panel fades (`StartScreen.svelte`, `.launching .bay`): fix it. Page work a frame
   in Hauler flight is up from 4.2 to 4.75 ms, so look at processor time as well as graphics time. Opening the hangar
   on a phone still has frames of 200 to 400 ms, as before. A partner whose ship is under the crew panel is shown twice.
+- **Live play of round 9 on a Mac:** both devices played through, but the first desktop load logged `Release check
+  failed` once: its first `/release.json` request, sent while the title was loading, ran past its 8 seconds. The file
+  itself answers in 0.15 to 0.26 s and the next check comes 30 s later, so nothing breaks. Look for it again with the
+  title start joined; if it is still there, make the first check once the title stands instead of raising the limit.
 - **HUD (eaeee84b) with the ride wave (045ef0a2 or later):** the blow forecast must skip rocks that
   `hullShoulders` accepts, and rocks the wave will clear, while the ship rides a rail, and use `velocityAtRocks`.
   `rockMotion.courses()` exists twice, word for word: keep one. The rides branch renames `contactEndsRide` to

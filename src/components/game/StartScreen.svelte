@@ -798,8 +798,13 @@
   }
 
   /* Enter Universe: the menu peels away while the stage launches the chosen ship. */
-  .start-screen.launching .layout {
+  .start-screen[data-motion='on'].launching .layout {
     background: transparent;
+  }
+  /* With motion off the menu stands as it is until play takes its place, in one cut. */
+  .start-screen[data-motion='off'].launching
+    :global(:is(button:disabled, input:disabled, .ship-card.disabled)) {
+    opacity: 1;
   }
   .start-screen.launching :is(.partner-tag, .cues) {
     visibility: hidden;
@@ -1039,11 +1044,7 @@
     .partner-tag {
       display: none;
     }
-    /* The partner's ship and the horizon pass close under it. */
     .tagline {
-      margin-left: -8px;
-      padding: 1px 8px 2px;
-      background: rgb(4 10 20 / 68%);
       font-size: clamp(0.88rem, 4.1vw, 1rem);
     }
     .brand {

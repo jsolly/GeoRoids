@@ -37,6 +37,7 @@ import {
   visorGlow,
 } from './heroCrew';
 import { DECK_GLSL, deckPlate } from './heroDeck';
+import { FACE_GLSL, faceBehind } from './heroFace';
 import { C, HERO_NOISE_GLSL, hash3, normalize, smooth, valueNoise } from './heroNoise';
 import { footprint, HERO_PLATES_GLSL, plated } from './heroPlates';
 import { HERO, type HeroMaterial, UNBAKED, type Vec3 } from './solid';
@@ -383,7 +384,7 @@ export const HERO_LIGHT = {
   spill: 2.6,
   /** Fill from the whole bay, above and below. */
   sky: [0.15, 0.2, 0.28] as Rgb,
-  ground: [0.035, 0.055, 0.07] as Rgb,
+  ground: [0.075, 0.105, 0.12] as Rgb,
   /** Cool rim from behind the model, world axes. */
   rimDirection: unitRgb(0.5, 0.76, 0.42),
   rimColor: hexToRgb('#7DD3FC'),
@@ -423,6 +424,10 @@ export const HERO_LIGHT = {
   /** What a hot throat paints on the wall of its bell: near it, then where the metal only glows. */
   boreNear: [0.75, 1.15, 1.25] as Rgb,
   boreFar: [0.62, 0.17, 0.045] as Rgb,
+  /** The same while raw fire fills it, before the drive burns clean: coal red, and white-gold as it swells. */
+  rawNear: [2.3, 0.56, 0.13] as Rgb,
+  rawFar: [0.9, 0.1, 0.02] as Rgb,
+  rawHot: [2.6, 0.7, 0.18] as Rgb,
   lampColor: [2, 1.35, 0.7] as Rgb,
   lightGain: 1.75,
   /** A module in hand is lit from where the pilot stands, in its own colors, with a thread of light at its edge. */
@@ -582,11 +587,14 @@ export interface HeroSurface {
   flash: number;
   /** Set for a part of the crew or its tub: model space taken into the pilot's seat, 4 by 4, column-major. */
   seat: Float32Array | null;
+  /** The same before the part moved: where the pilot's head is still level and ahead. */
+  still: Float32Array | null;
 }
 
 const base: Rgb = [0, 0, 0];
 const inner: Rgb = [0, 0, 0];
 const NONE: Rgb = [0, 0, 0];
+const face: Rgb = [0, 0, 0];
 const relief: [number, number, number] = [0, 0, 1];
 const world: [number, number, number] = [0, 0, 1];
 const smoothWorld: [number, number, number] = [0, 0, 1];
@@ -744,6 +752,8 @@ export interface HeroMood {
   /** The air between the model and the viewer, and the share of it that hides the model. */
   readonly haze: Readonly<Rgb>;
   readonly hazeShare: number;
+  /** How raw the fire in the engines is: 0, or left out, the clean drive, 1 coal and gold. */
+  readonly burning?: number;
   /** What the cabin's screens give; steady when left out. */
   readonly cabin?: CabinLight;
 }
@@ -797,7 +807,8 @@ export function shadeHero(
     const lift = Math.max(0.7, shade[2]);
     for (const c of C) {
       if (s.material === HERO.hot) {
-        out[c] = haze(tonemapShoulder(L.hotColor[c] * s.glow * lift), mood, c);
+        const hot = lerp(L.hotColor[c], L.rawHot[c], mood.burning ?? 0);
+        out[c] = haze(tonemapShoulder(hot * s.glow * lift), mood, c);
         continue;
       }
       const own = s.material === HERO.lamp ? L.lampColor[c] : s.identity[c] * L.lightGain;
@@ -1149,7 +1160,9 @@ export function shadeHero(
       L.flashColor[c] * s.flash +
       seen[c] * (1 - fresnel);
     if (s.material === HERO.bore) {
-      out[c] += (L.boreNear[c] * s.tone ** 5 + L.boreFar[c] * s.tone ** 2) * s.glow;
+      const raw = mood.burning ?? 0;
+      const near = lerp(L.boreNear[c], L.rawNear[c], raw) * s.tone ** 5;
+      out[c] += (near + lerp(L.boreFar[c], L.rawFar[c], raw) * s.tone ** 2) * s.glow;
     }
     if (s.material === HERO.deck) {
       // A hull standing over the lines hides their light, as it does the key's.
@@ -1179,29 +1192,32 @@ function cabinShows(s: HeroSurface, turned: Vec3, facing: number, cabin: CabinLi
       ? screenGlow(s.tone, along / length, across / width, cabin, s.identity, inner)
       : screenGlow(0.9, 0.5, 0.5, cabin, s.identity, inner);
   }
-  if (s.material === HERO.visor && s.seat) {
-    const m = s.seat;
-    const back: [number, number, number] = [0, 0, 0];
+  if (s.material === HERO.visor && s.seat && s.still) {
+    /** A point of the part and a world direction off it, taken through `m`. */
+    const through = (m: Float32Array, ray: Vec3): [Vec3, Vec3] => {
+      const own = C.map(
+        (c) =>
+          (s.turn[c * 3] as number) * ray[0] +
+          (s.turn[c * 3 + 1] as number) * ray[1] +
+          (s.turn[c * 3 + 2] as number) * ray[2]
+      ) as unknown as Vec3;
+      const rows = (v: Vec3): Vec3 =>
+        C.map(
+          (r) => (m[r] as number) * v[0] + (m[4 + r] as number) * v[1] + (m[8 + r] as number) * v[2]
+        ) as unknown as Vec3;
+      const [x, y, z] = rows(s.p);
+      return [[x + (m[12] as number), y + (m[13] as number), z + (m[14] as number)], rows(own)];
+    };
+    const back = C.map((c) => 2 * facing * turned[c] - s.view[c]) as unknown as Vec3;
+    const inward = C.map((c) => -s.view[c]) as unknown as Vec3;
+    visorGlow(...through(s.seat, back), cabin, s.identity, inner);
+    const who = (s.still[5] as number) < 0 ? 0.37 : 0;
+    const [at, way] = through(s.still, inward);
+    const mirrored = faceBehind(at, way, cabin, who, s.identity, face);
     for (const c of C) {
-      back[c] = 2 * facing * turned[c] - s.view[c];
+      inner[c] = inner[c] * mirrored + face[c];
     }
-    const [at, way]: [[number, number, number], [number, number, number]] = [
-      [0, 0, 0],
-      [0, 0, 0],
-    ];
-    const own = C.map(
-      (c) =>
-        (s.turn[c * 3] as number) * back[0] +
-        (s.turn[c * 3 + 1] as number) * back[1] +
-        (s.turn[c * 3 + 2] as number) * back[2]
-    ) as [number, number, number];
-    for (const r of C) {
-      const row = (v: Vec3) =>
-        (m[r] as number) * v[0] + (m[4 + r] as number) * v[1] + (m[8 + r] as number) * v[2];
-      at[r] = row(s.p) + (m[12 + r] as number);
-      way[r] = row(own);
-    }
-    return visorGlow(at, way, cabin, s.identity, inner);
+    return inner;
   }
   if (s.material === HERO.glass) {
     const slid = (s.p[0] - SLIDE.from) / (SLIDE.to - SLIDE.from) - cabin.slide;
@@ -1262,7 +1278,9 @@ const L = HERO_LIGHT;
 export const HERO_LIGHT_GLSL = `${HERO_NOISE_GLSL}
 uniform vec3 u_cabin; // the cabin's light: its level, its clock, and where a highlight slides on the glass
 uniform mat4 u_seat; // model space into the pilot's seat, for a part of the crew
+uniform mat4 u_still; // the same before the part moved
 uniform float u_seated; // 1 for a part of the crew or its tub
+uniform float u_burning; // how raw the engines' fire is
 ${HERO_PLATES_GLSL}
 const vec3 FINISH_BASE[${count}] = vec3[${count}](${table('base')});
 const float FINISH_COAT[${count}] = float[${count}](${table('coat')});
@@ -1349,7 +1367,7 @@ float padRing(vec3 at, vec3 n) {
   return max(facing + 0.15, 0.0) / (1.0 + q * q)
     + below * 0.55 * (1.0 - smoothstep(${g(L.ringRadius)}, ${g(L.ringRadius * 1.6)}, out_));
 }
-${SCREENS_GLSL}${DECK_GLSL}
+${SCREENS_GLSL}${FACE_GLSL}${DECK_GLSL}
 vec3 bayFog(vec3 color, vec2 at) {
   float fog = smoothstep(${g(L.fogNear)}, ${g(L.fogFar)}, length(at)) * ${g(L.fogMost)};
   vec3 level = vec3(${g(L.bayLevel)});
@@ -1386,12 +1404,15 @@ vec3 deckLines(vec2 at, float pixel, vec4 deck) {
 vec3 held_(vec3 light, float trueHue) {
   return mix(light, vec3(dot(light, vec3(0.34, 0.5, 0.16))), trueHue);
 }
-vec3 cabinShows(int material, float tone, vec3 p, vec3 back, mat3 turn, vec2 spot, vec3 plate, vec3 identity) {
+vec3 cabinShows(int material, float tone, vec3 p, vec3 view, vec3 back, mat3 turn, vec2 spot, vec3 plate, vec3 identity) {
   if (material == ${HERO.screen}) {
     return plate.x > 0.0 ? screenGlow(tone, spot / plate.xy, u_cabin.xyz, identity) : screenGlow(0.9, vec2(0.5), u_cabin.xyz, identity);
   }
   if (material == ${HERO.visor} && u_seated > 0.5) {
-    return visorGlow((u_seat * vec4(p, 1.0)).xyz, mat3(u_seat) * (transpose(turn) * back), u_cabin.xyz, identity);
+    vec3 glow = visorGlow((u_seat * vec4(p, 1.0)).xyz, mat3(u_seat) * (transpose(turn) * back), u_cabin.xyz, identity);
+    vec3 still = (u_still * vec4(p, 1.0)).xyz;
+    vec4 behind = faceBehind(still, mat3(u_still) * -(transpose(turn) * view), u_cabin, u_still[1].y < 0.0 ? 0.37 : 0.0, identity);
+    return glow * behind.a + behind.rgb;
   }
   if (material == ${HERO.glass} && u_cabin.z > 0.0 && u_cabin.z < 1.0) {
     float slid = (p.x - ${g(SLIDE.from)} - u_cabin.z * ${g(SLIDE.to - SLIDE.from)}) / ${g(SLIDE.wide)};
@@ -1422,7 +1443,7 @@ vec3 shadeHero(int material, float toneIn, float edge, vec3 p, vec3 n, vec3 inwa
     vec3 lampWorld = turn * n;
     float lift = max(0.7, (toShade * lampWorld).z);
     if (material == ${HERO.hot}) {
-      return ${glslVec3(L.hotColor)} * glow * lift;
+      return mix(${glslVec3(L.hotColor)}, ${glslVec3(L.rawHot)}, u_burning) * glow * lift;
     }
     float core = max(0.0, dot(lampWorld, view));
     core = sculpted && toneIn > 0.01 ? toneIn : core * core;
@@ -1606,7 +1627,8 @@ ${L.creases
     + (base + 0.02) * (bakeIn.y > 0.0 ? (u_seated > 0.5 ? ${glslVec3(CABIN_SPILL)} : identity) * bakeIn.y : ${glslVec3(L.lampColor)} * -0.5 * bakeIn.y) * ${g(L.spill)};
   vec3 marks = material == ${HERO.deck} ? deckLines(p.xy, pixel, deck) * open * (0.45 + 0.55 * key) : vec3(0.0);
   if (material == ${HERO.bore}) {
-    marks = (${glslVec3(L.boreNear)} * pow(toneIn, 5.0) + ${glslVec3(L.boreFar)} * toneIn * toneIn) * glow;
+    marks = (mix(${glslVec3(L.boreNear)}, ${glslVec3(L.rawNear)}, u_burning) * pow(toneIn, 5.0)
+      + mix(${glslVec3(L.boreFar)}, ${glslVec3(L.rawFar)}, u_burning) * toneIn * toneIn) * glow;
   }
   vec3 lit = marks + body * (1.0 - 0.84 * metal) * (1.0 - coatShare)
     + (keyGleam * keyColor + rimGleam * ${glslVec3(L.rimColor)} + warmGleam * ${glslVec3(L.warmColor)} + lampGleam * lampLight.rgb) * fresnel
@@ -1619,7 +1641,7 @@ ${L.creases
     + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight) * mood.x
     + identity * (held ? 0.0 : min(highlight, 1.0) * ${g(L.highlightEdge)} + max(highlight - 1.0, 0.0) * ${g(L.pointedEdge)}) * (away * away * away + line * 0.8)
     + ${glslVec3(L.flashColor)} * flash
-    + cabinShows(material, toneIn, p, 2.0 * facing * world - view, turn, spot, plate, identity) * (1.0 - fresnel);
+    + cabinShows(material, toneIn, p, view, 2.0 * facing * world - view, turn, spot, plate, identity) * (1.0 - fresnel);
   if (held) {
     float behind = highlight - ${g(HELD)} - p.x;
     float rim = away * away;

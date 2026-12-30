@@ -173,6 +173,19 @@ def shoulder(p: Part) -> None:
     p.slab(brow, 0.238, 0.552, "paint", 0.012, plane="xz", corner=0.012, segments=3, plated=True, worn=0.9)
     p.slab(rounded(rect(0.262, 0.05, 0.528, 0.092), 0.012), 0.366, 0.394, "steel", 0.006, plane="yz")
     p.lamp((0.37, 0.395, 0.122), FORE, 0.02, light="lamp", housing="steel")
+    # The brow's side over the notch: a framed service hatch, the hoses that feed the bay, and a work lamp that lights them.
+    inboard = (0, -1, 0)
+    p.slab(rounded(rect(0.206, 0.112, 0.312, 0.2), 0.01), 0.2325, 0.24, "ceramic", 0.002, plane="xz", holes=[rounded(rect(0.216, 0.122, 0.302, 0.19), 0.006)], inner="mech")
+    for k in range(3):
+        with p.at(at=(0.259, 0.2355, 0.138 + 0.018 * k), turn=(28, 0, 0)):
+            p.box((0, 0, 0), (0.08, 0.013, 0.003), "steel", 0)
+    for z, material in ((0.09, "copper"), (0.074, "rubber")):
+        p.tube([(0.2, 0.232, z), (0.325, 0.232, z), (0.35, 0.246, z - 0.012)], 0.0052, material)
+    for x in (0.232, 0.292):
+        p.box((x, 0.2325, 0.082), (0.01, 0.014, 0.036), "steel", 0.0012)
+    p.lamp((0.262, 0.234, 0.218), (0, -0.8, -0.6), 0.013, light="lamp", housing="steel")
+    # And the wing box's own cheek behind it, down to the cab.
+    p.slab(rounded(rect(0.078, 0.05, 0.18, 0.16), 0.01), 0.219, 0.2265, "ceramic", 0.002, plane="xz", holes=[slot((x, 0.075), (x, 0.135), 0.008) for x in (0.1, 0.129, 0.158)], inner="rubber")
     # Two clamps over each joint with a prong.
     for x in (-0.31, 0.03):
         p.slab(rounded(rect(x - 0.028, 0.528, x + 0.028, 0.602), 0.01), 0.232, 0.252, "steel", 0.005)
@@ -294,14 +307,9 @@ def core(p: Part) -> None:
     ):
         p.loft([section(x, w, lo, -0.02, crown=1, keel=0.78, corner=0.02) for x, w, lo in rows], material, bevel=0.004, angle=50, plated=True)
     for _ in p.pair():
-        for x in (-0.55, -0.3):
-            p.slab(rounded(rect(x - 0.07, 0.05, x + 0.07, 0.15), 0.014), -0.1265, -0.115, "slate", 0.003, holes=[slot((x + d, 0.075), (x + d, 0.125), 0.0062) for d in (-0.036, -0.012, 0.012, 0.036)], inner="rubber")
-        # Armoured flanks.
-        for x0, x1, material in ((-0.735, -0.525, "paint"), (-0.515, -0.305, "paint"), (-0.295, -0.115, "paint")):
-            p.slab([(x0, 0.0), (x0 + 0.012, 0.176), (x1 - 0.012, 0.176), (x1, 0.0)], 0.325, 0.3622, material, 0.0075, plane="xz", corner=0.018, segments=3, plated=True, worn=0.7)
+        # The armoured flank aft of the wing box, which covers the rest.
+        p.slab([(-0.735, 0.0), (-0.723, 0.176), (-0.537, 0.176), (-0.525, 0.0)], 0.325, 0.3622, "paint", 0.0075, plane="xz", corner=0.018, segments=3, plated=True, worn=0.7)
         grille(p, -0.69, -0.57, 0.045, 0.128, 0.3625, 7)
-        for x, z in ((-0.5, 0.02), (-0.5, 0.156), (-0.32, 0.156), (-0.32, 0.02)):
-            p.bolt((x, 0.3622, z), PORT, 0.0046)
         prong(p)
         shoulder(p)
         outrigger(p)

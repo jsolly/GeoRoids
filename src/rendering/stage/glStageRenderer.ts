@@ -415,9 +415,11 @@ const VEIL_FRAGMENT = `${HEADER}
 ${VEIL_GLSL}
 in vec2 v_pixel;
 uniform vec2 u_viewport;
+uniform float u_lens; // 1 for what goes by over the ship, 0 for the banks under it
 out vec4 outColor;
 void main() {
-  outColor = veilAt((v_pixel - u_viewport * 0.5) / max(u_viewport.x, u_viewport.y));
+  vec2 at = (v_pixel - u_viewport * 0.5) / max(u_viewport.x, u_viewport.y);
+  outColor = u_lens > 0.5 ? lensAt(at) : veilAt(at);
 }`;
 
 const SHIMMER_FRAGMENT = `${HEADER}
@@ -488,6 +490,7 @@ const WARM_VEIL: StageVeil = {
     [0, 1, 0],
   ],
   fire: [0, 0],
+  lens: { strength: 1, heading: [1, 0], over: [0, 0], flown: 0, smear: [0, 0, 0, 0], size: 0.1 },
 };
 /** The pads are polished by years of boots: the ship stands on its own image, clear at its feet. */
 const PAD_MIRROR = { share: 0.62, fade: 1.9 } as const;
@@ -592,6 +595,11 @@ export class GlStageRenderer {
       'u_box',
       'u_viewport',
       'u_veil',
+      'u_lens',
+      'u_wind',
+      'u_over',
+      'u_smear',
+      'u_rock',
       'u_along',
       'u_ship',
       'u_eye',
@@ -838,7 +846,7 @@ export class GlStageRenderer {
       this.drawStage(frame, dpr, chosen);
     }
     if (veil) {
-      this.drawVeil(view, veil);
+      this.drawVeil(view, veil, false);
     }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -856,6 +864,9 @@ export class GlStageRenderer {
     const lens = frame.wakeAhead > 0 ? broughtForward(viewProjection, frame) : viewProjection;
     this.drawFires(frame, frame.wakeFires, lens);
     this.drawGlowList(frame, frame.wake, lens);
+    if (veil) {
+      this.drawVeil(view, veil, true);
+    }
     gl.depthMask(true);
     gl.bindVertexArray(null);
   }
@@ -868,7 +879,7 @@ export class GlStageRenderer {
     const gl = this.gl;
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
-    this.drawVeil(frame.view, WARM_VEIL);
+    this.drawVeil(frame.view, WARM_VEIL, false);
     this.drawFires(frame, [WARM_FIRE]);
     this.drawShimmer(frame.view, WARM_SHIMMER, 1);
     gl.disable(gl.SCISSOR_TEST);
@@ -987,8 +998,8 @@ export class GlStageRenderer {
     }
   }
 
-  /** The cloud between the stage and play, over whichever is behind it. */
-  private drawVeil({ width, height }: StageView, veil: StageVeil): void {
+  /** The cloud between the stage and play, over whichever is behind it; or, `near`, what goes by the lens. */
+  private drawVeil({ width, height }: StageView, veil: StageVeil, near: boolean): void {
     const gl = this.gl;
     const { program, at } = this.veil;
     gl.disable(gl.DEPTH_TEST);
@@ -1003,6 +1014,12 @@ export class GlStageRenderer {
     gl.uniform3f(at.u_eye, ...veil.eye);
     gl.uniformMatrix3fv(at.u_rays, false, Float32Array.from(veil.rays.flat()));
     gl.uniform2f(at.u_fire, ...veil.fire);
+    gl.uniform1f(at.u_lens, near ? 1 : 0);
+    const { heading, flown, strength, over, smear, size } = veil.lens;
+    gl.uniform4f(at.u_wind, ...heading, flown, strength);
+    gl.uniform2f(at.u_over, ...over);
+    gl.uniform4f(at.u_smear, ...smear);
+    gl.uniform1f(at.u_rock, size);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.cloudMap);
     gl.uniform1i(at.u_cloud, 0);

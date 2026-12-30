@@ -891,10 +891,13 @@ play uses it.
   a panel would cut fades out as the turntable carries it there.
 - **Cockpits.** Behind clear glass sits a suited pilot, modelled in Blender (`crew.py`) and
   posed by `heroCrew.ts`: a folded orange suit, harness, chest box, hoses and fingered gloves, in a tub
-  of consoles, levers and cables that stays mostly in shadow, in the screens' own electric blue. No face is ever painted: the visor is
-  down, a dark curved mirror with the instruments' reflection moving across it. The lit screens glow on
+  of consoles, levers and cables that stays mostly in shadow, in the screens' own electric blue. A person sits behind each visor: smoked glass, graded, that mirrors
+  the panel below the nose and clears above it on a modelled brow, nose and blinking eyes (`heroFace.ts`),
+  mostly in shade and lit from below by the panel. A face is never flat paint, and the mirror
+  stops at bare skin (`GRADED`): the panel's charts lie beside and under the face, for anything lit over a
+  mouth reads as teeth. The lit screens glow on
   the visor, chest and gloves. The pilot looks about, turns to the viewer when its ship is chosen, and
-  shoves the throttle at launch; the engines answer on that frame. The glass is bright only at grazing
+  shoves the throttle at launch; the shot cuts to the bells on that frame, and they answer. The glass is bright only at grazing
   angles, with one highlight that slides and light smudges. Nothing in the cab may touch the glass,
   which would cut it off. Joints wear flat ribbed guards, not domes, which read as balls. Under the
   Scout's nose glass the hood ends at the panel, and the dish's gyro, rams, cooler and cable looms
@@ -918,10 +921,11 @@ play uses it.
   the ships change places they pass well to the right of that column in one unbroken
   move: where a ship faces, its paint and its light go only by how far round its pad has
   come, it turns its nose the way it goes and swings back in, and the one leaving keeps
-  its rim light the whole way. Idle exhaust is a glow inside the bells. The menu floats
+  its rim light the whole way. A hull is in the shot at every moment of it, and the pad stops with a
+  thud: the ship rides down on its legs, dust rolls off the deck and the lens takes a knock. Idle exhaust is a glow inside the bells. The menu floats
   over the stage with no panel behind it, and **Enter Universe** is in view,
   unscrolled, at every size. Nothing lies over the hero or the furnace; on an
-  upright phone only the partner's tag and a small turn sign sit in the shot.
+  upright phone only a small turn sign sits in the shot, and the partner stands farther back.
 - **Title pads.** The decks are bare steel plates bolted down edge to edge, some rolled
   with a tread, scuffed in long arcs and burnt under the bells (`heroDeck.ts`). They hold up in the
   cockpit shot, and never show stretched streaks, and the ship stands on its own
@@ -944,12 +948,14 @@ play uses it.
   (`stageSky.ts`): nebula in the identity colors with dark dust lanes, thickest
   over the horizon, and one great moon, lit from the upper left, whose night
   side burns with contour lines. It stays darker than the hero's lit planes.
-- **Launch.** Two shots with one cut, on the frame the engines light. On the press the lens
+- **Launch.** Two shots with one cut, on the frame the throttle goes home. On the press the lens
   pushes in on the canopy from high above and ahead, over the panel's hood to the crew's hands. The crew read the panel, then look up and ahead so the visors carry it through the hold.
   The lens is never square to a visor and never nearer than the crew's detail holds, with the Hauler's bumper out of the shot, and rides there while the stage dims and the hand shoves the throttle home.
-  The hull stays lit, and its edges read to the last frame. The hit cuts to the bells, the ship up
-  off its pad with its engines to the lens, low behind one shoulder and close, and the blast throws
-  the lens back. **Ignition is light, not a
+  The hull stays lit, and its edges read to the last frame. The cut lands on dark
+  bells, the ship up off its pad with its engines to the lens, low behind one shoulder and close, in
+  silence. A coal-red glow catches deep in the main bell, the side bells follow, and all go white
+  together on the sound's hit, 0.4 s after the cut (`catches`, `hit`): the peak is never the first frame.
+  The blast throws the lens back, and from there the hull only ever shrinks: no hover, no hang. **Ignition is light, not a
   picture of fire:** a small white-hot core at each bell falls through orange to deep red within
   about a hull length (`stageFire.ts`), in thin, clear plumes with the pad and hull readable behind
   them. Each bell is full of its own light, never cut off by its wall. The air behind goes deep red,
@@ -969,15 +975,18 @@ play uses it.
   the clouds, and onto play's own view. The clouds are three decks of lit cloud banks
   hung over the floor at their own heights (`stageVeil.ts`): moonlit blue-white above,
   deep blue in their own shade, amber over Town Square's fire. They slide past at their
-  own speeds, take the ship's shadow, and part from round it with torn edges, the low
-  deck first. Nothing smears, and no hole shows bare black before play is under it. The partner's ship flies on the pilot's wing, on phones
+  own speeds, take the ship's shadow and the light of its jets, turn a bright edge to the key, roll off
+  before white, and part from round it with torn edges, the low
+  deck first. Torn wisps stream between the ship and the lens, thinnest over the hull, and one
+  blurred rock whips by: this is the fastest part of the trip. The banks never smear, and no hole shows bare black before play is under it. The partner's ship flies on the pilot's wing, on phones
   too, and never crosses the hero; it peels away as play's world comes up. Town
   Square's fire rises ahead of the ship as it nears, and the ship keeps
   its speed until it stands on its bells and brakes over its spot, throwing dust out
   round it. **One hull flies the whole way:** play's hull is baked from the same model,
   and the stage brings its own down onto play's size, heading, place and light, then
-  lets it dissolve into play's there. No flash, cloud or cut ever covers a change of
-  ship. Touchdown is play's: a ring of light and swell runs out
+  gives way to play's there within a tenth of a second, inside the touchdown flash (`TOUCHDOWN`).
+  The two match in place, size, light side and value, so the flash hides a seam and never a
+  different ship. Touchdown is play's: a ring of light and swell runs out
   through the contours, dust rolls off the floor, the hearths near it flare and
   ring back, and the view gives once and settles (`touchDown` in
   `sceneBuilder.ts`). The landing is the pilot's alone for a beat; then the HUD

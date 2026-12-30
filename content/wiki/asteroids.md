@@ -21,7 +21,11 @@ Rocks gather in rich fields separated by quiet voids, and they come in every siz
 
 ## Mining and score
 
-The smallest rocks pop on one Scout laser hit; a bigger ice, rubble or crystal rock cracks open on the first and breaks on the second. Metal takes three, larger rubble fragments, and colossal deposits need sustained mining. Each hit flares where it lands, burns a spot that smokes until it cools, throws sparks and chips, and sends a crack of light through the rock; a big one is shoved along the shot and leans slowly back, farther the nearer it is to breaking. You can watch a deposit weaken from where you struck it: deep fissures run out from that spot with hot light inside, and whole chunks break away. When it stands open in loose slabs that tremble and pulse, it is about to go. Bolts and tools land at a rock's edge, the same circle your hull bumps. Each material breaks its own way: ice splits down one plane, metal tears in white sparks and a ball of fire, rubble goes up in rolling fire that smoke closes over, both flinging slabs that trail smoke, and crystal goes off point by point. Big shards bounce off the rocks around, a fire lights only the ground close round it, and the break leaves points and a glowing shard in its color to collect and haul home. Delivery contributors share banked furnace rewards.
+The smallest rocks pop on one Scout laser hit. Bigger ice, rubble and crystal rocks crack open on the first hit and break on the second; metal takes three. Larger rubble fragments, and colossal deposits need sustained mining. A Hauler hits twice as hard.
+
+You can watch a deposit weaken from where you struck it. Hot fissures run out from that spot, chunks break away and the rock leans back from each shot. When it stands open in loose slabs that tremble and pulse, it is about to go. Bolts and tools land at a rock's edge, the same circle your hull bumps.
+
+Each material breaks its own way: ice splits down one plane, metal tears in white sparks, rubble goes up in rolling fire and crystal goes off point by point. The break leaves points and a glowing shard in its color to collect and haul home. Delivery contributors share banked furnace rewards.
 
 ## Break fragments
 

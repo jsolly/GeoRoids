@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-30
+
+- The game is redrawn and re-tuned from end to end (#1088). The contour floor is terraced and lit, and its glowing lines can be ridden with Contour Lock. Scout and Hauler, rocks, the green roly-poly, HUD, title and Hangar are rebuilt in WebGL2, with a Canvas 2D twin that shares the shading model. The title launches the chosen ship into play, the Hangar refits a live ship in 3D, and sound effects, ship loops and score are new. The client predicts its own ship against protocol v4's ticks. A pilot whose join is refused reads why and what to do.
+- `WORLD.generation` is 3: the first server start after this release begins a new saved world.
+- Known limits: ships and rocks scored lowest in blind review; mining hits, big explosions, weapons, the tow cable, furnaces, Town Square, satellites, spiders and ship damage had no art rounds of their own; the game has been played in Chromium only, on no real phone; flying a Hauler at phone size costs about 4 ms more graphics time a frame than before the last rounds. Todoist `jsolly/georoids` holds the follow-ups.
+
 ## 2026-12-16
 
 - Dependabot runs monthly with at most two open pull requests per ecosystem: one grouped npm pull request (Biome keeps its own group), one GitHub Actions pull request, and security updates in their own group per ecosystem, still opened as soon as an advisory lands. The new `dependabot-auto-merge.yml` arms native squash auto-merge on Dependabot pull requests, so they merge once `ci` passes; agents still don't rebase or re-run them by hand. The vitest, prettier and dev-dependencies groups fold into the npm group.

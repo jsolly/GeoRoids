@@ -704,7 +704,6 @@ of the audio contract is a scenario:
 `tests/server/a-chip-tells-the-crew-its-mineral-shooter-and-wear.test.ts`
 chips a colossal metal deposit twice and checks that the shooter and a watching
 crewmate are both told the mineral, the shooter and a wear that climbs. Every
-other rule on this page is held by its owning module and by listening: the
-harness under `.gauntlet/` records three-pilot sessions with sound, and
+other rule on this page is held by its owning module and by listening;
 `npm run sounds:generate -- --verify` fails when a recipe and its committed
 asset disagree.

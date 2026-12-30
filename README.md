@@ -61,7 +61,7 @@ Successful production Git deployments establish the release; metadata is diagnos
 
 ## Art and contributions
 
-The art canon (lit, faceted objects over the contour floor, identity colors and the shared shading model), silhouette assets and provenance are indexed in [georoids-art/README.md](georoids-art/README.md). Runtime ship, EO satellite and mineral geometry generates the matching SVG silhouettes.
+The art canon (lit, faceted objects over the contour floor, identity colors and the shared shading model), silhouette assets and provenance are indexed in [georoids-art/README.md](georoids-art/README.md). The ship and EO satellite SVG silhouettes use the runtime's own outlines.
 
 Contributions use topic branches and pull requests that merge on green `CI / ci`. [AGENTS.md](AGENTS.md#ship) owns merging. Direct pushes to `main` are reserved for an emergency the maintainer explicitly authorizes. Use Conventional Commits with a scope and include relevant validation.
 

@@ -1074,7 +1074,7 @@ play uses it.
   engine. Instanced, vertex-pulled, flat-shaded meshes; instanced particles in
   preallocated rings with closed-form motion; contour lines as SDF capsules from
   the existing terrain patches; a drop-shadow pass; and the post pass. At most
-  14 draw calls per frame, plus four small ones per hero hull (its shadow, its
+  17 draw calls per frame, plus four small ones per hero hull (its shadow, its
   light for the bloom, its tile and its quad).
 - **Post budget.** Bright pass at half resolution on desktop and quarter
   resolution on phones, at most two blur mips, one composite. Use RGBA16F only
@@ -1104,7 +1104,7 @@ play uses it.
   title and the hangar's doors wait for it: the pilot never sees their ship in another hull, and a bake that fails is
   told as an error. A crewmate's refit is asked for while they are still well off screen; until it
   is ready they fly the stock hull. Each frame every
-  ship near the view, your own first, is lit from its pictures into its own tile at up to twice
+  ship near the view, your own first, is lit from its pictures into its own tile at up to three times
   the canvas's pixels (`shipLight.ts`), then laid over the finished world as one filtered quad,
   your own hull last. A rolled hull is found by marching the height picture, so its parts
   hide one another. The Canvas 2D twin lights the same pictures by the same rules on the
@@ -1128,13 +1128,12 @@ play uses it.
 - The same color for the local pilot and teammates, or crew colors on rocks
 - Photoreal textures, or a painted nebula that competes with the floor
 - Placeholder art, copied reference assets, or a look that copies a reference
-- Mixed visual languages: a screen left in the retired outline look after its
-  piece lands
+- Mixed visual languages: anything left in, or drawn anew in, the retired
+  outline look
 
-## Moving from the outline look
+## Lit or line
 
-The renderer that draws today's thin outlines is replaced piece by piece; each
-piece below is drawn lit or as a line. No automated test guards how any piece
+Each piece below is drawn lit or as a line. No automated test guards how any piece
 draws: the scenario suites read what the canvas draws from the frames the server
 sends, never from pixels or the renderer's draw list, because what a GPU, driver
 or the Canvas 2D twin rasterizes differs by machine. Check a changed piece in the
@@ -1143,10 +1142,7 @@ and phone widths, on the WebGL2 renderer and on the Canvas 2D twin.
 
 | Piece | Lit or line |
 | --- | --- |
-| Render seam and quality tiers | — |
 | Mineral Scan view | Lit (the same scene, wider zoom) |
-| WebGL2 backend and context loss | — |
-| Drawn bounds | — |
 | Contour floor | Line |
 | Scout and Hauler models | Lit |
 | Rocks by mineral | Lit |

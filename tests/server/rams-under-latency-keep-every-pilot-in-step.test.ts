@@ -36,8 +36,7 @@ const TRAVEL = SHIP.MAX_VELOCITY * (1 + TERRAIN.CONTOUR_SPEED_BONUS);
 const ONE_WAY_FRAMES = 9;
 /**
  * How far apart two pilots may draw one rock at one server tick once a collision has reached
- * every pilot, in px: the tolerance the sync run judges each rock's worst tick against
- * (`.gauntlet/aaa-2-5d/harness/sync.mjs`, `ROCK_AGREEMENT_PX`).
+ * every pilot, in px, at each rock's worst tick.
  */
 const ROCK_AGREEMENT_PX = 8;
 

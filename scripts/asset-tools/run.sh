@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 ((BASH_VERSINFO[0] >= 5)) || { echo "✗ $0 requires Bash >= 5, not $BASH_VERSION. Fix: brew install bash; open a fresh shell and rerun repository setup." >&2; exit 1; }
 # Runs Python under one of the asset-tool venvs scripts/setup-asset-tools.sh installs
-# (docs/asset-pipeline.md). The scripts/models/ builds and the gauntlet harness go through it.
+# (docs/asset-pipeline.md). The scripts/models/ and scripts/effects/ builds go through it.
 # Usage: bash scripts/asset-tools/run.sh <blender|sound> <script.py | -c code> [args…]
 set -Eeuo pipefail
 

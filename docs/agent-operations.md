@@ -622,6 +622,7 @@ the tested independent graphs do not represent two complete games or sockets.
 
 - `src/rendering/{canvas,boundaryRenderer,hud/}` — canvas + HUD; `GameController.renderGame` calls `canvasManager.drawGame`.
 - `src/rendering/scene/` — the lit world both renderers draw. `sceneBuilder.ts` fills one `SceneFrame` a frame; `spiderScene.ts` and `rolyPolyScene.ts` add the nest guards and roly-polys, whose models `meshes.ts` and `rolyPolyMesh.ts` build once.
+- `src/rendering/stage/` — the title's 3D stage and launch; `src/rendering/hangar/` — the hangar and the hero models both draw (`hangar/hero/`). Each has a WebGL2 and a Canvas 2D backend.
 - `src/input/{keybindings,mouse,touchControls,controlSources}.ts` — input sources; `reconcilePlayerInput` applies controls to the local ship.
 - `shared/constants/gameplay.ts` — gameplay tuning both sides enforce (`GAME`, `SHIP`, `LASER`, `ROID`, deposits, pickups, snapshot colours).
 - `src/constants/index.ts` — client presentation tuning (`VISUAL`, `PALETTE`, `TOUCH`, `AUDIO`) and `LOGGING`.

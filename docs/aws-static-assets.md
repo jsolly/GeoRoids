@@ -24,8 +24,11 @@ At main `1982ff0d4bfcc85dcfd913b512e570829dea6c63` the media inventory is:
 
 The audio overhaul later replaced the Ogg/MP3 music beds and M4A effects with
 generated MP3 files under `public/audio/sfx/` and `public/audio/music/`
-([sounds](sounds.md)); with the stemmed score and its chord-matched stingers
-that is 108 files, so the manifest now holds 132 candidates.
+([sounds](sounds.md)); with the scored sections and layered effects that is 362
+files, so the manifest now holds 386 candidates: 272 effects, 90 music files, 22 Wiki GIFs and posters, one
+upload and the favicon. [Shipped assets](asset-pipeline.md#shipped-assets) lists
+where each came from. The fonts, meshes and textures of the 2.5D overhaul stay
+with the Vercel client and are not candidates.
 
 `scripts/assets/references.ts` follows the production audio catalog (`src/audio/soundBank.ts`),
 parsed published Wiki articles, their active demonstrations and first-party

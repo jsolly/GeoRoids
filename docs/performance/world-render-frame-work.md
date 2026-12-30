@@ -1,7 +1,7 @@
 # World renderer main-thread frame work
 
 This note records the main-thread JavaScript work per frame of the WebGL2 world
-renderer (render track, step F3a) against `gauntlet/aaa-2-5d` before it, in a
+renderer (render track, step F3a) against the branch before it, in a
 busy three-pilot phone scene under a 4x CPU throttle. Performance is a light
 guardrail for this step, not a target: the work must not regress and must show no
 recurring hitches. The raw per-run summaries are in the
@@ -9,8 +9,7 @@ recurring hitches. The raw per-run summaries are in the
 
 ## Method
 
-- Two harness stacks in built mode (`.gauntlet/aaa-2-5d/harness/stack.mjs`), one
-  per checkout: the render branch at `0969db5` and `gauntlet/aaa-2-5d` at
+- Two stacks in built mode, one per checkout: the render branch at `0969db5` and its parent branch at
   `0f1a221`, each with a fresh disposable playground world.
 - One Chromium session per run with three joined pilots. The observer is a Scout
   at 390x844, DPR 3, touch profile; the two wingmen follow it and fire, and the

@@ -122,7 +122,7 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 | --- | --- | --- | --- | --- |
 | `smash` | `tow-smash` | -6.5 dB, over hotter layers, with its own sub drop and no level jitter | 14 dB for 0.6 s | 3x, so it is barely quieter at the edge of the screen |
 | `delivery` | `furnace-swallow` (`furnace-reward` -20 dB, as the payout lands) | -13 dB | 14 dB for 0.4 s | 3x |
-| `damage` | `hull-damage`, `ship-death` | -15.5 dB | 12 dB for 0.16 s (death 12 dB for 1.2 s) | local |
+| `damage` | `hull-damage`, `cargo-spill`, `ship-death` | -15.5 dB (a spill -18.1) | 12 dB for 0.16 s (death 12 dB for 1.2 s) | local (death 2.2x) |
 | `break` | `rock-break` (a rock someone else broke is `wing-break`, -26 dB, off the ladder) | -18 dB, 2.5 dB less for a rock that went on the first shot | 12 dB for 0.2 s, half of that depth within 1.1 s of the last break | 1.8x |
 | `attach` | `tow-latch`, `tow-creak`, `tow-twang`, `tow-snap`, `tow-launch`, `tow-release` | -17 to -23.5 dB each | 8 dB for 0.1 s on the launch, 12 dB for 0.18 s on the latch, 4 dB for 0.12 s on the twang, none for a creak | 1.2x |
 | `chip` | `mining-hit`, `fragment-pop` | -22 dB | none | 1x |

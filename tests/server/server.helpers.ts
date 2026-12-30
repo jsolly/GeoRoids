@@ -607,9 +607,14 @@ export class TestWorld {
     readonly size: number;
     readonly at: Position;
     readonly velocity?: Position;
+    /** Spin in radians per tick. */
+    readonly spin?: number;
+    /** Worn down to its last bolt: the next one breaks it. */
+    readonly cracked?: boolean;
   }): void {
+    const placed = rock(entry.id, entry.material, entry.size, entry.at, entry.velocity, entry.spin);
     this.engine.asteroidLifecycle.insert(
-      rock(entry.id, entry.material, entry.size, entry.at, entry.velocity)
+      entry.cracked === true ? { ...placed, health: DAMAGE.LASER_HIT } : placed
     );
   }
 

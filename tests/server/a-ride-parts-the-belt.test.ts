@@ -15,6 +15,7 @@ import {
   cruise,
   face,
   flyTogether,
+  fragmentsIn,
   gap,
   headingAlong,
   hold,
@@ -41,6 +42,10 @@ const JUST_AFTER_A_BEAT = GAME.FPS + RIDE_SCENE.oneWayFrames + 3;
 const BEFORE_THE_NEXT_BEAT = 165;
 /** Frames into a second of the ride in which its beat has reached the server and its push the pilots. */
 const PUSHED_AND_SEEN = 35;
+/** Frames flown on from a ride's thirtieth when its next beat is about to go out. */
+const BEFORE_A_BEAT = 28;
+/** How long a lost segment holds up the poses behind it: 400 ms. */
+const HELD_UP_FRAMES = 24;
 /** What a pilot needs to let go, hop or brake once the line ahead turns red, in frames. */
 const TIME_TO_ACT = 1.5 * GAME.FPS;
 /** A rock that no hull shoulders aside and no wave clears off the line in time. */
@@ -139,36 +144,134 @@ test('Each beat of a ride’s wave pushes harder than the one before for the fir
   }
 });
 
-test('A rider sees the rocks ahead go with the beat itself, not a trip to the server and back later', async () => {
+test('A rider sees the rocks ahead, near and far, go with the beat itself, not a trip to the server and back later', async () => {
   const { world, client, rail } = await riding('scout', { frames: 30 });
-  world.addRock({
-    id: 'ahead',
-    material: 'rubble',
-    size: 20,
-    at: besideRail(client.ship.position, rail, 420, 4),
-  });
-  let seenBy = 0;
-  let heardBy = 0;
+  // The far one is well past where a page flies its rocks ahead for the hull to meet them.
+  const ahead = [
+    ['near', 420],
+    ['far', 620],
+  ] as const;
+  for (const [id, distance] of ahead) {
+    const at = besideRail(client.ship.position, rail, distance, 4);
+    world.addRock({ id, material: 'rubble', size: 20, at });
+  }
+  const seenBy = new Map<string, number>();
+  const heardBy = new Map<string, number>();
   await flyTogether(
     world,
     [client],
     PUSHED_AND_SEEN + GAME.FPS,
     () => WEST,
     (frame) => {
-      const drawn = client.roid('ahead');
-      if (!seenBy && drawn && speedOf(drawn) > 0) {
-        seenBy = frame;
-      }
-      const heard = latestFrame(client.pilot).state.asteroids.find((row) => row.id === 'ahead');
-      if (!heardBy && heard && speedOf(heard) > 0) {
-        heardBy = frame;
+      for (const [id] of ahead) {
+        const drawn = client.roid(id);
+        if (!seenBy.has(id) && drawn && speedOf(drawn) > 0) {
+          seenBy.set(id, frame);
+        }
+        const heard = latestFrame(client.pilot).state.asteroids.find((row) => row.id === id);
+        if (!heardBy.has(id) && heard && speedOf(heard) > 0) {
+          heardBy.set(id, frame);
+        }
       }
     }
   );
   // The server sends a beat's push once it has read the pose, and the news then has a trip to make.
-  expect(seenBy).toBeGreaterThan(0);
-  expect(heardBy + RIDE_SCENE.oneWayFrames - seenBy).toBeGreaterThan(1.5 * RIDE_SCENE.oneWayFrames);
+  for (const [id] of ahead) {
+    const seen = seenBy.get(id) ?? Number.NaN;
+    const heard = (heardBy.get(id) ?? Number.NaN) + RIDE_SCENE.oneWayFrames;
+    expect(heard - seen, id).toBeGreaterThan(1.5 * RIDE_SCENE.oneWayFrames);
+  }
   expect(client.epochs.size).toBe(1);
+});
+
+test('A rider whose connection holds a beat up for nearly half a second sees the rock it shoved fly on, never pulled back, to where their crewmate sees it', async () => {
+  const { world, client, partner, rail } = await riding('scout', { frames: 30 });
+  const at = besideRail(client.ship.position, rail, 420, 4);
+  world.addRock({ id: 'ahead', material: 'rubble', size: 20, at });
+  let seenBy = 0;
+  let heardBy = 0;
+  let flown = 0;
+  let pulledBack = 0;
+  await flyTogether(
+    world,
+    [client, partner],
+    100,
+    (each, frame) => {
+      if (each === client && frame === BEFORE_A_BEAT) {
+        client.losePose(HELD_UP_FRAMES);
+      }
+      return each === client ? WEST : hold;
+    },
+    (frame) => {
+      const drawn = client.roid('ahead');
+      if (!drawn) {
+        return;
+      }
+      const now = gap(drawn.position, at);
+      pulledBack = Math.max(pulledBack, flown - now);
+      flown = now;
+      seenBy ||= speedOf(drawn) > 0 ? frame : 0;
+      heardBy ||= speedOf(rockIn(latestFrame(client.pilot), 'ahead')) > 0 ? frame : 0;
+    }
+  );
+  // The server read the beat that much later, and the rock had been flying all the while.
+  expect(seenBy).toBeGreaterThan(0);
+  expect(heardBy - seenBy).toBeGreaterThan(HELD_UP_FRAMES);
+  expect(pulledBack).toBeLessThan(0.5);
+  expect(flown).toBeGreaterThan(100);
+  expect(rockSpread([client, partner], 'ahead')).toBeLessThan(2);
+});
+
+test('A beat held up on its way leaves alone the pieces of a rock a crewmate has broken since: they fly on as the break threw them', async () => {
+  const { world, client, partner, rail } = await riding('scout', { frames: 30 });
+  const { position } = client.ship;
+  // It has turned far enough when it breaks to throw one piece back up the line at the rider.
+  const at = besideRail(position, rail, 340, 4);
+  world.addRock({ id: 'broken', material: 'ice', size: 30, at, spin: 0.025, cracked: true });
+  world.addRock({
+    id: 'whole',
+    material: 'rubble',
+    size: 20,
+    at: besideRail(position, rail, 480, 4),
+  });
+  world.place(partner.pilot, { x: at.x, y: at.y + 180 });
+  const steer = (each: PredictingClient) => (each === client ? WEST : hold);
+  await flyTogether(world, [client, partner], 2, steer);
+  await world.fire(partner.pilot, 'broken');
+  const headings = new Map<string, number[]>();
+  let thrownBy = 0;
+  let shovedBy = 0;
+  await flyTogether(
+    world,
+    [client, partner],
+    // Until just before the next beat goes out.
+    85,
+    (each, frame) => {
+      if (each === client && frame === BEFORE_A_BEAT - 2) {
+        client.losePose(HELD_UP_FRAMES + 6);
+      }
+      return steer(each);
+    },
+    (frame) => {
+      const seen = latestFrame(partner.pilot);
+      for (const piece of fragmentsIn(seen)) {
+        thrownBy ||= frame;
+        const heading = Math.atan2(piece.velocity.y, piece.velocity.x);
+        headings.set(piece.id, [...(headings.get(piece.id) ?? []), heading]);
+      }
+      shovedBy ||= speedOf(rockIn(seen, 'whole')) > 0 ? frame : 0;
+    }
+  );
+  // The beat reached the server after the break, and shoved the rock that was there when it went out.
+  expect(headings.size).toBe(2);
+  expect(thrownBy).toBeGreaterThan(BEFORE_A_BEAT);
+  expect(shovedBy).toBeGreaterThan(thrownBy);
+  for (const [id, [thrown = Number.NaN, ...after]] of headings) {
+    expect(after.length, id).toBeGreaterThan(10);
+    for (const heading of after) {
+      expect(heading, id).toBeCloseTo(thrown, 3);
+    }
+  }
 });
 
 test('The wave leaves alone a rock beside a crewmate’s ship', async () => {

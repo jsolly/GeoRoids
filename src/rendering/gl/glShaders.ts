@@ -46,7 +46,7 @@ import {
 import { PUFF_ACROSS, PUFF_DOWN, PUFF_FLUNG, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
-import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL, ROCK_PLATE_WAYS_GLSL } from '../scene/rockLight';
+import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
 import { RIBBON_LOOK, SURGE_EDGE } from '../scene/sceneFrame';
 import {
@@ -160,12 +160,12 @@ void main() {
   // A contour runs on into its next segment within a few degrees, so its quad only has to fill
   // the wedge between them; any other line needs room for the whole glow past its end.
   float past = u_floorLit > 0.5 ? reach * 0.16 + u_pixel : reach;
-  if (u_floorLit > 0.5 && u_moving) {
-    // Ground drawn together takes more of itself to fill the same width of screen.
-    reach *= groundDrawn((a + b) * 0.5, n, reach);
-    past *= ${glslFloat(1 + MOVED_GROUND.limit)};
-  }
+  bool moving = u_floorLit > 0.5 && u_moving;
+  if (moving) { past *= ${glslFloat(1 + MOVED_GROUND.limit)}; }
   float along = mix(-past, len + past, a_corner.x);
+  // Ground drawn together takes more of itself to fill the same width of screen.
+  float most = moving ? reach * ${glslFloat(1 + MOVED_GROUND.limit)} : reach;
+  if (moving) { reach *= groundDrawn(a + t * along, n, reach); }
   v_local = vec2(along, a_corner.y * reach);
   vec2 world = a + t * along + n * a_corner.y * reach;
   v_near = 0u;
@@ -174,7 +174,7 @@ void main() {
   if (u_floorLit > 0.5) {
     v_idle = idleLight(world, levelRail.x);
     v_calm = focused > 0.5 ? 1.0 : farCalm(world);
-    v_near = floorLightsNear((a + b) * 0.5, t, vec2(len * 0.5 + past, reach) + (u_moving ? ${glslFloat(MOVED_GROUND.most)} : 0.0), 1.0);
+    v_near = floorLightsNear((a + b) * 0.5, t, vec2(len * 0.5 + past, most) + (u_moving ? ${glslFloat(MOVED_GROUND.most)} : 0.0), 1.0);
     // The strip covers where its ground now lies; the fragments find the line in it.
     world = carried(world);
   }
@@ -490,12 +490,8 @@ flat out vec4 v_turn;
 out vec2 v_local;
 out vec2 v_world;
 ${ROCK_FORM_GLSL}
-${FACET_HASH_GLSL}
-${ROCK_HASH_GLSL}
-${ROCK_PLATE_WAYS_GLSL}
 void main() {
   rockTurn(i_f);
-  rockPlateWays(uint(i_b.y));
   v_a = i_a;
   v_b = i_b;
   v_c = i_c;
@@ -947,8 +943,8 @@ const GROUND_LIGHT_SEEN = 0.92;
 
 export const COMPOSITE_VERTEX = `${HEADER}
 uniform vec4 u_world;    // view center x, y, visible world width, height
-out vec2 v_uv;
 uniform vec2 u_sheenDrift; // where the light over the flats has slid to, in turns of its tiles
+out vec2 v_uv;
 out vec2 v_clouds; // the floor's haze
 out float v_sheen; // and the light sliding over its flats
 flat out uint v_near;

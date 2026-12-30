@@ -2322,6 +2322,10 @@ a phone the radar and keys cover the lower third, where a downward rail leads; t
   line under Brake. Suite 293 of 293; a round 9 save opens.
 - 5c7535a8: the tone and smoke pass, Town Square's ground on the chart of every world and page from the start, stale
   docs. Suite 294 of 294. Its rules, sync and saved world are in a fresh review.
+- Rules review of 5c7535a8: approved, no blockers (hostile messages, sync at 0, 50 and 150 ms, server frame time, saved
+  worlds). Being cleared: a page left open through a server restart keeps an old ride-wave clock and shows false red
+  lines; four rules had no scenario. Known limit: a rock shouldered on a ride can cost a refitted Hauler 12.5 hull
+  without a warning.
 - Next: the frame-cost pass, the title start if it is approved, the Wiki media once; then a fresh review of play and
   frame rate.
 - Town Square: a Hauler first into a new world could land beside an empty floor. Fixed. The wipe at merge makes a new

@@ -18,14 +18,15 @@ import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
+import { caughtUp } from '../hangar/hero/glProgram';
 import { followHeroMeshes } from '../hangar/hero/loadHeroMeshes';
+import { fitOf, requestOwnShip, requestStockShips } from '../scene/shipHulls';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
-import { GlStageRenderer } from './glStageRenderer';
-import { stageFloorLines, stageGrids } from './stageFloor';
-import { takeShips } from './stageKit';
+import { GlStageRenderer, releasePrograms, stagePrograms } from './glStageRenderer';
+import { type StageKit, takeShips, takeStage } from './stageKit';
 import { StageMaker } from './stageMaker';
-import { type StageModels, type StageShips, stageModels } from './stageModels';
+import type { StageShips } from './stageModels';
 import {
   LAUNCH_DONE,
   LAUNCH_HANDOFF,
@@ -34,22 +35,28 @@ import {
   type StageBox,
   type StageFrame,
   type StageLanding,
-  stageStars,
   TitleStageScene,
 } from './stageScene';
 
 interface TitleStage {
   select(kit: ShipKitId): void;
-  /** Enter Universe: the chosen ship lifts off, ignites and flies down into play. */
-  launch(): void;
+  /**
+   * Enter Universe: the chosen ship lifts off, ignites and flies down into play. `liftOff` runs as it
+   * does, which for a stage still being dressed is once it stands, or never if play goes on without
+   * it; without motion nothing flies, and it runs at once.
+   */
+  launch(liftOff: () => void): void;
   /** A failed join: the ship comes back to its pedestal. */
   resetLaunch(): void;
   /**
    * Play has started: `read` says where play shows the pilot (read every frame, since the
    * playfield lays itself out after this call). The launch steers play's camera under its dive
    * (`steer`, null once play's own camera has it) and lands the ship there; without motion, or
-   * with no launch running, the stage is gone at once. `landed` runs once, when the ship is
-   * down, saying whether it flew all the way: a launch cut short, or a join with none, did not.
+   * with no launch running, the stage is gone at once. A launch whose stage is still being dressed
+   * holds play back until it stands, unless `LAUNCH_WAIT_MS` pass before it is even drawn, and
+   * `waits` says when it starts to and when it stops.
+   * `landed` runs once, when the ship is down, saying whether it flew all the way: a launch cut
+   * short, or a join with none, did not.
    */
   arrive(read: () => StageArrival | null, hooks: LaunchHooks): void;
   /**
@@ -60,7 +67,7 @@ interface TitleStage {
   playPainted(): void;
   /** Back on the title screen after play. */
   resume(kit: ShipKitId): void;
-  /** The pilot refitted: both hulls and both ship cards take the new modules, once a worker has made them. */
+  /** The pilot refitted: both hulls and both ship cards take the new modules. */
   refit(loadout: ShipLoadout): void;
   /** Other pilots are flying: the partner's pad lights up and its ship wakes. */
   setCrew(flying: boolean): void;
@@ -70,7 +77,19 @@ interface TitleStage {
   dispose(): void;
 }
 
+interface TitleHooks {
+  /** Both ship cards' pictures, each an image URL: at once, and again after a refit. */
+  cards(urls: Readonly<Record<ShipKitId, string>>): void;
+  /**
+   * Once: the graphics card is done with the stage's first picture, or with all it was given for one
+   * that play goes on without. Play's world is built from here on: two canvases set up side by side
+   * wait for each other's work, on a busy machine for minutes, and the page with them.
+   */
+  clear(): void;
+}
+
 interface LaunchHooks {
+  waits(on: boolean): void;
   steer(view: StageLanding | null): void;
   landed(flown: boolean): void;
 }
@@ -90,6 +109,8 @@ const MAX_FRAME_SECONDS = 0.2;
 const SLOW_LAUNCH_FRAME_SECONDS = 0.045;
 const LAUNCH_SCALE_STEP = 0.7;
 const LAUNCH_SCALE_FLOOR = 0.5;
+/** The longest play waits for the ship to be drawn on its pad, from where it lifts off: less than the launch itself takes. */
+const LAUNCH_WAIT_MS = 4000;
 /** Phones, narrow windows and upright tablets stack the stage above the menu. */
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
@@ -125,15 +146,32 @@ interface StageBackend {
   readonly corner: 'bottom left' | 'top left';
   /** The scale a launch starts at: without WebGL2 it skips the slow frames that would find it. */
   readonly launchScale: number;
+  /**
+   * WebGL2 without a graphics card: each picture holds the page, and the name the pilot is typing,
+   * for as long as it takes. The menu's stage stands still there but for what the pilot asks of it.
+   */
+  readonly still: boolean;
+  /** Gives way a frame at a time until `draw` can paint without holding the page. */
+  ready(): Iterable<false>;
   draw(frame: StageFrame, dpr: number): void;
   setShips(ships: StageShips): void;
   dispose(): void;
 }
 
-function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBackend | null {
-  const floor = stageFloorLines();
-  const grids = stageGrids();
-  const stars = stageStars();
+/** The title canvas, open to draw on before there is anything to draw. */
+interface StageSurface {
+  /** Set up the stage on it. */
+  dress(kit: StageKit): StageBackend;
+  /** Gives way a frame at a time until all that was drawn or sent stands on the canvas. */
+  settled(): Iterable<false>;
+  /** For a surface that was never dressed. */
+  dispose(): void;
+}
+
+function openSurface(canvas: HTMLCanvasElement): StageSurface {
+  // At its real size from the start: every new one makes the page wait for the graphics card.
+  const { width, height } = windowBitmap();
+  resizeBitmap(canvas, width, height, 'title');
   if (forcedWorldBackend(window.location.search) !== 'canvas2d') {
     const gl = canvas.getContext('webgl2', {
       alpha: true,
@@ -143,122 +181,335 @@ function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBac
       powerPreference: 'high-performance',
     });
     if (gl) {
-      return new GlStageRenderer(gl, models, floor, grids, stars);
+      const programs = stagePrograms(gl);
+      return {
+        dress: ({ models, floor, grids, stars }) =>
+          new GlStageRenderer(gl, models, floor, grids, stars, programs),
+        settled: () => caughtUp(gl),
+        dispose: () => releasePrograms(gl, programs),
+      };
     }
   }
   const context = canvas.getContext('2d');
   if (!context) {
-    return null;
+    throw new Error('The title stage needs a canvas to draw on');
   }
-  const renderer = new CanvasStageRenderer(context, models, floor, grids, stars);
   return {
-    corner: 'top left',
-    launchScale: LAUNCH_SCALE_STEP,
-    draw: (frame, dpr) => renderer.draw(frame, dpr),
-    setShips: (ships) => renderer.setShips(ships),
+    dress({ models, floor, grids, stars }) {
+      const renderer = new CanvasStageRenderer(context, models, floor, grids, stars);
+      return {
+        corner: 'top left',
+        launchScale: LAUNCH_SCALE_STEP,
+        still: false,
+        ready: () => [],
+        draw: (frame, dpr) => renderer.draw(frame, dpr),
+        setShips: (ships) => renderer.setShips(ships),
+        dispose() {},
+      };
+    },
+    // The browser puts it on the canvas as the frame it was drawn in ends.
+    *settled() {
+      const frame = { over: false };
+      window.requestAnimationFrame(() => {
+        frame.over = true;
+      });
+      while (!frame.over) {
+        yield false;
+      }
+    },
     dispose() {},
   };
 }
 
+/** The size of a bitmap that covers the window, and its pixels to a CSS pixel. */
+function windowBitmap() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  return {
+    dpr,
+    width: Math.round(Math.max(1, window.innerWidth) * dpr),
+    height: Math.round(Math.max(1, window.innerHeight) * dpr),
+  };
+}
+
 /**
- * The title's stage, which starts once a worker has made the two ships as they are fitted
- * (`stageKit.worker.ts`): the menu never waits for them, and the modules nobody has fitted yet follow
- * after. `cards` takes both ship cards' picture URLs at once, and again after a refit, so neither is
- * left a drawing beside the other.
- * Until then it only keeps what the menu last asked of it, and a pilot who launches first goes
- * straight into play.
+ * Whether `event` skips the launch. The key that pressed Enter Universe, still down, repeats: that is
+ * no new input. Nor is a browser or system shortcut.
+ */
+function skipsLaunch(event: Event): boolean {
+  return !(event instanceof KeyboardEvent && (event.repeat || isShortcut(event)));
+}
+
+/**
+ * The title's stage, made in a worker with the ship cards' pictures (`stageKit.worker.ts`), while the
+ * browser builds its programs: the menu answers from the moment it shows. Until the stage is there
+ * this only keeps what the menu last asked of it; a pilot who launches first sees the ship off as
+ * soon as it stands. Play's own hulls (`shipBake.worker.ts`) are baked after it and the cards, or
+ * once the pilot launches: side by side they slow each other, and play waits for the pilot's own.
  */
 export function mountTitleStage(
   canvas: HTMLCanvasElement,
   kit: ShipKitId,
   fitted: ShipLoadout,
   motionAllowed: boolean,
-  cards: (urls: Readonly<Record<ShipKitId, string>>) => void
+  hooks: TitleHooks
 ): TitleStage {
-  const menu = { kit, motion: motionAllowed, crew: false, covered: false, up: true };
-  let stage: RunningStage | null = null;
-  /** The ships as they came from the worker, until the stage opens with them. */
-  let made: StageShips | null = null;
-  /** The loadout last ordered from the worker; null once an order failed, for the next refit to ask again. */
-  let ordered: ShipLoadout | null = null;
-
-  const open = () => {
-    if (stage === null && made !== null && menu.up) {
-      stage = startTitleStage(canvas, menu.kit, made, menu.motion);
-      made = null;
-      stage.setCrew(menu.crew);
-      stage.setCovered(menu.covered);
-    }
-    return stage;
+  const menu = {
+    kit,
+    loadout: fitted,
+    motion: motionAllowed,
+    crew: false,
+    covered: false,
+    up: true,
   };
-  const missing = (error: unknown) => {
+  let surface: StageSurface | null = null;
+  let stage: RunningStage | null = null;
+  /** The stage as it came from the worker, until it opens. */
+  let made: StageKit | null = null;
+  /** There will be no stage. */
+  let failed = false;
+  /** The loadout last ordered from the worker, and the last one it has delivered whole. */
+  let ordered: ShipLoadout | null = null;
+  let delivered: ShipLoadout | null = null;
+  /** A launch asked for before the stage could fly it. */
+  let liftOff: (() => void) | null = null;
+  /** Play, held back for that launch. */
+  let held: Parameters<TitleStage['arrive']> | null = null;
+  let heldTimer = 0;
+  /** Play's world has the graphics card, or is about to. */
+  let cleared = false;
+
+  /** Have play's hulls baked, the pilot's own first. */
+  const bakeHulls = () => {
+    requestOwnShip(fitOf({ kitId: menu.kit, loadout: menu.loadout }));
+    requestStockShips();
+  };
+  const makeWay = () => {
+    if (cleared) {
+      return;
+    }
+    cleared = true;
+    const left = surface?.settled()[Symbol.iterator]();
+    const step = () => {
+      if (left?.next().done === false) {
+        window.requestAnimationFrame(step);
+      } else {
+        hooks.clear();
+      }
+    };
+    step();
+  };
+  const fail = (error: unknown) => {
+    failed = true;
     // The title still works without its hero shot: the menu sits on the dark backdrop.
+    logger.error(
+      'STATE',
+      'Title stage failed to start',
+      boundedDiagnosticError(error, 'Unknown title stage failure')
+    );
+    goOn();
+    makeWay();
+  };
+  const prepare = () => {
+    if (surface === null && !failed && (menu.up || held)) {
+      try {
+        surface = openSurface(canvas);
+      } catch (error) {
+        fail(error);
+      }
+    }
+  };
+  const open = () => {
+    prepare();
+    if (made === null || surface === null || !(menu.up || held)) {
+      return;
+    }
+    const dressed = made;
+    made = null;
+    try {
+      stage = startTitleStage(canvas, surface, menu.kit, dressed, menu.motion, () => {
+        takeOff();
+        makeWay();
+      });
+    } catch (error) {
+      fail(error);
+      return;
+    }
+    stage.setCrew(menu.crew);
+    stage.setCovered(menu.covered);
+  };
+
+  /** Fly the launch that waits, once its stage stands. */
+  function takeOff() {
+    const lift = liftOff;
+    if (lift === null || stage === null || !stage.stands()) {
+      return;
+    }
+    waitForStage(null);
+    stage.launch();
+    lift();
+    const play = release();
+    if (play) {
+      stage.arrive(...play);
+    }
+  }
+  /** Play goes on, or will once it is there, without the launch it was held back for. */
+  function goOn() {
+    waitForStage(null);
+    const play = release();
+    if (play) {
+      enterPlay(...play);
+    }
+  }
+  const skip = (event: Event) => {
+    if (skipsLaunch(event)) {
+      goOn();
+    }
+  };
+  /** Keep this launch until the stage can fly it or the pilot skips it, play being there or not. */
+  function waitForStage(launch: typeof liftOff) {
+    liftOff = launch;
+    for (const input of ['keydown', 'pointerdown']) {
+      if (launch) {
+        window.addEventListener(input, skip, true);
+      } else {
+        window.removeEventListener(input, skip, true);
+      }
+    }
+  }
+  function hold(...play: Parameters<TitleStage['arrive']>) {
+    held = play;
+    heldTimer = window.setTimeout(() => {
+      // A ship that is drawn stands in a moment, and lifts off: the wait for it is not thrown away.
+      if (stage?.drawn() !== true) {
+        goOn();
+      }
+    }, LAUNCH_WAIT_MS);
+    setPlayCovered(true);
+    play[1].waits(true);
+  }
+  function release() {
+    const play = held;
+    if (play) {
+      held = null;
+      window.clearTimeout(heldTimer);
+      setPlayCovered(false);
+      play[1].waits(false);
+    }
+    return play;
+  }
+  const enterPlay: TitleStage['arrive'] = (read, launch) => {
+    stopMaking();
+    if (stage) {
+      stage.arrive(read, launch);
+    } else {
+      canvas.hidden = true;
+      launch.steer(null);
+      launch.landed(false);
+    }
+    makeWay();
+  };
+
+  const maker = new StageMaker({
+    made(delivery) {
+      // Until the cards follow, they and the stage show different fits.
+      delivered = null;
+      const ships = takeShips(delivery);
+      if (delivery.setting) {
+        made = takeStage(delivery.setting, ships);
+        // Taking it over and starting on it are each a step of their own.
+        window.requestAnimationFrame(open);
+        if (liftOff) {
+          stopMaking();
+        }
+      } else {
+        stage?.refit(ships);
+      }
+    },
+    cards(urls) {
+      delivered = ordered;
+      hooks.cards(urls);
+      bakeHulls();
+      // The hangar shows every module: what no ship here wears follows once the title is whole.
+      followHeroMeshes().catch(missing);
+    },
+    failed(reason) {
+      // The next visit to the title asks again.
+      ordered = delivered;
+      missing(reason);
+      bakeHulls();
+      goOn();
+      makeWay();
+    },
+  });
+  function missing(error: unknown) {
     logger.error(
       'STATE',
       'Title stage models failed to load',
       boundedDiagnosticError(error, 'Unknown title stage load failure')
     );
-  };
-  const maker = new StageMaker({
-    made(delivery) {
-      const ships = takeShips(delivery);
-      if (stage) {
-        stage.refit(ships);
-      } else {
-        made = ships;
-        open();
-      }
-    },
-    cards(urls) {
-      cards(urls);
-      // The hangar shows every module: what no ship here wears follows once the title is whole.
-      followHeroMeshes().catch(missing);
-    },
-    failed(reason) {
-      ordered = null;
-      missing(reason);
-    },
-  });
-  const refit = (loadout: ShipLoadout) => {
-    if (!(ordered && sameLoadout(ordered, loadout))) {
-      ordered = loadout;
-      maker.order(loadout);
+  }
+  /** Have made whatever the title does not show yet. */
+  const order = () => {
+    if (menu.up && !(ordered && sameLoadout(ordered, menu.loadout))) {
+      ordered = menu.loadout;
+      maker.order(ordered, stage === null && made === null);
     }
   };
-  refit(fitted);
+  /** Leave the machine to the launch and to play; the next visit to the title asks for the rest. */
+  function stopMaking() {
+    maker.stop();
+    ordered = delivered;
+  }
+  order();
+  window.requestAnimationFrame(prepare);
 
   return {
     select(next) {
       menu.kit = next;
       stage?.select(next);
     },
-    launch() {
-      stage?.launch();
-    },
-    resetLaunch() {
-      stage?.resetLaunch();
-    },
-    arrive(read, hooks) {
-      menu.up = false;
-      if (stage) {
-        stage.arrive(read, hooks);
+    launch(lift) {
+      bakeHulls();
+      if (stage || made || !menu.motion) {
+        stopMaking();
+      }
+      if (!menu.motion) {
+        lift();
         return;
       }
-      canvas.hidden = true;
-      hooks.steer(null);
-      hooks.landed(false);
+      waitForStage(lift);
+      takeOff();
+    },
+    resetLaunch() {
+      waitForStage(null);
+      stage?.resetLaunch();
+      order();
+    },
+    arrive(read, launch) {
+      menu.up = false;
+      if (liftOff && !failed && (stage || made || ordered)) {
+        hold(read, launch);
+      } else {
+        enterPlay(read, launch);
+      }
     },
     playPainted() {
       stage?.playPainted();
     },
     resume(next) {
+      release();
+      waitForStage(null);
       menu.up = true;
       menu.kit = next;
       canvas.hidden = false;
       stage?.resume(next);
       open();
+      order();
     },
-    refit,
+    refit(loadout) {
+      menu.loadout = loadout;
+      order();
+    },
     setCrew(flying) {
       menu.crew = flying;
       stage?.setCrew(flying);
@@ -273,39 +524,40 @@ export function mountTitleStage(
     },
     dispose() {
       menu.up = false;
+      waitForStage(null);
+      release();
       maker.dispose();
-      stage?.dispose();
+      if (stage) {
+        stage.dispose();
+      } else {
+        surface?.dispose();
+      }
     },
   };
 }
 
 /** The stage itself: `mountTitleStage` has the ships made that it is refitted with. */
-interface RunningStage extends Omit<TitleStage, 'refit'> {
+interface RunningStage extends Omit<TitleStage, 'refit' | 'launch'> {
   refit(ships: StageShips): void;
+  /** Its first picture is on its way to the screen. */
+  drawn(): boolean;
+  /** That picture is up, so a launch would be seen. */
+  stands(): boolean;
+  launch(): void;
 }
 
 function startTitleStage(
   canvas: HTMLCanvasElement,
+  surface: StageSurface,
   kit: ShipKitId,
-  fitted: StageShips,
-  motionAllowed: boolean
+  made: StageKit,
+  motionAllowed: boolean,
+  standing: () => void
 ): RunningStage {
-  releaseBitmap(canvas);
-  const models = stageModels(fitted);
-  const scene = new TitleStageScene(kit, models.ships, motionAllowed);
+  const drawnBy = surface.dress(made);
+  const scene = new TitleStageScene(kit, made.models.ships, motionAllowed);
   let motion = motionAllowed;
-  let backend: StageBackend | null = null;
-  try {
-    backend = createBackend(canvas, models);
-  } catch (error) {
-    // The title still works without its hero shot: the menu sits on the dark backdrop.
-    logger.error(
-      'STATE',
-      'Title stage failed to start',
-      boundedDiagnosticError(error, 'Unknown title stage failure')
-    );
-    backend = null;
-  }
+  let backend: StageBackend | null = drawnBy;
   let frameRequest: number | null = null;
   let width = 1;
   let height = 1;
@@ -327,6 +579,32 @@ function startTitleStage(
   let visible = true;
   let covered = false;
   let disposed = false;
+  /** The first picture has been drawn, and then: it is up. */
+  let drawn = false;
+  let painted = false;
+  /** Resizing the bitmap has wiped the picture last drawn into it. */
+  let wiped = false;
+  /** The stage moves on its own. */
+  const lively = !drawnBy.still;
+  const animate = () => scene.setMotion(motion && lively);
+  const picture = (time: number) =>
+    scene.frame(time, {
+      width,
+      height,
+      compact: width <= COMPACT_MAX_WIDTH || width < height,
+      hero,
+    });
+  /** Draws the first picture, a step each frame so the page is never held, and again if a resize wiped it. */
+  function* drawFirst(): Generator<false, void> {
+    yield* drawnBy.ready();
+    do {
+      wiped = false;
+      drawnBy.draw(picture(clock), dpr);
+      drawn = true;
+      yield* surface.settled();
+    } while (wiped);
+  }
+  const firstPicture = drawFirst();
 
   /**
    * One clock for every stage event, advanced by each painted frame's real time but never by
@@ -367,6 +645,21 @@ function startTitleStage(
     if (!backend || !visible || covered) {
       return;
     }
+    if (!painted) {
+      // Till then the start screen's stand-in shows and the canvas is out of the page (`index.css`):
+      // in it, each frame would hold the page until the graphics card had drawn this one.
+      if (firstPicture.next().done !== true) {
+        return;
+      }
+      painted = true;
+      canvas.dataset['painted'] = 'true';
+      standing();
+      if (!lively && scene.launchElapsed(clock) === null) {
+        // The picture just drawn is the one shown.
+        placePartnerTag(picture(clock).partner);
+        return;
+      }
+    }
     const time = advance();
     const arrival = readArrival?.() ?? null;
     if (arrival) {
@@ -376,15 +669,8 @@ function startTitleStage(
       // over the floor until the join is answered.
       scene.holdLaunch(time, REVEAL_AT);
     }
-    const frame = scene.frame(time, {
-      width,
-      height,
-      compact: width <= COMPACT_MAX_WIDTH || width < height,
-      hero,
-    });
+    const frame = picture(time);
     backend.draw(frame, dpr * launchScale);
-    // The start screen's lit pad stands in until the first picture is up (`index.css`).
-    canvas.dataset['painted'] = 'true';
     placePartnerTag(frame.partner);
     if (!arrival) {
       return;
@@ -416,7 +702,7 @@ function startTitleStage(
       !covered &&
       !disposed &&
       handoffAt === null &&
-      (motion || scene.launchElapsed(seconds()) !== null)
+      ((motion && lively) || !painted || scene.launchElapsed(seconds()) !== null)
     ) {
       frameRequest = window.requestAnimationFrame(loop);
     }
@@ -430,10 +716,11 @@ function startTitleStage(
 
   /** Give the canvas the window's size; true if it had another, and is now blank. */
   function fitCanvas(): boolean {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const [wide, high] = [Math.round(width * dpr), Math.round(height * dpr)];
-    const changed = canvas.width !== wide || canvas.height !== high;
-    resizeBitmap(canvas, wide, high, 'title');
+    const next = windowBitmap();
+    dpr = next.dpr;
+    const changed = canvas.width !== next.width || canvas.height !== next.height;
+    wiped ||= changed;
+    resizeBitmap(canvas, next.width, next.height, 'title');
     return changed;
   }
 
@@ -464,12 +751,7 @@ function startTitleStage(
   };
 
   const skip = (event: Event) => {
-    // The key that pressed Enter Universe, still down, repeats: that is no new input. Nor is a
-    // browser or system shortcut.
-    if (
-      readArrival !== null &&
-      !(event instanceof KeyboardEvent && (event.repeat || isShortcut(event)))
-    ) {
+    if (readArrival !== null && skipsLaunch(event)) {
       hide();
     }
   };
@@ -524,7 +806,7 @@ function startTitleStage(
     if (dragAt) {
       scene.turn(event.clientX - dragAt.x, (event.timeStamp - dragAt.time) / 1000);
       dragAt = { x: event.clientX, time: event.timeStamp };
-      if (!motion) {
+      if (!(motion && lively)) {
         paint();
       }
     }
@@ -548,10 +830,13 @@ function startTitleStage(
     }
   };
   watchWindow();
+  animate();
   resize();
   wake();
 
   return {
+    drawn: () => drawn,
+    stands: () => painted,
     select(next) {
       scene.select(next, seconds());
       wake();
@@ -561,6 +846,7 @@ function startTitleStage(
       if (!motion || !backend) {
         return;
       }
+      scene.setMotion(true);
       scene.launch(seconds());
       setScale(backend.launchScale);
       // The stage stays over the playfield until it has landed the ship in play.
@@ -570,13 +856,14 @@ function startTitleStage(
     resetLaunch() {
       endLaunch();
       scene.resetLaunch();
+      animate();
       setScale(1);
       paint();
       wake();
     },
     arrive(read, launchHooks) {
       hooks = launchHooks;
-      if (!motion || !backend || scene.launchElapsed(seconds()) === null) {
+      if (!motion || scene.launchElapsed(seconds()) === null) {
         hide();
         return;
       }
@@ -601,6 +888,7 @@ function startTitleStage(
       visible = true;
       canvas.hidden = false;
       scene.resetLaunch();
+      animate();
       setScale(1);
       scene.place(next);
       watchWindow();
@@ -618,7 +906,7 @@ function startTitleStage(
     },
     setMotion(allowed) {
       motion = allowed;
-      scene.setMotion(allowed);
+      animate();
       wake();
       paint();
     },

@@ -53,17 +53,29 @@ function rockGrain(x: number, y: number): number {
 /** Height difference per texel, times this, is the slope stored around mid grey. */
 const GRAIN_SLOPE = 9;
 
+/** Rows of the tile worked out in one go. */
+const GRAIN_BAND = 32;
+
 let tile: Uint8Array | null = null;
 
 /** The tile's RGBA8 texels, built on first use. */
 export function floorGrainTile(): Uint8Array {
+  Array.from(floorGrainSteps());
+  return tile as Uint8Array;
+}
+
+/** Builds the tile a band of rows at a time, for a page that has to answer meanwhile. */
+export function* floorGrainSteps(): Generator<void, void> {
   if (tile) {
-    return tile;
+    return;
   }
   const heights = new Float32Array(GRAIN_SIZE * GRAIN_SIZE);
   for (let y = 0; y < GRAIN_SIZE; y++) {
     for (let x = 0; x < GRAIN_SIZE; x++) {
       heights[y * GRAIN_SIZE + x] = rockGrain(x, y);
+    }
+    if (y % GRAIN_BAND === GRAIN_BAND - 1) {
+      yield;
     }
   }
   const wrap = (value: number) => (value + GRAIN_SIZE) % GRAIN_SIZE;
@@ -78,7 +90,9 @@ export function floorGrainTile(): Uint8Array {
       texels[k + 2] = byte(0.5 + ((at(x, y + 1) - at(x, y - 1)) / 2) * GRAIN_SLOPE);
       texels[k + 3] = 255;
     }
+    if (y % GRAIN_BAND === GRAIN_BAND - 1) {
+      yield;
+    }
   }
   tile = texels;
-  return texels;
 }

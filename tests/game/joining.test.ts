@@ -1,6 +1,7 @@
 import type { Page } from 'playwright';
 import { expect } from 'vitest';
 import {
+  openUniverseMap,
   playfield,
   startScreen,
   universeMapControls,
@@ -283,6 +284,104 @@ test('A pilot is offered the ship to turn only once it is there, and a second af
     expect(errors).toEqual([]);
   } finally {
     arrive();
+    await context.close();
+  }
+});
+
+/** The four seconds play waits for a ship that is not drawn yet, to within a frame. */
+const WAITED_FRAMES = 239;
+/** From there past the end of the wait: the ship is drawn 8 ms before it, and up 8 ms after it. */
+const LAST_MOMENT_MS = 20;
+/** What the ship needs to stand on its pad and lift off once it is drawn. */
+const LIFT_OFF_FRAMES = 30;
+
+test('A pilot can type a name and enter while the title is still being dressed, and a ship drawn just as the wait for it runs out still lifts off', async ({
+  game,
+  browser,
+}) => {
+  const context = await newVisitor(browser, 'desktop');
+  const { promise: dressed, resolve: dress } = Promise.withResolvers<void>();
+  // Everything the title downloads is there; the work of making its ships and cards is not done.
+  await context.route('**/stageKit.worker*.js', async (route) => {
+    await dressed;
+    await route.continue();
+  });
+  try {
+    const page = await heldPage(context, 13);
+    const errors = collectErrors(page);
+    // The worker closes once it has handed the ships over to a launch.
+    const { promise: made, resolve: handOver } = Promise.withResolvers<void>();
+    page.on('worker', (worker) => {
+      if (worker.url().includes('stageKit')) {
+        worker.once('close', () => handOver());
+      }
+    });
+    await page.goto(`${game.origin}/${GAME_QUERY}`);
+    await waitForIslands(page);
+    const frames = new Frames([page], game);
+    await frames.play(LOADING_FRAMES);
+    const start = startScreen(page);
+    const ship = page.locator('#title-stage[data-painted]');
+    // The page never stops to do that work itself, so the pilot can type.
+    expect(await ship.count()).toBe(0);
+    await start.pilotName.pressSequentially('Mira');
+    expect(await start.pilotName.inputValue()).toBe('Mira');
+    await frames.act(() => start.pilotName.press('Enter'));
+    await playfield(page).waitFor({ state: 'visible' });
+    expect((await game.health()).world.players).toBe(1);
+
+    await frames.play(WAITED_FRAMES);
+    dress();
+    await made;
+    await page.clock.runFor(LAST_MOMENT_MS);
+    expect(await ship.count()).toBe(0);
+    expect(await page.locator('#title-stage').getAttribute('hidden')).toBeNull();
+    await frames.until(() => ship.isVisible(), 'the ship lifts off', LIFT_OFF_FRAMES);
+    await page.keyboard.press('KeyS');
+    await ship.waitFor({ state: 'hidden' });
+    await openUniverseMap(page, false);
+    expect(errors).toEqual([]);
+  } finally {
+    dress();
+    await context.close();
+  }
+});
+
+/** Half a second: the join is answered on the first frame or two. */
+const JOINED_FRAMES = 30;
+
+test('A pilot with Motion off who enters before their ship is built stays on the title until it is, and then is in play', async ({
+  game,
+  browser,
+}) => {
+  const context = await newVisitor(browser, 'desktop');
+  const { promise: built, resolve: build } = Promise.withResolvers<void>();
+  await context.route('**/shipBake.worker*.js', async (route) => {
+    await built;
+    await route.continue();
+  });
+  try {
+    const page = await heldPage(context, 14);
+    const errors = collectErrors(page);
+    await page.goto(`${game.origin}/${GAME_QUERY}`);
+    await waitForIslands(page);
+    const frames = new Frames([page], game);
+    const start = startScreen(page);
+    await page.locator('#preference-motion').click();
+    await start.pilotName.fill('Mira');
+    await frames.act(() => start.join.click());
+    await frames.play(JOINED_FRAMES);
+    // They are in the world, but play would show them no ship.
+    expect((await game.health()).world.players).toBe(1);
+    expect(await start.join.isVisible()).toBe(true);
+    expect(await playfield(page).isVisible()).toBe(false);
+
+    build();
+    await playfield(page).waitFor({ state: 'visible' });
+    await openUniverseMap(page, false);
+    expect(errors).toEqual([]);
+  } finally {
+    build();
     await context.close();
   }
 });

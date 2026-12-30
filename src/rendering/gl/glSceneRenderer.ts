@@ -17,6 +17,7 @@
  */
 
 import { GpuResources } from '../gpuResources';
+import { caughtUp } from '../hangar/hero/glProgram';
 import { FIREBALL_FILM } from '../scene/fireballs';
 import { floorGrainTile, GRAIN_SIZE } from '../scene/floorGrain';
 import { FLOOR_HEAVE } from '../scene/floorHeave';
@@ -143,8 +144,8 @@ function contourStrip(): Float32Array {
 }
 
 interface Program<Name extends string = string> {
-  program: WebGLProgram;
-  uniforms: Record<Name, WebGLUniformLocation>;
+  readonly program: WebGLProgram;
+  readonly uniforms: Readonly<Record<Name, WebGLUniformLocation>>;
 }
 
 interface MovedTarget {
@@ -638,6 +639,11 @@ export class GlSceneRenderer {
     return this.gl.isContextLost();
   }
 
+  /** Gives way until every program can draw without holding the page (`GpuResources.programsReady`). */
+  programsReady(): Generator<false, void> {
+    return this.owner.programsReady();
+  }
+
   stats(): Readonly<GlFrameStats> {
     return this.frameStats;
   }
@@ -824,18 +830,16 @@ export class GlSceneRenderer {
   /**
    * Draw `frame` with every draw call issued at least once (an empty instance where the
    * frame has none), so the driver builds every program and pipeline now, behind the
-   * title, instead of stalling the first busy frame of play mid-launch.
+   * title, instead of stalling the first busy frame of play mid-launch. Gives way until it has.
    */
-  warm(frame: SceneFrame, pixelRatio: number): void {
+  *warm(frame: SceneFrame, pixelRatio: number): Generator<false, void> {
     this.warming = true;
     try {
       this.render(frame, pixelRatio);
-      // Nothing shows this canvas behind the title, so nothing else sends its commands on: left in
-      // the queue, all of this work would reach the GPU as the launch first shows play.
-      this.gl.flush();
     } finally {
       this.warming = false;
     }
+    yield* caughtUp(this.gl);
   }
 
   /** Draw one frame. `pixelRatio` is scene-target pixels per CSS pixel at the governed scale. */
@@ -1579,12 +1583,7 @@ export class GlSceneRenderer {
     fragment: string,
     names: readonly Name[]
   ): Program<Name> {
-    const program = this.owner.program(vertex, fragment);
-    const uniforms = {} as Record<Name, WebGLUniformLocation>;
-    for (const name of names) {
-      uniforms[name] = this.owner.uniform(program, name);
-    }
-    return { program, uniforms };
+    return this.owner.program(vertex, fragment, names);
   }
 
   /** Draw every mesh of the frame, none in fewer than `least` triangles; returns the draw calls. */

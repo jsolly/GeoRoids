@@ -1,19 +1,21 @@
-// Makes the title's ships as they are fitted and paints their cards off the page's thread: together
-// they take seconds of work. `stageMaker.ts` asks.
+// Makes the title's stage and paints its ship cards off the page's thread: together they take
+// seconds of work. `stageMaker.ts` asks.
 import type { ShipLoadout } from '../../../shared/loadout';
 import type { ShipKitId } from '../../../shared-types';
 import { loadHeroParts } from '../hangar/hero/loadHeroMeshes';
 import { shipPortrait } from './shipPortraits';
-import { makeShips, type ShipsMade } from './stageKit';
+import { makeStage, type StageMade } from './stageKit';
 import { stagePartNames } from './stageModels';
 
 export interface StageOrder {
   readonly number: number;
   readonly loadout: ShipLoadout;
+  /** The stage as well as the ships on it. */
+  readonly whole: boolean;
 }
 
 export type StageDelivery = { readonly number: number } & (
-  | { readonly made: ShipsMade }
+  | { readonly made: StageMade }
   | { readonly cards: Readonly<Record<ShipKitId, Blob>> }
   | { readonly failure: string }
 );
@@ -38,21 +40,21 @@ function buffersIn(value: unknown, found = new Set<ArrayBufferLike>()): Set<Arra
   return found;
 }
 
-async function make({ number, loadout }: StageOrder): Promise<void> {
+async function make({ number, loadout, whole }: StageOrder): Promise<void> {
   const deliver = (delivery: StageDelivery) => self.postMessage(delivery);
   await loadHeroParts(stagePartNames(loadout));
   if (number !== latest) {
     return;
   }
-  const made = makeShips(loadout);
+  const made = makeStage(loadout, whole);
   // Moved, not copied: the page would be held while it took a copy. The ones made here stay.
   const moved = structuredClone(made);
   self.postMessage({ number, made: moved } satisfies StageDelivery, {
     transfer: [...buffersIn(moved)],
   });
   // Both in one delivery, so neither card is left a drawing beside the other.
-  const scout = await shipPortrait(made.scout.model);
-  const hauler = await shipPortrait(made.hauler.model);
+  const scout = await shipPortrait(made.ships.scout.model);
+  const hauler = await shipPortrait(made.ships.hauler.model);
   deliver({ number, cards: { scout, hauler } });
 }
 

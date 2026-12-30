@@ -821,8 +821,18 @@ play uses it.
   the exploded ship and in flight.
 - **Title hulls.** The title and its ship cards draw the hangar's own hero models
   with the pilot's refit on them, so the ship on the pad, in the hangar and in
-  the card is one ship. Both renderers shade every pixel of it. A worker builds
-  them (`stageMaker.ts`), so a refit never holds the page.
+  the card is one ship. Both renderers shade every pixel of it.
+  A worker makes the stage and paints both cards (`stageKit.worker.ts`), so the menu
+  answers from the moment it shows, and both cards change over together; a refit never holds the
+  page either.
+  A still of the same shot stands in until the stage is drawn. WebGL2 without a graphics
+  card holds the stage still but for what the pilot asks of it, and moves it again for the
+  launch. A pilot who enters before the stage is drawn waits on the still, which fills the
+  screen under one word. Drawn within four seconds, the ship lifts off once its picture is up; not
+  drawn by then, play begins without it. Once play is there, any key or tap goes straight to it, as
+  in flight. Either way play begins only once the pilot's own hull is baked, so nobody arrives
+  without a ship. The page sets up one canvas at a time: play's world waits for that first picture,
+  or for the pilot to enter without it.
 - **Hangar models.** The hangar's hulls and modules are modelled in Blender
   (`scripts/models/hero/`) and stand up to a camera a hand's breadth away: round
   parts are round, edges are bevelled, ends are closed, and structure shows under
@@ -1090,8 +1100,8 @@ play uses it.
   modules are baked in a worker (`shipBake.worker.ts`) into four 512-texel pictures: paint
   and coverage; crew share, gloss, metal and glass; normal and height; fire light and open
   sky, which also names the module each texel belongs to. The pilot's own hull is baked before
-  any other, as the title opens and again with each part they fit, and the launch and the hangar's
-  doors wait for it: the pilot never sees their ship in another hull, and a bake that fails is
+  any other, once the title is dressed or they enter, and again with each part they fit, and the
+  title and the hangar's doors wait for it: the pilot never sees their ship in another hull, and a bake that fails is
   told as an error. A crewmate's refit is asked for while they are still well off screen; until it
   is ready they fly the stock hull. Each frame every
   ship near the view, your own first, is lit from its pictures into its own tile at up to twice

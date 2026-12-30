@@ -153,6 +153,10 @@
       <span class="partner-note">{crewFlying ? flying : "Your partner's seat"}</span>
     </p>
 
+    {#if leaving && view.preferences.motion}
+      <p class="launch-line">Launching…</p>
+    {/if}
+
     <header id="title-brand" class="brand">
       <!-- The heading is the plain word; the drawn wordmark beside it is decoration. -->
       <h1 id="game-title" class="sr-only">GeoRoids</h1>
@@ -808,6 +812,18 @@
   }
   .start-screen.launching :is(.partner-tag, .cues) {
     visibility: hidden;
+  }
+  /* The word on the key it was pressed with, for as long as there is no launch to watch. */
+  .launch-line {
+    position: fixed;
+    inset: auto 0 max(9dvh, env(safe-area-inset-bottom));
+    animation: fade-in 200ms ease-out 250ms backwards;
+    text-align: center;
+    text-shadow: 0 1px 10px rgb(3 7 18);
+    font-family: 'Chakra Petch', var(--font-sans);
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
   .start-screen[data-motion='on'].launching :is(.brand, .bay) {
     animation: to-left var(--title-out);

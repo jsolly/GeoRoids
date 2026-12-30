@@ -2,10 +2,10 @@
  * The baked hulls crew ships are drawn from (`shipBake.ts`), one per kit, utility and loadout.
  * A pilot's colour, marking and damage are light, not picture, so ships fitted alike share one.
  *
- * Bakes run one at a time in a worker. The pilot's own hull goes first: it is asked for as the
- * title opens and again with every part they fit, and neither the launch nor the hangar's way back
- * into play goes on before it is ready (`ownHullReady`), so the pilot never sees their ship in
- * another. Behind it come a crewmate's hull that is on screen without a picture, then the stock
+ * Bakes run one at a time in a worker. The pilot's own hull goes first: it is asked for once the
+ * title is dressed, or as they enter, and again with every part they fit, and neither the title nor
+ * the hangar lets them into play before it is ready (`ownHullReady`), so the pilot never sees their
+ * ship in another. Behind it come a crewmate's hull that is on screen without a picture, then the stock
  * ships. A crewmate flies in the stock hull until their refit is ready, and is not drawn while no
  * hull of their kit is.
  */

@@ -11,7 +11,7 @@
 
 import { type Rgb, SHADING_GLSL } from '../../scene/shading';
 import { STAGE_FLOOR_Z } from '../hangarModel';
-import { linkProgram, made } from './glProgram';
+import { caughtUp, linkProgram, made } from './glProgram';
 import { CABIN_IDLE } from './heroCrew';
 import {
   type DeckState,
@@ -269,6 +269,8 @@ interface GridTexture {
 }
 
 const NO_GRID = [0, 0, 0, 0] as const;
+/** How much `sendAhead` sends at once. */
+const SEND_BYTES = 4_000_000;
 
 /** One piece of a hero body; `alone` is a set piece's own contact shadow, or null without one. */
 export interface HeroPart extends HeroShape {
@@ -510,6 +512,28 @@ export class HeroPass {
     }
   }
 
+  /**
+   * Sends `bodies` to the graphics card a few megabytes at a time, giving way each time until it has
+   * taken them: handed more than it can hold, it keeps the page waiting.
+   */
+  *sendAhead(bodies: readonly Pick<HeroBody, 'parts' | 'whole'>[]): Generator<false, void> {
+    let sent = 0;
+    for (const { parts, whole } of bodies) {
+      this.grid(whole);
+      for (const part of parts) {
+        if (!this.meshes.has(part.vertices)) {
+          this.mesh(part);
+          this.grid(part.alone);
+          sent += part.vertices.byteLength + part.index.byteLength;
+          if (sent > SEND_BYTES) {
+            sent = 0;
+            yield* caughtUp(this.gl);
+          }
+        }
+      }
+    }
+  }
+
   private drawMesh(shape: HeroShape): void {
     const mesh = this.mesh(shape);
     this.gl.bindVertexArray(mesh.vao);
@@ -692,13 +716,17 @@ export class HeroPass {
     gl.uniform4f(at.u_aloneGrid, ...(alone?.place ?? NO_GRID));
   }
 
+  programs() {
+    return [this.hero, this.depth, this.shadow];
+  }
+
   dispose(): void {
     const gl = this.gl;
     this.keepOnly([], []);
     gl.deleteTexture(this.blankGrid.texture);
     gl.deleteTexture(this.shadowMap);
     gl.deleteFramebuffer(this.shadowTarget);
-    for (const program of [this.hero, this.depth, this.shadow]) {
+    for (const program of this.programs()) {
       gl.deleteProgram(program.program);
     }
   }

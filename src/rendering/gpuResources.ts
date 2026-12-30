@@ -1,11 +1,29 @@
+import { byTurns, caughtUp, linkProgram, programsLinked } from './hangar/hero/glProgram';
+
+/** A program and where its uniforms are. */
+export interface GpuProgram<Name extends string> {
+  readonly program: WebGLProgram;
+  readonly uniforms: Readonly<Record<Name, WebGLUniformLocation>>;
+}
+
+function required<Name extends string>(
+  at: Readonly<Record<Name, WebGLUniformLocation | null>>
+): Record<Name, WebGLUniformLocation> {
+  for (const [name, location] of Object.entries(at)) {
+    if (location === null) {
+      throw new Error(`A GPU program has no uniform ${name}`);
+    }
+  }
+  return at as Record<Name, WebGLUniformLocation>;
+}
+
 /**
  * The single owner of every WebGL2 object the world renderer creates, including
  * partially completed initialization. Size-dependent targets are released and
  * reallocated through it on resize; `destroy` releases everything at once.
  */
 export class GpuResources {
-  private readonly shaders = new Set<WebGLShader>();
-  private readonly programs = new Set<WebGLProgram>();
+  private readonly programs = new Set<GpuProgram<string>>();
   private readonly buffers = new Set<WebGLBuffer>();
   private readonly arrays = new Set<WebGLVertexArrayObject>();
   private readonly textures = new Set<WebGLTexture>();
@@ -14,36 +32,42 @@ export class GpuResources {
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
 
-  program(vertexSource: string, fragmentSource: string): WebGLProgram {
-    const gl = this.gl;
-    const vertex = this.shader(gl.VERTEX_SHADER, vertexSource);
-    const fragment = this.shader(gl.FRAGMENT_SHADER, fragmentSource);
-    const program = this.require(gl.createProgram(), 'program');
+  /** Hands a program to the browser, which links it beside the page; its first use asks how that went. */
+  program<Name extends string>(
+    vertexSource: string,
+    fragmentSource: string,
+    names: readonly Name[]
+  ): GpuProgram<Name> {
+    const linked = linkProgram(this.gl, vertexSource, fragmentSource, names);
+    let known: Record<Name, WebGLUniformLocation> | null = null;
+    const uniforms = () => {
+      known ??= required(linked.at);
+      return known;
+    };
+    const program: GpuProgram<Name> = {
+      get program() {
+        uniforms();
+        return linked.program;
+      },
+      get uniforms() {
+        return uniforms();
+      },
+    };
     this.programs.add(program);
-    gl.attachShader(program, vertex);
-    gl.attachShader(program, fragment);
-    gl.linkProgram(program);
-    // Initialization only. No status queries occur in the animation loop.
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      const shaderLog = [vertex, fragment]
-        .map((shader) => gl.getShaderInfoLog(shader) ?? '')
-        .filter((log) => log.length > 0)
-        .join(' ');
-      throw new Error(
-        `GPU program initialization failed: ${gl.getProgramInfoLog(program) ?? ''} ${shaderLog}`.trim()
-      );
-    }
-    gl.detachShader(program, vertex);
-    gl.detachShader(program, fragment);
-    gl.deleteShader(vertex);
-    gl.deleteShader(fragment);
-    this.shaders.delete(vertex);
-    this.shaders.delete(fragment);
     return program;
   }
 
-  uniform(program: WebGLProgram, name: string): WebGLUniformLocation {
-    return this.require(this.gl.getUniformLocation(program, name), name);
+  /**
+   * Gives way until every program can be used without holding the page: the browser is asked once
+   * they are done, about one at a time. A broken program throws.
+   */
+  *programsReady(): Generator<false, void> {
+    const gl = this.gl;
+    while (!programsLinked(gl)) {
+      yield false;
+    }
+    yield* caughtUp(gl);
+    yield* byTurns(this.programs, ({ program }) => gl.useProgram(program));
   }
 
   buffer(): WebGLBuffer {
@@ -127,11 +151,8 @@ export class GpuResources {
     for (const renderbuffer of this.renderbuffers) {
       gl.deleteRenderbuffer(renderbuffer);
     }
-    for (const program of this.programs) {
+    for (const { program } of this.programs) {
       gl.deleteProgram(program);
-    }
-    for (const shader of this.shaders) {
-      gl.deleteShader(shader);
     }
     this.buffers.clear();
     this.arrays.clear();
@@ -139,15 +160,6 @@ export class GpuResources {
     this.framebuffers.clear();
     this.renderbuffers.clear();
     this.programs.clear();
-    this.shaders.clear();
-  }
-
-  private shader(type: number, source: string): WebGLShader {
-    const shader = this.require(this.gl.createShader(type), 'shader');
-    this.shaders.add(shader);
-    this.gl.shaderSource(shader, source);
-    this.gl.compileShader(shader);
-    return shader;
   }
 
   private require<T>(object: T | null, name: string): T {

@@ -7,7 +7,7 @@
  */
 
 import type { Coarser } from '../hangar/hero/coarser';
-import { type GlProgram, linkProgram, made } from '../hangar/hero/glProgram';
+import { byTurns, caughtUp, linkProgram, made, programsLinked } from '../hangar/hero/glProgram';
 import { HeroPass } from '../hangar/hero/heroPass';
 import { CONTOUR_INK, FLOOR_LIGHT_GLSL } from '../scene/floorLook';
 import { ROCK_FACE_GLSL } from '../scene/rockLight';
@@ -497,19 +497,121 @@ const PAD_MIRROR = { share: 0.62, fade: 1.9 } as const;
 /** The key light's shadow box round a hull, in hull radii. */
 const SHADOW_REACH = 1.3;
 
+/**
+ * Every program the stage draws with, handed to the browser to build beside the page. They need
+ * nothing of what they draw, so `titleStage.ts` asks for them while a worker still makes that.
+ */
+export function stagePrograms(gl: WebGL2RenderingContext) {
+  return {
+    pass: new HeroPass(gl),
+    rock: linkProgram(gl, ROCK_VERTEX, ROCK_FRAGMENT, [
+      'u_viewProjection',
+      'u_model',
+      'u_rotation',
+      'u_lightFrame',
+      'u_viewFrame',
+      'u_look',
+      'u_light',
+    ]),
+    line: linkProgram(gl, LINE_VERTEX, LINE_FRAGMENT, [
+      'u_viewProjection',
+      'u_viewport',
+      'u_plane',
+      'u_offset',
+      'u_ink',
+      'u_lights',
+      'u_lightCount',
+      'u_grid',
+      'u_gridColor',
+    ]),
+    glow: linkProgram(gl, GLOW_VERTEX, GLOW_FRAGMENT, [
+      'u_viewProjection',
+      'u_viewport',
+      'u_focal',
+    ]),
+    fire: linkProgram(gl, FIRE_VERTEX, FIRE_FRAGMENT, [
+      'u_viewProjection',
+      'u_viewport',
+      'u_focal',
+      'u_climb',
+      'u_noise',
+    ]),
+    decal: linkProgram(gl, DECAL_VERTEX, DECAL_FRAGMENT, [
+      'u_viewProjection',
+      'u_decal',
+      'u_shape',
+      'u_color',
+    ]),
+    dome: linkProgram(gl, SKY_VERTEX, DOME_FRAGMENT, [
+      'u_box',
+      'u_viewport',
+      'u_picture',
+      'u_rays',
+      'u_light',
+    ]),
+    moon: linkProgram(gl, SKY_VERTEX, MOON_FRAGMENT, [
+      'u_box',
+      'u_viewport',
+      'u_picture',
+      'u_light',
+    ]),
+    veil: linkProgram(gl, SKY_VERTEX, VEIL_FRAGMENT, [
+      'u_box',
+      'u_viewport',
+      'u_veil',
+      'u_lens',
+      'u_wind',
+      'u_over',
+      'u_smear',
+      'u_rock',
+      'u_along',
+      'u_ship',
+      'u_eye',
+      'u_rays',
+      'u_fire',
+      'u_cloud',
+    ]),
+    shimmer: linkProgram(gl, SKY_VERTEX, SHIMMER_FRAGMENT, [
+      'u_box',
+      'u_viewport',
+      'u_picture',
+      'u_look',
+    ]),
+  };
+}
+
+type StagePrograms = ReturnType<typeof stagePrograms>;
+
+export function releasePrograms(gl: WebGL2RenderingContext, { pass, ...own }: StagePrograms): void {
+  pass.dispose();
+  for (const { program } of Object.values(own)) {
+    gl.deleteProgram(program);
+  }
+}
+
+/** What draws WebGL2 with the processor, by the name it gives itself. */
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/iu;
+
+function drawsInSoftware(gl: WebGL2RenderingContext): boolean {
+  const named = gl.getExtension('WEBGL_debug_renderer_info');
+  return SOFTWARE.test(String(gl.getParameter(named?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)));
+}
+
 export class GlStageRenderer {
   readonly corner = 'bottom left';
   readonly launchScale = 1;
+  /** Drawn by the processor, where one picture can take seconds. */
+  readonly still: boolean;
   private readonly pass: HeroPass;
-  private readonly rock;
-  private readonly line;
-  private readonly glow;
-  private readonly fire;
-  private readonly decal;
-  private readonly dome;
-  private readonly moon;
-  private readonly veil;
-  private readonly shimmer;
+  private readonly rock: StagePrograms['rock'];
+  private readonly line: StagePrograms['line'];
+  private readonly glow: StagePrograms['glow'];
+  private readonly fire: StagePrograms['fire'];
+  private readonly decal: StagePrograms['decal'];
+  private readonly dome: StagePrograms['dome'];
+  private readonly moon: StagePrograms['moon'];
+  private readonly veil: StagePrograms['veil'];
+  private readonly shimmer: StagePrograms['shimmer'];
   private readonly domeMap: WebGLTexture;
   private readonly moonMap: WebGLTexture;
   private readonly noiseMap: WebGLTexture;
@@ -537,82 +639,20 @@ export class GlStageRenderer {
     private models: StageModels,
     floor: StageFloor,
     grids: StageGrids,
-    stars: readonly StageStreak[]
+    stars: readonly StageStreak[],
+    private readonly programs: StagePrograms = stagePrograms(gl)
   ) {
-    this.pass = new HeroPass(gl);
-    this.rock = linkProgram(gl, ROCK_VERTEX, ROCK_FRAGMENT, [
-      'u_viewProjection',
-      'u_model',
-      'u_rotation',
-      'u_lightFrame',
-      'u_viewFrame',
-      'u_look',
-      'u_light',
-    ]);
-    this.line = linkProgram(gl, LINE_VERTEX, LINE_FRAGMENT, [
-      'u_viewProjection',
-      'u_viewport',
-      'u_plane',
-      'u_offset',
-      'u_ink',
-      'u_lights',
-      'u_lightCount',
-      'u_grid',
-      'u_gridColor',
-    ]);
-    this.glow = linkProgram(gl, GLOW_VERTEX, GLOW_FRAGMENT, [
-      'u_viewProjection',
-      'u_viewport',
-      'u_focal',
-    ]);
-    this.fire = linkProgram(gl, FIRE_VERTEX, FIRE_FRAGMENT, [
-      'u_viewProjection',
-      'u_viewport',
-      'u_focal',
-      'u_climb',
-      'u_noise',
-    ]);
-    this.decal = linkProgram(gl, DECAL_VERTEX, DECAL_FRAGMENT, [
-      'u_viewProjection',
-      'u_decal',
-      'u_shape',
-      'u_color',
-    ]);
-    this.dome = linkProgram(gl, SKY_VERTEX, DOME_FRAGMENT, [
-      'u_box',
-      'u_viewport',
-      'u_picture',
-      'u_rays',
-      'u_light',
-    ]);
-    this.moon = linkProgram(gl, SKY_VERTEX, MOON_FRAGMENT, [
-      'u_box',
-      'u_viewport',
-      'u_picture',
-      'u_light',
-    ]);
-    this.veil = linkProgram(gl, SKY_VERTEX, VEIL_FRAGMENT, [
-      'u_box',
-      'u_viewport',
-      'u_veil',
-      'u_lens',
-      'u_wind',
-      'u_over',
-      'u_smear',
-      'u_rock',
-      'u_along',
-      'u_ship',
-      'u_eye',
-      'u_rays',
-      'u_fire',
-      'u_cloud',
-    ]);
-    this.shimmer = linkProgram(gl, SKY_VERTEX, SHIMMER_FRAGMENT, [
-      'u_box',
-      'u_viewport',
-      'u_picture',
-      'u_look',
-    ]);
+    this.still = drawsInSoftware(gl);
+    this.pass = programs.pass;
+    this.rock = programs.rock;
+    this.line = programs.line;
+    this.glow = programs.glow;
+    this.fire = programs.fire;
+    this.decal = programs.decal;
+    this.dome = programs.dome;
+    this.moon = programs.moon;
+    this.veil = programs.veil;
+    this.shimmer = programs.shimmer;
     const sky = stageSky();
     this.domeMap = this.picture(DOME.width, DOME.height, gl.RGB8, gl.RGB, sky.dome, gl.REPEAT);
     this.moonMap = this.picture(
@@ -666,6 +706,34 @@ export class GlStageRenderer {
     for (const [index, star] of stars.entries()) {
       this.packGlow(this.starData, index, star);
     }
+  }
+
+  /**
+   * Gives way a frame at a time until `draw` can paint without holding the page. The browser builds
+   * the programs beside the page, but every question about one waits in the graphics card's queue,
+   * behind other tabs too: they are asked once they are done.
+   */
+  *ready(): Generator<false, void> {
+    const { gl } = this;
+    while (!programsLinked(gl)) {
+      yield false;
+    }
+    yield* caughtUp(gl);
+    const { pass, ...own } = this.programs;
+    yield* byTurns([...Object.values(own), ...pass.programs()], ({ program }) =>
+      gl.useProgram(program)
+    );
+    const { ships, pads, foundry } = this.models;
+    yield* this.pass.sendAhead([
+      ...[ships.scout, ships.hauler].flatMap((ship) =>
+        (['near', 'far'] as const).map((from) => ({
+          parts: shipParts(ship, from),
+          whole: ship.whole,
+        }))
+      ),
+      { parts: [pads.scout, pads.hauler, foundry], whole: null },
+    ]);
+    yield* caughtUp(gl);
   }
 
   private buffer(data: Float32Array, usage: number = this.gl.STATIC_DRAW): WebGLBuffer {
@@ -1228,7 +1296,7 @@ export class GlStageRenderer {
 
   dispose(): void {
     const gl = this.gl;
-    this.pass.dispose();
+    releasePrograms(gl, this.programs);
     for (const mesh of this.rocks.values()) {
       gl.deleteBuffer(mesh.buffer);
       gl.deleteVertexArray(mesh.vao);
@@ -1249,18 +1317,5 @@ export class GlStageRenderer {
     gl.deleteVertexArray(this.glowVao);
     gl.deleteVertexArray(this.fireVao);
     gl.deleteVertexArray(this.decalVao);
-    const programs: readonly GlProgram<string>[] = [
-      this.rock,
-      this.line,
-      this.glow,
-      this.fire,
-      this.decal,
-      this.dome,
-      this.moon,
-      this.veil,
-    ];
-    for (const { program } of programs) {
-      gl.deleteProgram(program);
-    }
   }
 }

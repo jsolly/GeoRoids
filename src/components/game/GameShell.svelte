@@ -50,6 +50,7 @@
       soundWaits: false,
     },
     inPlay: false,
+    launchWaits: false,
     hud: null,
     joining: false,
     joinError: null,
@@ -224,6 +225,7 @@
    * into play. Without motion nothing leaves, so play simply replaces the menu.
    */
   let menuLeaving = $state(false);
+  const menuUp = $derived(menuLeaving || view.launchWaits);
   const joining = $derived(view.joining);
   $effect(() => {
     const { motion, motionAvailable } = untrack(() => view.menu.preferences);
@@ -442,7 +444,7 @@
 <div id="safe-area-probe" aria-hidden="true"></div>
 <canvas id="title-stage" bind:this={titleCanvas} aria-hidden="true"></canvas>
 <main id="gameWrapper" bind:this={wrapper}>
-  <div id="start-screen" hidden={view.inPlay && !menuLeaving} inert={view.inPlay}>
+  <div id="start-screen" hidden={view.inPlay && !menuUp} inert={view.inPlay}>
     <StartScreen
       view={view.menu}
       bind:playerName={
@@ -453,7 +455,7 @@
         }
       }
       ready={startup.kind === 'ready'}
-      leaving={joining || menuLeaving}
+      leaving={joining || menuUp}
       onleft={() => {
         menuLeaving = false;
       }}

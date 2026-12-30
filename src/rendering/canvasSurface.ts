@@ -379,6 +379,15 @@ class CanvasManager {
     return this.zoom * this.cameraZoom;
   }
 
+  /** Have the world's WebGL2 renderer built (`WorldRenderer.begin`): the Canvas 2D twin paints until it stands. */
+  buildWorld(): void {
+    this.world?.begin();
+  }
+
+  worldStands(): boolean {
+    return this.world?.stands() ?? false;
+  }
+
   getRendererBackend(): 'canvas' | 'webgl2' {
     return this.world?.backend() === 'webgl2' ? 'webgl2' : 'canvas';
   }

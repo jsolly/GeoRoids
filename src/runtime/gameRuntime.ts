@@ -201,7 +201,9 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(hideFieldHints, resetCargoFullHint);
     cleanup.push(installGlobalErrorLogging());
     cleanup.push(disposeAudioRuntime, disposeMusic);
-    mountMusic();
+    // Opening the sound device can take most of a second: a step of its own, once the menu is up.
+    const musicStart = window.setTimeout(mountMusic);
+    cleanup.push(() => window.clearTimeout(musicStart));
     cleanup.push(mountMenuSounds());
     window.addEventListener('playViewOff', stopShipLoops);
     cleanup.push(() => window.removeEventListener('playViewOff', stopShipLoops));
@@ -218,16 +220,15 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       getSelectedShipKitId(),
       preferredOrStockLoadout(),
       cameraMotionAllowed(),
-      (urls) => {
-        portraits = Object.freeze(urls);
-        notifyPresentation();
+      {
+        cards(urls) {
+          portraits = Object.freeze(urls);
+          notifyPresentation();
+        },
+        clear: () => canvasManager.buildWorld(),
       }
     );
     cleanup.push(() => titleStage.dispose());
-    // The pilot's own hull is baked first, ahead of the stock ships the world renderer asks for.
-    const expectOwnShip = () =>
-      requestOwnShip(fitOf({ kitId: getSelectedShipKitId(), loadout: preferredOrStockLoadout() }));
-    expectOwnShip();
     cleanup.push(() => canvasManager.destroy());
     canvasManager.initialize(hosts.canvas, hosts.placeChrome, hosts.worldCanvas ?? null);
     const controller = GameController.getInstance();
@@ -242,6 +243,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     const fallbackName = generatePilotNickname();
     const initialName = readStoredResumeName() ?? '';
     let joining = false;
+    let launchWaits = false;
     let joinError: string | null = null;
     let failureNotice: string | null = null;
     let pilotsOnline: number | null = null;
@@ -313,6 +315,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           soundWaits: soundAwaitsTouch(),
         }),
         inPlay: isPlayViewOn(),
+        launchWaits,
         crew: readCrewRescue(),
         hud: isPlayViewOn() ? readHudReadout() : null,
 
@@ -402,6 +405,10 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         soundEngine.holdWorld(true);
         canvasManager.camera.arriveBeside(TOWN_DECK);
         titleStage.arrive(readLaunchArrival, {
+          waits(on) {
+            launchWaits = on;
+            presentation.transition();
+          },
           steer: (view) => canvasManager.setLaunchView(view),
           landed: (flown) => {
             const ship = PlayerManager.getInstance().getLocalPlayer()?.ship;
@@ -687,14 +694,15 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
         // No await or import before this call: preserve the accepted user gesture.
         activateAudio();
-        playCue('launch-ignition');
-        playStinger('launch');
-        noteLaunch();
         joining = true;
         joinError = null;
         failureNotice = null;
         presentation.transition();
-        titleStage.launch();
+        titleStage.launch(() => {
+          playCue('launch-ignition');
+          playStinger('launch');
+          noteLaunch();
+        });
         const pilotName = sanitizePlayerName(name.trim()) || fallbackName;
         void controller
           .startGame(pilotName, getSelectedShipKitId())
@@ -738,7 +746,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         activateAudio();
         const changed = getSelectedShipKitId() !== kit;
         setSelectedShipKitId(kit);
-        expectOwnShip();
+        requestOwnShip(fitOf({ kitId: kit, loadout: preferredOrStockLoadout() }));
         titleStage.select(kit);
         if (changed) {
           playCue(kit === 'scout' ? 'select-scout' : 'select-hauler');

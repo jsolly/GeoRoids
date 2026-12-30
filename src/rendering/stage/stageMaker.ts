@@ -1,12 +1,12 @@
-/** The page's side of `stageKit.worker.ts`: orders the title's ships and their cards from it. */
+/** The page's side of `stageKit.worker.ts`: orders the title's stage and ship cards from it. */
 
 import type { ShipLoadout } from '../../../shared/loadout';
 import type { ShipKitId } from '../../../shared-types';
-import type { ShipsMade } from './stageKit';
+import type { StageMade } from './stageKit';
 import type { StageDelivery, StageOrder } from './stageKit.worker';
 
 interface StageCustomer {
-  made(made: ShipsMade): void;
+  made(made: StageMade): void;
   /** Both ship cards' pictures, each an image URL that holds until the next two come. */
   cards(urls: Readonly<Record<ShipKitId, string>>): void;
   failed(reason: string): void;
@@ -33,11 +33,11 @@ export class StageMaker {
 
   constructor(private readonly customer: StageCustomer) {}
 
-  /** Have both ships made as `loadout` fits them; an order still open is dropped. */
-  order(loadout: ShipLoadout): void {
+  /** Have both ships made as `loadout` fits them, and with `whole` the stage; an order still open is dropped. */
+  order(loadout: ShipLoadout, whole: boolean): void {
     this.worker ??= this.start();
     this.latest++;
-    this.worker.postMessage({ number: this.latest, loadout } satisfies StageOrder);
+    this.worker.postMessage({ number: this.latest, loadout, whole } satisfies StageOrder);
   }
 
   /** Give the machine back to play: drops what is still being made. */

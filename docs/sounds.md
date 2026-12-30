@@ -199,9 +199,9 @@ shape:
 
 Every layer is rendered to the same momentary loudness. **Noise leads and every
 layer starts on the same sample.** The crack, the burst, the blast and the sub
-land together on the frame that first draws the break, whatever the frame rate:
-the scene's own 84 ms white-hot hold (`rockBreakHoldMs`) is short enough to read as
-one blow, and splitting the sound to follow it made two events on a slow frame.
+land together on the frame that draws the burst, whatever the frame rate: the rock
+holds its last crack in silence for 84 ms first (`rockBreakHoldMs`), and a slow frame,
+which draws no such hold, has the burst and the sound on the break's first frame.
 Only the mineral's `shatter` follows them, by 14 ms, so the crack is heard clean first. A blow is a spike, not a block: distortion squares off
 whatever envelope went into it, so each driven layer is shaped again after it
 (`blow` in `sfx.ts`), full for 35-50 ms and then falling. Over all of it stands the `impact-front`: a hit's first 20 ms are
@@ -265,7 +265,7 @@ stingers. They are rendered and budgeted; wire them by calling `playCue` or `pla
 | Laser fire | `shot`, `wing-shot` | The opposite shape of everything it hits: tight, bright and over in a tenth of a second, with a pitch that only climbs, a fifth in 20 ms. A spark of 2-6 kHz, the band the score leaves open, stands on its first 10 ms, with a bit-crushed noise blast and a hard 3-8 kHz snap, over a doubled bolt, an FM ring and a dry recoil knock at one pitch; the falling sweep belongs to impacts. Hauler: lower, wider, saturated, with a low air body; 4 takes each; other pilots' shots two layers back (see [Who is in front](#who-is-in-front)) |
 | Mining hit on a deposit | `mining-hit`, `wing-hit` | The mineral is plain on every hit: ice a glassy ping and splinters, metal an anvil with a beating ring, crystal a bell and sparkle, rubble three dry clacks and gravel; 4 takes each. A chip's voice keeps one level for the life of the deposit and wear is heard in pitch, brightness and weight: it rises up to 5 semitones, the push under it grows 6 dB, an `impact-crack` joins once a quarter is worn and grows 10 dB by the last chip, and the mineral's `debris` trickles in 130 ms after the hit, while the band leans in. A wingman's chip is the mineral's voice alone |
 | Worn deposit between shots | loop, `rock-stress` | A deposit more than 20% worn goes on by itself for 4 s after each chip: `rock-groan`, a stone groan that grips and slips, swells and climbs with the wear, and dry cracks with a trickle of pebbles come every 1.15 s at first and three times a second near the break. A wingman's deposit sits 7 dB back and never over the pilot's own (`src/audio/rockLoops.ts`) |
-| Rock break | `rock-break`, `wing-break` | A crack and a distorted burst of rock and grit on one sample over a deep boom, the mineral's own shatter, then well over a second of the rock coming down in pieces of its own mineral; lower and longer for a bigger rock; rocks of 80 units or more add the blast; voiced from the frame that draws the break; the score answers with a quiet `break` accent 90 ms later, rising out of the noise as its musical tail. A rock someone else broke plays `wing-break`: see [Who is in front](#who-is-in-front) |
+| Rock break | `rock-break`, `wing-break` | A crack and a distorted burst of rock and grit on one sample over a deep boom, the mineral's own shatter, then well over a second of the rock coming down in pieces of its own mineral; lower and longer for a bigger rock; rocks of 80 units or more add the blast; voiced from the frame that draws the burst; the score answers with a quiet `break` accent 90 ms later, rising out of the noise as its musical tail. A rock someone else broke plays `wing-break`: see [Who is in front](#who-is-in-front) |
 | Body contact | `impact`, `rock-knock` | Hull or cargo knock on the struck mineral's body, scaled by the blow; quiet clatter between loose rocks, with a crack on a hard one, at most one every 1.2 s; a contact that keeps rubbing is one `rock-scrape` loop |
 | Crash on course (HUD warning) | `threat-tone`, `threat-clear`, `meteor-burst` | One short two-tone pip, repeated by `ThreatWarning.listen` while a *loud* blow is on course (a meteor, or a rock that would down the pilot or spill at least 150 ore, at most one rock every 9 s; `src/rendering/blowForecast.ts`): every 620 ms when it is first called, closing to 95 ms, and climbing fourteen semitones by the hit. A meteor that goes by plays `threat-clear`, a light flick and chime, as the held breath let go; one that lands plays `meteor-burst`, a blast and crack over rubble |
 | Towed rock smashed into another | `tow-smash` | A drop to 36 Hz that no other event has, two bursts, the lower one the mineral's own and the other torn metal, and the blast on the same sample, then two seconds of boulders rolling away. The server marks both rocks of a cargo smash (`cause: 'smash'` on `asteroidDestroy`), and the cue's 150 ms flam guard voices the pair as one blow |
@@ -331,7 +331,8 @@ and always plays in front, attenuated only by distance.
 A mining chip, a break and a furnace swallow arrive between frames, but their
 flash is drawn on the next presented scene, so `playRockChip` and
 `playRockDestroyed` hold the sound and
-`flushFrameSounds` voices it from the frame that draws it, the way the hull
+`flushFrameSounds` voices it from the frame that draws it (a break's burst, not
+the crack it holds before), the way the hull
 crunch is voiced from the frame that draws the red flash. A held sound older
 than 600 ms (a hidden tab, a stalled scene) is dropped rather than played late.
 A built frame reaches the screen about one frame period later, so these

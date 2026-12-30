@@ -4,6 +4,7 @@
 import { ROID } from '../../shared/constants/gameplay';
 import { IMPACT } from '../../shared/physics/impact';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
+import { rockBreakHoldMs } from '../constants/rock-break';
 import { HULL_CRITICAL } from '../rendering/localHit';
 import { getRunningMixer } from './audioRuntime';
 import { holdBandForDelivery, playStinger, readScoreChord, resumeScoreAfterDeath } from './music';
@@ -38,10 +39,18 @@ interface RockDestruction {
 
 /**
  * Sounds waiting for the frame that draws their event. A break reaches the
- * client between frames; the shatter is drawn on the next presented scene,
- * so its sound is held for that frame rather than leading the picture.
+ * client between frames; its burst is drawn once the rock has held its last
+ * crack (`rockBreakHoldMs`), so its sound is kept for that frame rather than
+ * leading the picture.
  */
-const frameSounds: Array<{ queuedAt: number; play: () => void }> = [];
+interface FrameSound {
+  /** When the event arrived; for a break, its first frame once that has come. */
+  queuedAt: number;
+  play: () => void;
+  /** A break that has yet to burst: whether a frame has drawn it holding. */
+  holding?: boolean;
+}
+let frameSounds: FrameSound[] = [];
 /** Rocks destroyed since the last frame: a knock at one of them is part of its break and stays silent. */
 const frameBreaks: Position[] = [];
 /** A knock this close (world units) to a rock breaking on the same frame belongs to the break. */
@@ -84,9 +93,19 @@ export function flushFrameSounds(now: number): void {
     framePeriodMs += (gap - framePeriodMs) * FRAME_PERIOD_SMOOTHING;
   }
   lastFrameAt = now;
-  const due = frameSounds.splice(0);
-  for (const sound of due) {
-    if (now - sound.queuedAt <= FRAME_SOUND_MAX_WAIT_MS) {
+  const hold = rockBreakHoldMs(gap ?? 0);
+  const queued = frameSounds;
+  frameSounds = [];
+  for (const sound of queued) {
+    const waited = now - sound.queuedAt;
+    if (waited > FRAME_SOUND_MAX_WAIT_MS) {
+      continue;
+    }
+    if (sound.holding === false && hold > 0) {
+      frameSounds.push({ ...sound, queuedAt: now, holding: true });
+    } else if (sound.holding === true && waited < hold) {
+      frameSounds.push(sound);
+    } else {
       sound.play();
     }
   }
@@ -96,7 +115,7 @@ export function flushFrameSounds(now: number): void {
 
 /** Forget worn rocks and held sounds when a game session starts or ends. */
 export function resetWorldSounds(): void {
-  frameSounds.length = 0;
+  frameSounds = [];
   frameBreaks.length = 0;
   run = { count: 0, lastAt: Number.NEGATIVE_INFINITY };
   resetRockLoops();
@@ -131,13 +150,14 @@ export function playRockChip(chip: RockChip, now: number): void {
   });
 }
 
-/** A rock broke or a furnace took it; voiced on the frame that draws it (`flushFrameSounds`). */
+/** A rock broke or a furnace took it; voiced on the frame that draws its burst or its flame (`flushFrameSounds`). */
 export function playRockDestroyed(event: RockDestruction, now: number): void {
   forgetWornRock(event.asteroidId);
   frameBreaks.push({ x: event.at.x, y: event.at.y });
   frameSounds.push({
     queuedAt: now,
     play: () => voiceRockDestroyed(event),
+    ...(event.consumedBy ? {} : { holding: false }),
   });
 }
 

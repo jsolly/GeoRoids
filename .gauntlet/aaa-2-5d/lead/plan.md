@@ -2155,6 +2155,12 @@ Kept here as each last round reports, so that the joiner has them in one place.
 - **The pilot's own loss (0744d689, one commit on 90c55a2d):** suite 283 of 283. SHIP LOST with the ore that went, then
   BACK AT TOWN SQUARE. Known limits: the words can stand over Town Square for a moment on desktop; a page frozen for
   the whole 0.3 s between loss and return misses the call; reduced motion is read only when the page loads.
+- **Sound mix pass (dccaf532, three commits on ed6889f3):** suite 231 of 231. A low line under flight and tow (the tow's
+  25-60 Hz is up about 9 dB), the pilot's own break ducks the rest, the fanfare starts 0.2 s after the swallow instead
+  of 1.1 s, the latch is louder, six ore pickups. The last two tweaks (smash drop, taut line) were measured in the
+  simulator only. Run `npm run assets -- inventory` again after the merge. Known limits: the own break stands 3.5 to
+  4.1 dB over the mix, at the target and not over it; the phone latch is about 3 dB over; cargo-spill and a few small
+  phone cues sit within 6 dB of the great blows. Nobody has heard it.
 - **Ride crew round (4fa4f88c): REJECTED, do not merge it.** A rider can shove a parked partner sideways at up to full
   speed, into a rock, and cost them hull: 20 of 160 staged scenes at 50 ms, none at 045ef0a2. The nudge adds speed
   every tick and is only checked for rocks a short way out. The half that was good, a red line that tells the truth

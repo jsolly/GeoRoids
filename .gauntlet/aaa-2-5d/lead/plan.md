@@ -2152,6 +2152,9 @@ Kept here as each last round reports, so that the joiner has them in one place.
   part in `hangarStage.ts` (bb1e786c): keep both. A part now stays seated while its slot is chosen. Known limits:
   behind shut doors the mounts and Fit keys look held but still take a press; labels avoid other parts only as far
   as they can.
+- **The pilot's own loss (0744d689, one commit on 90c55a2d):** suite 283 of 283. SHIP LOST with the ore that went, then
+  BACK AT TOWN SQUARE. Known limits: the words can stand over Town Square for a moment on desktop; a page frozen for
+  the whole 0.3 s between loss and return misses the call; reduced motion is read only when the page loads.
 - **Ride crew round (4fa4f88c): REJECTED, do not merge it.** A rider can shove a parked partner sideways at up to full
   speed, into a rock, and cost them hull: 20 of 160 staged scenes at 50 ms, none at 045ef0a2. The nudge adds speed
   every tick and is only checked for rocks a short way out. The half that was good, a red line that tells the truth

@@ -37,6 +37,7 @@ import { splineSlopes, splineWeights } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { PALETTE } from '../../constants';
 import type { TerrainHeights } from '../../physics/terrain/terrainSession';
+import { GRAIN_SIZE } from './floorGrain';
 import type { FloorShade } from './sceneFrame';
 import { glslFloat, glslVec3, hexToRgb, KEY_LIGHT, type Rgb, SHADOW_DIRECTION } from './shading';
 
@@ -1778,6 +1779,17 @@ vec4 terraceAt(vec4 relief, float footprint, float css) {
 }`;
 
 /**
+ * The two patterns whose light slides over the open ground, added: about 1 on average. They are so
+ * broad that the composite reads them at the corners of its tiles, like the haze.
+ */
+export const SHEEN_CLOUDS_GLSL = `
+uniform sampler2D u_grain;
+float sheenClouds(vec2 world, vec2 drift) {
+  return textureLod(u_grain, world / ${glslFloat(RELIEF.sheenTile)} + vec2(drift.x, 0.0), 5.0).r
+    + textureLod(u_grain, world.yx / ${glslFloat(RELIEF.sheenCrossTile)} - vec2(0.0, drift.y), 5.0).r;
+}`;
+
+/**
  * The GL composite's `shadeRelief`: the twin's expression with the rock worked in. `u_grain`
  * is `floorGrainTile`; the grain tilts the normal `n` it returns, so the key and the floor
  * lights rake across it alike. Expects `RELIEF_GLSL` before inclusion.
@@ -1794,7 +1806,8 @@ float bedNoise(float p) {
 // The tile turned by an odd angle: its height, then its slopes turned back to world axes.
 vec3 grainAt(vec2 world, mat2 turn, float footprint, float size) {
   vec2 st = turn * world / size;
-  vec4 texel = textureGrad(u_grain, st, turn[0] * footprint / size, turn[1] * footprint / size);
+  // A pixel is as wide as it is tall and its turn keeps lengths, so one level says all a gradient would.
+  vec4 texel = textureLod(u_grain, st, log2(footprint * ${glslFloat(GRAIN_SIZE)} / size));
   return vec3(texel.r, (texel.gb * 2.0 - 1.0) * turn);
 }
 // The fine contours' ink: 'pixel' is the world size of a device pixel, 'css' of a CSS pixel.
@@ -1854,12 +1867,10 @@ float litStrata(vec4 relief, vec2 world, float footprint) {
   float seam = 1.0 - smoothstep(0.0, ${glslFloat(LIT_STRATA.edge)}, place);
   return wall * strength * (edge * ${glslFloat(LIT_STRATA.ledge)} - seam * ${glslFloat(LIT_STRATA.seam)});
 }
-// How bright the drifting sheen makes the ground: 1 on a slope.
-float floorSheen(vec4 relief, vec2 world, vec2 drift) {
+// How bright the drifting sheen makes the ground: 1 on a slope. 'clouds' is sheenClouds.
+float floorSheen(vec4 relief, float clouds) {
   float open = 1.0 - smoothstep(${glslFloat(RELIEF.sheenFrom)}, ${glslFloat(RELIEF.sheenTo)}, length(relief.yz));
-  float a = textureLod(u_grain, world / ${glslFloat(RELIEF.sheenTile)} + vec2(drift.x, 0.0), 5.0).r;
-  float b = textureLod(u_grain, world.yx / ${glslFloat(RELIEF.sheenCrossTile)} - vec2(0.0, drift.y), 5.0).r;
-  return max(0.6, 1.0 + open * (a + b - 1.0) * ${glslFloat(RELIEF.sheenGain)});
+  return max(0.6, 1.0 + open * (clouds - 1.0) * ${glslFloat(RELIEF.sheenGain)});
 }
 // n: the relief's normal in, the rock's normal out, for the floor lights to rake across; clouds: hazeNoise.
 vec3 shadeRelief(vec4 relief, vec2 world, vec2 clouds, float footprint, float css, inout vec3 n) {

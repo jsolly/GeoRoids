@@ -330,14 +330,39 @@ vec3 rockSolid(vec3 n, float tone, float edge, float glow, int m) {
   return rockFace(n, tone, m) * bare + rim * ROCK_IDENTITY[m] + glow * ${f(SOLID.core)} * ROCK_VEIN_COLOR[m];
 }`;
 
+/** The plates' ways out travel to the pixels two to a varying, each laid flat on an octahedron. */
+const PLATE_PAIRS = Math.ceil(PLATE.count / 2);
+
 /**
- * Expects `ROCK_FACE_GLSL`, `ROCK_FORM_GLSL` and `BURST_LIGHT_GLSL`. `p` is a point of
+ * The way out of each of a rock's plates: the same for every pixel of it, so the vertex shader works
+ * them out once a rock. Expects `ROCK_HASH_GLSL`.
+ */
+export const ROCK_PLATE_WAYS_GLSL = `
+flat out vec4 v_plates[${PLATE_PAIRS}];
+void rockPlateWays(uint seed) {
+  float turn = 6.2832 * rockHash(seed, 16000u);
+  for (int i = 0; i < ${PLATE.count}; i++) {
+    uint salt = 16010u + uint(i) * 3u;
+    float z = clamp(1.0 - (2.0 * float(i) + 1.0) / ${f(PLATE.count)} + 0.24 * (rockHash(seed, salt) - 0.5), -1.0, 1.0);
+    float angle = turn + float(i) * 2.39996 + 0.8 * (rockHash(seed, salt + 1u) - 0.5);
+    vec3 way = vec3(sqrt(1.0 - z * z) * vec2(cos(angle), sin(angle)), z);
+    way /= abs(way.x) + abs(way.y) + abs(way.z);
+    vec2 folded = (1.0 - abs(way.yx)) * vec2(way.x < 0.0 ? -1.0 : 1.0, way.y < 0.0 ? -1.0 : 1.0);
+    vec2 laid = way.z < 0.0 ? folded : way.xy;
+    if ((i & 1) == 0) { v_plates[i >> 1] = vec4(laid, 0.0, 0.0); } else { v_plates[i >> 1].zw = laid; }
+  }
+}`;
+
+/**
+ * Expects `ROCK_FACE_GLSL`, `ROCK_FORM_GLSL` and `BURST_LIGHT_GLSL`, and `rockPlateWays` in the
+ * vertex shader. `p` is a point of
  * the view (unit radius), `sizePx` the
  * rock's radius in device pixels, `hit` where a blow landed (view axes),
  * `struck` the body direction of the first blow. Everything a face is made of is
  * laid out in body axes, so it rolls with the rock.
  */
 export const ROCK_PIXEL_GLSL = `
+flat in vec4 v_plates[${PLATE_PAIRS}]; // rockPlateWays
 float rockNoise(vec2 q, uint seed) {
   vec2 i = floor(q);
   vec2 t = q - i;
@@ -367,16 +392,19 @@ struct RockPlates {
   float joint; // radii to where a third plate comes in
   float pair;  // a 0..1 id of the joint
 };
+vec3 plateWay(vec2 laid) {
+  vec3 way = vec3(laid, 1.0 - abs(laid.x) - abs(laid.y));
+  float under = max(-way.z, 0.0);
+  way.xy += vec2(way.x < 0.0 ? under : -under, way.y < 0.0 ? under : -under);
+  return normalize(way);
+}
 RockPlates rockPlates(vec3 at, uint seed, float sizePx) {
   vec3 near = vec3(-9.0);
   mat3 ways = mat3(1.0);
   ivec2 ids = ivec2(0);
-  float turn = 6.2832 * rockHash(seed, 16000u);
   for (int i = 0; i < ${PLATE.count}; i++) {
-    uint salt = 16010u + uint(i) * 3u;
-    float z = clamp(1.0 - (2.0 * float(i) + 1.0) / ${f(PLATE.count)} + 0.24 * (rockHash(seed, salt) - 0.5), -1.0, 1.0);
-    float angle = turn + float(i) * 2.39996 + 0.8 * (rockHash(seed, salt + 1u) - 0.5);
-    vec3 way = vec3(sqrt(1.0 - z * z) * vec2(cos(angle), sin(angle)), z);
+    vec4 pair = v_plates[i >> 1];
+    vec3 way = plateWay((i & 1) == 0 ? pair.xy : pair.zw);
     float d = dot(at, way);
     if (d > near.x) { near = vec3(d, near.xy); ways = mat3(way, ways[0], ways[1]); ids = ivec2(i, ids.x); }
     else if (d > near.y) { near = vec3(near.x, d, near.y); ways = mat3(ways[0], way, ways[1]); ids.y = i; }
@@ -600,7 +628,8 @@ vec4 rockPixel(int form, vec2 p, float sizePx, int m, uint seed, float damage, f
     float whole = clamp(near.near * sizePx - 0.2, 0.0, 1.0);
     skin = RockSkin(skin.slope * whole, skin.deep * whole, mix(0.5, skin.tone, whole));
     vec3 pushed = body + ${f(PLATE.ragged)} * vec3(mottle - 0.5, along - 0.5, mottle - along) + ${f(PLATE.jagged)} * vec3(skin.deep, skin.tone - 0.5, 0.0);
-    plates = rockPlates(pushed, seed, sizePx);
+    // Only a small rock is lit as its plates, and only a molten one shows the joints between them.
+    if (broad > 0.0 || m == ${ROCK_MINERAL.rubble} || m == ${ROCK_MINERAL.slag}) { plates = rockPlates(pushed, seed, sizePx); }
     plane = g_turn * plates.out_ * broad * ${f(PLATE.hold)};
     out3 = normalize(out3 * (1.0 - ${f(PLATE.hold)} * broad) + plane);
     carved = -(skin.slope.x * viewAcross + skin.slope.y * viewAlong) * (m == ${ROCK_MINERAL.metal} ? ${f(SKIN.gold.tilt)} : ${f(SKIN.tilt)}) * (1.0 + 0.4 * wear);

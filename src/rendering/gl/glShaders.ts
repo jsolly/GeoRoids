@@ -22,6 +22,7 @@ import {
   IDLE_LIGHT_GLSL,
   LIT_DETAIL,
   RELIEF_GLSL,
+  SHEEN_CLOUDS_GLSL,
   STAR_DUST_GLSL,
 } from '../scene/floorLook';
 import { FLOOR_SURGE, FLOOR_SURGE_GROUND_GLSL } from '../scene/floorSurge';
@@ -45,7 +46,7 @@ import {
 import { PUFF_ACROSS, PUFF_DOWN, PUFF_FLUNG, PUFF_GLSL, PUFF_SIZE } from '../scene/puffs';
 import { ROCK_HASH_GLSL } from '../scene/rockBodies';
 import { ROCK_FORM_GLSL, ROCK_OUTLINE_GLSL } from '../scene/rockForms';
-import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
+import { ROCK_FACE_GLSL, ROCK_PIXEL_GLSL, ROCK_PLATE_WAYS_GLSL } from '../scene/rockLight';
 import { ROCK_MINERAL_GLSL, ROCK_SHADOW } from '../scene/rockMinerals';
 import { RIBBON_LOOK, SURGE_EDGE } from '../scene/sceneFrame';
 import {
@@ -118,6 +119,15 @@ ${CONTOUR_LOCK_GLSL}
 ${FLOOR_LIGHT_NEAR_GLSL}
 ${MOVED_GROUND_GLSL}
 ${IDLE_LIGHT_GLSL}
+// How much more of the ground at rest a stretch of screen holds here than it would unmoved: 1 where
+// nothing pulls it together. 'n' is the way across a line, 'reach' how far to each side to look.
+float groundDrawn(vec2 rest, vec2 n, float reach) {
+  vec2 now = rest + movedAt(rest);
+  vec2 along = vec2(n.y, -n.x) * reach;
+  float parted = dot(movedAt(now + n * reach) - movedAt(now - n * reach), n) / (2.0 * reach);
+  float sheared = dot(movedAt(now + along) - movedAt(now - along), n) / (2.0 * reach);
+  return clamp(length(vec2(1.0 - parted, sheared)), 1.0, ${glslFloat(1 + MOVED_GROUND.limit)});
+}
 void main() {
   vec2 a = i_segment.xy;
   vec2 b = i_segment.zw;
@@ -152,7 +162,7 @@ void main() {
   float past = u_floorLit > 0.5 ? reach * 0.16 + u_pixel : reach;
   if (u_floorLit > 0.5 && u_moving) {
     // Ground drawn together takes more of itself to fill the same width of screen.
-    reach *= ${glslFloat(1 + MOVED_GROUND.limit)};
+    reach *= groundDrawn((a + b) * 0.5, n, reach);
     past *= ${glslFloat(1 + MOVED_GROUND.limit)};
   }
   float along = mix(-past, len + past, a_corner.x);
@@ -480,8 +490,12 @@ flat out vec4 v_turn;
 out vec2 v_local;
 out vec2 v_world;
 ${ROCK_FORM_GLSL}
+${FACET_HASH_GLSL}
+${ROCK_HASH_GLSL}
+${ROCK_PLATE_WAYS_GLSL}
 void main() {
   rockTurn(i_f);
+  rockPlateWays(uint(i_b.y));
   v_a = i_a;
   v_b = i_b;
   v_c = i_c;
@@ -934,17 +948,22 @@ const GROUND_LIGHT_SEEN = 0.92;
 export const COMPOSITE_VERTEX = `${HEADER}
 uniform vec4 u_world;    // view center x, y, visible world width, height
 out vec2 v_uv;
+uniform vec2 u_sheenDrift; // where the light over the flats has slid to, in turns of its tiles
 out vec2 v_clouds; // the floor's haze
+out float v_sheen; // and the light sliding over its flats
 flat out uint v_near;
 ${FLOOR_LIGHT_NEAR_GLSL}
 ${HAZE_GLSL}
+${SHEEN_CLOUDS_GLSL}
 void main() {
   const vec2 tiles = vec2(${glslFloat(COMPOSITE_TILES.across)}, ${glslFloat(COMPOSITE_TILES.down)});
   vec2 tile = vec2(float(gl_InstanceID % ${COMPOSITE_TILES.across}), float(gl_InstanceID / ${COMPOSITE_TILES.across}));
   v_uv = (tile + vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1))) / tiles;
   vec2 middle = u_world.xy + ((tile + 0.5) / tiles - 0.5) * vec2(u_world.z, -u_world.w);
   v_near = floorLightsNear(middle, vec2(1.0, 0.0), u_world.zw / tiles * 0.5, ${glslFloat(GROUND_LIGHT_SEEN)});
-  v_clouds = hazeNoise(u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w));
+  vec2 world = u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w);
+  v_clouds = hazeNoise(world);
+  v_sheen = sheenClouds(world, u_sheenDrift);
   gl_Position = vec4(v_uv * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
@@ -958,6 +977,7 @@ void main() {
 export const COMPOSITE_FRAGMENT = `${HEADER}
 in vec2 v_uv;
 in vec2 v_clouds;
+in float v_sheen;
 flat in uint v_near;
 uniform sampler2D u_scene;
 uniform sampler2D u_bloom;
@@ -970,7 +990,6 @@ uniform sampler2D u_floorControls;
 uniform vec4 u_floorMap; // relief origin x, y, samples per world unit, 1 / samples per side (0: no floor)
 uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
-uniform vec2 u_sheenDrift; // where the light over the flats has slid to, in turns of its tiles
 uniform float u_hush;      // how far the ground steps back for a ridden rail (ContourFocus.hush)
 uniform bool u_smooth; // the scene is multisampled, which smooths only the edges of its triangles
 uniform highp sampler2D u_moved; // how far the ground here has come (movedGround.ts)
@@ -1027,7 +1046,7 @@ void main() {
       ground = u_moving ? world - textureLod(u_moved, v_uv, 0.0).rg : world;
       relief = sampleRelief(u_floor, u_floorControls, ground, u_floorMap);
       n = swellNormal(swell, reliefSampleNormal(relief));
-      floorColor = shadeRelief(relief, ground, v_clouds, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, ground, u_sheenDrift);
+      floorColor = shadeRelief(relief, ground, v_clouds, u_dustScale.x, u_dustScale.y, n) * floorSheen(relief, v_sheen);
       float glare = max(0.0, max(floorColor.r, max(floorColor.g, floorColor.b)) - ${glslFloat(CONTOUR_LOCK_LOOK.hush.from)});
       if (u_cast.z > 0.0) {
         floorColor *= 1.0 - ${glslFloat(FLOOR_LIGHT.cast.dark)} * castShade(ground, relief.x);

@@ -1243,10 +1243,12 @@ uniform highp sampler2D u_surge;
 // from, as long as it is low (the light is brightest toward its source), and how high it stands.
 struct Swell { vec3 light; float height; vec2 slope; vec2 low; };
 Swell swellAt(vec2 uv) {
+  vec4 here = textureLod(u_surge, uv, 0.0);
+  // Most ground has no swell on it, and a swell dies away long before its edge: nothing to lean on.
+  if (here == vec4(0.0)) { return Swell(vec3(0.0), 0.0, vec2(0.0), vec2(0.0)); }
   vec2 span = ${glslFloat(FLOOR_SURGE.bowSpan)} / u_world.zw;
-  vec4 here = texture(u_surge, uv);
-  vec4 across = texture(u_surge, uv + vec2(span.x, 0.0)) - texture(u_surge, uv - vec2(span.x, 0.0));
-  vec4 down = texture(u_surge, uv - vec2(0.0, span.y)) - texture(u_surge, uv + vec2(0.0, span.y));
+  vec4 across = textureLod(u_surge, uv + vec2(span.x, 0.0), 0.0) - textureLod(u_surge, uv - vec2(span.x, 0.0), 0.0);
+  vec4 down = textureLod(u_surge, uv - vec2(0.0, span.y), 0.0) - textureLod(u_surge, uv + vec2(0.0, span.y), 0.0);
   const vec3 weigh = vec3(0.3, 0.4, 0.3);
   vec2 toward = vec2(dot(across.rgb, weigh), dot(down.rgb, weigh)) * ${glslFloat(FLOOR_SURGE.lowRadius / (FLOOR_SURGE.bowSpan * 2))};
   float bright = dot(here.rgb, weigh);

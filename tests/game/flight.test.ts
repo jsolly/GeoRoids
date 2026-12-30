@@ -386,6 +386,50 @@ test('A pilot with a full hold is warned how much ore the boulder ahead would co
   }
 });
 
+/** What the lost ship carried. */
+const LOST_ORE = 240;
+/** Every ship respawns 180 units from the center of Town Square, and flies on from there meanwhile. */
+const TOWN_REACH = 600;
+
+test('A pilot whose ship is destroyed is told that it is lost and what ore went with it, and then that they are back at Town Square', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'half-desktop', 44);
+  const frames = new Frames([pilot.page], game);
+  const told = async () => (await hudCalls(pilot.page)).loss;
+  try {
+    await frames.act(() => joinAs(pilot.page, 'Hana'));
+    const id = await pilot.seen.pilotId();
+    game.place(id, FAR_FLOOR);
+    game.load(id, LOST_ORE);
+    await frames.play(SHOT_FRAMES);
+
+    game.wreck(id);
+    await frames.until(
+      async () => (await told()) === `Ship lost, and ${LOST_ORE} ore with it`,
+      'the HUD calls the loss and what it cost',
+      TWO_SECONDS
+    );
+    await frames.until(
+      async () => (await told()) === 'Back at Town Square',
+      'the HUD says where the pilot is now',
+      TWO_SECONDS
+    );
+    await pilot.seen.refresh();
+    const pose = pilot.seen.poses.get(id);
+    expect(pose?.hull).toBe(1);
+    expect(Math.hypot(pose?.position.x ?? Infinity, pose?.position.y ?? Infinity)).toBeLessThan(
+      TOWN_REACH
+    );
+    // It is said once and goes.
+    await frames.until(async () => (await told()) === '', 'the line goes', TWO_SECONDS);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
+
 // Held back on purpose: a sheet that is late fails nothing the server or the console would report,
 // and the pilot would only see the join hang, or a rock vanish without its burst.
 test('A pilot on a slow line flies and breaks a rock before the picture of the fire has arrived, and flies on and breaks another once it has', async ({

@@ -9,7 +9,9 @@ type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 /** How long the figures stay at the ship. */
 export const LOSS_FIGURE_MS = 1500;
 /** The gauge's name, as a share of its figure's height. */
-const UNIT_SHARE = 0.64;
+export const UNIT_SHARE = 0.64;
+/** What was lost, as a figure. */
+export const LOSS_INK = '#FF3B5C';
 /** A blow taking this share of the hull draws its figure at full size. */
 const FULL_HULL_BLOW = 0.25;
 const SCATTER_MS = 1100;
@@ -93,7 +95,7 @@ export function drawLosses(
     [localHit.ore, 'ORE', HUD_INK.cargo],
   ] as const) {
     if (lost >= 0.5) {
-      add(`−${Math.round(lost)}`, px, '#FF3B5C', true, px * 0.5);
+      add(`−${Math.round(lost)}`, px, LOSS_INK, true, px * 0.5);
       add(unit, px * UNIT_SHARE, ink, false, px * 0.18);
     }
   }
@@ -136,14 +138,14 @@ export function drawLosses(
       // The gauges' names first, so a figure's hot outline is never cut by its neighbor's keyline.
       for (const { text, px: size, ink, hot, left } of [...line].reverse()) {
         const drop = hot ? 0 : px * 0.12;
-        word(target, text, x - width / 2 + left, y + drop, size, ink, hot);
+        lossWord(target, text, x - width / 2 + left, y + drop, size, ink, hot);
       }
     },
   });
 }
 
 /** A dark keyline, a white-hot outline on the figure itself, then the face: legible on fire. */
-function word(
+export function lossWord(
   ctx: CanvasRenderingContext2D,
   text: string,
   x: number,

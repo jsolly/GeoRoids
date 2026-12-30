@@ -2,6 +2,7 @@ import { hexToRgba } from '../../utils/colorUtils';
 import { formatPoints } from '../../utils/formatPoints';
 import type { BlowPrice } from '../blowForecast';
 import { HULL_CRITICAL, localHit } from '../localHit';
+import { ownLoss } from '../ownLoss';
 import { drawWordRing } from './contourRings';
 import { drawFurnaceMapMark } from './furnaceMapMark';
 import type { HudFx } from './hudFx';
@@ -184,6 +185,8 @@ export function drawPilotPanel(
   /** What the soonest blow on course would take, if any (`BlowForecast.price`). */
   crash: BlowPrice | null,
   compact: boolean,
+  /** Off with the Motion switch or the system's reduced motion: a new hull's gauge is full at once. */
+  moves: boolean,
   now: number,
   glass: Glass
 ): void {
@@ -204,7 +207,8 @@ export function drawPilotPanel(
   });
 
   writeOn(ctx, glass, face, () => {
-    drawHull(ctx, m, pilot, motion, crash, { x, right, y: y + m.rowYs.hull }, now);
+    const fill = ownLoss.hullFill(now, moves);
+    drawHull(ctx, m, pilot, motion, crash, { x, right, y: y + m.rowYs.hull }, fill, now);
     drawHold(ctx, m, pilot, motion, fx, crash, { x, right, y }, now);
     drawCredits(ctx, m, motion, fx, { x, right, y: y + m.rowYs.credits }, now);
     ctx.globalAlpha = Math.max(0, motion.towRow() * 2 - 1);
@@ -280,7 +284,10 @@ function drawLosses(
   ctx.globalAlpha = 1;
 }
 
-/** Hull: green, amber below 55%, red once critical. Its figure and its bar read one number. */
+/**
+ * Hull: green, amber below 55%, red once critical. Its figure and its bar read one number, which a
+ * new ship's runs up to in green.
+ */
 function drawHull(
   ctx: CanvasRenderingContext2D,
   m: PanelMetrics,
@@ -288,11 +295,15 @@ function drawHull(
   motion: HudMotion,
   crash: BlowPrice | null,
   { x, right, y }: Row,
+  /** 0..1 of the hull to show yet, below 1 while a new ship's gauge fills. */
+  fill: number,
   now: number
 ): void {
   const barX = x + m.barX;
   const iconX = x + m.iconX;
-  const hull = pilot.health / pilot.maxHealth;
+  const health = Math.ceil(pilot.health * fill);
+  const filling = fill < 1;
+  const hull = health / pilot.maxHealth;
   const shielded = pilot.shield > 0;
   backIcon(ctx, iconX, y, m.icon * 1.25);
   kitGlyph(ctx, pilot.kitId, iconX, y, m.icon, shielded ? HUD_INK.shield : pilot.color);
@@ -301,10 +312,10 @@ function drawHull(
   const figureRoom = ctx.measureText(String(pilot.maxHealth)).width;
   const hullRight = right - figureRoom - m.pad * 0.7;
   const px = m.hullPx;
-  if (hull >= HULL_CRITICAL) {
-    drawValue(ctx, String(pilot.health), right, y + 1, px, HUD_INK.text, 'right', 800);
+  if (filling || hull >= HULL_CRITICAL) {
+    drawValue(ctx, String(health), right, y + 1, px, HUD_INK.text, 'right', 800);
   } else {
-    const text = String(pilot.health);
+    const text = String(health);
     drawHullPlate(ctx, right - figureRoom / 2, y - 1, figureRoom, px * 0.76, text, px * 0.8);
   }
   const lossY = y + m.rowYs.loss - m.rowYs.hull;
@@ -318,10 +329,10 @@ function drawHull(
     m.hullH,
     hull,
     // Only a blow that reached the hull whitens its gauge: ore lost instead of it does not.
-    hullInk(hull, flash > 0.25 ? '#FFF1F2' : HUD_INK.health),
+    filling ? HUD_INK.health : hullInk(hull, flash > 0.25 ? '#FFF1F2' : HUD_INK.health),
     {
       segments: m.segments,
-      trail: pilot.health > 0 ? motion.hullTrail() : 0,
+      trail: health > 0 && !filling ? motion.hullTrail() : 0,
       flash,
       bite: bite(crash, crash?.stakes.hull ?? 0, pilot.maxHealth, now),
     }

@@ -15,6 +15,7 @@ import { canvasManager } from '../canvasSurface';
 import { crewCallsigns } from '../crewCallsigns';
 import { crewLosses } from '../crewLosses';
 import { HULL_CRITICAL, localHit } from '../localHit';
+import { ownLoss } from '../ownLoss';
 import { flightZoom } from '../playfieldCamera';
 import { HULL_RING_REACH } from './contourRings';
 import { drawCrewHaul, resetCrewHaul } from './crewHaul';
@@ -143,6 +144,11 @@ export function keysSeenThrough(): boolean {
   return seeThrough.of('controls').clear > 0;
 }
 
+/** What the call or the line after the pilot's own loss says on the screen now, or null. */
+export function ownLossWords(now: number): string | null {
+  return strike.ownLossWords(now);
+}
+
 /** Forget the HUD's rolling numbers and trails when a session ends. */
 export function resetHud(): void {
   motion.reset();
@@ -218,6 +224,8 @@ export function drawHud(
   const laden = model.pilot.tow !== null || model.pilot.cargo > 0;
   buildOrder.observe(objective, model.pilot.tow?.material ?? null, fx.orderKinds(), now);
   const crash = blowForecast.next();
+  /** The pilot's own loss is being told: nothing else speaks over it. */
+  const telling = ownLoss.call(now) !== null;
   threatMarks.listen(crash, blowForecast.dodgedAt(), ship.position, now);
   rockTarget.observe(roids, now);
   if (
@@ -227,6 +235,7 @@ export function drawHud(
     model.events.length > 0 ||
     rockTarget.active() ||
     crash !== undefined ||
+    telling ||
     model.pilot.health / model.pilot.maxHealth < HULL_CRITICAL
   ) {
     noteHudEngaged(now);
@@ -285,9 +294,9 @@ export function drawHud(
     objective: objectiveRect,
     roster: rosterRect,
     event: eventChipRect(ctx, layout, event, pilotRect),
-    // Nothing sits beside a payout or in the way of a blow: notices wait until it is over.
+    // Nothing sits beside a payout, the pilot's own loss or in the way of a blow: notices wait until it is over.
     notificationY:
-      crash !== undefined || hudPayoffQuiet(now)
+      crash !== undefined || telling || hudPayoffQuiet(now)
         ? null
         : toastRect(ctx, layout, model.toast, hudViewport.width),
     miniMap: radarRect,
@@ -421,6 +430,7 @@ export function drawHud(
         layout.balance,
         listed,
         layout.compact,
+        ownLoss.crewPulse(now, moves),
         beat
       );
     }
@@ -468,6 +478,7 @@ export function drawHud(
         fx,
         blowForecast.price(now),
         layout.compact,
+        moves,
         now,
         seeThrough.of('pilot')
       );
@@ -488,18 +499,23 @@ export function drawHud(
       seeThrough.of('event')
     );
     drawToast(ctx, layout, model.toast, shown.notificationY, motion.toastIn(now));
-    drawCrewHaul(ctx, layout, hudViewport, objectiveRect, project, crash !== undefined, now);
-    strike.draw(
-      ctx,
-      labels,
-      layout,
-      hudViewport,
-      strikeBodies,
-      { ...shipAt, r: ownReach },
-      groundOnScreen,
-      moves,
-      now
-    );
+    const held = crash !== undefined || telling;
+    drawCrewHaul(ctx, layout, hudViewport, objectiveRect, project, held, now);
+    const drawStrike = () =>
+      strike.draw(
+        ctx,
+        labels,
+        layout,
+        hudViewport,
+        strikeBodies,
+        { ...shipAt, r: ownReach },
+        groundOnScreen,
+        moves,
+        now
+      );
+    if (!telling) {
+      drawStrike();
+    }
     // The marks of a coming blow stand over the panels they wait beside. Crew rings and flying
     // rewards ride above the panels, so a reward visibly lands in the counter; every word on the
     // playfield then takes its place in one layout.
@@ -521,17 +537,20 @@ export function drawHud(
         layout.compact,
         now
       );
-      drawLosses(
-        ctx,
-        labels,
-        project,
-        ship,
-        ownReach,
-        damage.hitBearing(),
-        moves,
-        layout.compact,
-        now
-      );
+      if (!telling) {
+        // The call says what the last blow took once it took the ship.
+        drawLosses(
+          ctx,
+          labels,
+          project,
+          ship,
+          ownReach,
+          damage.hitBearing(),
+          moves,
+          layout.compact,
+          now
+        );
+      }
       requestWorldLabels(
         {
           ctx,
@@ -588,6 +607,9 @@ export function drawHud(
       layout.compact,
       now
     );
+    if (telling) {
+      drawStrike();
+    }
     labels.paint(ctx, hudViewport, now);
   } finally {
     ctx.restore();

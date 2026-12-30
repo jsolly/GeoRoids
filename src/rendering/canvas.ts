@@ -36,6 +36,7 @@ import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, holdHud, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
 import { localHit } from './localHit';
+import { ownLoss } from './ownLoss';
 import { flightZoom, scanViewZoom } from './playfieldCamera';
 import { drawWorldRemains } from './remainsRenderer';
 import { SceneBuilder, type SceneInputs } from './scene/sceneBuilder';
@@ -91,6 +92,7 @@ export function resetWorldScene(): void {
   sceneBuilder.reset();
   blowForecast.reset();
   localHit.reset();
+  ownLoss.reset();
   resetHud();
   clearAsteroidLatches();
   lastSceneAt = null;
@@ -272,6 +274,7 @@ export function drawGame(
   const satellitePickups = SatellitePickupManager.getInstance().getAll();
   blowForecast.observe(currPlayer, rocks, fallingMeteors(), now);
   localHit.observe(currPlayer, now);
+  ownLoss.observe(currPlayer, now);
   const localId = currPlayer.id;
   const navigable = !currShip.exploding && currShip.health > 0 && !currShip.furnaceTransit;
   // Resolve against the genuine flight viewport, before world painters enlarge it for Scan.

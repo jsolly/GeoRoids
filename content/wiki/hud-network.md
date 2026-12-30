@@ -86,9 +86,9 @@ Your pilot flies in one tab at a time: the last tab where you choose Enter Unive
 
 ## Can't join
 
-If the title screen says the game could not join, choose Enter Universe again. If it keeps saying so, change your callsign, since another pilot online may be using it, then reload the page, since your tab may be out of date; a full server also turns new pilots away until someone leaves. If your ship could not be built, check your connection first.
+When the server turns you away, the title screen says why above your pilot name: pick another name if a pilot online has yours, wait if the server is full or restarting, or reload a page that is out of date. If it says it cannot connect, or that your ship could not be built, check your connection, then choose Enter Universe again.
 
-A banner that says your pilot is saved names the cause, a full or restarting server; choose Enter Universe to try again. Two banners mean this browser lost its saved pilot: one says it can't be loaded (close other GeoRoids tabs, then clear site data), the other that you're flying a new pilot (see the reference below).
+A message that says your pilot is saved names the cause, a full or restarting server; choose Enter Universe to try again. Two messages mean this browser lost its saved pilot: one says it can't be loaded (close other GeoRoids tabs, then clear site data), the other that you're flying a new pilot (see the reference below).
 
 ## Diagnostics
 

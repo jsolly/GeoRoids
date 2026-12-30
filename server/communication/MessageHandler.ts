@@ -3,17 +3,14 @@ import { logger } from '../../setup/serverLogger';
 import { withinDarkFurnaceReach } from '../../shared/furnaceField';
 import { isTownSquareArrival } from '../../shared/furnaces';
 import { MAX_TICK_DEBT_MS } from '../../shared/gameClock';
-import {
-  createGuestKey,
-  PILOT_MOVED_CLOSE_CODE,
-  SHARED_GUEST_KEY_ERROR,
-} from '../../shared/pilotResume';
+import { createGuestKey, PILOT_MOVED_CLOSE_CODE } from '../../shared/pilotResume';
 import { sanitizePlayerName } from '../../shared/player';
 import { getShipKit } from '../../shared/shipKits';
 import { ASTEROID_INTERACTIONS_CAPABILITY } from '../../shared/snapshotProtocol';
 import { getTerrainSeed } from '../../shared/terrainField';
 import type {
   AbilityUsedEvent,
+  JoinRefusal,
   PlayerJoin,
   PlayerShotAcknowledgement,
   ResumeRefused,
@@ -58,7 +55,7 @@ export class MessageHandler {
 
   public handleMessage(message: unknown, ws: WebSocket): void {
     if (!this.gameEngine.checkpointer.healthy()) {
-      this.broadcaster.sendError(ws, 'World storage unavailable; server restarting');
+      this.broadcaster.sendError(ws, 'World storage unavailable; server restarting', 'restarting');
       return;
     }
     const decoded = decodeClientCommand(message);
@@ -88,7 +85,16 @@ export class MessageHandler {
         }
       }
       if (decoded.error != null && decoded.error !== '') {
-        this.broadcaster.sendError(ws, decoded.error);
+        this.broadcaster.sendError(
+          ws,
+          decoded.error,
+          decoded.messageType !== 'join'
+            ? undefined
+            : decoded.reason === 'invalid-name'
+              ? 'name-invalid'
+              : // A page that matches this server sends a join it can read.
+                'outdated-page'
+        );
       }
       return;
     }
@@ -220,7 +226,11 @@ export class MessageHandler {
         },
         error
       );
-      this.broadcaster.sendError(ws, 'Internal server error');
+      this.broadcaster.sendError(
+        ws,
+        'Internal server error',
+        commandType === 'join' ? 'fault' : undefined
+      );
     }
   }
 
@@ -254,12 +264,16 @@ export class MessageHandler {
     );
 
     if (this.gameEngine.cooperative.activated && command.cooperativeVersion !== 1) {
-      this.broadcaster.sendError(ws, 'Refresh this client to join the cooperative campaign');
+      this.broadcaster.sendError(
+        ws,
+        'Refresh this client to join the cooperative campaign',
+        'outdated-page'
+      );
       return;
     }
     name = sanitizePlayerName(name);
     if (!name) {
-      this.broadcaster.sendError(ws, 'Player ID or name is missing or invalid');
+      this.broadcaster.sendError(ws, 'Player ID or name is missing or invalid', 'name-invalid');
       return;
     }
 
@@ -327,7 +341,7 @@ export class MessageHandler {
     } else {
       const created = this.newPilotId(ws, id, name, claim);
       if (!created.ok) {
-        this.broadcaster.sendError(ws, created.error);
+        this.broadcaster.sendError(ws, created.error, created.refusal);
         return;
       }
       id = created.id;
@@ -347,7 +361,7 @@ export class MessageHandler {
         claim,
       });
       if (!joined.ok) {
-        this.broadcaster.sendError(ws, joined.error);
+        this.broadcaster.sendError(ws, joined.error, joined.refusal);
         return;
       }
       player = joined.actor;
@@ -448,7 +462,7 @@ export class MessageHandler {
       'join_guest_key_shared',
       new Error(`A join presented the guest key saved pilots ${sharing.join(', ')} share`)
     );
-    this.broadcaster.sendError(ws, SHARED_GUEST_KEY_ERROR);
+    this.broadcaster.sendError(ws, "This browser's saved pilot cannot be loaded", 'saved-pilot');
     return true;
   }
 
@@ -483,28 +497,44 @@ export class MessageHandler {
     requested: string,
     name: string,
     claim: PilotClaim
-  ): { ok: true; id: string } | { ok: false; error: string } {
+  ): { ok: true; id: string } | { ok: false; refusal: JoinRefusal; error: string } {
     if (this.gameEngine.getPlayerBySocket(ws)) {
-      return { ok: false, error: 'A gameplay socket can only own one pilot' };
+      return {
+        ok: false,
+        refusal: 'conflict',
+        error: 'A gameplay socket can only own one pilot',
+      };
     }
     const lowered = name.toLowerCase();
     if (this.gameEngine.getAllPlayers().some((pilot) => pilot.name.toLowerCase() === lowered)) {
-      return { ok: false, error: 'Another pilot is flying under that name' };
+      return {
+        ok: false,
+        refusal: 'name-taken',
+        error: 'Another pilot is flying under that name',
+      };
     }
     if (!seatAvailable(this.gameEngine.getAllPlayers())) {
-      return { ok: false, error: 'The game server is full' };
+      return { ok: false, refusal: 'capacity', error: 'The game server is full' };
     }
     const taken = (candidate: string): boolean =>
       this.gameEngine.getPlayer(candidate) !== undefined ||
       this.gameEngine.pilotLedger.has(candidate);
     if (claim.kind === 'legacy') {
       if (taken(requested)) {
-        return { ok: false, error: 'This pilot id is taken; refresh GeoRoids' };
+        return {
+          ok: false,
+          refusal: 'outdated-page',
+          error: 'This pilot id is taken; refresh GeoRoids',
+        };
       }
       // Older clients mint `client-<uuid>` ids; only the server mints this
       // shape, so such a request names a pilot the server made and forgot.
       return SERVER_PILOT_ID.test(requested)
-        ? { ok: false, error: 'Player ID or name is missing or invalid' }
+        ? {
+            ok: false,
+            refusal: 'outdated-page',
+            error: 'Player ID or name is missing or invalid',
+          }
         : { ok: true, id: requested };
     }
     let id = this.gameEngine.entityIds.next('pilot');

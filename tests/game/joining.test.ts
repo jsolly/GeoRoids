@@ -36,15 +36,20 @@ import {
 /** The frames the server holds a closed pilot's place for: the 2000 ms reconnect grace. */
 const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
 
-/** Joins with Motion off, so no launch plays: the pilot is in play at once and touches nothing. */
-async function joinParked(page: Page, frames: Frames, name: string): Promise<void> {
-  const start = startScreen(page);
+/** Turns Motion off on the title, so Enter Universe plays no launch. */
+async function turnMotionOff(page: Page): Promise<void> {
   const motion = page.locator('#preference-motion');
   if (!(await motion.isVisible())) {
     // A phone keeps the title's settings behind one key.
     await page.locator('#open-settings').click();
   }
   await motion.click();
+}
+
+/** Joins with Motion off, so no launch plays: the pilot is in play at once and touches nothing. */
+async function joinParked(page: Page, frames: Frames, name: string): Promise<void> {
+  const start = startScreen(page);
+  await turnMotionOff(page);
   await start.pilotName.fill(name);
   await frames.act(() => start.join.click());
   await playfield(page).waitFor({ state: 'visible' });
@@ -191,6 +196,49 @@ test.for([
       expect(pilot.errors).toEqual([]);
     } finally {
       await pilot.context.close();
+    }
+  }
+);
+
+test.for(['desktop', 'phone'] as const)(
+  'A pilot on a %s who enters under a name another pilot is flying with reads that the name is taken, changes it and gets in',
+  async (device, { game, browser }) => {
+    const partner = await crewmateOverWire(game, 'Lyra');
+    const { context, page, errors, seen } = await openGame(browser, game, device, 11);
+    const { pilotName, join } = startScreen(page);
+    const typing = () => pilotName.evaluate((field) => field === document.activeElement);
+    try {
+      await turnMotionOff(page);
+      // Names are one whatever their capitals.
+      await pilotName.fill('lyra');
+      await join.click();
+      const told = page.getByRole('alert').filter({ visible: true });
+      await told.waitFor();
+      await page.locator('#start-game:enabled').waitFor();
+      // The one message on the screen, and it leaves the name and the way in clear.
+      expect(await told.allInnerTexts()).toEqual(['A pilot online has that name; pick another.']);
+      for (const control of [pilotName, join]) {
+        expect(apart(await boxOf(told), await boxOf(control))).toBe(true);
+      }
+      expect((await game.health()).world.players).toBe(1);
+
+      // A keyboard types straight over the name; a phone's stays down until the pilot taps the name.
+      expect(await typing()).toBe(device === 'desktop');
+      if (device === 'desktop') {
+        await page.keyboard.type('Vega');
+      } else {
+        await pilotName.fill('Vega');
+      }
+      expect(await pilotName.inputValue()).toBe('Vega');
+      await join.click();
+      await playfield(page).waitFor({ state: 'visible' });
+      expect(await seen.pilotId()).not.toBe(partner.id);
+      expect((await game.health()).world.players).toBe(2);
+      expect(await told.count()).toBe(0);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+      await partner.wire.close();
     }
   }
 );

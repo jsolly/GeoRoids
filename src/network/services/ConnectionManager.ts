@@ -6,10 +6,10 @@ import { readTowEvent } from '../../../shared/physics/towSpring';
 import {
   createPageSessionId,
   isGuestKey,
+  isJoinRefusal,
   isRetryableResumeRefusal,
   PILOT_MOVED_CLOSE_CODE,
   readResumeRefused,
-  SHARED_GUEST_KEY_ERROR,
 } from '../../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES, sanitizePlayerName } from '../../../shared/player';
 import { CONNECTION_STALE_TIMEOUT_MS } from '../../../shared/playerMotion';
@@ -39,6 +39,7 @@ import type {
   ClientToolMessage,
   ClientWireMessage,
   FurnaceDelivery,
+  JoinRefusal,
   LootCollected,
   PingMessage,
   PlayerJoin,
@@ -147,6 +148,7 @@ interface ServerMessageEnvelope {
   readonly data?: unknown;
   readonly timestamp?: unknown;
   readonly probeId?: unknown;
+  readonly refusal?: unknown;
 }
 
 let nextConnectionId = 0;
@@ -349,7 +351,12 @@ function captureClientPlayerState(player: Player) {
 }
 
 /** How a join the player started ended; see `joinAndWaitForWorld`. */
-export type PlayerJoinOutcome = boolean | 'elsewhere' | 'unloadable';
+export type PlayerJoinOutcome = boolean | 'elsewhere' | RefusedJoin;
+
+/** Why the server refused a join; `pilotSaved` when it was a resume whose pilot the key still names. */
+export type RefusedJoin =
+  | { readonly refusal: JoinRefusal; readonly pilotSaved?: never }
+  | { readonly refusal: RetryableResumeRefusal; readonly pilotSaved: true };
 
 export class ConnectionManager {
   private static instance: ConnectionManager;
@@ -674,7 +681,7 @@ export class ConnectionManager {
               const message = result.message;
               // Events queued before this pilot joined may precede the baseline.
               // Apply their state, but do not announce a world not yet received.
-              // A refused join is not world audio: its loss cue must sound.
+              // A refused reconnect is not world audio: its loss cue must sound.
               if (
                 this.lastAcceptedSnapshotSequence === 0 &&
                 message.type !== 'error' &&
@@ -842,7 +849,7 @@ export class ConnectionManager {
   disconnect(options?: {
     newSession?: boolean;
     reason?: 'requested' | 'join-failed';
-    refusal?: ResumeRefusedReason | 'unloadable';
+    refusal?: ResumeRefusedReason | JoinRefusal;
     /** For a refusal: whether a join was waiting for its answer; assumed so. */
     joinPending?: boolean;
   }): void {
@@ -926,8 +933,9 @@ export class ConnectionManager {
         }
         clientPerformance.recoveryRefused();
       }
-      // A menu join that rode these retries ends at the title screen.
-      this.settleJoinWait(false);
+      // A menu join that rode these retries ends at the title screen, which says why.
+      const told = refusal !== null && this.joinWait !== undefined;
+      this.settleJoinWait(refusal === null ? false : { refusal, pilotSaved: true });
       // The run is over and the transport ended, as a failed join ends it: a
       // later connect opens a first connection, not attempt six of this run.
       // The key and the last refusal stay for the next join.
@@ -940,7 +948,7 @@ export class ConnectionManager {
           detail:
             refusal === null
               ? { reason: 'Reconnect exhausted' }
-              : { reason: 'Reconnect exhausted', refusal },
+              : { reason: 'Reconnect exhausted', refusal, pilotSaved: true, told },
         })
       );
       return;
@@ -1004,8 +1012,8 @@ export class ConnectionManager {
    * The join the player started (Enter Universe or Play here): it takes the
    * pilot over. It resolves `true` once the pilot is in its world, `'elsewhere'`
    * when another tab took the pilot first (the Play here banner says so),
-   * `'unloadable'` when saved rows share this browser's key (its banner says
-   * what to do), and `false` for any other end.
+   * the refusal when the server named one (the title says what to do), and
+   * `false` for any other end.
    */
   joinAndWaitForWorld(): Promise<PlayerJoinOutcome> {
     return new Promise((resolve) => {
@@ -1045,44 +1053,34 @@ export class ConnectionManager {
     }, JOIN_COMPLETION_TIMEOUT_MS);
   }
 
-  /** `refusal` names a resume the server kept valid, so the banner offers a retry. */
-  private failJoinCompletion(
-    error: Error,
-    force = false,
-    refusal?: RetryableResumeRefusal,
-    unloadable = false
-  ): void {
+  /** `refused` when the server answered the join, and why. */
+  private failJoinCompletion(error: Error, force = false, refused?: RefusedJoin): void {
     if (!force && !this.joinCompletionPending) {
       return;
     }
     this.clearJoinCompletionTimer();
-    // A key the server cannot load ends the join as `unloadable`: the banner
-    // says what to do, so the menu adds no generic join error beside it.
-    this.settleJoinWait(unloadable ? 'unloadable' : false);
-    if (unloadable) {
-      // The server kept the saved pilots: a refused join and recovery, not failures.
-      logger.warn('NETWORK', 'Server cannot load this browser’s saved pilot', { error });
-      clientPerformance.recoveryRefused();
-      this.disconnect({ reason: 'join-failed', refusal: 'unloadable' });
-    } else if (refusal === undefined) {
+    // The title tells a pilot who asked for this join why it was refused; a
+    // reconnect has nobody at the title, so its banner does.
+    const told = refused !== undefined && this.joinWait !== undefined;
+    this.settleJoinWait(refused ?? false);
+    if (refused === undefined || refused.refusal === 'fault') {
       // Settle recovery before intentional teardown clears it. disconnect()
       // settles any pending join and leaves both methods idempotent when idle.
       clientPerformance.recoveryFailed();
       logger.error('NETWORK', 'Failed to complete server join', error);
       this.disconnect({ reason: 'join-failed' });
     } else {
-      // The server kept the credential: a retry, so disconnect() records a
-      // refused join and cancels any recovery instead of counting failures.
-      logger.warn('NETWORK', 'Server refused the resume for now', { refusal });
-      this.disconnect({ reason: 'join-failed', refusal });
+      // The server is well and said no: a refused join and recovery, not failures.
+      logger.warn('NETWORK', 'Server refused the join', { ...refused, error });
+      clientPerformance.recoveryRefused();
+      this.disconnect({ reason: 'join-failed', refusal: refused.refusal });
     }
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
-        detail: unloadable
-          ? { reason: 'Saved pilot cannot be loaded', unloadable: true }
-          : refusal === undefined
+        detail:
+          refused === undefined
             ? { reason: 'Join did not complete' }
-            : { reason: 'Resume refused', refusal },
+            : { reason: 'Join refused', ...refused, told },
       })
     );
   }
@@ -1534,20 +1532,17 @@ export class ConnectionManager {
       case 'error':
         if (this.joinCompletionPending && !this.joinAcknowledged) {
           const messageText = typeof data === 'string' ? data : 'Server rejected the join request';
-          // Saved rows share this page's key: no retry or join can load it,
-          // so the banner tells the player what to do. The page lets go of
-          // the key, so once the player clears this site's data the next
-          // join makes a new one instead of writing this one back.
-          if (data === SHARED_GUEST_KEY_ERROR) {
+          // Every refusal is named; an answer without a known name is a server fault.
+          const refusal = isJoinRefusal(message.refusal) ? message.refusal : 'fault';
+          // Saved rows share this page's key: no retry or join can load it.
+          // The page lets go of the key, so once the player clears this
+          // site's data the next join makes a new one instead of writing
+          // this one back.
+          if (refusal === 'saved-pilot') {
             this.guestKey = undefined;
             this.flownPilotId = undefined;
           }
-          this.failJoinCompletion(
-            new Error(messageText),
-            false,
-            undefined,
-            data === SHARED_GUEST_KEY_ERROR
-          );
+          this.failJoinCompletion(new Error(messageText), false, { refusal });
           break;
         }
         // Post-join command errors are expected to be reported without
@@ -1607,7 +1602,10 @@ export class ConnectionManager {
       this.retireSocket(pending.socket);
       return;
     }
-    this.failJoinCompletion(new Error('Server refused the resume for now'), false, refused.reason);
+    this.failJoinCompletion(new Error('Server refused the resume for now'), false, {
+      refusal: refused.reason,
+      pilotSaved: true,
+    });
   }
 
   /**

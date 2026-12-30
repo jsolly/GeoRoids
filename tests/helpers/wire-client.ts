@@ -2,7 +2,7 @@ import { WebSocket } from 'ws';
 import { HANG_GUARD_MS } from './hang-guard';
 
 type WirePayload = Record<string, unknown>;
-type WireMessage = { type: string; data?: unknown };
+type WireMessage = { type: string; data?: unknown; refusal?: unknown };
 
 function isRecord(value: unknown): value is WirePayload {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -18,6 +18,7 @@ function decodeMessage(text: string): WireMessage {
   return {
     type: parsed['type'],
     ...(Object.hasOwn(parsed, 'data') ? { data: parsed['data'] } : {}),
+    ...(Object.hasOwn(parsed, 'refusal') ? { refusal: parsed['refusal'] } : {}),
   };
 }
 

@@ -1,4 +1,9 @@
-import type { ResumeRefused, ResumeRefusedReason, RetryableResumeRefusal } from '../shared-types';
+import type {
+  JoinRefusal,
+  ResumeRefused,
+  ResumeRefusedReason,
+  RetryableResumeRefusal,
+} from '../shared-types';
 
 /**
  * A browser's guest key: 64 lowercase hex characters (32 random bytes). The
@@ -9,13 +14,6 @@ const GUEST_KEY_PATTERN = /^[0-9a-f]{64}$/u;
 
 /** A page load's session id: 32 lowercase hex characters (16 random bytes). */
 const PAGE_SESSION_PATTERN = /^[0-9a-f]{32}$/u;
-
-/**
- * The join error for a guest key that saved rows share (copied data): it
- * names none of them, so the join makes no pilot and the client says what
- * the player can do.
- */
-export const SHARED_GUEST_KEY_ERROR = "This browser's saved pilot cannot be loaded";
 
 /** The close code a socket gets when another page takes its pilot over. */
 export const PILOT_MOVED_CLOSE_CODE = 4001;
@@ -69,6 +67,22 @@ const RESUME_REFUSED_REASONS: Record<ResumeRefusedReason, true> = {
 
 function isResumeRefusedReason(value: unknown): value is ResumeRefusedReason {
   return typeof value === 'string' && Object.hasOwn(RESUME_REFUSED_REASONS, value);
+}
+
+/** Every reason a join's `error` reply names; a reason missing here fails to compile. */
+const JOIN_REFUSALS: Record<JoinRefusal, true> = {
+  capacity: true,
+  conflict: true,
+  restarting: true,
+  fault: true,
+  'name-invalid': true,
+  'name-taken': true,
+  'outdated-page': true,
+  'saved-pilot': true,
+};
+
+export function isJoinRefusal(value: unknown): value is JoinRefusal {
+  return typeof value === 'string' && Object.hasOwn(JOIN_REFUSALS, value);
 }
 
 /** Whether an automatic reconnect retries after this refusal; `elsewhere` ends the run. */

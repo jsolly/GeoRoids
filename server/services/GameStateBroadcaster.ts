@@ -24,6 +24,7 @@ import type {
   AsteroidData,
   AsteroidHitEvent,
   BreakDebris,
+  JoinRefusal,
   SatellitePickupCollected,
 } from '../../shared-types';
 import type { GameEntity } from '../core/EntityManager';
@@ -895,10 +896,12 @@ export class GameStateBroadcaster {
     this.sendSerialized(ws, messageStr, outboundClass(message));
   }
 
-  public sendError(ws: WebSocket, message: string): void {
+  /** `refusal` names why a join was refused, for the page to tell the pilot. */
+  public sendError(ws: WebSocket, message: string, refusal?: JoinRefusal): void {
     this.sendToWebSocket(ws, {
       type: 'error',
       data: message,
+      ...(refusal === undefined ? {} : { refusal }),
       timestamp: this.gameEngine.getServerTime(),
     });
   }

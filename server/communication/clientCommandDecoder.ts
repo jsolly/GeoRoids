@@ -36,6 +36,8 @@ interface PlayerMovementUpdate {
   overlayHold?: boolean;
 }
 
+type JoinDecodeFailure = 'outdated-protocol' | 'invalid-name';
+
 export type ClientCommand =
   | {
       type: 'join';
@@ -117,11 +119,11 @@ type ClientCommandDecodeResult =
       error?: string;
       logUnknown?: boolean;
       /**
-       * Why a join failed to decode when the cause is routine, not malformed
-       * input: a cached client built for an older protocol, which every deploy
-       * produces.
+       * Why a join failed to decode, when it is not other malformed input:
+       * `outdated-protocol` is routine, a cached client built for an older
+       * protocol, which every deploy produces.
        */
-      reason?: 'outdated-protocol';
+      reason?: JoinDecodeFailure;
     };
 
 function isRecord(value: unknown): value is WireRecord {
@@ -177,7 +179,7 @@ function readJoinPosition(value: unknown): Position | undefined {
 function invalid(
   messageType: string,
   error?: string,
-  reason?: 'outdated-protocol'
+  reason?: JoinDecodeFailure
 ): ClientCommandDecodeResult {
   return {
     ok: false,
@@ -295,7 +297,7 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         Buffer.byteLength(name) > 64 ||
         [...id, ...name].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
       ) {
-        return invalid(type, 'Player ID or name is missing or invalid');
+        return invalid(type, 'Player ID or name is missing or invalid', 'invalid-name');
       }
       const kitOffer = message['kitId'] ?? payload['kitId'];
       const snapshotOffer = message['snapshotVersion'] ?? payload['snapshotVersion'];

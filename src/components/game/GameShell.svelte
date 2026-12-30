@@ -54,6 +54,7 @@
     hud: null,
     joining: false,
     joinError: null,
+    nameRefused: false,
     failureNotice: null,
     overlay: null,
     shipTools: null,
@@ -461,6 +462,7 @@
       }}
       initializationError={startup.kind === 'error' ? startup.message : null}
       joinError={view.joinError ?? view.failureNotice}
+      nameRefused={view.nameRefused}
       onjoin={join}
       onretry={() => retry()}
       onselectship={selectShip}

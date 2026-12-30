@@ -52,6 +52,8 @@ export interface GamePresentation {
   readonly launchWaits: boolean;
   readonly joining: boolean;
   readonly joinError: string | null;
+  /** The join was refused for its pilot name, so `joinError` is about that field. */
+  readonly nameRefused: boolean;
   readonly failureNotice: string | null;
   readonly overlay: GameOverlayId | null;
   readonly shipTools: ShipToolsView | null;

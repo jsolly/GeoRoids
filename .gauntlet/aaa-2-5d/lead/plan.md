@@ -2147,6 +2147,11 @@ Kept here as each last round reports, so that the joiner has them in one place.
   hero mesh changes again. The touchdown stays 3.0 s after ignition, so the sound's cloud cue fits as it is. Not
   timed in real time on a Mac. Known limits: the Hauler's front claw appears only as play's hull takes over; the
   Canvas twin draws the pilot's helmet coarsely.
+- **Hangar framing pass (bdc9378b, three commits on 131de595):** suite 11 of 11 groups. The swap and its socket share
+  the view, Escape steps back a level, controls are held behind shut doors. The join already warmed the previewed
+  part in `hangarStage.ts` (bb1e786c): keep both. A part now stays seated while its slot is chosen. Known limits:
+  behind shut doors the mounts and Fit keys look held but still take a press; labels avoid other parts only as far
+  as they can.
 - **Ride crew round (4fa4f88c): REJECTED, do not merge it.** A rider can shove a parked partner sideways at up to full
   speed, into a rock, and cost them hull: 20 of 160 staged scenes at 50 ms, none at 045ef0a2. The nudge adds speed
   every tick and is only checked for rocks a short way out. The half that was good, a red line that tells the truth

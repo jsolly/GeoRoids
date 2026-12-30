@@ -2134,6 +2134,35 @@ and return at once, saying that the piece is closed.
 
 Kept here as each last round reports, so that the joiner has them in one place.
 
+- **Floor r13 (136fb296):** built, suite 231 of 231, its critic is still to come. `movedGround.ts` feeds line, fill,
+  edge, shadow and rail from one moved height field; the contour grid is 256 a patch, was 192, and tracing a patch
+  costs about 10% more. The Mac frame times were taken on 699e63c6, before the last tracing change: time the join.
+  `FloorCrossings.note()` in `floorSurge.ts` reports each ledge a free hull crosses; no sound plays from it, and none
+  is owed. Its crew volley scenario draws at 30 pictures a second and compares every second frame.
+  Known limits: three ships close together on a phone still crowd the middle with lit lines; Town Square's plates
+  are flatter than the ships and rocks beside them; the Canvas twin's lip light is a little blotchy; some faint
+  false hairlines remain.
+- **Title r12 (364aa555):** built, 48 browser scenarios pass, its critic is still to come. Ships r16 is merged in and
+  `play-hulls.bin` was rebuilt from this branch's meshes; rebuild it with `npx tsx scripts/models/play/build.ts` if a
+  hero mesh changes again. The touchdown stays 3.0 s after ignition, so the sound's cloud cue fits as it is. Not
+  timed in real time on a Mac. Known limits: the Hauler's front claw appears only as play's hull takes over; the
+  Canvas twin draws the pilot's helmet coarsely.
+- **Ride crew round (4fa4f88c):** built, 265 of 265 tests, its review is running. It goes on top of 045ef0a2.
+  Known limits: hard hits on a crewmate still end a ride; the red line does not warn of a crewmate; the
+  world's edge as a pin has no scenario.
+- **Title start (4ffaf5e0):** ready for its fresh review. An early launch has a hitch of about 0.6 s, 0.9 s at worst,
+  against 0.3 and 0.57 in the round 9 join: spread play's warm-up over several frames if that is small, else a known
+  limit. Joining the title was tried on a scratch tree and passed the suite; the steps are in its report. In short:
+  keep its `glStageRenderer.ts` constructor, add `u_lens`, `u_wind`, `u_over`, `u_smear` and `u_rock` to the veil
+  program in `stagePrograms()`, and take the title's side of `shipBake.ts`.
+- **Round 9's play check (997cd6a3 is live):** on a phone held sideways, Enter makes the Hangar key jump onto the
+  hull figures for 200 ms while the panel fades (`StartScreen.svelte`, `.launching .bay`): fix it. Page work a frame
+  in Hauler flight is up from 4.2 to 4.75 ms, so look at processor time as well as graphics time. Opening the hangar
+  on a phone still has frames of 200 to 400 ms, as before. A partner whose ship is under the crew panel is shown twice.
+- **Live play of round 9 on a Mac:** both devices played through, but the first desktop load logged `Release check
+  failed` once: its first `/release.json` request, sent while the title was loading, ran past its 8 seconds. The file
+  itself answers in 0.15 to 0.26 s and the next check comes 30 s later, so nothing breaks. Look for it again with the
+  title start joined; if it is still there, make the first check once the title stands instead of raising the limit.
 - **HUD (eaeee84b) with the ride wave (045ef0a2 or later):** the blow forecast must skip rocks that
   `hullShoulders` accepts, and rocks the wave will clear, while the ship rides a rail, and use `velocityAtRocks`.
   `rockMotion.courses()` exists twice, word for word: keep one. The rides branch renames `contactEndsRide` to

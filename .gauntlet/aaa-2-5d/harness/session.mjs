@@ -180,6 +180,7 @@ export class Session {
       ...(scene.holdField === true ? { holdField: true } : {}),
       ...(scene.cargo ? { cargo: { [this.observer.name]: scene.cargo } } : {}),
       ...(scene.hulls ? { hulls: scene.hulls } : {}),
+      ...(scene.rolyPolys ? { rolyPolys: scene.rolyPolys } : {}),
       ...(scene.satellite === true ? { satelliteFor: this.observer.name } : {}),
     });
     const post = () =>

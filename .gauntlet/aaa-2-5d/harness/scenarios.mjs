@@ -171,6 +171,25 @@ function carveScenario(observerKit, wingmanKits) {
   };
 }
 
+/** The crew at rest with idle engines: one partner beside you, the other half under your ship. */
+function restScenario(observerKit, wingmanKits) {
+  return {
+    description: `Three ships rest with idle engines, two of them overlapping, seen from a ${observerKit}.`,
+    observerKit,
+    wingmanKits,
+    stage: (layout) => ({
+      observer: layout.at(0),
+      wingmen: [layout.at(-30, 130), layout.at(34, -44)],
+      rocks: ring(layout.at(0), 430, 9),
+    }),
+    steps: [
+      { action: 'wingmen', mode: 'idle', fire: false },
+      { action: 'mark', name: 'rest' },
+      { action: 'wait', ms: 5000 },
+    ],
+  };
+}
+
 /**
  * The sync run's scene (`sync.mjs`): the flight ring to ram and fly past, its centre 260 south
  * of the hauler, with the hauler's cargo at rest one throw north of it, so the tow hauls the
@@ -584,6 +603,37 @@ export const scenarios = {
     ],
   },
 
+  'floor-paces': {
+    description:
+      'The ground answers speed: the crew drifts, then cruises, then rides a contour at full speed ' +
+      'and lets go, all in one straight flight over the same land.',
+    observerKit: 'scout',
+    stage: railScene,
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      {
+        action: 'paces',
+        toward: { dx: 4000, dy: 600 },
+        phases: [
+          { speed: 0.5, ms: 3000 },
+          { speed: 100, ms: 3000 },
+        ],
+        captures: [
+          { atMs: 2400, name: 'slow' },
+          { atMs: 5400, name: 'cruise' },
+        ],
+      },
+      {
+        action: 'contourRide',
+        toward: { dx: 4000, dy: 600 },
+        approachMs: 0,
+        rideMs: 3000,
+        flyOn: true,
+        captures: { ride: [{ atMs: 2400, name: 'full' }], release: 'release' },
+      },
+    ],
+  },
+
   'floor-belt': {
     description:
       'Three pilots circle among twenty rocks of every mineral on steep, close-lined ground: ' +
@@ -641,6 +691,10 @@ export const scenarios = {
       },
     ],
   },
+
+  /** For stills of hulls: engines idle, everyone at rest, and one partner lying half under your ship. */
+  'crew-rest-scout': restScenario('scout', ['hauler', 'scout']),
+  'crew-rest-hauler': restScenario('hauler', ['scout', 'scout']),
 
   'fly-hauler': {
     description:
@@ -1066,6 +1120,31 @@ export const scenarios = {
     ],
   },
 
+  'hud-critical': {
+    description:
+      'A half-broken hull rams two rocks: the first leaves it under a third, so the HULL CRITICAL ' +
+      'call and the rings round the ship open, the second snaps most of the rings off.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    stage: (layout) => ({
+      observer: layout.at(0),
+      wingmen: [layout.at(60, layout.profile.followDistance), layout.at(60, -150)],
+      hulls: { Vega: 0.5 },
+      joinProtection: false,
+      rocks: [
+        { name: 'wall', material: 'metal', size: 40, health: 100_000, at: layout.at(460) },
+        { name: 'far', material: 'metal', size: 44, health: 100_000, at: layout.at(-420, 60) },
+      ],
+    }),
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: false },
+      { action: 'ram', rock: 'wall', captures: { impact: 'critical', after: 'called' } },
+      { action: 'wait', ms: 2000 },
+      { action: 'ram', rock: 'far', captures: { impact: 'snapped', after: 'last' } },
+      { action: 'wait', ms: 1600 },
+    ],
+  },
+
   'hud-haul': {
     description:
       'A big haul comes home: the crew flies a crystal one of them scanned into Town Square, and ' +
@@ -1325,6 +1404,103 @@ export const scenarios = {
           ['desktop', 1440, 900],
         ],
       },
+    ],
+  },
+
+  'roly-poly': {
+    description:
+      'A Scout flies up on a roly-poly walking its contour: it curls, takes the nudge, rolls off ' +
+      'along the line and opens again, beside a rock and a parked Hauler.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler'],
+    pilots: 2,
+    stage: (layout) => {
+      // Two straight stretches of contour, running the way the screen is long. The Scout starts
+      // on the side the animal walks toward, so it is still in reach when the hull arrives.
+      const { at, way, start } = layout.profile.touch
+        ? { at: { x: 2480, y: -980 }, way: -1.49, start: -190 }
+        : { at: { x: 1760, y: 40 }, way: 0.12, start: 190 };
+      const from = (along, across) => ({
+        x: at.x + Math.cos(way) * along - Math.sin(way) * across,
+        y: at.y + Math.sin(way) * along + Math.cos(way) * across,
+      });
+      return {
+        observer: from(start, 0),
+        wingmen: [from(60, -140)],
+        rocks: [{ name: 'near', material: 'rubble', size: 34, at: from(40, 95) }],
+        rolyPolys: [at],
+        holdField: true,
+      };
+    },
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: false },
+      { action: 'capture', name: 'walking', delayMs: 1200 },
+      {
+        action: 'flyTo',
+        target: 'roly-poly',
+        arrive: 24,
+        capture: 'nudged',
+      },
+      { action: 'capture', name: 'rolling-a', delayMs: 500 },
+      // Follow it at a distance it does not mind, so that a phone still shows it open.
+      {
+        action: 'flyTo',
+        target: 'roly-poly',
+        offset: ({ touch }) => (touch ? { x: -130, y: -205 } : { x: -110, y: -70 }),
+        arrive: 40,
+        capture: 'rolling-b',
+      },
+      { action: 'capture', name: 'opening', delayMs: 1700 },
+      { action: 'capture', name: 'off-again', delayMs: 1500 },
+    ],
+  },
+
+  'roly-poly-blast': {
+    description:
+      'A rock is shot to pieces beside a roly-poly, whose shell takes the light of the burst; then ' +
+      'the Scout runs a Mineral Scan, which marks the animal too.',
+    observerKit: 'scout',
+    pilots: 1,
+    stage: (layout) => {
+      const reach = 36 + layout.profile.standoff + 20;
+      return {
+        observer: layout.at(0),
+        rocks: [{ name: 'ore', material: 'metal', size: 36, health: 60, at: layout.at(reach) }],
+        rolyPolys: [layout.at(reach - 8, 66), layout.at(reach + 30, -190)],
+        holdField: true,
+      };
+    },
+    steps: [
+      {
+        action: 'mine',
+        rock: 'ore',
+        breakDelayMs: 130,
+        captures: { approach: 'approach', hit: 'hit', break: 'break', after: 'debris' },
+      },
+      { action: 'wait', ms: 1200 },
+      { action: 'scan' },
+      { action: 'capture', name: 'scan', delayMs: 700 },
+      { action: 'wait', ms: 800 },
+    ],
+  },
+
+  'roly-poly-herd': {
+    description:
+      'All 32 roly-polys the server keeps awake, on one screen round a cruising Scout: the ' +
+      'drawing cost of the most there can be.',
+    observerKit: 'scout',
+    pilots: 1,
+    stage: (layout) => ({
+      ...flightScene(layout, { ringRadius: 640 }),
+      wingmen: [],
+      rolyPolys: Array.from({ length: 32 }, (_, index) =>
+        layout.at(((index % 8) - 3.5) * 62, (Math.floor(index / 8) - 1.5) * 100)
+      ),
+      holdField: true,
+    }),
+    steps: [
+      { action: 'capture', name: 'herd', delayMs: 1200 },
+      { action: 'cruise', ms: 6000, radius: 200, captures: [{ atMs: 3000, name: 'rolling' }] },
     ],
   },
 

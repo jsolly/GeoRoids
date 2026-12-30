@@ -62,6 +62,8 @@ interface Texels {
   readonly tone: Float32Array;
   /** `LOOK` floats a texel. */
   readonly look: Float32Array;
+  /** Which of the hull's parts it belongs to (`hullParts`). */
+  readonly part: Uint8Array;
 }
 
 /** Lay the parts over one another, the highest on top. */
@@ -76,8 +78,9 @@ function gather(parts: readonly PlayPart[]): Texels {
     leanY: field(),
     tone: field(),
     look: new Float32Array(size * LOOK),
+    part: new Uint8Array(size),
   };
-  for (const part of parts) {
+  for (const [place, part] of parts.entries()) {
     const looks = part.coats.map((name) => LOOKS.get(name));
     for (let at = 0; at < part.cover.length; at++) {
       const cover = part.cover[at] as number;
@@ -94,6 +97,7 @@ function gather(parts: readonly PlayPart[]): Texels {
       for (const name of ['top', 'leanX', 'leanY', 'tone'] as const) {
         texels[name][o] = part[name][at] as number;
       }
+      texels.part[o] = place;
       texels.look.set(looks[part.coat[at] as number] as readonly number[], o * LOOK);
     }
   }
@@ -239,6 +243,7 @@ export function bakeShip(fit: ShipFit): ShipBake {
       relief[at + 1] = byte((texels.leanY[o] as number) * 0.5 + 0.5);
       light[at] = byte(fire);
       light[at + 1] = byte(lampAt(guns, BAKE.gunReach, x, y));
+      light[at + 2] = texels.part[o] as number;
       light[at + 3] = byte(openSky(height, o));
     }
   }

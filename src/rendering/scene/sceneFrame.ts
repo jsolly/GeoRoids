@@ -80,8 +80,14 @@ export interface HullRow {
   cargoLamp: number;
   /** 0..1 running lights. */
   glow: number;
+  /** Whether the pilot on this screen flies it. */
+  own: boolean;
   /** Which wing marking the pilot flies (`PILOT_MARKS`); -1 is none. */
   mark: number;
+  /** The one bar of light over parts just fitted: 0..1 of its way along the hull; 0 is none. */
+  glint: number;
+  /** Which parts take it: a bit for each place in `hullParts`. */
+  glintOn: number;
 }
 
 /** How far one hull lies over another, 0 to 1: none until they may touch, whole from half way in. */

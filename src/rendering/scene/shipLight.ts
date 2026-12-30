@@ -169,6 +169,16 @@ export const SHIP_LIGHT = {
   blowWash: 0.5,
   blowSpot: [1, 0.86, 0.62] as Rgb,
   blowSpotGain: 1.9,
+  /**
+   * The bar of light that crosses a part just fitted, tail to nose, as its pilot takes the ship:
+   * how far fore and aft of the middle it runs, its lean, its half width, and its strength.
+   */
+  bar: [1, 0.98, 0.9] as Rgb,
+  barReach: 1.35,
+  barSlant: 0.35,
+  barWidth: 0.11,
+  barWash: 0.4,
+  barGain: 2.6,
 } as const;
 
 /**
@@ -689,6 +699,23 @@ export class HullLight {
     return open * open;
   }
 
+  /** 0..1: the bar of light over the parts just fitted. */
+  private refitAt(p: Readonly<Rgb>): number {
+    const { glint, glintOn } = this.row as HullRow;
+    if (glint <= 0) {
+      return 0;
+    }
+    const L = SHIP_LIGHT;
+    const finest = this.levels[0] as Level;
+    const place = (x: number) => Math.floor((x / HULL_REACH / 2 + 0.5) * HULL_MAP);
+    const part = finest.light[(place(p[1]) * HULL_MAP + place(p[0])) * 4 + 2] as number;
+    if (((glintOn >> part) & 1) === 0) {
+      return 0;
+    }
+    const off = p[0] + L.barSlant * p[1] - L.barReach * (2 * glint - 1);
+    return Math.exp(-((off / L.barWidth) ** 2));
+  }
+
   /** The rim at a model point: on the outline that faces the key, as broad as it is square on to it. */
   private rimAt(p: Readonly<Rgb>): number {
     return (
@@ -849,6 +876,7 @@ export class HullLight {
       Math.min(1, gloss) *
       shadow;
     const [tipX, tipY] = BEACONS.at[row.hull.fit.kitId];
+    const bar = this.refitAt(p);
     const strobe =
       row.beacon *
       BEACONS.gain *
@@ -900,6 +928,7 @@ export class HullLight {
     for (const c of C) {
       let color = out[c] * (1 + (1 / over - 1) * painted);
       color += L.blow[c] * blow * (L.blowWash + L.blowGain * base[c]) + L.blowSpot[c] * spot;
+      color += L.bar[c] * bar * (L.barWash + L.barGain * base[c]);
       out[c] = color;
     }
     return cover;
@@ -961,7 +990,7 @@ export const HULL_LIGHT_GLSL = `
 uniform sampler2D u_paint;  // own colour, coverage
 uniform sampler2D u_finish; // crew share, gloss, metal, glass
 uniform sampler2D u_relief; // normal x, y, top, underside
-uniform sampler2D u_light;  // bells, guns, unused, open sky
+uniform sampler2D u_light;  // bells, guns, which part, open sky
 uniform float u_lod;
 uniform vec4 u_place;    // world x, y, scale, angle
 uniform vec4 u_bank;     // cos, sin, sin counted for the hull's depth, exposure per unit across
@@ -981,6 +1010,7 @@ uniform float u_pixel;   // model units one drawn pixel covers
 uniform vec2 u_joints;   // how far across the tip of the boom and the nozzles have swung
 uniform vec4 u_barrels;  // where the two barrels lie across the turned hull, their half width, where they begin
 uniform float u_recoil;  // how far they have slid back
+uniform vec2 u_glint;    // where the bar of light over new parts is, which parts are new; none is 0
 vec2 mapUv(vec2 p) { return p * ${g(0.5 / HULL_REACH)} + 0.5; }
 float heightOf(float share) { return ${g(HULL_LOW)} + share * ${g(HULL_HIGH - HULL_LOW)}; }
 vec4 reliefAt(vec2 p) { return textureLod(u_relief, mapUv(p), u_lod); }
@@ -1231,5 +1261,11 @@ vec4 hullLight(vec2 q) {
   float struck = smoothstep(${g(BLOW_SIDE.from)}, ${g(BLOW_SIDE.full)}, dot(q, u_toward.zw)) * mix(${g(BLOW_SIDE.flat)}, 1.0, max(dot(n.xy, u_toward.zw), 0.0));
   vec2 spot = q - u_toward.zw * 0.8;
   color += blow * (${glslVec3(L.blow)} * struck * (${g(L.blowWash)} + ${g(L.blowGain)} * base) + ${glslVec3(L.blowSpot)} * ${g(L.blowSpotGain)} * exp(-9.0 * dot(spot, spot)));
+  if (u_glint.y > 0.0) {
+    int part = int(texelFetch(u_light, ivec2(uv * ${g(HULL_MAP)}), 0).b * 255.0 + 0.5);
+    float off = (p.x + ${g(L.barSlant)} * p.y - ${g(L.barReach)} * (2.0 * u_glint.x - 1.0)) * ${g(1 / L.barWidth)};
+    float bar = (int(u_glint.y) >> part & 1) == 1 ? exp(-off * off) : 0.0;
+    color += ${glslVec3(L.bar)} * bar * (${g(L.barWash)} + ${g(L.barGain)} * base);
+  }
   return vec4(color, cover);
 }`;

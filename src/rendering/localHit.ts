@@ -27,6 +27,7 @@ export class LocalHit {
   /** Whether their ship was destroyed or down when last read. */
   private lost = false;
   private health = Number.NaN;
+  private fullHealth = Number.NaN;
   private cargo = Number.NaN;
   private points = Number.NaN;
 
@@ -43,6 +44,11 @@ export class LocalHit {
       this.cargo = local.cargo;
     }
     this.lost = lost;
+    if (ship.maxHealth !== this.fullHealth) {
+      // Another hull was fitted: what it holds when full is where its losses are counted from.
+      this.health = ship.health;
+      this.fullHealth = ship.maxHealth;
+    }
     if (ship.health < this.health) {
       this.freshHull = this.health - ship.health;
       this.hullAt = now;
@@ -84,6 +90,7 @@ export class LocalHit {
     this.freshOre = 0;
     this.lost = false;
     this.health = Number.NaN;
+    this.fullHealth = Number.NaN;
     this.cargo = Number.NaN;
     this.points = Number.NaN;
   }

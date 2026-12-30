@@ -157,3 +157,28 @@ export function coarser(shape: HeroShape, from: Coarser): HeroShape {
   }
   return made;
 }
+
+/** What `coarser` has worked out for one shape. */
+export type Folds = Readonly<Partial<Record<Coarser, HeroShape>>>;
+
+/** What `shape` has been folded to so far, for a worker to hand to the page. */
+export function foldsOf(shape: HeroShape): Folds {
+  const folds: Partial<Record<Coarser, HeroShape>> = {};
+  for (const from of ['near', 'far'] as const) {
+    const made = known[from].get(shape.index);
+    if (made) {
+      folds[from] = made;
+    }
+  }
+  return folds;
+}
+
+/** Take a worker's folds of `shape` as this thread's own. */
+export function keepFolds(shape: HeroShape, folds: Folds): void {
+  for (const from of ['near', 'far'] as const) {
+    const made = folds[from];
+    if (made) {
+      known[from].set(shape.index, made);
+    }
+  }
+}

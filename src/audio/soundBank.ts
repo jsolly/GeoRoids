@@ -139,11 +139,16 @@ export const SFX_ASSETS = {
   'furnace-roar': { kind: 'loop', seconds: 2 },
   'flight-air': { kind: 'loop', seconds: 2 },
   'contour-hum': { kind: 'loop', seconds: 2 },
-  // The hangar refit: explode, unlatch, reassemble, a module swapped in, and the bay's room tone.
+  // The hangar refit: explode, unlatch, reassemble, a module swapped in, a ship's weight on the
+  // deck, what an inventory item is made of, and the bay's room tone.
   'hangar-whoosh': { kind: 'oneShot', variants: 2 },
   'hangar-unlatch': { kind: 'oneShot', variants: 3 },
   'hangar-seat': { kind: 'oneShot', variants: 2 },
   'hangar-swap': { kind: 'oneShot', variants: 1 },
+  'hangar-mass': { kind: 'oneShot', variants: 2 },
+  'item-foil': { kind: 'oneShot', variants: 3 },
+  'item-metal': { kind: 'oneShot', variants: 3 },
+  'item-ore': { kind: 'oneShot', variants: 3 },
   'hangar-hum': { kind: 'loop', seconds: 4 },
 } as const satisfies Record<string, AssetSpec>;
 

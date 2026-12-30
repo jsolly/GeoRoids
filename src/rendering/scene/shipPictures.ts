@@ -4,7 +4,7 @@
  * so that only the bake worker ever does.
  */
 
-import type { ShipLoadout } from '../../../shared/loadout';
+import { kitSlots, type LoadoutSlot, type ShipLoadout } from '../../../shared/loadout';
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 
 /** Side of a hull's pictures, in texels, and the model units from their centre to an edge. */
@@ -40,7 +40,7 @@ export interface ShipBake {
   readonly finish: Uint8Array;
   /** Normal x, y (0.5 is none), height of the top and of the underside. */
   readonly relief: Uint8Array;
-  /** Light from the bells and from the guns, the surface's own light, open sky. */
+  /** Light from the bells and from the guns, which part it is (its place in `hullParts`), open sky. */
   readonly light: Uint8Array;
   /** Engine bells: the one on the spine first when the kit has it, then port and starboard. */
   readonly bells: readonly HullMount[];
@@ -55,6 +55,16 @@ export interface ShipBake {
    */
   readonly reach: Float32Array;
 }
+
+/** A hull's parts in the order its pictures count them: its body, what each mount carries, its bay tool. */
+export function hullParts(kitId: ShipKitId): readonly (LoadoutSlot | 'core' | 'tool')[] {
+  return ['core', ...kitSlots(kitId), 'tool'];
+}
+
+/** What the bake worker answers a fit with. */
+export type ShipBakeAnswer =
+  | { readonly fit: ShipFit; readonly bake: ShipBake }
+  | { readonly fit: ShipFit; readonly failure: string };
 
 /**
  * How many times its own height a hull counts while it rolls. Seen straight down a hull hides its

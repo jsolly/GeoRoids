@@ -258,6 +258,17 @@ const base = {
   priority: 2,
 } as const;
 
+const itemCue = {
+  ...base,
+  bus: 'ui',
+  gainDb: -15,
+  voices: 2,
+  pitchJitter: 0.5,
+  gainJitterDb: 1,
+  minIntervalMs: 30,
+  priority: 1,
+} as const;
+
 export const CUES = {
   /** The local pilot's own laser: the loudest gun in the mix. */
   shot: {
@@ -939,19 +950,20 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'hangar-seat',
-    gainDb: -5,
+    gainDb: -8,
     voices: 1,
     pitchJitter: 0.3,
     priority: 4,
-    duck: [12, 0.9],
+    duck: [20, 0.95],
   },
   /** The last module home: one heavy blow of metal with a long tail, the loudest beat in the hangar. */
   'hangar-lock': {
     ...base,
     bus: 'ui',
     layers: [
-      { asset: 'body-metal', gainDb: 0, sizePitch: [-7, -7] },
-      { asset: 'hull-plate', gainDb: -3, sizePitch: [-5, -5] },
+      { asset: 'hangar-mass', gainDb: 3 },
+      { asset: 'body-metal', gainDb: -1, sizePitch: [-9, -9] },
+      { asset: 'hull-plate', gainDb: -3, sizePitch: [-7, -7] },
       { asset: 'impact-sub', gainDb: 0 },
       { asset: 'smash-roll', gainDb: -7, delayMs: 15, sizePitch: [-3, -3] },
       { asset: 'debris-metal', gainDb: -13, delayMs: 70, sizePitch: [-4, -4] },
@@ -962,6 +974,23 @@ export const CUES = {
     gainJitterDb: 0,
     priority: 8,
     duck: [14, 0.5],
+  },
+  /** One module pulled home on its mount: the same metal, a step down from the whole ship closing. */
+  'hangar-dock': {
+    ...base,
+    bus: 'ui',
+    layers: [
+      { asset: 'body-metal', gainDb: 0, sizePitch: [-3, -3] },
+      { asset: 'hull-plate', gainDb: -3, sizePitch: [-1, -1] },
+      { asset: 'impact-sub', gainDb: -5, sizePitch: [4, 4] },
+      { asset: 'debris-metal', gainDb: -12, delayMs: 70 },
+    ],
+    gainDb: -9,
+    voices: 1,
+    pitchJitter: 0.4,
+    gainJitterDb: 0,
+    priority: 6,
+    duck: [8, 0.3],
   },
   /** The bay doors parting as the hangar opens. */
   'hangar-door': {
@@ -986,6 +1015,10 @@ export const CUES = {
     pitchJitter: 0.5,
     priority: 3,
   },
+  /** An inventory item chosen: what it is made of, no louder than a tick. */
+  'item-foil': { ...itemCue, asset: 'item-foil' },
+  'item-metal': { ...itemCue, asset: 'item-metal' },
+  'item-ore': { ...itemCue, asset: 'item-ore' },
   /** A module swapped in on the mount. */
   'hangar-swap': {
     ...base,

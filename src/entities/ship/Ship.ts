@@ -10,7 +10,7 @@ import {
 } from '../../../shared/contourLock';
 import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
 import { furnaceTravelPose } from '../../../shared/furnaceTravel';
-import { type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
+import { type LoadoutSlot, type ShipLoadout, STOCK_LOADOUT } from '../../../shared/loadout';
 import { loadoutCruise, loadoutThrust } from '../../../shared/loadoutStats';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
@@ -137,6 +137,13 @@ class Ship {
 
   beginHullAssembly(): void {
     this.hullAssemblyStartedAt = performance.now();
+  }
+
+  /** What the pilot has just fitted, and when they first saw it in flight: light runs over it once. */
+  shownRefit: { readonly slots: readonly LoadoutSlot[]; readonly at: number } | null = null;
+
+  showRefit(slots: readonly LoadoutSlot[]): void {
+    this.shownRefit = slots.length > 0 ? { slots, at: performance.now() } : null;
   }
 
   blinkCount: number = 0;

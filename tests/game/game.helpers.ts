@@ -39,16 +39,25 @@ export const GAME_QUERY = '?worldRenderer=canvas2d';
  * diagnostics, or with what an earlier visitor's browser `keeps`, as that player back again. `seed` is the page's own: its random draws (where it asks to spawn among them)
  * repeat on every run, so give each page in a scenario its own. The file whose address matches `late` is
  * held back on its way to the page, as on a slow line, until `arrive` lets it through and has seen it land.
+ * On a machine slow to build a `slowHull`, the hulls that carry that module are not ready until `finishHull`.
  */
 export async function openGame(
   browser: Browser,
   game: GameServer,
   device: Device,
   seed: number,
-  { route = '/', keeps, late }: { route?: '/' | '/debug'; keeps?: Kept; late?: string } = {}
+  {
+    route = '/',
+    keeps,
+    late,
+    slowHull,
+  }: { route?: '/' | '/debug'; keeps?: Kept; late?: string; slowHull?: ShipModuleId } = {}
 ) {
   const context = await newVisitor(browser, device, keeps);
   const page = await heldPage(context, seed);
+  if (slowHull !== undefined) {
+    await page.addInitScript(holdHull, slowHull);
+  }
   const errors = collectErrors(page);
   const seen = new Seen(page);
   const arrive = await heldBack(page, late);
@@ -79,6 +88,40 @@ async function heldBack(page: Page, address: string | undefined): Promise<() => 
     const response = await (await landed).response();
     assert.equal(response?.ok(), true, `The page received ${address}`);
   };
+}
+
+/**
+ * Runs in the page before its own scripts: the hulls that carry `module` leave their worker only
+ * once the scenario says so. A hull takes a machine-dependent part of a second to bake, too short
+ * to see a pilot wait for one, or not wait.
+ */
+function holdHull(module: string): void {
+  const held: Array<() => void> = [];
+  let finished = false;
+  class HoldingWorker extends Worker {
+    override set onmessage(hear: ((event: MessageEvent) => void) | null) {
+      super.onmessage = (event: MessageEvent<{ fit?: { loadout: Record<string, string> } }>) => {
+        const fitted = Object.values(event.data.fit?.loadout ?? {});
+        if (finished || !fitted.includes(module)) {
+          hear?.(event);
+        } else {
+          held.push(() => hear?.(event));
+        }
+      };
+    }
+  }
+  window.Worker = HoldingWorker;
+  window.addEventListener('finish-hull', () => {
+    finished = true;
+    for (const arrive of held.splice(0)) {
+      arrive();
+    }
+  });
+}
+
+/** The page's machine is done with its `slowHull`. */
+export async function finishHull(page: Page): Promise<void> {
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-hull')));
 }
 
 /**
@@ -155,6 +198,25 @@ export async function joinAs(page: Page, pilot: string, ship?: 'hauler'): Promis
   }
   await start.pilotName.fill(pilot);
   await start.join.click();
+  await skipLaunch(page);
+}
+
+/** Frames the server needs to take a refit sent with a join and show it: one for each, and one over. */
+const REFIT_FRAMES = 3;
+
+/**
+ * Joins in the ship refitted in the title's hangar. The join is done only once the server has shown
+ * the refit on the ship, so the world plays on for it; the hull's own bake is waited out by the page.
+ */
+export async function joinRefitted(page: Page, frames: Frames, pilot: string): Promise<void> {
+  const start = startScreen(page);
+  await start.pilotName.fill(pilot);
+  await frames.act(() => start.join.click());
+  await frames.play(REFIT_FRAMES);
+  await frames.act(() => skipLaunch(page));
+}
+
+async function skipLaunch(page: Page): Promise<void> {
   await playfield(page).waitFor({ state: 'visible' });
   await page.keyboard.press('KeyS');
   await page.locator('#title-stage').waitFor({ state: 'hidden' });
@@ -465,6 +527,21 @@ export async function closeHangar(page: Page, frames: Frames): Promise<void> {
   await frames.act(() => page.locator('#hangar-close').click());
   const hangar = page.locator('#hangar-dialog');
   await frames.until(async () => !(await hangar.isVisible()), 'the hangar closes', HANGAR_FRAMES);
+}
+
+/**
+ * Leaves the hangar for play and plays on until it has closed. It waits there until the refit's hull
+ * is built, which takes the machine as long as it takes, so no count of frames bounds the wait.
+ */
+export async function leaveOnceBuilt(page: Page, frames: Frames): Promise<void> {
+  await frames.act(() => page.locator('#hangar-close').click());
+  const hung = Date.now() + HANG_GUARD_MS;
+  while (await page.locator('#hangar-dialog').isVisible()) {
+    if (Date.now() > hung) {
+      throw new Error('Timed out: the hangar closes on a refit');
+    }
+    await frames.play(2);
+  }
 }
 
 /**
@@ -914,6 +991,11 @@ export function toolButton(page: Page): Promise<{ tool: string; charge: number }
     tool: button.querySelector('.tool-name')?.textContent?.trim() ?? '',
     charge: Number((button as HTMLElement).style.getPropertyValue('--action-energy')),
   }));
+}
+
+/** Whether the page shows the world to its pilot, rather than the title. */
+export function inPlay(page: Page): Promise<boolean> {
+  return page.locator('body').evaluate((body) => body.classList.contains('in-play'));
 }
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;

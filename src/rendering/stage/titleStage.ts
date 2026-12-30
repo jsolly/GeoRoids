@@ -10,8 +10,7 @@
  * to play.
  */
 
-import type { ShipLoadout } from '../../../shared/loadout';
-import { SHIP_KIT_IDS } from '../../../shared/shipKits';
+import { type ShipLoadout, sameLoadout } from '../../../shared/loadout';
 import { boundedDiagnosticError } from '../../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../../shared-types';
 import { isShortcut } from '../../input/shortcut';
@@ -19,19 +18,14 @@ import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
-import { followHeroMeshes, loadHeroParts } from '../hangar/hero/loadHeroMeshes';
+import { followHeroMeshes } from '../hangar/hero/loadHeroMeshes';
 import { forcedWorldBackend } from '../worldRenderer';
 import { CanvasStageRenderer } from './canvasStageRenderer';
 import { GlStageRenderer } from './glStageRenderer';
-import { shipPortrait } from './shipPortraits';
 import { stageFloorLines, stageGrids } from './stageFloor';
-import {
-  type StageModels,
-  type StageShips,
-  stageModels,
-  stagePartNames,
-  stageShips,
-} from './stageModels';
+import { takeShips } from './stageKit';
+import { StageMaker } from './stageMaker';
+import { type StageModels, type StageShips, stageModels } from './stageModels';
 import {
   LAUNCH_DONE,
   LAUNCH_HANDOFF,
@@ -66,13 +60,8 @@ interface TitleStage {
   playPainted(): void;
   /** Back on the title screen after play. */
   resume(kit: ShipKitId): void;
-  /** The pilot refitted: both hulls take the new modules. Call while the title is up. */
+  /** The pilot refitted: both hulls and both ship cards take the new modules, once a worker has made them. */
   refit(loadout: ShipLoadout): void;
-  /**
-   * Paint each hull as it is fitted for the ship cards, one between frames so the stage never
-   * stalls; `ready` takes each picture's URL. A later call replaces one still running.
-   */
-  portraits(ready: (kit: ShipKitId, url: string) => void): void;
   /** Other pilots are flying: the partner's pad lights up and its ship wakes. */
   setCrew(flying: boolean): void;
   setMotion(allowed: boolean): void;
@@ -111,8 +100,6 @@ const PARTNER_TAG_ID = 'title-partner-tag';
 const BRAND_ID = 'title-brand';
 /** Room the tag needs inside the hero window: half its longest line, its height with the stem, and its gap from the logo, in CSS pixels. */
 const PARTNER_TAG = { half: 130, height: 34, gap: 14 } as const;
-/** Time between two ship card pictures: a few painted frames. */
-const PORTRAIT_GAP_MS = 60;
 
 /** The hero window's box, or the whole viewport while the menu is hidden or not laid out. */
 function heroWindow(width: number, height: number): StageBox {
@@ -174,9 +161,10 @@ function createBackend(canvas: HTMLCanvasElement, models: StageModels): StageBac
 }
 
 /**
- * The title's stage, which starts once the two ships as they are fitted are down: the menu never
- * waits for them, and the modules nobody has fitted yet follow after. Both ship cards get their
- * pictures first, so neither is left a drawing beside the other.
+ * The title's stage, which starts once a worker has made the two ships as they are fitted
+ * (`stageKit.worker.ts`): the menu never waits for them, and the modules nobody has fitted yet follow
+ * after. `cards` takes both ship cards' picture URLs at once, and again after a refit, so neither is
+ * left a drawing beside the other.
  * Until then it only keeps what the menu last asked of it, and a pilot who launches first goes
  * straight into play.
  */
@@ -184,55 +172,24 @@ export function mountTitleStage(
   canvas: HTMLCanvasElement,
   kit: ShipKitId,
   fitted: ShipLoadout,
-  motionAllowed: boolean
+  motionAllowed: boolean,
+  cards: (urls: Readonly<Record<ShipKitId, string>>) => void
 ): TitleStage {
-  const menu = {
-    kit,
-    loadout: fitted,
-    motion: motionAllowed,
-    crew: false,
-    covered: false,
-    up: true,
-  };
-  let picture: ((kit: ShipKitId, url: string) => void) | null = null;
-  /** The latest refit asked for: a slower one before it must not land on top. */
-  let wanted = fitted;
-  let loaded = false;
-  let disposed = false;
+  const menu = { kit, motion: motionAllowed, crew: false, covered: false, up: true };
   let stage: RunningStage | null = null;
-  let cards: ShipKitId[] = [...SHIP_KIT_IDS];
-  let workTimer: number | null = null;
-
-  /** A launch is in flight: a card's picture would hold up its frames. */
-  let launching = false;
+  /** The ships as they came from the worker, until the stage opens with them. */
+  let made: StageShips | null = null;
+  /** The loadout last ordered from the worker; null once an order failed, for the next refit to ask again. */
+  let ordered: ShipLoadout | null = null;
 
   const open = () => {
-    if (stage === null) {
-      stage = startTitleStage(canvas, menu.kit, menu.loadout, menu.motion);
+    if (stage === null && made !== null && menu.up) {
+      stage = startTitleStage(canvas, menu.kit, made, menu.motion);
+      made = null;
       stage.setCrew(menu.crew);
       stage.setCovered(menu.covered);
     }
     return stage;
-  };
-  /** One card's picture at a time, then the stage: the page answers between them. */
-  const work = () => {
-    workTimer = null;
-    if (!loaded || disposed || !menu.up || launching) {
-      return;
-    }
-    const card = cards.shift();
-    if (card !== undefined) {
-      const url = shipPortrait(card, menu.loadout);
-      if (url !== null) {
-        picture?.(card, url);
-      }
-      start();
-    } else {
-      open();
-    }
-  };
-  const start = () => {
-    workTimer ??= window.setTimeout(work, stage ? PORTRAIT_GAP_MS : 0);
   };
   const missing = (error: unknown) => {
     // The title still works without its hero shot: the menu sits on the dark backdrop.
@@ -242,13 +199,33 @@ export function mountTitleStage(
       boundedDiagnosticError(error, 'Unknown title stage load failure')
     );
   };
-  loadHeroParts(stagePartNames(fitted))
-    .then(() => {
-      loaded = true;
-      start();
-      return followHeroMeshes();
-    })
-    .catch(missing);
+  const maker = new StageMaker({
+    made(delivery) {
+      const ships = takeShips(delivery);
+      if (stage) {
+        stage.refit(ships);
+      } else {
+        made = ships;
+        open();
+      }
+    },
+    cards(urls) {
+      cards(urls);
+      // The hangar shows every module: what no ship here wears follows once the title is whole.
+      followHeroMeshes().catch(missing);
+    },
+    failed(reason) {
+      ordered = null;
+      missing(reason);
+    },
+  });
+  const refit = (loadout: ShipLoadout) => {
+    if (!(ordered && sameLoadout(ordered, loadout))) {
+      ordered = loadout;
+      maker.order(loadout);
+    }
+  };
+  refit(fitted);
 
   return {
     select(next) {
@@ -256,16 +233,10 @@ export function mountTitleStage(
       stage?.select(next);
     },
     launch() {
-      launching = true;
-      // A quick pilot does not miss the launch for the sake of the cards.
-      if (loaded) {
-        open().launch();
-      }
+      stage?.launch();
     },
     resetLaunch() {
-      launching = false;
       stage?.resetLaunch();
-      start();
     },
     arrive(read, hooks) {
       menu.up = false;
@@ -282,28 +253,12 @@ export function mountTitleStage(
     },
     resume(next) {
       menu.up = true;
-      launching = false;
       menu.kit = next;
       canvas.hidden = false;
       stage?.resume(next);
-      start();
+      open();
     },
-    refit(loadout) {
-      wanted = loadout;
-      loadHeroParts(stagePartNames(loadout))
-        .then(() => {
-          if (wanted === loadout) {
-            menu.loadout = loadout;
-            stage?.refit(loadout);
-          }
-        })
-        .catch(missing);
-    },
-    portraits(ready) {
-      picture = ready;
-      cards = [...SHIP_KIT_IDS];
-      start();
-    },
+    refit,
     setCrew(flying) {
       menu.crew = flying;
       stage?.setCrew(flying);
@@ -317,27 +272,26 @@ export function mountTitleStage(
       stage?.setCovered(covered);
     },
     dispose() {
-      disposed = true;
-      if (workTimer !== null) {
-        window.clearTimeout(workTimer);
-      }
+      menu.up = false;
+      maker.dispose();
       stage?.dispose();
     },
   };
 }
 
-/** The stage itself: `mountTitleStage` paints the cards. */
-type RunningStage = Omit<TitleStage, 'portraits'>;
+/** The stage itself: `mountTitleStage` has the ships made that it is refitted with. */
+interface RunningStage extends Omit<TitleStage, 'refit'> {
+  refit(ships: StageShips): void;
+}
 
 function startTitleStage(
   canvas: HTMLCanvasElement,
   kit: ShipKitId,
-  fitted: ShipLoadout,
+  fitted: StageShips,
   motionAllowed: boolean
 ): RunningStage {
   releaseBitmap(canvas);
-  let loadout = fitted;
-  const models = stageModels(loadout);
+  const models = stageModels(fitted);
   const scene = new TitleStageScene(kit, models.ships, motionAllowed);
   let motion = motionAllowed;
   let backend: StageBackend | null = null;
@@ -474,9 +428,13 @@ function startTitleStage(
     }
   };
 
-  function fitCanvas() {
+  /** Give the canvas the window's size; true if it had another, and is now blank. */
+  function fitCanvas(): boolean {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    resizeBitmap(canvas, Math.round(width * dpr), Math.round(height * dpr), 'title');
+    const [wide, high] = [Math.round(width * dpr), Math.round(height * dpr)];
+    const changed = canvas.width !== wide || canvas.height !== high;
+    resizeBitmap(canvas, wide, high, 'title');
+    return changed;
   }
 
   /**
@@ -649,9 +607,7 @@ function startTitleStage(
       resize();
       wake();
     },
-    refit(next) {
-      loadout = next;
-      const ships = stageShips(next);
+    refit(ships) {
       backend?.setShips(ships);
       scene.refit(ships);
       paint();
@@ -669,8 +625,11 @@ function startTitleStage(
     setCovered(over) {
       if (covered !== over) {
         covered = over;
-        // The window may have changed size under the cover.
-        resize();
+        // The window may have changed size under the cover, which leaves the canvas blank. If not, the
+        // last picture stands for this frame, which has the cover to take away.
+        if (!over && visible && backend && fitCanvas()) {
+          paint();
+        }
         wake();
       }
     },

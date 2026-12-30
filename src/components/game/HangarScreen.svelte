@@ -62,6 +62,7 @@
     satellites: 'Satellites',
     cargo: 'Cargo',
   };
+  const ITEM_CUES = { foil: 'item-foil', metal: 'item-metal', ore: 'item-ore' } as const;
   const TONE = {
     ship: hexToRgb('#5EEAD4'),
     satellite: hexToRgb('#C4B5FD'),
@@ -158,6 +159,14 @@
   });
   $effect(() => {
     controller?.compare(ghost?.id ?? null);
+  });
+  // On its own, so what else changes behind the closed doors does not shut them again.
+  const leaving = $derived(view?.leaving ?? false);
+  $effect(() => {
+    if (leaving) {
+      controller?.shutDoors();
+      playCue('hangar-door');
+    }
   });
   $effect(() => {
     if (!open) {
@@ -313,7 +322,7 @@
     }
     for (const panel of root.querySelectorAll<HTMLElement>('.panel')) {
       const rect = panel.getBoundingClientRect();
-      if (rect.width > frame.width * 0.6) {
+      if (panel.matches('.refit') || rect.width > frame.width * 0.6) {
         bottom = Math.min(bottom, rect.top);
       } else if (rect.left + rect.width / 2 < mid) {
         left = Math.max(left, rect.right);
@@ -386,15 +395,19 @@
     triedId = null;
   }
 
-  /** The mouse over a card holds its module up; a finger's touch is a tap, and that is `tryModule`. */
+  /**
+   * The mouse moved over a card holds its module up, but not a card that comes up under a mouse at
+   * rest. A finger's touch is a tap, and that is `tryModule`.
+   */
   function pointAt(event: PointerEvent, module: HangarModuleView | null) {
-    if (event.pointerType === 'touch') {
+    const id = module?.id ?? null;
+    if (event.pointerType === 'touch' || pointedId === id) {
       return;
     }
-    if (module && !module.equipped) {
+    if (module && !module.equipped && triedId !== id) {
       playCue('ui-hover');
     }
-    pointedId = module?.id ?? null;
+    pointedId = id;
   }
 
   function tryModule(module: HangarModuleView) {
@@ -506,7 +519,7 @@
         >
           <canvas class="stage-gl" aria-hidden="true"></canvas>
           <canvas class="stage-labels" aria-hidden="true"></canvas>
-          <div class={['doors', doorsOpen && 'is-open']} aria-hidden="true">
+          <div class={['doors', doorsOpen && !leaving && 'is-open']} aria-hidden="true">
             <span class="door"><b>BAY</b></span>
             <span class="door"><b>07</b></span>
           </div>
@@ -515,6 +528,8 @@
               <p>The ship's parts did not load. Check your connection.</p>
               <button type="button" class="action" onclick={fetchHardware}>Try again</button>
             </div>
+          {:else if leaving}
+            <p class="bay-note" role="status">Rolling out…</p>
           {:else if !doorsOpen}
             <p class="bay-note is-late">Rolling out…</p>
           {/if}
@@ -633,11 +648,10 @@
                           'module-card',
                           module.equipped && 'is-equipped',
                           ghost?.id === module.id && 'is-tried',
-                          module.compare.length > 2 && 'is-long',
                           module.compare.length > 3 && 'is-full',
                         ]}
                         data-hangar-card={module.id}
-                        onpointerenter={(event) => pointAt(event, module)}
+                        onpointermove={(event) => pointAt(event, module)}
                         onpointerleave={(event) => pointAt(event, null)}
                       >
                         <button
@@ -707,7 +721,7 @@
                         onpointerenter={() => playCue('ui-hover')}
                         onclick={() => {
                           preview = { ...preview, [view.tab]: entry.id };
-                          playCue('ui-tick');
+                          playCue(ITEM_CUES[entry.feel]);
                         }}
                       >
                         <canvas
@@ -983,6 +997,10 @@
   .door:last-child::after {
     left: 0;
   }
+  /* Shutting again, on the way back into play. */
+  .doors .door {
+    transition: transform 320ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
   .doors.is-open .door {
     visibility: hidden;
     transition:
@@ -1038,6 +1056,8 @@
     left: calc(50% + 9.5rem);
     top: 4.4rem;
     display: flex;
+    /* As wide as the longest name needs on one line, not what the page has left of its middle. */
+    width: max-content;
     align-items: center;
     gap: 0.4rem;
     translate: -50% 0;
@@ -1065,9 +1085,13 @@
     text-align: center;
     clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
   }
+  .nameplate strong,
+  .nameplate span {
+    white-space: nowrap;
+  }
   .nameplate strong {
     color: #f8fafc;
-    font-size: 1.7rem;
+    font-size: clamp(1rem, 1.9vw, 1.7rem);
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -1355,31 +1379,6 @@
     min-height: 8rem;
     background: radial-gradient(70% 70% at 50% 55%, rgb(36 70 90 / 55%), transparent 75%);
   }
-  /* Three or four figures sit in two columns under the name, so three cards still fit the column. */
-  .is-long .module-stats :global(.stat-bars) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.4rem 0.8rem;
-  }
-  .is-long .module-stats :global(.stat:last-child:nth-child(odd)) {
-    grid-column: 1 / -1;
-  }
-  .is-long .module-stats :global(:is(.unit, .was, .was + span, dt small)) {
-    display: none;
-  }
-  .is-long .module-stats :global(dt) {
-    letter-spacing: 0;
-    text-transform: none;
-    white-space: nowrap;
-  }
-  .is-long .module-stats :global(.value) {
-    gap: 0.2rem;
-  }
-  .is-long .module-stats :global(.value strong) {
-    font-size: 1.15rem;
-  }
-  .is-long .module-stats :global(.delta) {
-    font-size: 0.92rem;
-  }
   .module-text {
     grid-area: text;
     display: grid;
@@ -1461,6 +1460,64 @@
     opacity: 0.88;
   }
   /* A short list has room to show what it holds: each picture takes the column's width. */
+  /* Plating moves four figures: a smaller picture and closer rows keep its three cards in one column. */
+  @media (min-width: 761px) and (min-height: 521px) {
+    .module-card.is-full {
+      grid-template-columns: 8.5rem minmax(0, 1fr);
+      row-gap: 0.3rem;
+    }
+    .is-full .module-render {
+      width: 100%;
+    }
+    .is-full .module-stats :global(.stat-bars) {
+      gap: 0.08rem;
+    }
+  }
+  /* A laptop's screen is just too short for them: the pictures give the last few lines. */
+  @media (min-width: 761px) and (min-height: 521px) and (max-height: 960px) {
+    .module-card.is-full {
+      row-gap: 0.15rem;
+      padding-block: 0.4rem;
+    }
+    .is-full .module-render {
+      align-self: center;
+      height: 7rem;
+      min-height: 0;
+    }
+    .is-full .module-text {
+      gap: 0.1rem;
+    }
+    .is-full .module-stats :global(.stat) {
+      row-gap: 0.05rem;
+    }
+  }
+  /* On a short screen the figures speak for the parts, so all three stand in view. */
+  @media (min-width: 761px) and (min-height: 521px) and (max-height: 820px) {
+    .modules {
+      gap: 0.35rem;
+    }
+    .module-cards {
+      gap: 0.4rem;
+    }
+    .module-card {
+      row-gap: 0.25rem;
+      padding-block: 0.4rem;
+    }
+    .module-card .module-render {
+      align-self: center;
+      height: 5.6rem;
+      min-height: 0;
+    }
+    .module-role {
+      display: none;
+    }
+    .module-stats :global(.stat-bars) {
+      gap: 0.2rem;
+    }
+    .is-full .module-stats :global(.stat-bars) {
+      gap: 0;
+    }
+  }
   @media (min-width: 761px) and (min-height: 521px) {
     .is-few .item-row {
       flex-direction: column;
@@ -1580,6 +1637,15 @@
       grid-template-areas: none;
       gap: 0.5rem;
       overflow: hidden;
+    }
+    /* Four figures a card, and their keys under them, stand in view together. */
+    .hangar:has(.is-full) {
+      grid-template-rows: auto auto minmax(29dvh, 1fr) fit-content(57dvh);
+    }
+    @media (max-height: 760px) {
+      .hangar:has(.modules) {
+        grid-template-rows: auto auto minmax(25dvh, 1fr) fit-content(61dvh);
+      }
     }
     /* Named areas are a desktop grid: here every row is placed in order. */
     .hangar-stage::after {
@@ -1727,6 +1793,24 @@
       line-height: 1.15;
       white-space: normal;
     }
+    /* Away from the dock it is no key but a line to read, so it takes the whole row over the mounts. */
+    .refit:has(.is-away) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .refit:has(.is-away) .refit-head {
+      grid-column: 1;
+    }
+    .refit:has(.is-away) .slots {
+      grid-row: 2;
+    }
+    .refit-head .action.is-away {
+      width: 100%;
+      max-width: none;
+      min-height: 2.25rem;
+      font-size: 0.86rem;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
     .slots {
       gap: 0.2rem;
     }
@@ -1777,16 +1861,20 @@
     .items .panel-label {
       display: none;
     }
-    .systems :global(:is(.was, .was + span, .is-better .unit, .is-worse .unit, .is-trade .unit)) {
+    .systems :global(:is(.is-better .unit, .is-worse .unit, .is-trade .unit)) {
       display: none;
     }
     .systems :global(.stat-bars) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.5rem 0.65rem;
     }
-    /* A changed figure and its change stand together in half a phone's width, clear of the name. */
+    /* Old value, arrow, new value and the name share half of the narrowest phone. */
     .systems :global(.stat .value) {
-      gap: 0.2rem;
+      gap: 0.12rem;
+      font-size: 0.7rem;
+    }
+    .systems :global(.stat .was) {
+      font-size: 0.72rem;
     }
     .systems :global(.stat .delta) {
       font-size: 0.74rem;
@@ -1797,7 +1885,7 @@
     }
     .panel:not(.modules) :global(.stat) {
       grid-template-columns: minmax(0, 1fr) auto;
-      column-gap: 0.4rem;
+      column-gap: 0.25rem;
       align-items: baseline;
     }
     .panel:not(.modules) :global(.stat dt) {
@@ -1814,15 +1902,14 @@
     .panel:not(.modules) :global(.stat .unit) {
       font-size: 0.75rem;
     }
-    .panel:not(.modules) :global(.stat .track) {
+    .panel:not(.modules) :global(.stat .gauge) {
       grid-column: 1 / -1;
     }
     .module-cards {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 0.35rem;
     }
-    .module-card,
-    .module-card.is-long {
+    .module-card {
       position: relative;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -1832,28 +1919,12 @@
     }
     .module-render {
       width: 100%;
-      height: 5rem;
+      height: 2.8rem;
       min-height: 0;
     }
-    .is-long .module-render {
-      height: 2.8rem;
-    }
-    /* Four figures stack in a third of a phone, so the picture and the bars give them the height. */
-    .is-full .module-stats :global(.track) {
-      display: none;
-    }
+    /* Four figures stack in a third of a phone, so the picture gives them the height. */
     .is-full .module-render {
       height: 2.2rem;
-    }
-    .module-card.is-long {
-      gap: 0.2rem;
-    }
-    .is-long .module-stats :global(.stat-bars) {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.2rem;
-    }
-    .is-long .module-stats :global(dt) {
-      line-height: 1.15;
     }
     /* Two lines for every name, so the stats under them line up from card to card. */
     .module-name {
@@ -1934,13 +2005,18 @@
       position: sticky;
       z-index: 3;
       top: 0;
-      grid-template-columns: minmax(0, 1fr) 5.4rem;
       gap: 0.3rem;
       background: linear-gradient(180deg, #17243a, #0a1020);
     }
-    .refit-head .action {
+    .refit:not(:has(.is-away)) {
+      grid-template-columns: minmax(0, 1fr) 5.4rem;
+    }
+    .refit-head .action:not(.is-away) {
       width: 5.4rem;
       font-size: 0.72rem;
+    }
+    .refit-head .action.is-away {
+      min-height: 1.9rem;
     }
     .slot {
       min-height: 2.75rem;
@@ -1954,8 +2030,7 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 0.25rem;
     }
-    .module-card,
-    .module-card.is-long {
+    .module-card {
       grid-template-columns: 3.5rem minmax(0, 1fr) 3.7rem;
       grid-template-rows: auto auto;
       grid-template-areas: 'render text tag' 'render stats tag';
@@ -1964,8 +2039,7 @@
       min-height: 4.2rem;
       padding: 0.2rem 0.3rem;
     }
-    .module-render,
-    .is-long .module-render {
+    .module-render {
       align-self: center;
       height: 3.3rem;
       min-height: 0;
@@ -1974,51 +2048,50 @@
       min-height: 0;
       font-size: 0.86rem;
     }
-    .module-stats :global(.stat-bars),
-    .is-long .module-stats :global(.stat-bars) {
+    .module-card .module-stats :global(.stat-bars) {
       grid-template-columns: none;
       grid-auto-columns: minmax(0, 1fr);
       grid-auto-flow: column;
       gap: 0.4rem;
     }
     /* Plating moves four figures, and the third has the longest name. */
-    .is-full .module-stats :global(.stat-bars) {
+    .is-full.module-card .module-stats :global(.stat-bars) {
       grid-template-columns: 1fr 1fr 1.25fr 1fr;
     }
-    .module-stats :global(.stat),
-    .module-stats :global(dd) {
+    .module-card .module-stats :global(.stat) {
+      grid-template-columns: minmax(0, 1fr);
       gap: 0.1rem;
     }
-    .is-long .module-stats :global(.stat:last-child:nth-child(odd)) {
-      grid-column: auto;
-    }
-    .module-stats :global(dt) {
+    .module-card .module-stats :global(dt) {
       font-size: 0.69rem;
-      letter-spacing: 0;
       line-height: 1.15;
-      text-transform: none;
-      white-space: nowrap;
     }
-    .module-stats :global(:is(.unit, .was, .was + span)) {
-      display: none;
-    }
-    .module-stats :global(.value),
-    .is-long .module-stats :global(.value) {
-      gap: 0.25rem;
+    .module-card .module-stats :global(.value) {
+      justify-content: start;
+      gap: 0.2rem;
       line-height: 1.05;
     }
-    .module-stats :global(.value strong),
-    .is-long .module-stats :global(.value strong) {
+    .module-card .module-stats :global(.value .was) {
+      font-size: 0.76rem;
+    }
+    .is-full.module-card .module-stats :global(.value) {
+      gap: 0.08rem;
+      font-size: 0.7rem;
+      letter-spacing: -0.02em;
+    }
+    .is-full.module-card .module-stats :global(.value .was) {
+      font-size: 0.7rem;
+    }
+    .is-full.module-card .module-stats :global(.value strong) {
+      font-size: 0.86rem;
+    }
+    .module-card .module-stats :global(.value strong) {
       font-size: 0.95rem;
     }
-    .module-stats :global(.delta),
-    .is-long .module-stats :global(.delta) {
-      margin-left: 0;
-      font-size: 0.72rem;
+    .module-card .module-stats :global(.delta) {
+      font-size: 0.7rem;
     }
-    .module-stats :global(.track),
-    .is-full .module-stats :global(.track) {
-      display: block;
+    .module-card .module-stats :global(.track) {
       height: 5px;
     }
     .module-tag {

@@ -6,9 +6,9 @@
  *
  * A hull is four baked pictures (`shipBake.ts`), so it costs five quads a frame whatever its model
  * and fit: the calm round it, its shadow, its light in the scene, its tile and that tile on the
- * canvas. The pictures are uploaded the first time it is flown, one a frame while another hull of
- * its kit can stand in, because all four at once can cost a frame. Only the most recently flown
- * hulls keep theirs.
+ * canvas. The pictures are uploaded the first time it is flown: a crewmate's one a frame while
+ * another hull of its kit can stand in, because all four at once can cost a frame, and the pilot's
+ * own all at once, because nothing stands in for it. Only the most recently flown hulls keep theirs.
  */
 
 import type { GpuResources } from '../gpuResources';
@@ -102,6 +102,7 @@ export class HeroHulls {
     | 'u_joints'
     | 'u_barrels'
     | 'u_recoil'
+    | 'u_glint'
     | 'u_place'
     | 'u_bank'
     | 'u_key'
@@ -157,6 +158,7 @@ export class HeroHulls {
       'u_joints',
       'u_barrels',
       'u_recoil',
+      'u_glint',
       'u_place',
       'u_bank',
       'u_key',
@@ -249,7 +251,7 @@ export class HeroHulls {
       if (px + half < 0 || px - half > canvas.width || py + half < 0 || py - half > canvas.height) {
         continue;
       }
-      const textures = this.texturesOf(row.hull);
+      const textures = this.texturesOf(row.hull, row.own);
       const tile = this.tiles[this.count] ?? this.addTile(row, textures);
       tile.row = row;
       tile.textures = textures;
@@ -394,6 +396,7 @@ export class HeroHulls {
       gl.uniform2f(u.u_joints, row.sway, row.gimbal);
       gl.uniform4f(u.u_barrels, ...barrelsOf(row));
       gl.uniform1f(u.u_recoil, row.recoil);
+      gl.uniform2f(u.u_glint, row.glint, row.glint > 0 ? row.glintOn : 0);
       gl.uniform1f(u.u_lod, Math.max(0, Math.log2((pixel * HULL_MAP) / (2 * HULL_REACH))));
       gl.uniform4f(u.u_place, row.x, row.y, row.scale, row.angle);
       const sin = Math.sin(row.bank);
@@ -508,10 +511,10 @@ export class HeroHulls {
     return tile;
   }
 
-  /** The pictures to draw a hull from now: its own, or its stand-in's until they are all up. */
-  private texturesOf(hull: ShipHull): HullTextures {
+  /** The pictures to draw a hull from now: its own, or a crewmate's stand-in's until they are all up. */
+  private texturesOf(hull: ShipHull, local: boolean): HullTextures {
     const textures = this.uploaded.get(hull) ?? {};
-    const standIn = isWhole(textures) ? null : this.standInFor(hull);
+    const standIn = local || isWhole(textures) ? null : this.standInFor(hull);
     this.uploaded.delete(hull);
     this.uploaded.set(hull, textures);
     for (const name of PICTURES) {

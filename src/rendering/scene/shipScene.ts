@@ -19,7 +19,6 @@
  */
 
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
-import { haulerUtilityOf } from '../../../shared/shipUtilities';
 import type { ShipKitId } from '../../../shared-types';
 import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import type { Ship } from '../../entities/ship/Ship';
@@ -39,7 +38,7 @@ import {
   type SceneFrame,
 } from './sceneFrame';
 import { type CrewRole, hexToRgb, type Rgb } from './shading';
-import { requestShip, type ShipHull, shipHull } from './shipHulls';
+import { fitOf, ownShipHull, requestShip, type ShipHull, shipHull } from './shipHulls';
 import { BEACONS } from './shipLight';
 import {
   GIMBAL_MOST,
@@ -48,8 +47,8 @@ import {
   HULL_LOOM,
   HULL_ROLL,
   type HullMount,
+  hullParts,
   type ShipBake,
-  type ShipFit,
 } from './shipPictures';
 
 /**
@@ -58,6 +57,38 @@ import {
  * request shows the finished hull at once. Running lights ignite as it closes.
  */
 const HULL_ASSEMBLY = { durationMs: 700, spread: 2.5 } as const;
+
+/**
+ * A pilot back in control of a ship they refitted: a bar of light runs once over the new parts,
+ * `barMs` long, then the engine flares for `flareMs`.
+ */
+const REFIT_SHOWN = { waitMs: 120, barMs: 620, flareAtMs: 460, flareMs: 300 } as const;
+
+/** Where that show stands: how far along the bar is, on which parts, and whether the engine flares. */
+function refitShow(ship: Ship, nowMs: number) {
+  const shown = ship.shownRefit;
+  if (!shown) {
+    return null;
+  }
+  const { waitMs, barMs, flareAtMs, flareMs } = REFIT_SHOWN;
+  // Never before the hull is whole.
+  const from = Math.max(shown.at, ship.hullAssemblyStartedAt + HULL_ASSEMBLY.durationMs) + waitMs;
+  const since = nowMs - from;
+  if (since > flareAtMs + flareMs) {
+    ship.shownRefit = null;
+    return null;
+  }
+  const on = hullParts(ship.kitId).reduce(
+    (bits, part, place) =>
+      (shown.slots as readonly string[]).includes(part) ? bits | (1 << place) : bits,
+    0
+  );
+  return {
+    glint: since > 0 && since < barMs ? since / barMs : 0,
+    on,
+    flare: since >= flareAtMs,
+  };
+}
 
 /** Visual roll toward a turn. */
 const SHIP_BANK = {
@@ -493,8 +524,9 @@ interface ShipPose {
   kick: number;
   /** 0..1: how hot the bells are, slower to cool than the fire that heats them. */
   heat: number;
-  /** Health last frame, to catch a blow; how hard the last one was, burning off. */
+  /** Health last frame and what its hull holds when full, to catch a blow; how hard the last one was, burning off. */
   health: number;
+  fullHealth: number;
   hurt: number;
   /** 0..1: how hard the hull still rings from the last blow, and seconds since it landed. */
   jolt: number;
@@ -633,12 +665,6 @@ function plumeHeat(cooled: number, shocks: number): number {
 /** Where a drawn hull stands and how it is turned and rolled. */
 type HullStand = Pick<HullRow, 'x' | 'y' | 'scale' | 'angle' | 'bank'>;
 
-/** What a ship's hull is baked from. */
-function fitOf(ship: Ship): ShipFit {
-  const { kitId, loadout } = ship;
-  return { kitId, utility: kitId === 'hauler' ? haulerUtilityOf(ship) : null, loadout };
-}
-
 /** The hull's farthest planar reach at a bank: dividing by it keeps the drawn hull on its hit radius. */
 function reachAt({ bake }: ShipHull, bank: number): number {
   const at = (bank / HULL_ROLL / 2 + 0.5) * (bake.reach.length - 1);
@@ -698,7 +724,7 @@ export class ShipScene {
     this.poses.clear();
   }
 
-  /** Have a pilot's hull baked before it comes on screen. */
+  /** Have a crewmate's hull baked before it comes on screen. */
   expect(ship: Ship): void {
     requestShip(fitOf(ship));
   }
@@ -744,8 +770,9 @@ export class ShipScene {
     const alive = still ? 0 : 1;
     const beat = (rate: number) => alive * Math.sin(frame.time * rate + pose.phase);
     const level = pose.bank + Math.max(HOVER.cruise, hover) * HOVER.rock * beat(HOVER.rate);
+    const show = isLocal && !still ? refitShow(ship, nowMs) : null;
     const engineGoal = isLocal
-      ? ship.thrusting
+      ? ship.thrusting || show?.flare === true
         ? 1
         : 0
       : Math.max(0, Math.min(1, (speed - SHIP.MAX_VELOCITY * 0.08) / CRUISE_SPEED));
@@ -763,7 +790,7 @@ export class ShipScene {
     );
 
     // Its bells and guns are where the fitted modules have them.
-    const hull = shipHull(fitOf(ship));
+    const hull = isLocal ? ownShipHull(fitOf(ship)) : shipHull(fitOf(ship));
     if (!hull) {
       return;
     }
@@ -898,7 +925,10 @@ export class ShipScene {
       cargoLamp: cargoLamp(input.cargo ?? 0, nowMs) * ignition,
       glow: pose.engine * ignition,
       beacon: strobeAt(frame.time, pose.phase, still) * ignition,
+      own: isLocal,
       mark: isLocal ? 0 : input.mark,
+      glint: show?.glint ?? 0,
+      glintOn: show?.on ?? 0,
     };
     pose.row = pose.row ? Object.assign(pose.row, row) : row;
     pushHull(frame, pose.row);
@@ -956,6 +986,7 @@ export class ShipScene {
         kick: 0,
         heat: 0,
         health: ship.health,
+        fullHealth: ship.maxHealth,
         hurt: 0,
         jolt: 0,
         joltAge: 0,
@@ -987,8 +1018,11 @@ export class ShipScene {
     dtMs: number,
     blowFrom: (ship: Ship) => number
   ): void {
-    const blow = ship.maxHealth > 0 ? (pose.health - ship.health) / ship.maxHealth : 0;
+    // Another hull fitted holds another amount: that is no blow.
+    const refitted = pose.fullHealth !== ship.maxHealth;
+    const blow = ship.maxHealth > 0 && !refitted ? (pose.health - ship.health) / ship.maxHealth : 0;
     pose.health = ship.health;
+    pose.fullHealth = ship.maxHealth;
     pose.hurt *= Math.exp(-dtMs / HULL_HIT.flashMs);
     pose.jolt *= Math.exp(-dtMs / JOLT.decayMs);
     pose.joltAge += dtMs / 1000;

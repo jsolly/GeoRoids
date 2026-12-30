@@ -242,7 +242,8 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     glow: 0,
   },
   [HERO.gold]: {
-    base: [0.92, 0.6, 0.2],
+    // Redder than the metal is, for its shade: see `gildedShade`.
+    base: [0.95, 0.535, 0.15],
     metal: 0.86,
     rough: 0.24,
     coat: 0.2,
@@ -270,6 +271,46 @@ const FINISH: Readonly<Record<HeroMaterial, Finish>> = {
     metal: 0,
     rough: 0.2,
     coat: 0.6,
+    chip: 0,
+    glow: 0,
+  },
+  [HERO.faded]: {
+    base: [0.092, 0.1, 0.108],
+    metal: 0,
+    rough: 0.7,
+    coat: 0,
+    chip: 0,
+    glow: 0,
+  },
+  [HERO.stone]: {
+    base: [0.135, 0.115, 0.105],
+    metal: 0,
+    rough: 0.86,
+    coat: 0,
+    chip: 0,
+    glow: 0,
+  },
+  [HERO.ice]: {
+    base: [0.24, 0.72, 0.82],
+    metal: 0.1,
+    rough: 0.2,
+    coat: 0.9,
+    chip: 0,
+    glow: 0,
+  },
+  [HERO.rubble]: {
+    base: [0.66, 0.25, 0.07],
+    metal: 0,
+    rough: 0.62,
+    coat: 0.12,
+    chip: 0,
+    glow: 0,
+  },
+  [HERO.crystal]: {
+    base: [0.4, 0.17, 0.78],
+    metal: 0.2,
+    rough: 0.16,
+    coat: 1,
     chip: 0,
     glow: 0,
   },
@@ -435,14 +476,29 @@ export const HERO_LIGHT = {
   highlightEdge: 0.07,
   /** Under the pointer its edges burn this much brighter. */
   pointedEdge: 0.75,
-  /** A module held up for comparison: its thin lit outline, and the bright line that scans over it once. */
+  /**
+   * A module held up for comparison: its thin lit outline, and the bar of light that crosses it once.
+   * The bar is light and not paint: it shows what it crosses in its own color, and only the edges
+   * under it burn.
+   */
   heldRim: 0.5,
-  scanGain: 1.5,
-  scanWidth: 0.014,
-  scanTrail: 0.11,
-  /** Seat flash: a hot collar at the mount, not the whole part. */
-  flashColor: [2.4, 1.9, 1.2] as Rgb,
+  scanColor: [1, 0.97, 0.9] as Rgb,
+  scanGain: 0.8,
+  scanWidth: 0.038,
+  scanEdge: 0.3,
+  /** Seat flash: a hot light at the mount that falls on the part's own paint, hottest on its edges. */
+  flashColor: [2.4, 1.75, 1] as Rgb,
+  flashGain: 0.55,
+  flashEdge: 0.35,
   flashReach: 0.13,
+  /**
+   * Gold in shade answers with its own hue, however blue the light it stands in: teal light on true
+   * gold turns moss green. It keeps this much of its hue, up to the brightness where glints begin,
+   * and never falls darker than `gildedDeep` of itself, less in its corners.
+   */
+  gildedShade: 0.88,
+  gildedGlint: [0.5, 1.3] as const,
+  gildedDeep: 0.42,
   /** How dark the key's shadow falls. */
   shadow: 0.86,
   /**
@@ -606,6 +662,7 @@ const clear: Rgb = [0, 0, 0];
 
 /** How sharp the clear coat mirrors the bay, and how much of the relief under it the coat levels out. */
 const COAT_ROUGH = 0.09;
+const BRIGHTNESS: Rgb = [0.3, 0.55, 0.15];
 const COAT_BLEND = 0.55;
 
 function rotate(m: Float32Array, v: Vec3, out: [number, number, number]): void {
@@ -1103,14 +1160,7 @@ export function shadeHero(
   const warmLevel = strength(L.warmColor);
   const matte = 1 - metal;
   const inspected = (held ? 1 : lit) * facing;
-  let scanned = 0;
-  if (held) {
-    const behind = s.highlight - HELD - p[0];
-    scanned =
-      L.heldRim * away ** 6 +
-      L.scanGain * Math.exp(-((behind / L.scanWidth) ** 2)) +
-      (behind > 0 ? 0.35 * Math.exp(-behind / L.scanTrail) : 0);
-  }
+  const bar = held ? Math.exp(-(((s.highlight - HELD - p[0]) / L.scanWidth) ** 2)) : 0;
   const walls = L.bounce * (1 - open) * Math.sqrt(open);
   for (const c of C) {
     const bounced = open + walls * base[c];
@@ -1157,7 +1207,7 @@ export function shadeHero(
         (0.35 + 0.65 * open) +
       (base[c] * 0.6 + 0.08) * line * L.edgeGain * open * (0.4 + 0.6 * keyLight) * mood.key +
       s.identity[c] * edgeLight * (away ** 3 + line * 0.8) +
-      L.flashColor[c] * s.flash +
+      L.flashColor[c] * s.flash * (base[c] * L.flashGain + line * L.flashEdge) +
       seen[c] * (1 - fresnel);
     if (s.material === HERO.bore) {
       const raw = mood.burning ?? 0;
@@ -1168,7 +1218,21 @@ export function shadeHero(
       // A hull standing over the lines hides their light, as it does the key's.
       out[c] += deckLines(p[0], p[1], s.pixel, deck, c) * open * (0.45 + 0.55 * s.key);
     }
-    out[c] += s.identity[c] * scanned;
+    if (held) {
+      out[c] +=
+        s.identity[c] * L.heldRim * away ** 6 +
+        L.scanColor[c] * bar * ((base[c] + 0.015) * L.scanGain + line * L.scanEdge);
+    }
+  }
+  if (s.material === HERO.gold) {
+    const level = dot(out, BRIGHTNESS) / Math.max(1e-3, dot(base, BRIGHTNESS));
+    const kept = L.gildedShade * (1 - smooth(...L.gildedGlint, level));
+    const deep = Math.max(level, L.gildedDeep * (0.4 + 0.6 * open));
+    for (const c of C) {
+      out[c] += (base[c] * deep - out[c]) * kept;
+    }
+  }
+  for (const c of C) {
     out[c] = haze(tonemapShoulder(out[c]), mood, c);
   }
   return out;
@@ -1640,14 +1704,18 @@ ${L.creases
     + (base + 0.03) * held_(under.rgb, trueHue) * padRing(at, world) * (0.35 + 0.65 * open)
     + (base * 0.6 + 0.08) * line * ${g(L.edgeGain)} * open * (0.4 + 0.6 * keyLight) * mood.x
     + identity * (held ? 0.0 : min(highlight, 1.0) * ${g(L.highlightEdge)} + max(highlight - 1.0, 0.0) * ${g(L.pointedEdge)}) * (away * away * away + line * 0.8)
-    + ${glslVec3(L.flashColor)} * flash
+    + ${glslVec3(L.flashColor)} * flash * (base * ${g(L.flashGain)} + line * ${g(L.flashEdge)})
     + cabinShows(material, toneIn, p, view, 2.0 * facing * world - view, turn, spot, plate, identity) * (1.0 - fresnel);
   if (held) {
-    float behind = highlight - ${g(HELD)} - p.x;
     float rim = away * away;
-    float scan = behind / ${g(L.scanWidth)};
-    lit += identity * (${g(L.heldRim)} * rim * rim * rim + ${g(L.scanGain)} * exp(-scan * scan)
-      + (behind > 0.0 ? 0.35 * exp(-behind / ${g(L.scanTrail)}) : 0.0));
+    float scan = (highlight - ${g(HELD)} - p.x) / ${g(L.scanWidth)};
+    lit += identity * ${g(L.heldRim)} * rim * rim * rim
+      + ${glslVec3(L.scanColor)} * exp(-scan * scan) * ((base + 0.015) * ${g(L.scanGain)} + line * ${g(L.scanEdge)});
+  }
+  if (material == ${HERO.gold}) {
+    float level = dot(lit, ${glslVec3(BRIGHTNESS)}) / max(1e-3, dot(base, ${glslVec3(BRIGHTNESS)}));
+    lit = mix(lit, base * max(level, ${g(L.gildedDeep)} * (0.4 + 0.6 * open)),
+      ${g(L.gildedShade)} * (1.0 - smoothstep(${g(L.gildedGlint[0])}, ${g(L.gildedGlint[1])}, level)));
   }
   return lit;
 }`;

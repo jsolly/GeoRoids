@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { expect } from 'vitest';
+import { startScreen } from '../../scripts/ci-browser-sanity-controls';
 import { kitSlots, STOCK_LOADOUT, withModule } from '../../shared/loadout';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
@@ -8,11 +9,16 @@ import {
   cardStat,
   closeHangar,
   doorsPart,
+  finishHull,
   fitKey,
   HANGAR_FRAMES,
+  hudCalls,
+  inPlay,
   inventoryItem,
   inventoryStrip,
   joinAs,
+  joinRefitted,
+  leaveOnceBuilt,
   moduleCard,
   mountKey,
   openGame,
@@ -70,7 +76,7 @@ test('A pilot weighs up a Torch Drive in the title hangar, fits it, sees it trad
     await closeHangar(page, frames);
     expect(await titleFigure(page, 'Agility')).toBeLessThan(agility);
 
-    await frames.act(() => joinAs(page, 'Ada'));
+    await joinRefitted(page, frames, 'Ada');
     await frames.play(4);
     await seen.refresh();
     const ship = seen.poses.get(await seen.pilotId());
@@ -186,8 +192,129 @@ test('A pilot reads the whole name of whichever engine is fitted on its mount, a
   }
 });
 
+/** Frames a pilot is watched waiting: far more than either way into play takes when nothing holds it. */
+const WAITED_FRAMES = 12;
+
+test('A pilot who launches a refit before its hull is built waits over the pad, and enters play only once it can be drawn', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors, seen } = await openGame(browser, game, 'half-desktop', 61, {
+    slowHull: 'engine-torch',
+  });
+  const frames = new Frames([page], game);
+  try {
+    await openRefit(page, frames, 'engine');
+    await frames.act(() => fitKey(page, 'engine-torch').click());
+    await seatModules(page, frames);
+    await closeHangar(page, frames);
+
+    const start = startScreen(page);
+    await start.pilotName.fill('Ada');
+    await frames.act(() => start.join.click());
+    await frames.play(WAITED_FRAMES);
+    // The server has the pilot, refitted and parked; the page does not show them another ship.
+    await seen.refresh();
+    const ship = seen.poses.get(await seen.pilotId());
+    expect(ship?.loadout).toEqual(withModule(STOCK_LOADOUT, 'engine-torch'));
+    expect(await inPlay(page)).toBe(false);
+
+    await frames.act(() => finishHull(page));
+    await frames.until(() => inPlay(page), 'the pilot enters play', HANGAR_FRAMES);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+/** On the Town Square's floor, where ships refit. */
+const DOCKED = { x: 0, y: 120 };
+
+test('A docked pilot who leaves the hangar before their refit is built stays in the hangar until it is', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors, seen } = await openGame(browser, game, 'half-desktop', 62, {
+    slowHull: 'engine-torch',
+  });
+  const frames = new Frames([page], game);
+  try {
+    await frames.act(() => joinAs(page, 'Ada'));
+    game.place(await seen.pilotId(), DOCKED);
+    await frames.play(4);
+    await frames.act(() => page.keyboard.press('KeyH'));
+    const hangar = page.locator('#hangar-dialog');
+    await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
+    await frames.act(() => mountKey(page, 'engine').click());
+    await frames.act(() => fitKey(page, 'engine-torch').click());
+    expect(await fitKey(page, 'engine-torch').getAttribute('aria-pressed')).toBe('true');
+
+    await frames.act(() => page.locator('#hangar-close').click());
+    await frames.play(WAITED_FRAMES);
+    expect(await hangar.isVisible()).toBe(true);
+
+    await frames.act(() => finishHull(page));
+    await frames.until(
+      async () => !(await hangar.isVisible()),
+      'the pilot is back in play',
+      HANGAR_FRAMES
+    );
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 /** Open floor far from the Town Square, where nothing can be refitted. */
 const FAR_FLOOR = { x: -8_150, y: 8_950 };
+/** Pictures of play a refitted pilot is watched for: a loss called out on the first stays up for all of them. */
+const BACK_IN_PLAY = 6;
+/** Room for a ship to come up to speed before it meets a boulder, and more frames than that run takes. */
+const RUN_UP = 320;
+const RUN_FRAMES = 200;
+
+test('A docked pilot who trades Bastion Plating for a light Gossamer Frame flies on with no hull called lost, and is told what the next boulder takes', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors, seen } = await openGame(browser, game, 'half-desktop', 63);
+  // A device that draws 30 pictures a second: the run at the boulder is a long one to draw.
+  const frames = new Frames([page], game, 2);
+  try {
+    await frames.act(() => joinAs(page, 'Ada'));
+    const id = await seen.pilotId();
+    game.place(id, DOCKED);
+    game.refit(id, 'frame-bastion');
+    await frames.play(4);
+    await frames.act(() => page.keyboard.press('KeyH'));
+    const hangar = page.locator('#hangar-dialog');
+    await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
+    await frames.act(() => mountKey(page, 'hull').click());
+    await frames.act(() => fitKey(page, 'frame-gossamer').click());
+    expect(await fitKey(page, 'frame-gossamer').getAttribute('aria-pressed')).toBe('true');
+    await leaveOnceBuilt(page, frames);
+    for (let picture = 0; picture < BACK_IN_PLAY; picture++) {
+      expect((await hudCalls(page)).loss).toBe('');
+      await frames.play(2);
+    }
+
+    game.place(id, FAR_FLOOR);
+    game.leaveBouldersAt({ x: FAR_FLOOR.x + RUN_UP, y: FAR_FLOOR.y });
+    let lost = '';
+    await frames.until(
+      async () => {
+        lost = (await hudCalls(page)).loss;
+        return lost !== '';
+      },
+      'the HUD says what the boulder took',
+      RUN_FRAMES
+    );
+    expect(lost).toMatch(/^Lost \d+ hull$/u);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
 
 test('A pilot far from Town Square is told where refits happen, and can still open an engine up to look at it', async ({
   game,

@@ -2498,11 +2498,12 @@ function hangarSeat(variant: number): Stereo {
       envelope([
         [0, 0],
         [0.05, 0.6],
-        [0.27, 1],
-        [0.3, 0],
+        [0.2, 1],
+        [0.225, 0],
       ])
     );
-    place(bus, whine, 0, 0.16, 0);
+    // The whine stops short: a breath of nothing, and then the weight.
+    place(bus, whine, 0, 0.14, 0);
     const at = 0.29;
     place(bus, thump(0.6, 150, 46, 0.14), at, 1.1, 0);
     place(bus, clampClank(rng, variant === 1 ? 470 : 430), at, 0.8, -0.15);
@@ -2518,6 +2519,97 @@ function hangarSeat(variant: number): Stereo {
       rng
     );
     mixStereo(bus, widen(ring, 0.6, seed), at, 0.35);
+  });
+}
+
+/** Tonnes landing on a deck: a long low push under the lock, with enough above 120 Hz for a phone. */
+function hangarMass(variant: number): Stereo {
+  const seed = 15250 + variant;
+  return oneShot(1.6, seed, HALL, (bus, rng) => {
+    place(bus, subDrop(1.4, variant === 1 ? 104 : 96, 37, 0.05, 0.42), 0, 1.1, 0);
+    place(bus, saturate(thump(0.7, 210, 74, 0.2), 2.2), 0, 0.55, 0);
+    const deck = modes(
+      1.4,
+      [
+        { frequency: 61, gain: 0.5, decay: 0.5 },
+        { frequency: 97, gain: 0.34, decay: 0.38 },
+        { frequency: 143, gain: 0.24, decay: 0.26 },
+        { frequency: 212, gain: 0.12, decay: 0.17 },
+      ],
+      rng
+    );
+    mixStereo(bus, widen(deck, 0.4, seed), 0.004, 0.6);
+    const dust = noise(0.5, rng, 'pink');
+    filter(dust, 'bandpass', 340, 0.8);
+    shape(dust, strike(0.01, 0.13));
+    mixStereo(bus, widen(dust, 0.9, seed + 1), 0.02, 0.2);
+  });
+}
+
+/** A satellite taken in hand: its foil creaking under a glove. */
+function itemFoil(variant: number): Stereo {
+  const seed = 15400 + variant;
+  return oneShot(0.42, seed, SMALL_ROOM, (bus, rng) => {
+    let at = 0;
+    for (let k = 0; at < 0.26; k++) {
+      const creak = crack(rng, 0.018, 0.0012 + rng.next() * 0.004, 4200 + rng.next() * 5200);
+      const swell = Math.sin(Math.PI * Math.min(1, (at + 0.05) / 0.31));
+      place(bus, creak, at, (0.18 + rng.next() * 0.5) * swell, rng.next() * 1.2 - 0.6);
+      at += 0.004 + rng.next() * (k % 5 === 4 ? 0.034 : 0.014);
+    }
+    const rustle = noise(0.3, rng);
+    filter(rustle, 'bandpass', 6800, 1.1);
+    shape(rustle, (t) => 0.5 * Math.sin(Math.PI * Math.min(1, t / 0.28)) ** 2);
+    mixStereo(bus, widen(rustle, 0.8, seed), 0, 0.12);
+  });
+}
+
+/** A tool set down on a steel bench: one bright knock and its small second bounce. */
+function itemMetal(variant: number): Stereo {
+  const seed = 15420 + variant;
+  return oneShot(0.5, seed, SMALL_ROOM, (bus, rng) => {
+    const f = [1480, 1320, 1610][variant - 1] ?? 1480;
+    [0, 0.074].forEach((at, k) => {
+      const knock = modes(
+        0.36,
+        [
+          { frequency: f, gain: 0.5, decay: 0.07 },
+          { frequency: f * 1.52, gain: 0.34, decay: 0.05 },
+          { frequency: f * 2.76, gain: 0.2, decay: 0.028 },
+          { frequency: f * 0.31, gain: 0.4, decay: 0.024 },
+        ],
+        rng
+      );
+      place(bus, knock, at, k === 0 ? 0.6 : 0.24, k === 0 ? -0.1 : 0.14);
+      place(bus, crack(rng, 0.02, 0.0012, 5600), at, k === 0 ? 0.4 : 0.15, 0);
+    });
+  });
+}
+
+/** Ore turned over in its pod: a few dry stones knocking and the grit between them. */
+function itemOre(variant: number): Stereo {
+  const seed = 15440 + variant;
+  return oneShot(0.55, seed, SMALL_ROOM, (bus, rng) => {
+    let at = 0;
+    for (let k = 0; k < 5; k++) {
+      const f = 430 + rng.next() * 520;
+      const stone = modes(
+        0.14,
+        [
+          { frequency: f, gain: 0.6, decay: 0.017 },
+          { frequency: f * 1.83, gain: 0.35, decay: 0.011 },
+          { frequency: f * 3.1, gain: 0.18, decay: 0.006 },
+        ],
+        rng
+      );
+      place(bus, stone, at, 0.75 * 0.74 ** k, rng.next() - 0.5);
+      place(bus, crack(rng, 0.02, 0.0018, 2600), at, 0.32 * 0.74 ** k, 0);
+      at += 0.035 + rng.next() * 0.05;
+    }
+    const grit = noise(0.34, rng);
+    filter(grit, 'bandpass', 2300, 0.9);
+    shape(grit, (t) => strike(0.02, 0.09)(t) * (0.6 + 0.4 * Math.sin(t * 190)));
+    mixStereo(bus, widen(grit, 0.7, seed), 0.02, 0.13);
   });
 }
 
@@ -3259,5 +3351,9 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'hangar-unlatch': (v) => hangarUnlatch(v),
   'hangar-seat': (v) => hangarSeat(v),
   'hangar-swap': () => hangarSwap(),
+  'hangar-mass': (v) => hangarMass(v),
+  'item-foil': (v) => itemFoil(v),
+  'item-metal': (v) => itemMetal(v),
+  'item-ore': (v) => itemOre(v),
   'hangar-hum': () => hangarHumLoop(),
 };

@@ -219,7 +219,7 @@ test('A desktop pilot sees on the action bar that a contour is coming into reach
 });
 
 /** Long enough for a held brake to bring a ride down to its crawl, and for one to pick up again. */
-const RIDE_BRAKED_FRAMES = 75;
+const RIDE_BRAKED_FRAMES = 76;
 /** A key pressed between two frames shows in the pose the page sends on the second. */
 const FRAMES_TO_REPORT = 2;
 
@@ -227,9 +227,10 @@ test('A desktop pilot on a contour holds S to slow to a crawl without leaving th
   game,
   browser,
 }) => {
-  const pilot = await openGame(browser, game, 'desktop', 7);
+  // A flight of some eight seconds, so the window is small and drawn 30 times a second.
+  const pilot = await openGame(browser, game, 'half-desktop', 7);
   const { page } = pilot;
-  const frames = new Frames([page], game);
+  const frames = new Frames([page], game, 2);
   const lock = page.locator('#touch-contour-lock');
   try {
     await frames.act(() => joinAs(page, 'Pilot'));

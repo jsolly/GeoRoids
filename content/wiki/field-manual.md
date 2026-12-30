@@ -19,7 +19,7 @@ Then select Enter Universe. The view closes in on your pilot, the engines ignite
 
 Your ship stays parked there, out of harm, until you first steer, brake, fire or use a tool; then a bubble protects it briefly. It flies forward on its own: steer it, and hold the brake to stop. Other tools must be salvaged before you can equip them. Learn [steering and firing](/wiki/#controls) before heading out.
 
-![A Scout cruises forward on automatic thrust, turns while steered, and stops while the brake is held.](/wiki/uploads/georoids-first-flight.png)
+![A Scout rides a glowing contour line beside the furnace at Town Square.](/wiki/uploads/georoids-first-flight.jpg)
 
 ## Your expedition
 

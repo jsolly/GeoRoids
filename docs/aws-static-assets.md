@@ -32,7 +32,7 @@ with the Vercel client and are not candidates.
 
 `scripts/assets/references.ts` follows the production audio catalog (`src/audio/soundBank.ts`),
 parsed published Wiki articles, their active demonstrations and first-party
-Wiki page image metadata. The one upload, `/wiki/uploads/georoids-first-flight.png`,
+Wiki page image metadata. The one upload, `/wiki/uploads/georoids-first-flight.jpg`,
 is already published as the Wiki OG image. Arbitrary files under `public/` do not
 become candidates just because they exist. Missing referenced bytes fail.
 

@@ -80,7 +80,7 @@ Apache-2.0 licence.
 | `src/rendering/scene/relief/relief.webp` | The carved skin of gold and stone | `scripts/effects/rock_relief.py` | Repository |
 | `src/rendering/stage/stills/*.webp` (4) | The title's pictures while its ships load | `npm run title:stills`, from the game | Repository |
 | `public/wiki/media/*` (11 GIFs, 11 posters, `manifest.json`) | Field manual demonstrations | [`npm run wiki:media`](wiki-maintenance.md#generate-gifs) | Repository |
-| `public/wiki/uploads/georoids-first-flight.png` | Field manual picture and link preview | A poster of the `movement` demonstration | Repository |
+| `public/wiki/uploads/georoids-first-flight.jpg` | Field manual picture and link preview | A 1440x900 desktop frame of play with a graphics card, cut to 1200x675 | Repository |
 | `public/favicon.ico` | Tab icon | In the repository since before the overhaul; no outside source is recorded | Repository |
 
 - Menu and Wiki icons are [Lucide](https://lucide.dev) (ISC), compiled into the

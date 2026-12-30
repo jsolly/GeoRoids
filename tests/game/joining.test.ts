@@ -295,7 +295,7 @@ const LAST_MOMENT_MS = 20;
 /** What the ship needs to stand on its pad and lift off once it is drawn. */
 const LIFT_OFF_FRAMES = 30;
 
-test('A pilot can type a name and enter while the title is still being dressed, and a ship drawn just as the wait for it runs out still lifts off', async ({
+test('A pilot can type a name and double-click Enter Universe while the title is still being dressed, and a ship drawn just as the wait for it runs out still lifts off', async ({
   game,
   browser,
 }) => {
@@ -304,6 +304,12 @@ test('A pilot can type a name and enter while the title is still being dressed, 
   // Everything the title downloads is there; the work of making its ships and cards is not done.
   await context.route('**/stageKit.worker*.js', async (route) => {
     await dressed;
+    await route.continue();
+  });
+  const { promise: clicked, resolve: letIn } = Promise.withResolvers<void>();
+  // Play waits for the pilot's own ship, so both clicks land before there is any play to skip to.
+  await context.route('**/shipBake.worker*.js', async (route) => {
+    await clicked;
     await route.continue();
   });
   try {
@@ -326,9 +332,12 @@ test('A pilot can type a name and enter while the title is still being dressed, 
     expect(await ship.count()).toBe(0);
     await start.pilotName.pressSequentially('Mira');
     expect(await start.pilotName.inputValue()).toBe('Mira');
-    await frames.act(() => start.pilotName.press('Enter'));
+    await frames.act(() => start.join.dblclick());
+    letIn();
     await playfield(page).waitFor({ state: 'visible' });
     expect((await game.health()).world.players).toBe(1);
+    // The second click is the same wish as the first, not a skip.
+    expect(await page.locator('#title-stage').getAttribute('hidden')).toBeNull();
 
     await frames.play(WAITED_FRAMES);
     dress();
@@ -342,6 +351,7 @@ test('A pilot can type a name and enter while the title is still being dressed, 
     await openUniverseMap(page, false);
     expect(errors).toEqual([]);
   } finally {
+    letIn();
     dress();
     await context.close();
   }
@@ -369,7 +379,7 @@ test('A pilot with Motion off who enters before their ship is built stays on the
     const start = startScreen(page);
     await page.locator('#preference-motion').click();
     await start.pilotName.fill('Mira');
-    await frames.act(() => start.join.click());
+    await frames.act(() => start.pilotName.press('Enter'));
     await frames.play(JOINED_FRAMES);
     // They are in the world, but play would show them no ship.
     expect((await game.health()).world.players).toBe(1);

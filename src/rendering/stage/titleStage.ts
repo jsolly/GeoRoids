@@ -270,6 +270,10 @@ export function mountTitleStage(
   /** The loadout last ordered from the worker, and the last one it has delivered whole. */
   let ordered: ShipLoadout | null = null;
   let delivered: ShipLoadout | null = null;
+  /** The ships of the latest order have still to come: the pilot would fly off without their refit. */
+  let shipsDue = false;
+  /** The pilot has entered, and no failed join has brought them back. */
+  let leaving = false;
   /** A launch asked for before the stage could fly it. */
   let liftOff: (() => void) | null = null;
   /** Play, held back for that launch. */
@@ -344,7 +348,7 @@ export function mountTitleStage(
     if (lift === null || stage === null || !stage.stands()) {
       return;
     }
-    waitForStage(null);
+    liftOff = null;
     stage.launch();
     lift();
     const play = release();
@@ -354,7 +358,7 @@ export function mountTitleStage(
   }
   /** Play goes on, or will once it is there, without the launch it was held back for. */
   function goOn() {
-    waitForStage(null);
+    liftOff = null;
     const play = release();
     if (play) {
       enterPlay(...play);
@@ -365,17 +369,6 @@ export function mountTitleStage(
       goOn();
     }
   };
-  /** Keep this launch until the stage can fly it or the pilot skips it, play being there or not. */
-  function waitForStage(launch: typeof liftOff) {
-    liftOff = launch;
-    for (const input of ['keydown', 'pointerdown']) {
-      if (launch) {
-        window.addEventListener(input, skip, true);
-      } else {
-        window.removeEventListener(input, skip, true);
-      }
-    }
-  }
   function hold(...play: Parameters<TitleStage['arrive']>) {
     held = play;
     heldTimer = window.setTimeout(() => {
@@ -384,6 +377,9 @@ export function mountTitleStage(
         goOn();
       }
     }, LAUNCH_WAIT_MS);
+    // Not before play is there to skip to: a double click on Enter Universe is one wish to launch.
+    window.addEventListener('keydown', skip, true);
+    window.addEventListener('pointerdown', skip, true);
     setPlayCovered(true);
     play[1].waits(true);
   }
@@ -392,6 +388,8 @@ export function mountTitleStage(
     if (play) {
       held = null;
       window.clearTimeout(heldTimer);
+      window.removeEventListener('keydown', skip, true);
+      window.removeEventListener('pointerdown', skip, true);
       setPlayCovered(false);
       play[1].waits(false);
     }
@@ -413,16 +411,17 @@ export function mountTitleStage(
     made(delivery) {
       // Until the cards follow, they and the stage show different fits.
       delivered = null;
+      shipsDue = false;
       const ships = takeShips(delivery);
       if (delivery.setting) {
         made = takeStage(delivery.setting, ships);
         // Taking it over and starting on it are each a step of their own.
         window.requestAnimationFrame(open);
-        if (liftOff) {
-          stopMaking();
-        }
       } else {
         stage?.refit(ships);
+      }
+      if (leaving) {
+        stopMaking();
       }
     },
     cards(urls) {
@@ -435,6 +434,7 @@ export function mountTitleStage(
     failed(reason) {
       // The next visit to the title asks again.
       ordered = delivered;
+      shipsDue = false;
       missing(reason);
       bakeHulls();
       goOn();
@@ -452,6 +452,7 @@ export function mountTitleStage(
   const order = () => {
     if (menu.up && !(ordered && sameLoadout(ordered, menu.loadout))) {
       ordered = menu.loadout;
+      shipsDue = true;
       maker.order(ordered, stage === null && made === null);
     }
   };
@@ -459,6 +460,7 @@ export function mountTitleStage(
   function stopMaking() {
     maker.stop();
     ordered = delivered;
+    shipsDue = false;
   }
   order();
   window.requestAnimationFrame(prepare);
@@ -469,19 +471,21 @@ export function mountTitleStage(
       stage?.select(next);
     },
     launch(lift) {
+      leaving = true;
       bakeHulls();
-      if (stage || made || !menu.motion) {
+      if (!(shipsDue && menu.motion)) {
         stopMaking();
       }
       if (!menu.motion) {
         lift();
         return;
       }
-      waitForStage(lift);
+      liftOff = lift;
       takeOff();
     },
     resetLaunch() {
-      waitForStage(null);
+      leaving = false;
+      liftOff = null;
       stage?.resetLaunch();
       order();
     },
@@ -498,8 +502,9 @@ export function mountTitleStage(
     },
     resume(next) {
       release();
-      waitForStage(null);
+      liftOff = null;
       menu.up = true;
+      leaving = false;
       menu.kit = next;
       canvas.hidden = false;
       stage?.resume(next);
@@ -524,7 +529,7 @@ export function mountTitleStage(
     },
     dispose() {
       menu.up = false;
-      waitForStage(null);
+      liftOff = null;
       release();
       maker.dispose();
       if (stage) {
@@ -582,8 +587,8 @@ function startTitleStage(
   /** The first picture has been drawn, and then: it is up. */
   let drawn = false;
   let painted = false;
-  /** Resizing the bitmap has wiped the picture last drawn into it. */
-  let wiped = false;
+  /** The picture last drawn will not do: a resize has wiped it, or it shows what the pilot has changed since. */
+  let outdated = false;
   /** The stage moves on its own. */
   const lively = !drawnBy.still;
   const animate = () => scene.setMotion(motion && lively);
@@ -594,15 +599,15 @@ function startTitleStage(
       compact: width <= COMPACT_MAX_WIDTH || width < height,
       hero,
     });
-  /** Draws the first picture, a step each frame so the page is never held, and again if a resize wiped it. */
+  /** Draws the first picture, a step each frame so the page is never held, and again for as long as it is outdated. */
   function* drawFirst(): Generator<false, void> {
     yield* drawnBy.ready();
     do {
-      wiped = false;
+      outdated = false;
       drawnBy.draw(picture(clock), dpr);
       drawn = true;
       yield* surface.settled();
-    } while (wiped);
+    } while (outdated);
   }
   const firstPicture = drawFirst();
 
@@ -694,6 +699,12 @@ function startTitleStage(
     }
   };
 
+  /** The pilot has changed what the stage shows. A stage that moves shows it with its next picture. */
+  const repaint = () => {
+    outdated ||= !lively;
+    paint();
+  };
+
   const loop = () => {
     frameRequest = null;
     paint();
@@ -719,7 +730,7 @@ function startTitleStage(
     const next = windowBitmap();
     dpr = next.dpr;
     const changed = canvas.width !== next.width || canvas.height !== next.height;
-    wiped ||= changed;
+    outdated ||= changed;
     resizeBitmap(canvas, next.width, next.height, 'title');
     return changed;
   }
@@ -840,7 +851,7 @@ function startTitleStage(
     select(next) {
       scene.select(next, seconds());
       wake();
-      paint();
+      repaint();
     },
     launch() {
       if (!motion || !backend) {
@@ -898,11 +909,11 @@ function startTitleStage(
     refit(ships) {
       backend?.setShips(ships);
       scene.refit(ships);
-      paint();
+      repaint();
     },
     setCrew(flying) {
       scene.setCrew(flying);
-      paint();
+      repaint();
     },
     setMotion(allowed) {
       motion = allowed;

@@ -2224,6 +2224,7 @@ sent off by the wave can cost a parked miner hull (1 of 24 set-ups); asking for 
 | Roly-poly | 2 | reviewed, not blind | approved | bc7a5696 |
 | Sound | 14 | 8 of 11 | 6.5 | ed6889f3 |
 | Hangar | 11 | 11 of 12, 1 tied | 8.4 | 131de595 |
+| Title | 12 | 11 of 12 | 8 | 364aa555 |
 
 **Ships: ship as they are, with one tone pass in the final join, no new models.** Every close-up still they lost,
 they lost on lit metal: level or at rest a hull is one even mid tone. In the coherence pass, on material and light
@@ -2267,3 +2268,11 @@ a time, and controls held while the doors are shut.
 Known limits: a first open can wait 2 to 10 s behind the doors; close-ups of the Cutter Laser and Vane Thrusters show
 large even panels; Equipment, Satellites and Cargo are plainer than Ship; the systems panel gives nine rows the same
 weight; every module is free from the start, so a refit is no reward.
+
+**Title: ship round 12, with one framing pass in the final join.** It lost one set, the cockpit close-up. The gap is
+that on an upright phone the arrival rests on Town Square, not on the pilot's ship. The pass (camera, timing and
+layout only) runs on the title's own branch: the ship in the middle fifth of an upright phone, a waiting flight that
+keeps moving, and no scrolling on a sideways phone.
+
+Known limits: the pilot's suit looks like smooth plastic up close; the plumes are even tubes without shock diamonds;
+the upper half of the title is crowded on a phone; the Hauler has plainer panels than the Scout.

@@ -2134,6 +2134,23 @@ and return at once, saying that the piece is closed.
 
 Kept here as each last round reports, so that the joiner has them in one place.
 
+- **Floor r13 (136fb296):** built, suite 231 of 231, its critic is still to come. `movedGround.ts` feeds line, fill,
+  edge, shadow and rail from one moved height field; the contour grid is 256 a patch, was 192, and tracing a patch
+  costs about 10% more. The Mac frame times were taken on 699e63c6, before the last tracing change: time the join.
+  `FloorCrossings.note()` in `floorSurge.ts` reports each ledge a free hull crosses; no sound plays from it, and none
+  is owed. Its crew volley scenario draws at 30 pictures a second and compares every second frame.
+  Known limits: three ships close together on a phone still crowd the middle with lit lines; Town Square's plates
+  are flatter than the ships and rocks beside them; the Canvas twin's lip light is a little blotchy; some faint
+  false hairlines remain.
+- **Title start (4ffaf5e0):** ready for its fresh review. An early launch has a hitch of about 0.6 s, 0.9 s at worst,
+  against 0.3 and 0.57 in the round 9 join: spread play's warm-up over several frames if that is small, else a known
+  limit. Joining the title was tried on a scratch tree and passed the suite; the steps are in its report. In short:
+  keep its `glStageRenderer.ts` constructor, add `u_lens`, `u_wind`, `u_over`, `u_smear` and `u_rock` to the veil
+  program in `stagePrograms()`, and take the title's side of `shipBake.ts`.
+- **Round 9's play check (997cd6a3 is live):** on a phone held sideways, Enter makes the Hangar key jump onto the
+  hull figures for 200 ms while the panel fades (`StartScreen.svelte`, `.launching .bay`): fix it. Page work a frame
+  in Hauler flight is up from 4.2 to 4.75 ms, so look at processor time as well as graphics time. Opening the hangar
+  on a phone still has frames of 200 to 400 ms, as before. A partner whose ship is under the crew panel is shown twice.
 - **HUD (eaeee84b) with the ride wave (045ef0a2 or later):** the blow forecast must skip rocks that
   `hullShoulders` accepts, and rocks the wave will clear, while the ship rides a rail, and use `velocityAtRocks`.
   `rockMotion.courses()` exists twice, word for word: keep one. The rides branch renames `contactEndsRide` to

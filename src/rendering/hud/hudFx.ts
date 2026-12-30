@@ -2,6 +2,7 @@ import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
 import {
   playPayoutCount,
+  playPayoutFanfare,
   playPayoutFlight,
   playPayoutLanded,
   playPayoutStamp,
@@ -113,6 +114,8 @@ interface Payout {
   shares: readonly CrewShare[];
   /** Of `COUNT_STEPS`, how many of its count's steps have been heard. */
   counted: number;
+  /** Its fanfare has been called for. */
+  sung: boolean;
   born: number;
   lastRise: number;
   /** When it left for the counter; NaN while it gathers at its source. */
@@ -429,6 +432,10 @@ export class HudFx {
     const beat = this.gathering;
     if (beat?.furnace === true) {
       this.voiceCount(beat, now);
+      if (beat.material && !beat.sung) {
+        beat.sung = true;
+        playPayoutFanfare(now - beat.born);
+      }
     }
     // A rock still on its way in joins the cargo already banked, so the pair is one payout.
     const runUp = pilot.tow !== null && pilot.tow.distance < RUN_UP_RANGE;
@@ -558,6 +565,7 @@ export class HudFx {
       banked: claim === null && ship.intake !== null,
       shares: claim?.shares ?? [],
       counted: 0,
+      sung: false,
       born: now,
       lastRise: now,
       flyAt: Number.NaN,

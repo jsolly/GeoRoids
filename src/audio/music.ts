@@ -13,8 +13,8 @@
  *
  * Stingers are musical accents voiced in the chord that is sounding when they
  * land, while the band dips or drops out under them. A break's sounds on the
- * frame of the event, as the tail of its impact, and a delivery's on the frame
- * its payout lands in the HUD; milestones, builds and discoveries wait for the
+ * frame of the event, as the tail of its impact, and a delivery's as its payout
+ * has counted itself out at the furnace; milestones, builds and discoveries wait for the
  * score's grid. Enter Universe plays a swell that lands as the title fades, and
  * the pilot's death runs the band down and stops it until the ship is whole again.
  * Music follows its own checkbox, independently of Sound Effects.
@@ -75,10 +75,10 @@ import { planBoundPlayback } from './spatialAudio';
  * these are what a player hears change: open space is the floor, work stands over it, and danger over both.
  */
 const SECTION_LEVEL: Record<ScoreSection, number> = {
-  explore: 0.38,
-  home: 0.39,
-  work: 0.38,
-  haul: 0.33,
+  explore: 0.4,
+  home: 0.4,
+  work: 0.32,
+  haul: 0.43,
   danger: 0.6,
 };
 /**
@@ -309,8 +309,8 @@ const REST_SECONDS = 1.6;
 const DEATH_QUIET_SECONDS = 2.6;
 const DEATH_HOLD_SECONDS = 20;
 /**
- * A delivery's silence runs from the swallow's hit to the HUD's payout landing, about a second
- * later. If no payout has landed this long after the hit, the band comes back without it, s.
+ * A delivery's silence runs from the swallow's hit to the fanfare over its payout, about a quarter second
+ * later. If no payout has come this long after the hit, the band comes back without it, s.
  */
 const DELIVERY_HOLD_SECONDS = 2.5;
 
@@ -666,6 +666,7 @@ function enterSection(
     gain.gain.value = levels[layer];
     if (layer === 'kit') {
       connectOverheads(context, gain, out);
+      gain.connect(mixer.beat);
     } else {
       gain.connect(out);
     }
@@ -1016,7 +1017,7 @@ export function resumeScoreAfterDeath(): void {
 
 /**
  * A furnace took a delivery the pilot is paid for at `at`: the band stops on
- * the swallow's hit and waits for the payout to land, whose `delivery` stinger
+ * the swallow's hit and waits for the payout to be counted out, whose `delivery` stinger
  * brings it back. A delivery out of earshot has no hit to stop on, so its
  * stinger does both.
  */

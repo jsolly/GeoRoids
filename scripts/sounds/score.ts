@@ -63,6 +63,7 @@ import {
   brassVoice,
   driveVoice,
   feltBass,
+  floorVoice,
   glassPluck,
   hits,
   hookVoice,
@@ -113,6 +114,17 @@ function bassLine(chords: readonly ScoreChord[], figure: (bar: number) => Figure
       velocity,
     }))
   );
+}
+
+/** The lowest note a floor may hold, MIDI: under D1 nothing plays it. */
+const FLOOR_FROM = 26;
+
+/** The floor of a groove: the root of each bar at the bottom of the band (37-65 Hz), leaning in where the kick does. */
+function floorLine(chords: readonly ScoreChord[], figure: Figure): Note[] {
+  return bassLine(chords, () => figure).map((note) => ({
+    ...note,
+    midi: note.midi - (note.midi - 24 >= FLOOR_FROM ? 24 : 12),
+  }));
 }
 
 /** Each run of bars on one chord, held as one pad. */
@@ -410,14 +422,29 @@ const EXPLORE_BASS_B: readonly Figure[] = [
     [14, 1.8, 7, 0.75],
   ],
 ];
-/** A light kit you can tap to: a kick that leans into every half bar and then falls in on every beat, stick and clap, and hats in sixteenths leaning on the off-beat. */
+/** What holds under it, on the kick's own steps: long roots at the bottom of the band. */
+const EXPLORE_FLOOR: readonly Figure[] = [
+  [
+    [0, 5.5, 0, 1],
+    [6, 1.8, 0, 0.8],
+    [8, 5.5, 0, 0.95],
+    [14, 1.8, 0, 0.8],
+  ],
+  [
+    [0, 3.6, 0, 1],
+    [4, 3.6, 0, 0.85],
+    [8, 3.6, 0, 0.95],
+    [12, 3.6, 0, 0.85],
+  ],
+];
+/** A kit you can tap to: a deep kick that leans into every half bar and then falls in on every beat, stick and clap, and a hat on the off-beat and nowhere else. */
 const EXPLORE_KIT = {
   kick: [
     withEnding('9.....6.8.....6.', '9.....6.8.......', '9.....6.8..6....'),
     withEnding('9...6...8...6.5.', '9...7...8...7...', '9...7...8...7.5.'),
   ],
   stick: withEnding('....8.......8..5', '....8.......8...', '....8..4....8...'),
-  hats: withEnding('8374837483748...', '8374837483748374'),
+  hats: withEnding('..7...6...7.....', '..7...6...7...6.'),
   open: withEnding('............6...', '................', '..............5.'),
 } as const;
 /** The plucked run: chord tones by index, 5 and up an octave higher. */
@@ -430,7 +457,7 @@ function explore(p: number, seed: number): Layers {
   const kick16 = EXPLORE_KIT.kick[second ? 1 : 0] ?? [];
   const times = strokes(kick16);
   const kit = bus();
-  drums(kit, kick16, (rng) => kick(rng, 0.8), 0.62, seed + 1);
+  drums(kit, kick16, (rng) => kick(rng, 1.4), 1.2, seed + 1);
   drums(kit, EXPLORE_KIT.stick, (rng) => rim(rng), 0.5, seed + 2, { late: 4, loose: 2 });
   drums(kit, EXPLORE_KIT.stick, (rng) => clap(rng), 0.3, seed + 3, { late: 7, loose: 2 });
   drums(kit, EXPLORE_KIT.hats, (rng) => hat(rng), 1, seed + 9, { loose: 1.5, swing: 9 });
@@ -445,6 +472,7 @@ function explore(p: number, seed: number): Layers {
     0,
     seed
   );
+  playPart(bass, floorLine(chords, EXPLORE_FLOOR[second ? 1 : 0] ?? []), floorVoice, 0.6, 0, seed);
   pumpAt(bass, times, 0.5, 0.06, LENGTH);
 
   const bed = bus();
@@ -506,13 +534,12 @@ function explore(p: number, seed: number): Layers {
   pingPong(plucks, G.step * 3, 0.42, 0.4, 5200);
   pumpAt(plucks, times, 0.45, 0.09, LENGTH);
   mixStereo(lift, plucks, 0, 1);
-  drums(lift, ['6354635463546354'], (rng) => shaker(rng), 0.95, seed + 15, {
+  drums(lift, ['6354635463546354'], (rng) => shaker(rng), 0.55, seed + 15, {
     pan: -0.35,
     loose: 3,
     swing: 9,
   });
-  // High and light: hats on the motif's 3-3-2 against the sixteenths, and a glint of metal that answers them.
-  drums(lift, ['7..5..7.7..5..7.'], (rng) => hat(rng), 0.6, seed + 16, { pan: 0.3 });
+  // High and light: a glint of metal on the motif's 3-3-2, and no more hats than the kit's own.
   hits(
     lift,
     G.step,
@@ -668,10 +695,15 @@ const HOME_BASS: readonly Figure[] = [
     [14, 2, 2, 0.6],
   ],
 ];
+const HOME_FLOOR: Figure = [
+  [0, 7, 0, 1],
+  [8, 5.4, 0, 0.95],
+  [14, 1.8, 0, 0.75],
+];
 const HOME_KIT = {
   kick: withEnding('9.......9.......', '9.......9.......', '9.......9.....6.'),
   clap: withEnding('....9.......9...', '....9.......9...', '....9..4....9...'),
-  hats: withEnding('8.747.747.74....', '8374837483748374'),
+  hats: withEnding('..7...7...7.....', '..7...7...7...7.'),
   open: withEnding('................', '................', '..............6.'),
 } as const;
 const HOME_ARP = [0, 2, 3, 5, 3, 2, 5, 3] as const;
@@ -681,9 +713,9 @@ function home(p: number, seed: number): Layers {
   const second = p >= 2;
   const times = strokes(HOME_KIT.kick);
   const kit = bus();
-  drums(kit, HOME_KIT.kick, (rng) => kick(rng, 0.8), 0.8, seed + 1);
+  drums(kit, HOME_KIT.kick, (rng) => kick(rng, 1.4), 1.1, seed + 1);
   drums(kit, HOME_KIT.clap, (rng) => backbeat(rng), 0.4, seed + 2, { late: 5, loose: 1.5 });
-  drums(kit, HOME_KIT.hats, (rng) => hat(rng), 0.4, seed + 8, { loose: 1.5, swing: 8 });
+  drums(kit, HOME_KIT.hats, (rng) => hat(rng), 0.35, seed + 8, { loose: 1.5, swing: 8 });
   drums(kit, HOME_KIT.open, (rng) => hat(rng, true), 0.24, seed + 16);
   toms(kit, seed + 3, 0.45);
   const bass = bus();
@@ -702,6 +734,7 @@ function home(p: number, seed: number): Layers {
     0,
     seed
   );
+  playPart(bass, floorLine(chords, HOME_FLOOR), floorVoice, 0.5, 0, seed);
   pumpAt(bass, times, 0.5, 0.06, LENGTH);
 
   const bed = bus();
@@ -1068,12 +1101,18 @@ const HAUL_BASS: readonly Figure[] = [
     [14, 1.8, 0, 0.8],
   ],
 ];
-/** Half time and heavy: one great stroke a bar, toms under it, and hats that say how fast it is all still going. */
+/** Its floor: a root dragged through half the bar, let go, and dragged again. */
+const HAUL_FLOOR: Figure = [
+  [0, 7.4, 0, 1],
+  [8, 5, 0, 0.95],
+  [14, 1.9, 0, 0.8],
+];
+/** Half time and heavy: one great stroke a bar that lands late, toms under it, and a hat on the beat to say how slowly it goes. */
 const HAUL_KIT = {
   kick: withEnding('9.....5...7.....', '9.........7..6..', '9.....5...7.....'),
   slam: ['........9.......'],
   toms: withEnding('9.........567888', '9...........6.8.', '9.....7.......5.'),
-  hats: ['8464846484648464'],
+  hats: ['8...6...8...6...'],
 } as const;
 /** What the haul tightens into: the slam doubles to a two and four, and everything between fills in. */
 const HAUL_TIGHT = {
@@ -1090,11 +1129,11 @@ function haul(p: number, seed: number): Layers {
   const breather = p === 3;
   const kit = bus();
   if (!breather) {
-    drums(kit, HAUL_KIT.kick, (rng) => kick(rng, 1.4), 0.9, seed + 1);
-    drums(kit, HAUL_KIT.slam, (rng) => backbeat(rng), 1.1, seed + 2, { late: 6 });
-    drums(kit, HAUL_KIT.slam, (rng) => tom(rng, 100), 0.6, seed + 3, { late: 4 });
-    drums(kit, HAUL_KIT.toms, (rng, step) => tom(rng, step % 16 < 8 ? 85 : 114), 0.45, seed + 4);
-    drums(kit, HAUL_KIT.hats, (rng) => hat(rng), 1.7, seed + 5, { loose: 1 });
+    drums(kit, HAUL_KIT.kick, (rng) => kick(rng, 1.7), 1.1, seed + 1);
+    drums(kit, HAUL_KIT.slam, (rng) => backbeat(rng), 1.1, seed + 2, { late: 16 });
+    drums(kit, HAUL_KIT.slam, (rng) => tom(rng, 85), 0.8, seed + 3, { late: 14 });
+    drums(kit, HAUL_KIT.toms, (rng, step) => tom(rng, step % 16 < 8 ? 85 : 114), 0.5, seed + 4);
+    drums(kit, HAUL_KIT.hats, (rng) => hat(rng), 1.2, seed + 5, { loose: 1 });
   }
   const bass = bus();
   playPart(
@@ -1105,6 +1144,7 @@ function haul(p: number, seed: number): Layers {
     0,
     seed
   );
+  playPart(bass, floorLine(chords, HAUL_FLOOR), floorVoice, 0.45, 0, seed);
   pumpAt(bass, times, 0.55, 0.08, LENGTH);
 
   const bed = bus();

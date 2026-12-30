@@ -129,6 +129,23 @@ export const subVoice: Voice = (note) => {
   );
 };
 
+/** The floor under a walking bass: one low sine that speaks at once and is held, driven just enough for a small speaker to hear its octave. */
+export const floorVoice: Voice = (note) => {
+  const seconds = note.length + 0.14;
+  const hz = midiHz(note.midi);
+  const out = oscillator(seconds, (t) => hz * (1 + 0.5 * Math.exp(-t / 0.012)), 'sine', 0);
+  saturate(out, 1.5);
+  return shape(
+    out,
+    envelope([
+      [0, 0],
+      [0.008, 1],
+      [note.length, 0.8],
+      [seconds, 0],
+    ])
+  );
+};
+
 export const stabVoice: Voice = (note, rng) => {
   const seconds = note.length + 0.9;
   const hz = midiHz(note.midi);

@@ -2330,6 +2330,11 @@ a phone the radar and keys cover the lower third, where a downward rail leads; t
   worlds). Cleared in 78fc9f09 (suite 297 of 297): a page left open through a server restart kept an old
   ride-wave clock and showed false red lines; four rules had no scenario. Known limit: a rock shouldered on a ride can cost a refitted Hauler 12.5 hull
   without a warning.
+- Fifth step f789c5a8 (299 of 299): the title start is in, with both small fixes, a refit kept through Enter and fresh
+  title stills. A play review of it runs (frame rate waits for the frame-cost pass). Known limits: a pilot who enters at
+  once on an idle Mac flies the launch and is in play 9 to 15 s after page load, 2 to 5 s before this step, when they
+  lost the launch; any key skips once play is there. On a crowded Mac the live stage can take 12 to 48 s while the still
+  stands and Enter works. An early launch can pause 0.6 to 1.3 s. On a phone the "another tab" notice covers the logo.
 - Next: the frame-cost pass, the title start if it is approved, the Wiki media once; then a fresh review of play and
   frame rate.
 - Town Square: a Hauler first into a new world could land beside an empty floor. Fixed. The wipe at merge makes a new

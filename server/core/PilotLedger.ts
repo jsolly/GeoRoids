@@ -372,7 +372,7 @@ export class PilotLedger {
    * so no checkpoint, the crash path's shutdown flush included, saves the
    * half-made or half-settled actor or a token digest the client never
    * received. The first hold wins: returns false, changing nothing, when the
-   * pilot is already held. A world reset releases it.
+   * pilot is already held.
    *
    * With no `prior` row the pilot had none before the arrival, so only the
    * in-memory row goes; nothing is deleted on disk. No row can be there: a
@@ -478,16 +478,6 @@ export class PilotLedger {
   /** Called synchronously after handoff/inline success, never by a later durable or network ACK. */
   submitted(): void {
     this.dirtyPilots.clear();
-  }
-
-  reset(): void {
-    this.pilots.clear();
-    this.pilotByTokenHash.clear();
-    this.ambiguousPilots.clear();
-    this.dirtyPilots.clear();
-    this.invalidHulls.clear();
-    this.withheldPilots.clear();
-    this.unsavedPilots.clear();
   }
 
   /**

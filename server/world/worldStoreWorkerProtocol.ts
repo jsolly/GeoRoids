@@ -14,7 +14,6 @@ export type WorldStoreWorkerRequest =
       sectors: ReadonlyMap<string, AsteroidData[]>;
       pilots: PersistentPilot[];
     }
-  | { type: 'reset'; id: number }
   | { type: 'shutdown'; id: number };
 
 /**

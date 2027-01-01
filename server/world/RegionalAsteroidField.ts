@@ -452,35 +452,6 @@ export class RegionalAsteroidField {
     }
   }
 
-  reset(): void {
-    this.active.clear();
-    this.dormant.clear();
-    this.dormantIds.clear();
-    this.changed.clear();
-    this.visited.clear();
-    this.savedPoweredSectors.clear();
-    this.layouts.clear();
-    this.nextRegrowth.clear();
-    this.sleptAt.clear();
-    this.clockStart = undefined;
-    this.flushedMembership.clear();
-    this.pendingMembership.clear();
-    this.checkpoints = 0;
-    this.fullFlushRequested = false;
-    this.fullFlushInBatch = false;
-    this.belt = beltSlots().map((slot) => ({ slot, generation: 0, recoverAt: null }));
-    for (const entry of this.belt) {
-      const rock = beltAsteroid(this.seed, entry.slot, 0);
-      const sector = sectorAt(rock.position);
-      const rows = [
-        ...(this.dormant.get(sector.id) ?? sectorDeposits(this.seed, sector.x, sector.y)),
-        rock,
-      ];
-      this.putDormant(sector.id, rows);
-      this.changed.set(sector.id, rows);
-    }
-  }
-
   activeSectorCount(): number {
     return this.active.size;
   }

@@ -28,17 +28,6 @@ export class HiveEncounters {
     }
   }
 
-  reset(): void {
-    for (const id of this.children.keys()) {
-      this.removeChildren(id);
-    }
-    this.active.clear();
-    this.cleared.clear();
-    this.lastHit.clear();
-    this.shieldUntil.clear();
-    this.pinned.clear();
-  }
-
   clearedIds(): string[] {
     return [...this.cleared];
   }

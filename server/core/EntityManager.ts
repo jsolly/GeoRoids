@@ -442,8 +442,4 @@ export class EntityManager {
       tickAbilityHost(entity);
     }
   }
-
-  public clearAll(): void {
-    this.entities.clear();
-  }
 }

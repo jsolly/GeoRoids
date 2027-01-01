@@ -49,12 +49,6 @@ function terminateWithin(worker: Worker, timeoutMs: number): Promise<boolean> {
   });
 }
 
-interface PendingRequest {
-  type: 'persist' | 'reset';
-  /** Monotonic time the request was handed over, for the stall watchdog. */
-  postedAt: number;
-}
-
 /**
  * `WorldPersistence` whose SQLite writer lives on a worker thread.
  *
@@ -70,7 +64,8 @@ export class WorkerWorldPersistence implements WorldPersistence {
   private worker: Worker | undefined;
   private watchdog: NodeJS.Timeout | undefined;
   private nextRequestId = 1;
-  private readonly pending = new Map<number, PendingRequest>();
+  /** Unanswered batches: monotonic hand-over time by request id, for the stall watchdog. */
+  private readonly pending = new Map<number, number>();
   private readonly idleWaiters: Array<() => void> = [];
   private readonly stats = new CommitStats();
   private failure: Error | undefined;
@@ -120,10 +115,6 @@ export class WorkerWorldPersistence implements WorldPersistence {
       sectors: batch.sectors,
       pilots: [...batch.pilots],
     });
-  }
-
-  reset(): void {
-    this.send({ type: 'reset', id: this.nextRequestId++ });
   }
 
   onFailure(handler: (error: Error) => void): void {
@@ -196,7 +187,7 @@ export class WorkerWorldPersistence implements WorldPersistence {
     };
   }
 
-  private send(request: Exclude<WorldStoreWorkerRequest, { type: 'shutdown' }>): void {
+  private send(request: Extract<WorldStoreWorkerRequest, { type: 'persist' }>): void {
     if (this.failure) {
       throw this.failure;
     }
@@ -207,7 +198,7 @@ export class WorkerWorldPersistence implements WorldPersistence {
       this.fail(new Error('World store worker is not keeping up with world batches'));
       throw this.failure;
     }
-    this.pending.set(request.id, { type: request.type, postedAt: globalThis.performance.now() });
+    this.pending.set(request.id, globalThis.performance.now());
     this.ensureWorker().postMessage(request);
   }
 
@@ -245,7 +236,7 @@ export class WorkerWorldPersistence implements WorldPersistence {
 
   private failIfStalled(): void {
     let oldest = Number.POSITIVE_INFINITY;
-    for (const { postedAt } of this.pending.values()) {
+    for (const postedAt of this.pending.values()) {
       oldest = Math.min(oldest, postedAt);
     }
     const waitedMs = globalThis.performance.now() - oldest;
@@ -287,9 +278,8 @@ export class WorkerWorldPersistence implements WorldPersistence {
         return;
       }
       case 'done': {
-        const request = this.pending.get(reply.id);
-        this.pending.delete(reply.id);
-        if (request?.type === 'persist') {
+        // The answer to a shutdown names no batch.
+        if (this.pending.delete(reply.id)) {
           this.stats.recordCommit(reply.durationMs);
         }
         this.settleIdle();

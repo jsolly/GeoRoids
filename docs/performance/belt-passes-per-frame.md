@@ -138,7 +138,7 @@ that makes these sets cheaper than the walk.
 | `boostedAsteroids`' prune | masked by `removeAsteroid`'s delete; the pair is rejected, neither half alone |
 | `crawlerHostAsteroids`' prune | masked the same way by `removeAsteroid`'s crawler delete |
 | `noteBoost`'s `else` delete | the superset tolerates the stale id until the next read prunes it |
-| `clearAsteroids`' two clears | reached only by a world reset, never from a frame |
+| `clearAsteroids`' two clears | reached only by the benchmark arrangement (`prepareDiagnosticWorld`), never from a frame |
 
 These are superset-shrinking hygiene: dropping one cannot lose a game action,
 because the invariant is that only a *missing* entry is a defect. What they

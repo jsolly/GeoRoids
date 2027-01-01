@@ -50,11 +50,6 @@ export class CooperativeSupplyRestoration {
     });
   }
 
-  reset(): void {
-    this.commissioned.clear();
-    this.ports.furnaces.replaceFrontier([]);
-  }
-
   permitsDelivery(rock: AsteroidData, destinationId: string): boolean {
     if (!rock.supply) {
       return !destinationId.startsWith('frontier:') || this.ports.furnaces.isLit(destinationId);

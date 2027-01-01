@@ -14,7 +14,7 @@ import type { LootManager } from './LootManager';
 import type { WorldIds } from './WorldIds';
 
 interface FleetInputs {
-  readonly actors: Pick<EntityManager, 'getHumanPlayers' | 'addBot' | 'removeEntity'>;
+  readonly actors: Pick<EntityManager, 'getHumanPlayers' | 'addBot'>;
   readonly loot: Pick<LootManager, 'queryCircle' | 'spawnPoints'>;
   readonly rocks: Pick<AsteroidManager, 'spatialIndex'>;
   readonly furnaces: Pick<FurnaceField, 'nearest'>;
@@ -89,20 +89,11 @@ export class BotFleet {
 
   /** Normal departures return cargo and report removals before the final checkpoint. */
   clear(): void {
-    this.clearWith((actor) => this.depart(actor));
-  }
-
-  /** World resets discard transient actors without creating cargo or departure events. */
-  reset(): void {
-    this.clearWith((actor) => this.inputs.actors.removeEntity(actor.id));
-  }
-
-  private clearWith(remove: (actor: GameEntity) => void): void {
     const actor = this.worker?.actor;
     this.worker = undefined;
     this.inhabitedFrames = 0;
     if (actor) {
-      remove(actor);
+      this.depart(actor);
     }
   }
 

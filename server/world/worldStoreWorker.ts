@@ -10,7 +10,7 @@ import { sampleWorldVolume } from './worldVolume';
 
 /**
  * Owns the only writable connection to the world database. Requests are
- * applied strictly in arrival order, so a reset or shutdown queued behind a
+ * applied strictly in arrival order, so a shutdown queued behind a
  * batch always sees that batch committed first.
  */
 if (isMainThread || !parentPort) {
@@ -72,22 +72,13 @@ if (typeof path !== 'string' || path.length === 0) {
     const started = performance.now();
     try {
       reportVolume();
-      switch (request.type) {
-        case 'persist':
-          store.checkpoint(
-            request.world,
-            request.sectors,
-            request.pilots,
-            request.economy,
-            request.cooperative
-          );
-          break;
-        case 'reset':
-          store.reset();
-          break;
-        default:
-          throw new Error(`Unknown world store request ${JSON.stringify(request)}`);
-      }
+      store.checkpoint(
+        request.world,
+        request.sectors,
+        request.pilots,
+        request.economy,
+        request.cooperative
+      );
       reply({ type: 'done', id: request.id, durationMs: performance.now() - started });
     } catch (error) {
       failure = error;

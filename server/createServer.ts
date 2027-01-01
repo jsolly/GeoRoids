@@ -34,11 +34,7 @@ import { ClientLogger, type createClientLogger } from './services/ClientLogger';
 import { BROADCAST_EVERY_FRAMES } from './services/GameStateBroadcaster';
 import { createStaticClient } from './staticClient';
 import { renderStatusPage } from './statusPage';
-import {
-  acceptTestPost,
-  areTestHttpEndpointsEnabled,
-  handleTestResetWorld,
-} from './testHttpHandlers';
+import { acceptTestPost, areTestHttpEndpointsEnabled } from './testHttpHandlers';
 import { openWorldPersistence } from './world/openWorldPersistence';
 
 /**
@@ -214,11 +210,6 @@ export function createServerInstance(options: CreateServerOptions = {}) {
           debugReportPosts: reportHttp.observation(),
         })
       );
-      return;
-    }
-
-    if (req.url === '/test/reset-world') {
-      handleTestResetWorld(req, res, NODE_ENV, gameEngine);
       return;
     }
 

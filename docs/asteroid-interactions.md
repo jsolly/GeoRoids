@@ -147,7 +147,7 @@ overlay hold (map or tool picker open, and every furnace ride, which holds the
 overlay until it ends), on a contour-bridge glide (`contourTransit`), or
 within `SURGE.rimGuard` of the world edge are skipped. The work is rings ×
 pilots; it never walks the belt or touches the disk. Rings are memory only:
-pausing, a world reset and a restart drop them. Pilots inside the interest
+pausing and a restart drop them. Pilots inside the interest
 square receive one `surgeRing` event (`SurgeRingEvent`) and draw the band with
 `src/rendering/surgeRingRenderer.ts`.
 

@@ -75,10 +75,4 @@ export class GameLoopHealth {
       stalls: this.stalls,
     };
   }
-
-  reset(): void {
-    this.discardedDebtMs = 0;
-    this.longestStallMs = 0;
-    this.stalls = 0;
-  }
 }

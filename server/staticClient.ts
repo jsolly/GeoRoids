@@ -55,7 +55,7 @@ function cacheControl(pathname: string): CacheControl {
   if (UNCACHED_PATHS.has(pathname)) {
     return 'no-store';
   }
-  return pathname.startsWith('/_astro/')
+  return pathname.startsWith('/_vercel/immutable/')
     ? 'public, max-age=31536000, immutable'
     : 'public, max-age=0, must-revalidate';
 }

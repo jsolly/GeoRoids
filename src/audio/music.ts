@@ -34,7 +34,13 @@ import {
 import type { Mixer } from './mixer';
 import { registerMusicThreatListener, resetMusicThreats } from './musicThreat';
 import { connectOverheads } from './overheads';
-import { type DecodedAsset, readyAsset, releaseAsset, requestAsset } from './sampleBank';
+import {
+  type DecodedAsset,
+  downloadAsset,
+  readyAsset,
+  releaseAsset,
+  requestAsset,
+} from './sampleBank';
 import {
   chordInPhrase,
   planPhrase,
@@ -67,7 +73,7 @@ import {
   registerScoreStateListener,
   resetScoreState,
 } from './scoreState';
-import { assetUrl, LAUNCH_SWELL_SECONDS, type MusicAssetId, TITLE_BPM } from './soundBank';
+import { LAUNCH_SWELL_SECONDS, type MusicAssetId, TITLE_BPM } from './soundBank';
 import { planBoundPlayback } from './spatialAudio';
 
 /**
@@ -1183,9 +1189,9 @@ export function mountMusic(): void {
   document.addEventListener('touchend', onGesture, { capture: true, signal });
   document.addEventListener('keydown', onGesture, { capture: true, signal });
   if (musicIsOn()) {
-    // In the browser's cache before the first tap, so the tap is heard. A failure is reported when it is played.
+    // At hand before the first tap, so the tap is heard.
     for (const id of ['title-hit', 'title'] as const) {
-      fetch(assetUrl(id, 1), { priority: 'low' }).catch(() => undefined);
+      downloadAsset(id);
     }
   }
   // The title theme opens with the page wherever the browser lets it.

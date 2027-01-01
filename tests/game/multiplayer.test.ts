@@ -27,8 +27,8 @@ const QUARTER_SECOND = 15;
  */
 const SEEN_WITHIN_FRAMES = 60;
 
-/** The wait for a new ship and its spawn shield take under four seconds; five are ample. */
-const BACK_WITHIN_FRAMES = 300;
+/** A destroyed pilot has a new ship in under a second: one is ample. */
+const BACK_WITHIN_FRAMES = 60;
 
 /** A second and a half of braking: a pilot holding the brake from cruise is at rest by then. */
 const BRAKE_TO_REST_FRAMES = 90;
@@ -314,7 +314,7 @@ test('A downed pilot reads one distance to the crewmate who could save them, on 
   }
 });
 
-test('A pilot can read from the HUD that a crewmate was just destroyed, where they fell and when they are back, though their new ship already stands elsewhere', async ({
+test('A pilot can read from the HUD that a crewmate was just destroyed and where they fell, and that they fly again as soon as they do', async ({
   game,
   browser,
 }) => {
@@ -343,7 +343,7 @@ test('A pilot can read from the HUD that a crewmate was just destroyed, where th
     );
     const lost = LOST_CREWMATE.exec(await row())?.groups;
     expect(lost).toMatchObject({ name: 'Lyra', amount: '400', unit: 'm', compass: 'south' });
-    expect(Number(lost?.['seconds'])).toBeLessThanOrEqual(4);
+    expect(lost?.['seconds']).toBe('1');
 
     await frames.until(
       async () => CREWMATE.test(await row()),

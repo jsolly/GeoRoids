@@ -29,6 +29,8 @@ const ONSET_LEAD_SECONDS = 0.001;
 let owner: BaseAudioContext | undefined;
 const pending = new Map<AssetId, Promise<DecodedAsset | null>>();
 const ready = new Map<AssetId, DecodedAsset>();
+/** Files asked for before there was a context to decode them in, by URL. Decoding one takes it. */
+const downloads = new Map<string, Promise<ArrayBuffer>>();
 
 function onsetSeconds(buffer: AudioBuffer): number {
   const window = Array.from({ length: buffer.numberOfChannels }, (_, channel) =>
@@ -45,12 +47,29 @@ function onsetSeconds(buffer: AudioBuffer): number {
   return Math.max(0, attack / buffer.sampleRate - ONSET_LEAD_SECONDS);
 }
 
-async function decode(context: BaseAudioContext, url: string): Promise<AudioBuffer> {
-  const response = await fetch(url);
+async function download(url: string, init?: RequestInit): Promise<ArrayBuffer> {
+  const response = await fetch(url, init);
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} for ${url}`);
   }
-  return context.decodeAudioData(await response.arrayBuffer());
+  return response.arrayBuffer();
+}
+
+/** Fetch an asset's files ahead of any context, at low priority, for `requestAsset` to decode. */
+export function downloadAsset(id: AssetId): void {
+  for (let variant = 1; variant <= variantCount(id); variant++) {
+    const url = assetUrl(id, variant);
+    const file = download(url, { priority: 'low' });
+    downloads.set(url, file);
+    // `decode` asks again for one that failed, and reports it if it fails twice.
+    file.catch(() => undefined);
+  }
+}
+
+async function decode(context: BaseAudioContext, url: string): Promise<AudioBuffer> {
+  const file = downloads.get(url);
+  downloads.delete(url);
+  return context.decodeAudioData(await (file?.catch(() => download(url)) ?? download(url)));
 }
 
 async function load(context: BaseAudioContext, id: AssetId): Promise<DecodedAsset | null> {

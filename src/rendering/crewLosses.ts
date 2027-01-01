@@ -1,17 +1,19 @@
 /**
  * The crewmates who were just destroyed. A ship is out of the world for a fraction of a second and
  * then stands whole in Town Square, so without this a partner's death would pass between two glances:
- * the roster's red row, the mark where they fell, the call and its sound all read it from here. Each
- * loss is told until its pilot is back in the fight, and their own mark takes over from their wreck's.
+ * the roster's red row, the mark where they fell, the call and its sound all read it from here. The
+ * row is red only until they fly again, so it never says a pilot is gone who is not; the mark stays a
+ * little longer, for the crew to find the place.
  */
 import { SHIP } from '../../shared/constants/gameplay';
 import type { Position } from '../../shared-types';
 import type { Player } from '../entities/player/Player';
 
 const TICKS_PER_SECOND = 60;
-/** Until a destroyed pilot is back in the fight: the wait for a new ship, then its spawn shield. */
-const BACK_MS =
-  ((SHIP.RESPAWN_DELAY_FRAMES + SHIP.INVINCIBILITY_DURATION_FRAMES) * 1000) / TICKS_PER_SECOND;
+/** A destroyed pilot's wait for a new ship. */
+const BACK_MS = (SHIP.RESPAWN_DELAY_FRAMES * 1000) / TICKS_PER_SECOND;
+/** How long the place they fell is marked: that wait, then their new ship's spawn shield. */
+const MARKED_MS = BACK_MS + (SHIP.INVINCIBILITY_DURATION_FRAMES * 1000) / TICKS_PER_SECOND;
 
 interface CrewLoss {
   readonly id: string;
@@ -65,25 +67,25 @@ class CrewLosses {
       this.flying.set(player.id, !lost);
     }
     for (const [id, loss] of this.losses) {
-      if (now - loss.at >= BACK_MS) {
+      if (now - loss.at >= MARKED_MS) {
         this.losses.delete(id);
       }
     }
   }
 
-  /** The wait for a destroyed crewmate, or null once they are back in the fight. */
+  /** The wait for a destroyed crewmate, or null once they fly again. */
   wait(id: string, now: number): CrewReturn | null {
-    const loss = this.losses.get(id);
+    const loss = this.flying.get(id) === false ? this.losses.get(id) : undefined;
     const left = loss === undefined ? 0 : loss.at + BACK_MS - now;
     return left > 0 ? { seconds: Math.ceil(left / 1000), remaining: left / BACK_MS } : null;
   }
 
-  /** Where a crewmate last fell, until they are back. */
+  /** Where a crewmate last fell, while it is marked. */
   placeOf(id: string): Position | undefined {
     return this.losses.get(id)?.position;
   }
 
-  /** Every place a crewmate fell whose pilot is not back yet. */
+  /** Every place a crewmate just fell. */
   marks(): Iterable<CrewLoss> {
     return this.losses.values();
   }

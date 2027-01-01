@@ -1,6 +1,73 @@
 /** A finger lifted farther than this from where it landed was dragging, as a browser judges a tap. */
 const TAP_DRIFT_PX = 16;
 
+const SCROLLS = new Set(['auto', 'scroll']);
+
+/** What a finger on `target` would scroll: the nearest box round it with more than it shows. */
+function scrollerAt(target: EventTarget | null): Element | null {
+  for (let box = target instanceof Element ? target : null; box; box = box.parentElement) {
+    if (box.scrollHeight > box.clientHeight && SCROLLS.has(getComputedStyle(box).overflowY)) {
+      return box;
+    }
+  }
+  return null;
+}
+
+/**
+ * A browser may scroll nothing for a finger that lands while another one steers, so a menu opened in
+ * flight is scrolled here by the finger on it. One the browser scrolls by itself is left to it.
+ */
+export function scrollWithAnyFinger(signal: AbortSignal): void {
+  const drags = new Map<number, { box: Element; fromY: number; fromTop: number; top: number }>();
+  const move = (ev: TouchEvent) => {
+    for (const { identifier, clientY } of ev.changedTouches) {
+      const drag = drags.get(identifier);
+      if (!drag) {
+        continue;
+      }
+      if (Math.abs(drag.box.scrollTop - drag.top) > 1) {
+        drags.delete(identifier);
+        continue;
+      }
+      if (ev.cancelable) {
+        ev.preventDefault();
+      }
+      drag.box.scrollTop = drag.fromTop + drag.fromY - clientY;
+      drag.top = drag.box.scrollTop;
+    }
+  };
+  document.addEventListener(
+    'touchstart',
+    (ev) => {
+      for (const { identifier, clientY, target } of ev.changedTouches) {
+        const box = scrollerAt(target);
+        // Two fingers on the menu itself are the browser's to read.
+        const steers = [...ev.touches].some(
+          (other) => !(other.target instanceof Node && box?.contains(other.target))
+        );
+        if (box && steers) {
+          const top = box.scrollTop;
+          drags.set(identifier, { box, fromY: clientY, fromTop: top, top });
+          // Heard only while it scrolls: a listener that may cancel a touch slows every other one.
+          document.addEventListener('touchmove', move, { capture: true, passive: false, signal });
+        }
+      }
+    },
+    { capture: true, passive: true, signal }
+  );
+  const lift = (ev: TouchEvent) => {
+    for (const { identifier } of ev.changedTouches) {
+      drags.delete(identifier);
+    }
+    if (drags.size === 0) {
+      document.removeEventListener('touchmove', move, { capture: true });
+    }
+  };
+  for (const end of ['touchend', 'touchcancel'] as const) {
+    document.addEventListener(end, lift, { capture: true, passive: true, signal });
+  }
+}
+
 /**
  * A browser makes a click only of a tap with no other finger on the screen, and a phone pilot nearly
  * always has one down: it steers. So a button tapped among other fingers gets here, as its own

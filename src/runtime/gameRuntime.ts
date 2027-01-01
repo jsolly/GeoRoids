@@ -25,6 +25,7 @@ import { playCue, soundEngine } from '../audio/soundEngine';
 import {
   cameraMotionAllowed,
   musicIsOn,
+  REDUCED_MOTION_QUERY,
   setMotionPreference,
   soundIsOn,
   systemReducesMotion,
@@ -427,7 +428,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
             window.setTimeout(() => {
               if (document.body.dataset['launch'] === 'landed') {
                 setLaunchArrival(null);
-                soundEngine.holdWorld(false);
               }
             }, HUD_ARRIVAL_MS);
             landScore();
@@ -454,6 +454,15 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       },
       { signal: events.signal }
     );
+    const applyMotion = () => {
+      canvasManager.camera.setMotionAllowed(cameraMotionAllowed());
+      titleStage.setMotion(cameraMotionAllowed());
+      presentation.transition();
+    };
+    // The device's own request can change while the page is open.
+    window
+      .matchMedia(REDUCED_MOTION_QUERY)
+      .addEventListener('change', applyMotion, { signal: events.signal });
     cleanup.push(disposeTouchControls);
     initializeTouchControls({
       canvas: hosts.canvas,
@@ -773,8 +782,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           setMusic(enabled);
         } else if (kind === 'motion') {
           setMotionPreference(enabled);
-          canvasManager.camera.setMotionAllowed(cameraMotionAllowed());
-          titleStage.setMotion(cameraMotionAllowed());
+          applyMotion();
         } else {
           setHaptics(enabled);
         }

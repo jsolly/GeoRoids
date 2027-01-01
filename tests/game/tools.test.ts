@@ -377,6 +377,32 @@ test('A Hauler at Town Square is offered the way in, not while a rock is on thei
   }
 });
 
+test('A pilot on a desktop can read the whole furnace travel sheet without scrolling it', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, seen, errors } = await openGame(browser, game, 'desktop', 39);
+  const frames = new Frames([page], game);
+  const enter = page.locator('#furnace-travel-prompt');
+  const sheet = page.getByRole('dialog');
+  try {
+    await frames.act(() => joinAs(page, 'Ada'));
+    await frames.act(() => page.keyboard.down('KeyS'));
+    game.place(await seen.pilotId(), BERTH);
+    await frames.until(() => enter.isVisible(), 'the way in is offered', CAUGHT_FRAMES);
+    await frames.act(() => enter.click());
+    await frames.act(() => sheet.getByRole('button', { name: 'Fast Travel' }).click());
+    await sheet.getByRole('heading', { name: 'Destination map' }).waitFor();
+    const hidden = await sheet
+      .locator('.town-panel')
+      .evaluate(({ parentElement: box }) => (box ? box.scrollHeight - box.clientHeight : null));
+    expect(hidden).toBe(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 test('A Hauler on a phone with a rock on the cable reads Release on the tool pad, and one tap there lets the rock go', async ({
   game,
   browser,

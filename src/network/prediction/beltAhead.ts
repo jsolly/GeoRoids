@@ -169,17 +169,21 @@ function meetingOf(a: PassingRock, b: PassingRock, tick: number, ticks: number):
   return part === null ? Infinity : tick + Math.max(1, Math.ceil(part * left));
 }
 
-/** The blow that ends a ride: the rock that strikes the hull, as it comes on the tick of the ride it does. */
+/** A blow on a ride: the rock that strikes the hull, as it comes on the tick of the ride it does. */
 export interface RailBlow {
   readonly tick: number;
   readonly roid: Roid;
+  /** Whether the ride ends on it: the hull shoulders a lighter rock aside and rides on. */
+  readonly ends: boolean;
   readonly body: Pick<DriftingRock, 'position' | 'velocity' | 'angularVelocity'>;
 }
 
 /** What the rocks of the belt do to each other, and to a hull that rides `course` through them. */
 class BeltAhead {
   /** The first blow found that ends the ride. */
-  blow: RailBlow | null = null;
+  private end: RailBlow | null = null;
+  /** The first blow of each rock the hull shoulders aside. */
+  private readonly shouldered = new Map<PassingRock, RailBlow>();
   private readonly ticks: number;
 
   constructor(
@@ -241,31 +245,54 @@ class BeltAhead {
     }
   }
 
+  /** Whether a blow before `tick` ends the ride. */
+  endsBefore(tick: number): boolean {
+    return this.end !== null && this.end.tick < tick;
+  }
+
+  /** Every blow found up to the one that ends the ride, soonest first. */
+  blows(): RailBlow[] {
+    const { end } = this;
+    const before = [...this.shouldered.values()].filter(({ tick }) => !end || tick < end.tick);
+    return [...before, ...(end ? [end] : [])].sort((a, b) => a.tick - b.tick);
+  }
+
   /** Bring `rock` to `tick`, and note the blow if it strikes the hull on the way. */
   private carry(rock: PassingRock, tick: number): void {
     const { body, at } = rock;
     if (tick <= at) {
       return;
     }
-    if (rock.heavy) {
-      const struck = this.strikesHull(body, at, Math.min(tick, this.blow?.tick ?? tick));
+    if (!this.shouldered.has(rock)) {
+      const struck = this.strikesHull(body, at, Math.min(tick, this.end?.tick ?? tick));
       if (struck !== null && this.there(rock.roid, struck)) {
-        const { position, velocity, spin } = body;
-        const on = struck - at;
-        this.blow = {
-          tick: struck,
-          roid: rock.roid,
-          body: {
-            position: { x: position.x + velocity.x * on, y: position.y + velocity.y * on },
-            velocity: { x: velocity.x, y: velocity.y },
-            angularVelocity: spin,
-          },
-        };
+        this.note(rock, struck);
       }
     }
     body.position.x += body.velocity.x * (tick - at);
     body.position.y += body.velocity.y * (tick - at);
     rock.at = tick;
+  }
+
+  /** `rock` strikes the hull on tick `struck`, on the course it is on. */
+  private note(rock: PassingRock, struck: number): void {
+    const { position, velocity, spin } = rock.body;
+    const on = struck - rock.at;
+    const blow: RailBlow = {
+      tick: struck,
+      roid: rock.roid,
+      ends: rock.heavy,
+      body: {
+        position: { x: position.x + velocity.x * on, y: position.y + velocity.y * on },
+        velocity: { x: velocity.x, y: velocity.y },
+        angularVelocity: spin,
+      },
+    };
+    if (rock.heavy) {
+      this.end = blow;
+    } else {
+      this.shouldered.set(rock, blow);
+    }
   }
 
   /** The tick between `from` and `to` on which `body` strikes the hull on its course. */
@@ -332,18 +359,19 @@ class BeltAhead {
 }
 
 /**
- * The blow of the first rock too heavy to shoulder that strikes the hull on a ride of `course` begun
- * `after` frames from now. The ride is flown against the rocks where their drift, the
- * beats of its own wave (the first of them `next`) and the rocks they run into will have them by
+ * Every rock that strikes the hull on a ride of `course` begun `after` frames from now, soonest
+ * first: those it shoulders aside, each the first time it does, and last the one too heavy to
+ * shoulder that ends the ride, if one does. The ride is flown against the rocks where their drift,
+ * the beats of its own wave (the first of them `next`) and the rocks they run into will have them by
  * then.
  */
-export function rockInTheWay(
+export function rocksInTheWay(
   ship: Ship,
   course: RideCourse,
   next: { beat: number; wait: number },
   after: number,
   rocks: RockMotion
-): RailBlow | null {
+): RailBlow[] {
   const belt = new BeltAhead(
     course,
     hullRadiusForKit(ship.kitId),
@@ -357,8 +385,8 @@ export function rockInTheWay(
       continue;
     }
     belt.collide(tick);
-    if (belt.blow && belt.blow.tick < tick) {
-      return belt.blow;
+    if (belt.endsBefore(tick)) {
+      return belt.blows();
     }
     belt.shove(from, beat);
     due += RIDE_WAVE.beatTicks;
@@ -366,5 +394,5 @@ export function rockInTheWay(
   }
   belt.collide(Infinity);
   belt.finish();
-  return belt.blow;
+  return belt.blows();
 }

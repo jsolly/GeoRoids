@@ -14,6 +14,9 @@ import {
 /** What a new settlement asks its crew for, as the Wiki's reference lists it. */
 const FIRST_ORDER = ['score 0/2k', 'ice 0/40', 'metal 0/60', 'rubble 0/80', 'crystal 0/20'];
 
+/** Frames the radar is held to open the map: its 500 ms, and the dialog's own. */
+const RADAR_HOLD_FRAMES = 40;
+
 test.for([
   { device: 'desktop', how: 'clicking the radar' },
   { device: 'phone', how: 'holding a finger on the radar' },
@@ -55,6 +58,27 @@ test('The radar says "Open map" to a pilot on a desktop only while the mouse is 
     // A key pressed after a click is when a browser starts to show where its focus was left.
     await frames.act(() => page.keyboard.press('KeyA'));
     expect(await tag.isVisible()).toBe(false);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot on a phone on its side who lifts the finger that opened the map finds the map alone, with no list opened under it', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone on its side', 5);
+  const frames = new Frames([page], game);
+  try {
+    await frames.act(() => joinAs(page, 'Mapper'));
+    const finger = await touchRadar(page);
+    await frames.act(() => finger.down());
+    const list = page.getByRole('button', { name: 'Locations' });
+    await frames.until(() => list.isVisible(), 'the held radar opens the map', RADAR_HOLD_FRAMES);
+    await frames.act(() => finger.up());
+    await frames.play(2);
+    expect(await list.getAttribute('aria-expanded')).toBe('false');
     expect(errors).toEqual([]);
   } finally {
     await context.close();

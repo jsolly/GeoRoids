@@ -3,6 +3,7 @@
   import {
     createFurnaceTravelLayout,
     type FurnaceTravelView,
+    furnaceMapHeight,
     mountFurnaceMapGestures,
   } from '../../ui/furnaceTravelMap';
   import { paintMapLegend } from '../../ui/universeMap';
@@ -10,10 +11,12 @@
 
   let { view, ontravel }: { view: FurnaceTravelView; ontravel: (id: string) => void } = $props();
   let width = $state(320);
+  let windowWidth = $state(1024);
   let windowHeight = $state(768);
   let zoom = $state(1);
   let describedId = $state<string | null>(null);
-  const layout = $derived(createFurnaceTravelLayout(view, width, windowHeight));
+  const height = $derived(furnaceMapHeight({ width: windowWidth, height: windowHeight }));
+  const layout = $derived(createFurnaceTravelLayout(view, width, height));
   const described = $derived(view.destinations.find((site) => site.id === describedId));
   const caption = $derived(
     described ? `Travel to ${described.name}` : `You are at ${view.source.name}.`
@@ -33,12 +36,13 @@
   }
 </script>
 
-<svelte:window bind:innerHeight={windowHeight} />
+<svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
 
 <div class="furnace-destinations" bind:clientWidth={width}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (This named scroll region needs keyboard focus for native scrolling and its +/− zoom commands.) -->
   <div
     class="furnace-travel-viewport"
+    style:height={`${height}px`}
     tabindex="0"
     role="region"
     aria-label="Furnace destination map. Pinch or use +/− keys to zoom, drag or scroll to explore; Tab to choose a furnace."
@@ -138,7 +142,6 @@
   .furnace-travel-viewport {
     touch-action: none;
     user-select: none;
-    height: min(42dvh, 340px);
     overflow: auto;
     overscroll-behavior: contain;
     border: 1px solid rgb(148 163 184 / 24%);

@@ -83,7 +83,7 @@ export interface HudCrewMember {
   downed: boolean;
   /** Out of the world until they respawn: no hull, no rescue and nowhere to fly to. */
   dead: boolean;
-  /** Their ship was just destroyed: how long until they are back in the fight, else null. */
+  /** Their ship was just destroyed: how long until they fly again, else null. */
   loss: CrewReturn | null;
   /** Dropped off the server a moment ago; the roster holds their row while they may be back. */
   gone: boolean;
@@ -349,7 +349,7 @@ function readMarkers(
   const markers: HudMarker[] = [];
   for (const member of crew) {
     const player = players.find((candidate) => candidate.id === member.id);
-    // Until a destroyed partner is back in the fight, the place they fell is their one mark.
+    // Until a destroyed partner flies again, the place they fell is their one mark.
     if (member.you || member.dead || member.loss !== null || !player) {
       continue;
     }
@@ -463,7 +463,7 @@ export function readCrewReadout(
     const color = crewCallsigns.nameOf(member.id);
     const worn = color === null ? '' : `${color}, `;
     if (member.loss !== null) {
-      // Where they fell is what the crew can act on; their new ship is not in the fight yet.
+      // Where they fell is what the crew can act on: they have no ship yet.
       const fell = crewLosses.placeOf(member.id) ?? local.ship.position;
       const dx = fell.x - local.ship.position.x;
       const dy = fell.y - local.ship.position.y;

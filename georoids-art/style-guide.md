@@ -745,9 +745,9 @@ corner-anchored and quieter than the ships; there is no giant centered score.
   whole row, the ring and the name beat red, with the hull they have left at each, one rounded
   number everywhere. The row leads with a small mark for what they are doing: help, towing,
   mining, riding, or their ship at half strength.
-- **A partner lost is the loudest crew news.** Their row is solid red and counts down to
-  their return, a broken hull in their color marks where they fell on the field and the radar
-  until they fly again, and one call says it. At the edge it is a small mark with its distance
+- **A partner lost is the loudest crew news.** Their row is solid red until they fly
+  again, a broken hull in their color marks where they fell on the field and the radar for a
+  few seconds, and one call says it. At the edge it is a small mark with its distance
   and no letters, and it goes beyond the radar's range.
 - **Yours is teal and says YOU.** With several ships down at once, your own wreck keeps your
   color and your name for it; the partners' are amber.

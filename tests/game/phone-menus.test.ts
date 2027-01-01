@@ -3,6 +3,7 @@ import { universeMapControls } from '../../scripts/ci-browser-sanity-controls';
 import { type Device, Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
+  boxOf,
   crewmateOverWire,
   Fingers,
   joinAs,
@@ -142,6 +143,43 @@ test.for(PHONES)(
     }
   }
 );
+
+test('A pilot on a phone on its side can scroll a long menu with one finger while the other steers', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'phone on its side', 65);
+  const { page } = pilot;
+  const frames = new Frames([page], game);
+  try {
+    await frames.act(() => joinAs(page, 'Ada'));
+    game.leaveBouldersAt();
+    game.place(await pilot.seen.pilotId(), AT_THE_DOOR);
+    const door = page.locator('#furnace-travel-prompt');
+    await frames.until(() => door.isVisible(), 'the way in is offered', ONE_SECOND);
+    const fingers = await Fingers.on(page, frames);
+    await fingers.press('steering thumb', { x: 300, y: 60 });
+    await fingers.tap('other thumb', door);
+    const menu = page.getByRole('dialog', { name: 'Town Square' });
+    await frames.until(() => menu.isVisible(), 'Town Square opens', SHOWN_FRAMES);
+
+    const last = menu.getByRole('button', { name: 'Return to flight' });
+    const foot = () => last.evaluate((button) => button.getBoundingClientRect().bottom);
+    const before = await foot();
+    const store = await boxOf(menu.getByRole('button', { name: 'Store' }));
+    const from = { x: store.x + store.width / 2, y: store.y + store.height / 2 };
+    await fingers.press('other thumb', from);
+    await fingers.drag('other thumb', { x: from.x, y: from.y - 40 });
+    await fingers.drag('other thumb', { x: from.x, y: from.y - 80 });
+    await fingers.lift('other thumb');
+    expect(before - (await foot())).toBeCloseTo(80, 0);
+    // The finger was scrolling, not pressing what it landed on.
+    expect(await menu.getByRole('button', { name: 'Store' }).isVisible()).toBe(true);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
+  }
+});
 
 test.for(PHONES)(
   'A pilot on a $device can revive a crewmate while their steering thumb lifts, and leave their own wreck with it down',

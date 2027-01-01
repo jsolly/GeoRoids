@@ -25,11 +25,12 @@ export function cameraMotionAllowed(): boolean {
   return motionIsOn() && !systemReducesMotion();
 }
 
+export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
 /** The operating system's own request for less motion, which the Motion setting cannot override. */
 export function systemReducesMotion(): boolean {
   return (
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+    typeof window !== 'undefined' && window.matchMedia?.(REDUCED_MOTION_QUERY).matches === true
   );
 }
 

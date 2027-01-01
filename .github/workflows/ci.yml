@@ -149,8 +149,12 @@ jobs:
         run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
       - run: npm ci
       # The server scenarios connect over sockets and need neither the browser nor the build.
+      # Downloads Chromium only, never with --with-deps: the runner image already has every library
+      # Chromium loads, and the Ubuntu mirror behind that flag slowed to 68 kB/s and used up this
+      # job's time. If a later image drops a library, the launch fails and names it.
       - if: matrix.part.suite == 'e2e'
         run: npm run browser:install
+        timeout-minutes: 3
       # Compiles and links every WebGL2 program the renderer builds, in this lane's Chromium.
       - if: matrix.part.suite == 'e2e'
         run: npm run check:shaders

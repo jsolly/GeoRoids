@@ -28,7 +28,7 @@ pinned="$browsers/chromium_headless_shell-$revision"
 if ! PLAYWRIGHT_BROWSERS_PATH="$browsers" node_modules/.bin/playwright install --only-shell chromium >/dev/null; then
   image="$(compgen -G '/opt/pw-browsers/chromium_headless_shell-*' | sort -V | tail -1)" || true
   if [[ -z "$image" ]]; then
-    echo "⚠ could not download Chromium headless shell $revision, and the image has none: the e2e scenarios cannot launch Chromium here." >&2
+    echo "⚠ could not download Chromium headless shell $revision, and the image has none: the e2e scenarios cannot launch Chromium here. Use a hosted run: docs/agent-operations.md, Cloud sessions." >&2
     exit 0
   fi
   rm -rf "$pinned"

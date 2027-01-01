@@ -649,7 +649,7 @@ Logs are structured JSONL. Use `npm run --silent logs -- --player <id>` to merge
 - **TypeScript:** code checks and server release classification use `scripts/typescript-cli.mjs` to select the TypeScript 7 native CLI. Astro, Svelte and unused-export tooling import the supported TypeScript 6 API through the `typescript` compatibility alias. Use the package scripts: both compiler packages expose `tsc`, so `node_modules/.bin/tsc` does not identify which compiler runs.
 - **Environment:** `npm run dev` copies `config/app/.env.example` to `.env.local` when missing; the server loads it with `--env-file=.env.local`. A missing or unreadable example fails startup.
 - **Canvas backend:** Only Wiki media uses the native `canvas` package; it needs Cairo, Pango, libjpeg, libgif and librsvg dev headers only when npm finds no prebuilt binary and builds it from source. Linux setup installs those headers with APT, or, without root or noninteractive sudo whose policy permits its exact APT command lines, stops before any package or tool step and names them, with the reason sudo refused each command line ([development](development.md)).
-- **Playwright browsers:** `npm run browser:install` installs the Chromium the `e2e` scenario suite drives; manual benchmarks install the browser they need with `npx --no-install playwright install chromium`. Preserve owned media and measurement outputs; these tools remain outside the gate.
+- **Playwright browsers:** `npm run browser:install` installs the Chromium the `e2e` scenario suite drives, and no system packages: GitHub's runner image and a desktop already have the libraries it loads. On a bare Linux machine, where Playwright stops at launch and names the missing ones, run `npx --no-install playwright install-deps chromium` once; it also adds fonts, whose absence gives no error, only substitute glyphs. Manual benchmarks install the browser they need with `npx --no-install playwright install chromium`. Preserve owned media and measurement outputs; these tools remain outside the gate.
 - **Wiki media:** node-canvas and Python with the pin in `scripts/wiki-media-requirements.txt` render demonstrations. Setup prepares that Python and prints its `export WIKI_MEDIA_PYTHON=…` line; browser binaries are unnecessary.
 
 ### Cloud sessions
@@ -666,6 +666,13 @@ npm run check:changed
 
 Without the hook, start every later command, `git commit` and `git push` included, with that `export PATH` line (or use `mise exec --`), then call `npm` directly ([development](development.md)).
 Earlier setups wrote `~/.local/share/georoids-toolchain/env.sh` and a pinned-tools record under the Git directory; nothing reads either now, and both can be deleted.
+
+**No Chromium in a Claude Duet thread.** Its container has no browser, and its fixed network settings refuse Playwright's download host, GitHub's artifact storage and the live site. Setup then warns that the e2e scenarios cannot launch Chromium. Go straight to a hosted run instead of looking for another download:
+
+- **Player scenarios:** CI's `scenario-tests` lane plays them on every pull request.
+- **WebGL2 renderer:** push the branch, then dispatch `Browser sanity` from `main` with that exact commit ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)). The check's own scripts always come from `main`, apart from the controls module.
+- **Evidence:** read the job log with `gh api repos/jsolly/GeoRoids/actions/jobs/<job id>/logs`; it holds the receipt and errors. The retained screenshots and videos cannot be downloaded there, so report them as not viewed.
+- **Live site:** open it with the session's browser tools, not the shell.
 
 For a brief manual sanity check ([tests/AGENTS.md](../tests/AGENTS.md#basic-manual-browser-sanity-check)):
 

@@ -112,9 +112,10 @@ jobs:
           set -euo pipefail
           npm ci --ignore-scripts --prefix verification --cache "$RUNNER_TEMP/npm-cache"
           npm ci --ignore-scripts --prefix candidate --cache "$RUNNER_TEMP/npm-cache"
+      # No --with-deps: the runner image already has Chromium's libraries (ci.yml says why).
       - name: Install pinned Chromium
         working-directory: verification
-        run: node node_modules/playwright/cli.js install --with-deps chromium
+        run: node node_modules/playwright/cli.js install chromium
       - name: Run the local browser sanity
         env:
           BROWSER_SANITY_ARTIFACTS: ${{ runner.temp }}/browser-sanity

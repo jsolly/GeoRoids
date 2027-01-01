@@ -22,7 +22,7 @@ type Exercise = {
 
 /**
  * The bound on one wait on a page. Hosted runners draw WebGL2 on the processor, where flight runs
- * under three frames a second and one picture of it can take 20 s, so this only ends a hang: it is
+ * under three frames a second and one picture of it has taken 17 s, so this only ends a hang: it is
  * never a speed claim.
  */
 export const HANG_GUARD_MS = 90_000;

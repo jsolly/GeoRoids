@@ -30,7 +30,7 @@ permissions:
 jobs:
   changed:
     name: changed
-    if: github.repository == 'jsolly/GeoRoids'
+    if: github.repository == 'jsolly/GeoRoids' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:

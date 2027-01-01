@@ -1,7 +1,7 @@
 ---
 name: Browser sanity
-# An optional hosted check of the WebGL2 renderer in real Chromium: every exercise opens the game on
-# its default WebGL2 renderer and fails unless WebGL2 draws, while the e2e scenarios force Canvas 2D.
+# An optional hosted check of the WebGL2 renderer in real Chromium: it opens the game on its default
+# WebGL2 renderer and fails unless WebGL2 draws, while the e2e scenarios force Canvas 2D.
 # A dispatch checks an exact commit; the daily run checks main when it moved.
 run-name: Browser sanity ${{ inputs.commit_sha || github.sha }}
 
@@ -14,15 +14,6 @@ run-name: Browser sanity ${{ inputs.commit_sha || github.sha }}
         description: Exact commit to check
         required: true
         type: string
-      focus:
-        description: Brief manual exercise; inspect its retained evidence
-        required: true
-        type: choice
-        default: basic
-        options:
-          - basic
-          - remote-motion
-          - phone-diagnostics
 
 permissions:
   contents: read
@@ -63,16 +54,11 @@ jobs:
     timeout-minutes: 15
     env:
       REQUESTED_SHA: ${{ inputs.commit_sha || github.sha }}
-      BROWSER_SANITY_FOCUS: ${{ inputs.focus || 'basic' }}
     steps:
       - name: Validate candidate identity
         run: |
           set -euo pipefail
           [[ "$REQUESTED_SHA" =~ ^[0-9a-f]{40}$ ]]
-          case "$BROWSER_SANITY_FOCUS" in
-            basic|remote-motion|phone-diagnostics) ;;
-            *) exit 1 ;;
-          esac
           printf 'PLAYWRIGHT_BROWSERS_PATH=%s/browser-binaries\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Check out the workflow's verification code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

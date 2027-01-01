@@ -242,32 +242,26 @@ cloud-session mechanics live in [cloud sessions](../docs/agent-operations.md#clo
 ## Hosted browser sanity
 
 The `Browser sanity` workflow is an optional check of the WebGL2 renderer in real
-Chromium; the `e2e` scenarios force the Canvas 2D twin (`?worldRenderer=canvas2d`).
-Every exercise opens the game on its default WebGL2 renderer with `?performance=1`
-(or `collect` for `phone-diagnostics`), which exposes the backend the page reports,
-and fails unless the page draws WebGL2 frames, because the renderer falls back to
-Canvas 2D silently. Hosted runners have no GPU, so Chromium draws WebGL2 in software:
-the run checks that the renderer starts and draws, not GPU behavior or
-performance, and its waits (`PAGE_HANG_MS`) only end a hang. Dispatch it from
-`main` with an exact commit when a renderer change needs that look. It also runs
-daily at 10:23 UTC against `main`, and skips a day when `main` has not moved since
-the last successful daily run. It serves the candidate with an ephemeral local
-world on a hosted runner, never the live site. The `basic` exercise joins on
-desktop and mobile Chromium viewports, sends playfield input, opens and closes
-the map, visits `/wiki/` and `/debug`, and fails on page or console errors. It
-loads `scripts/ci-browser-sanity-controls.ts` from the candidate, so a change
-that renames a control id updates that module in the same commit. It retains
+Chromium; the `e2e` scenarios force the Canvas 2D twin
+(`?worldRenderer=canvas2d`). It opens the game on its default WebGL2 renderer with
+`?performance=1`, which exposes the backend the page reports, and fails unless the
+page draws WebGL2 frames, because the renderer falls back to Canvas 2D silently.
+Hosted runners have no GPU, so Chromium draws WebGL2 in software: the run checks
+that the renderer starts and draws, not GPU behavior or performance, and its waits
+(`PAGE_HANG_MS`) only end a hang, a page that stops answering included, so a
+frozen page still leaves its failure in the receipt. Dispatch it from `main` with
+an exact commit when a renderer change needs that look. It also runs daily at
+10:23 UTC against `main`, and skips a day when `main` has not moved since the last
+successful daily run. It serves the candidate with an ephemeral local world on a
+hosted runner, never the live site. It joins on desktop and mobile Chromium
+viewports, sends playfield input, opens and closes the map, visits `/wiki/` and
+`/debug`, and fails on page or console errors. It loads
+`scripts/ci-browser-sanity-controls.ts` from the candidate, so a change that
+renames a control id updates that module in the same commit. It retains
 screenshots, short videos, the server log and a receipt, and prints the receipt
 JSON in the `Run the local browser sanity` step's log. Mobile emulation does not
 establish physical touch, audio or iPhone memory behavior. Regression assertions
 belong in the scenario suites.
-
-The optional `focus` input selects one other exercise. `remote-motion` joins two
-pilots and records the observer's view of the subject's authoritative poses while
-it steers, decoding them with the candidate's own snapshot decoder, which trusted
-workflow code verifies against the checked-out commit first. `phone-diagnostics`
-records a short flight and map visit through `/?performance=collect` in a mobile
-viewport and retains the raw export with a checksum-verified summary.
 
 ## Manual performance and media tools
 

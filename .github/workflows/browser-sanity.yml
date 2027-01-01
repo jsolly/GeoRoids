@@ -112,6 +112,11 @@ jobs:
           set -euo pipefail
           npm ci --ignore-scripts --prefix verification --cache "$RUNNER_TEMP/npm-cache"
           npm ci --ignore-scripts --prefix candidate --cache "$RUNNER_TEMP/npm-cache"
+      - name: Diagnostic (reverted before merge), block every Ubuntu package server
+        run: |
+          printf '0.0.0.0 %s\n' azure.archive.ubuntu.com archive.ubuntu.com security.ubuntu.com \
+            packages.microsoft.com | sudo tee -a /etc/hosts
+          if curl --silent --max-time 10 http://azure.archive.ubuntu.com/ubuntu/; then exit 1; fi
       # No --with-deps: the runner image already has Chromium's libraries (ci.yml says why).
       - name: Install pinned Chromium
         working-directory: verification

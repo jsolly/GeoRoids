@@ -667,6 +667,13 @@ npm run check:changed
 Without the hook, start every later command, `git commit` and `git push` included, with that `export PATH` line (or use `mise exec --`), then call `npm` directly ([development](development.md)).
 Earlier setups wrote `~/.local/share/georoids-toolchain/env.sh` and a pinned-tools record under the Git directory; nothing reads either now, and both can be deleted.
 
+**No Chromium in a Claude Duet thread.** Its container has no browser, and its fixed network settings refuse Playwright's download host, GitHub's artifact storage and the live site. Setup then warns that the e2e scenarios cannot launch Chromium. Go straight to a hosted run instead of looking for another download:
+
+- **Player scenarios:** CI's `scenario-tests` lane plays them on every pull request.
+- **WebGL2 renderer:** push the branch, then dispatch `Browser sanity` from `main` with that exact commit ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)). The check's own scripts always come from `main`, apart from the controls module.
+- **Evidence:** read the job log with `gh api repos/jsolly/GeoRoids/actions/jobs/<job id>/logs`; it holds the receipt and errors. The retained screenshots and videos cannot be downloaded there, so report them as not viewed.
+- **Live site:** open it with the session's browser tools, not the shell.
+
 For a brief manual sanity check ([tests/AGENTS.md](../tests/AGENTS.md#basic-manual-browser-sanity-check)):
 
 1. Start `npm run dev` in the background, from a shell that ran the `export PATH` line.

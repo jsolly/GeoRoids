@@ -1,4 +1,12 @@
-import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
+import process from 'node:process';
+import {
+  type Browser,
+  type BrowserContext,
+  chromium,
+  firefox,
+  type Page,
+  webkit,
+} from 'playwright';
 import { GAME } from '../../shared/constants/gameplay';
 import { HANG_GUARD_MS } from './hang-guard';
 
@@ -20,6 +28,12 @@ const PAGE_CLOCK_START = new Date(Date.UTC(2026, 0, 1));
  * scenario depends on the machine's GPU or WebGL2 driver.
  */
 export function launchLoopbackBrowser(): Promise<Browser> {
+  if (process.env['ENGINE'] === 'firefox') {
+    return firefox.launch();
+  }
+  if (process.env['ENGINE'] === 'webkit') {
+    return webkit.launch();
+  }
   return chromium.launch({
     args: [
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
@@ -53,7 +67,7 @@ export async function newVisitor(
       ? {
           ...visitor,
           viewport: device === 'phone' ? PHONE : PHONE_ON_ITS_SIDE,
-          isMobile: true,
+          ...(process.env['ENGINE'] === 'firefox' ? {} : { isMobile: true }),
           hasTouch: true,
           deviceScaleFactor: 1,
         }

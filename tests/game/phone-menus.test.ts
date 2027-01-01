@@ -169,10 +169,10 @@ test('A pilot on a phone on its side can scroll a long menu with one finger whil
     const store = await boxOf(menu.getByRole('button', { name: 'Store' }));
     const from = { x: store.x + store.width / 2, y: store.y + store.height / 2 };
     await fingers.press('other thumb', from);
-    await fingers.drag('other thumb', { x: from.x, y: from.y - 40 });
-    await fingers.drag('other thumb', { x: from.x, y: from.y - 80 });
+    await fingers.drag('other thumb', { x: from.x, y: from.y - 25 });
+    await fingers.drag('other thumb', { x: from.x, y: from.y - 50 });
     await fingers.lift('other thumb');
-    expect(before - (await foot())).toBeCloseTo(80, 0);
+    expect(before - (await foot())).toBeCloseTo(50, 0);
     // The finger was scrolling, not pressing what it landed on.
     expect(await menu.getByRole('button', { name: 'Store' }).isVisible()).toBe(true);
     expect(pilot.errors).toEqual([]);

@@ -74,7 +74,7 @@ test('A pilot on a phone on its side who lifts the finger that opened the map fi
     await frames.act(() => joinAs(page, 'Mapper'));
     const finger = await touchRadar(page);
     await frames.act(() => finger.down());
-    const list = page.getByRole('button', { name: 'Locations' });
+    const list = page.getByRole('button', { name: 'Locations', exact: true });
     await frames.until(() => list.isVisible(), 'the held radar opens the map', RADAR_HOLD_FRAMES);
     await frames.act(() => finger.up());
     await frames.play(2);

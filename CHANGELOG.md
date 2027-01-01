@@ -9,6 +9,7 @@
 - The game follows the device's reduced-motion request as it changes, without a reload.
 - The title's first two sound files are downloaded once on a first visit, not twice. The preview server lets browsers keep `/_vercel/immutable/` files, as production does.
 - On a contour ride, a rock your hull shoulders aside is now warned of like any other, with what it will take. Each could cost any ship, stock or refitted, 12.5 to 25 hull with no warning: the page's look down the rail passed on only the rock that would end the ride.
+- The seven browser scenarios nearest their 60 s limit play on a device that draws 30 pictures a second, half the painting. On a slow CI machine one or another of them used to run out of time.
 - A server scenario now covers a page that paints late and shows its next picture only after a ram: the pilot reads what the ram took, never an all-clear. The test client reads its warnings once a picture, as the game does.
 - The browser scenarios run one file for every two CPUs, so two at once on CI, not four. Four Chromiums drawing on four CPUs slowed single scenarios from half a minute to past their 60 s limit, which failed CI at random.
 - Biome 2.6.12 formats every Markdown file but the Wiki pages (`content/wiki/`), whose YAML front matter its formatter breaks. markdownlint still lints them all.

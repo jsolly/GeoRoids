@@ -44,7 +44,8 @@ test.for(PHONES)(
   async ({ device, middle }, { game, browser }) => {
     const pilot = await openGame(browser, game, device, 61);
     const { page } = pilot;
-    const frames = new Frames([page], game);
+    // A device that draws 30 pictures a second: seconds of flight are a lot to draw.
+    const frames = new Frames([page], game, 2);
     try {
       await frames.act(() => joinAs(page, 'Ada'));
       game.leaveBouldersAt();

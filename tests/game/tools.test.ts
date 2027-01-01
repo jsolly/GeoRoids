@@ -65,6 +65,11 @@ test('A Scout who scans, then switches tools, refits their scanner or comes back
   }
 });
 
+/**
+ * Frames to each picture: these scenarios read the button on every one, for seconds of play, so their
+ * device draws 30 a second, half the painting of the usual 60.
+ */
+const PICTURE = 2;
 /** How long a message takes each way on a real connection to a server a continent away. */
 const ONE_WAY_MS = 80;
 /** Frames for a message to reach the server and for its answer to come back and be drawn. */
@@ -77,14 +82,14 @@ test('A Scout on a slow connection sees every tool they use start the ring once 
   browser,
 }) => {
   const pilot = await openGame(browser, game, 'half-desktop', 33);
-  const frames = new Frames([pilot.page], game);
+  const frames = new Frames([pilot.page], game, PICTURE);
   const charge = async () => (await toolButton(pilot.page)).charge;
   /** From the press until well after the server's answer, the ring opens once and never reopens. */
   const recharges = async () => {
     await frames.until(async () => (await charge()) < 1, 'the ring opens', REDRAWN_FRAMES);
     let last = await charge();
-    for (let frame = 0; frame < ROUND_TRIP_FRAMES + REDRAWN_FRAMES; frame++) {
-      await frames.play(1);
+    for (let frame = 0; frame < ROUND_TRIP_FRAMES + REDRAWN_FRAMES; frame += PICTURE) {
+      await frames.play(PICTURE);
       const next = await charge();
       expect(next).toBeLessThan(1);
       expect(next).toBeGreaterThanOrEqual(last);
@@ -136,15 +141,15 @@ test('A Scout whose connection slows as they fire a Survey Probe sees the ring o
   browser,
 }) => {
   const pilot = await openGame(browser, game, 'half-desktop', 36);
-  const frames = new Frames([pilot.page], game);
+  const frames = new Frames([pilot.page], game, PICTURE);
   const charge = async () => (await toolButton(pilot.page)).charge;
   const opens = () =>
     frames.until(async () => (await charge()) < 1, 'the ring opens', REDRAWN_FRAMES);
   /** Plays `count` frames, or until the ring has closed, in which it never reopens. */
   const closes = async (count: number) => {
     let last = await charge();
-    for (let frame = 0; frame < count && last < 1; frame++) {
-      await frames.play(1);
+    for (let frame = 0; frame < count && last < 1; frame += PICTURE) {
+      await frames.play(PICTURE);
       const next = await charge();
       expect(next).toBeGreaterThanOrEqual(last);
       last = next;
@@ -186,7 +191,7 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
 }) => {
   const pilot = await openGame(browser, game, 'half-desktop', 34);
   const { keyboard } = pilot.page;
-  const frames = new Frames([pilot.page], game);
+  const frames = new Frames([pilot.page], game, PICTURE);
   const shown = () => toolButton(pilot.page);
   /** The frames of `rechargeOf`'s shot the ring has closed over, or null with the tool ready. */
   const run = (charge: number) => (charge < 1 ? charge * HAULER_RECHARGE_FRAMES : null);
@@ -197,8 +202,8 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
   const rechargesSinceShot = async (tool: string, since: number, count: number) => {
     let read = 0;
     let last = 0;
-    for (let frame = since; frame < since + count; frame++) {
-      await frames.play(1);
+    for (let frame = since; frame < since + count; frame += PICTURE) {
+      await frames.play(PICTURE);
       const button = await shown();
       const closed = run(button.charge);
       if (button.tool !== tool || (closed === null && frame < REDRAWN_FRAMES)) {
@@ -221,8 +226,8 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
     let frame = since;
     while ((await shown()).tool !== tool) {
       expect(frame).toBeLessThan(ROUND_TRIP_FRAMES + REDRAWN_FRAMES);
-      frame++;
-      await frames.play(1);
+      frame += PICTURE;
+      await frames.play(PICTURE);
     }
     return frame;
   };
@@ -252,8 +257,8 @@ test('A Hauler on a slow connection sees every shot start the recharge at once a
     await frames.act(() => keyboard.press('Digit2'));
     await ready('RESOURCE TAP');
     await frames.act(() => keyboard.press('KeyE'));
-    for (let frame = 0; frame < answered; frame++) {
-      await frames.play(1);
+    for (let frame = 0; frame < answered; frame += PICTURE) {
+      await frames.play(PICTURE);
       expect(await shown()).toEqual({ tool: 'RESOURCE TAP', charge: 1 });
     }
 
@@ -299,7 +304,7 @@ test('A Hauler on a slow connection who wheels to another tool straight after a 
 }) => {
   const pilot = await openGame(browser, game, 'half-desktop', 35);
   const { keyboard } = pilot.page;
-  const frames = new Frames([pilot.page], game);
+  const frames = new Frames([pilot.page], game, PICTURE);
   /** From the switch until well after the server's answer to it, the button is the new tool's own. */
   const staysOn = async (tool: string) => {
     await frames.until(
@@ -307,8 +312,8 @@ test('A Hauler on a slow connection who wheels to another tool straight after a 
       `the button names ${tool}`,
       REDRAWN_FRAMES
     );
-    for (let frame = 0; frame < ROUND_TRIP_FRAMES + REDRAWN_FRAMES; frame++) {
-      await frames.play(1);
+    for (let frame = 0; frame < ROUND_TRIP_FRAMES + REDRAWN_FRAMES; frame += PICTURE) {
+      await frames.play(PICTURE);
       const { tool: named, charge } = await toolButton(pilot.page);
       expect(named).toBe(tool);
       expect(charge).toBeLessThan(1);
@@ -356,7 +361,7 @@ test('A Hauler at Town Square is offered the way in, not while a rock is on thei
 }) => {
   const { context, page, seen, errors } = await openGame(browser, game, 'half-desktop', 37);
   const { keyboard } = page;
-  const frames = new Frames([page], game);
+  const frames = new Frames([page], game, PICTURE);
   const enter = page.locator('#furnace-travel-prompt');
   try {
     await frames.act(() => joinAs(page, 'Ada', 'hauler'));

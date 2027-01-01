@@ -33,7 +33,8 @@ test('A pilot can hold Brake on a phone and turn all the way to where a still th
 }) => {
   const pilot = await openGame(browser, game, 'phone', 51);
   const { page } = pilot;
-  const frames = new Frames([page], game);
+  // A device that draws 30 pictures a second: seconds of flight are a lot to draw.
+  const frames = new Frames([page], game, 2);
   try {
     await frames.act(() => joinAs(page, 'Ada', 'hauler'));
     game.leaveBouldersAt();

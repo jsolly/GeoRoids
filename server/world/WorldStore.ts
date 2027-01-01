@@ -341,7 +341,7 @@ export class WorldStore {
   /**
    * Every saved sector. The rows parsed while opening are handed over once
    * and the store drops its copy, so the world lives in memory exactly once.
-   * After that, or after any `checkpoint` or `reset`, the database is read
+   * After that, or after any `checkpoint`, the database is read
    * again, so an in-process restart always sees what is on disk.
    */
   loadSectors(): Map<string, AsteroidData[]> {

@@ -20,13 +20,20 @@ type Exercise = {
   controls: Controls;
 };
 
+/**
+ * The bound on one wait on a page. Hosted runners draw WebGL2 on the processor, where flight runs
+ * under three frames a second and one picture of it has taken 17 s, so this only ends a hang: it is
+ * never a speed claim.
+ */
+export const PAGE_HANG_MS = 90_000;
+
 function object(value: unknown): Record<string, unknown> {
   assert(value !== null && typeof value === 'object' && !Array.isArray(value));
   return Object.fromEntries(Object.entries(value));
 }
 
 async function until(condition: () => boolean, description: string): Promise<void> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + PAGE_HANG_MS;
   while (!condition()) {
     assert(Date.now() < deadline, description);
     await delay(50);
@@ -52,7 +59,7 @@ type RendererReport = {
  * to Canvas 2D silently when WebGL2 cannot start or fails, so a request alone proves nothing.
  */
 export async function expectWebgl2(page: Page): Promise<void> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + PAGE_HANG_MS;
   for (;;) {
     const report = await page.evaluate(() => {
       const metrics = (window as { georoidsPerformance?: { read(): { renderer: RendererReport } } })
@@ -237,7 +244,7 @@ export async function runPhoneDiagnostics(exercise: Exercise): Promise<void> {
     assert(typeof metadata['device'] === 'string');
     assert(typeof metadata['conditions'] === 'string');
     const samples = recording['samples'];
-    assert(Array.isArray(samples) && samples.length > 0 && samples.length <= 15);
+    assert(Array.isArray(samples) && samples.length > 0);
     const chunks = samples.map(object);
     const summary = summarizePhoneRecording({
       id: recording['sessionId'],

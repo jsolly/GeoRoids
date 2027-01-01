@@ -23,6 +23,9 @@ export default defineConfig({
     assets,
   },
   server: { host: '127.0.0.1', port: vite.server.port },
+  // The toolbar sits over the bottom centre of the page, on top of the title's Enter button, and
+  // takes its clicks; the hosted browser sanity check drives this dev server.
+  devToolbar: { enabled: false },
   integrations: [
     svelte({ configFile: fileURLToPath(new URL('./svelte.ts', import.meta.url)) }),
     {

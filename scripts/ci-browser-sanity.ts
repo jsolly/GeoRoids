@@ -8,6 +8,7 @@ import { type Browser, chromium, type Page } from 'playwright';
 import {
   type Controls,
   expectWebgl2,
+  PAGE_HANG_MS,
   runPhoneDiagnostics,
   runRemoteMotion,
   webgl2GamePath,
@@ -46,14 +47,15 @@ let browser: Browser | undefined;
 let succeeded = false;
 let candidateProtocol: CandidateProtocol | null = null;
 
-async function capture(page: Page, name: string): Promise<void> {
+/** The game fills its viewport and never scrolls; only a document page needs its full length. */
+async function capture(page: Page, name: string, fullPage = false): Promise<void> {
   const filename = `${name}.png`;
-  await page.screenshot({ path: join(artifacts, filename), fullPage: true });
+  await page.screenshot({ path: join(artifacts, filename), fullPage });
   screenshots.push(filename);
 }
 
 function monitor(page: Page, name: string): void {
-  page.setDefaultTimeout(15_000);
+  page.setDefaultTimeout(PAGE_HANG_MS);
   page.on('pageerror', (error) => {
     if (errors.length < 50) {
       errors.push(`${name}: ${error.message.slice(0, 1000)}`);
@@ -157,7 +159,7 @@ try {
           const result = await page.goto(`${origin}/${route}`);
           assert(result?.ok(), `${route} document failed`);
           await page.locator('h1:visible').first().waitFor();
-          await capture(page, `${profile.name}-${route.replace('/', '')}`);
+          await capture(page, `${profile.name}-${route.replace('/', '')}`, true);
           completed.push(`${profile.name}: /${route}`);
         }
       } catch (error) {

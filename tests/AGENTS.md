@@ -248,8 +248,8 @@ Every exercise opens the game on its default WebGL2 renderer with `?performance=
 and fails unless the page draws WebGL2 frames, because the renderer falls back to
 Canvas 2D silently. Hosted runners have no GPU, so Chromium draws WebGL2 in software:
 the run checks that the renderer starts and draws, not GPU behavior or
-performance. Dispatch it from `main` with an exact commit when a renderer change
-needs that look. It also runs
+performance, and its waits (`PAGE_HANG_MS`) only end a hang. Dispatch it from
+`main` with an exact commit when a renderer change needs that look. It also runs
 daily at 10:23 UTC against `main`, and skips a day when `main` has not moved since
 the last successful daily run. It serves the candidate with an ephemeral local
 world on a hosted runner, never the live site. The `basic` exercise joins on

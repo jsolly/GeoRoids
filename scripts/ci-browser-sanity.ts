@@ -8,7 +8,7 @@ import { type Browser, chromium, type Page } from 'playwright';
 import {
   type Controls,
   expectWebgl2,
-  HANG_GUARD_MS,
+  PAGE_HANG_MS,
   runPhoneDiagnostics,
   runRemoteMotion,
   webgl2GamePath,
@@ -55,7 +55,7 @@ async function capture(page: Page, name: string, fullPage = false): Promise<void
 }
 
 function monitor(page: Page, name: string): void {
-  page.setDefaultTimeout(HANG_GUARD_MS);
+  page.setDefaultTimeout(PAGE_HANG_MS);
   page.on('pageerror', (error) => {
     if (errors.length < 50) {
       errors.push(`${name}: ${error.message.slice(0, 1000)}`);

@@ -3,7 +3,7 @@ import { hullRadiusForKit } from '../../../shared/shipKits';
 import type { ContourLockState, Position, Velocity } from '../../../shared-types';
 import type { Ship } from '../../entities/ship/Ship';
 import type { RideEnd } from '../../entities/ship/shipCombatNetwork';
-import { type RailBlow, rockInTheWay, strikesAt } from './beltAhead';
+import { type RailBlow, rocksInTheWay, strikesAt } from './beltAhead';
 import type { CrewHull, RockMotion } from './rockMotion';
 
 /** How far a pilot looks down a rail, in frames of the ride: five seconds. */
@@ -84,8 +84,8 @@ interface RidePose {
 
 /**
  * The first `frames` frames of a ride of `rail` from `pose`, `after` frames from now, with the rail's
- * own guidance and the engine the ship has, a held brake included, and the rock that ends it on the
- * way, if one does (`rockInTheWay`, where the belt will have each rock by then). The floor's red line
+ * own guidance and the engine the ship has, a held brake included, and the rocks it strikes on the
+ * way, up to the one that ends it (`rocksInTheWay`, where the belt will have each by then). The floor's red line
  * and the HUD's forecast of a blow both read it. A ride yet to begin is judged with the brake let go,
  * whatever is held: a press must not catch a line that a rock closes the moment it is.
  */
@@ -96,20 +96,23 @@ function rideThrough(
   after: number,
   frames: number,
   rocks: RockMotion
-): { course: RideCourse; struck: RailBlow | null } {
+): { course: RideCourse; struck: RailBlow[] } {
   const next = rocks.nextBeat(after);
   const engine = rideEngine(ship, ship.contourLocked && !ship.thrusting);
   const course = rideCourse(rail, pose, engine, frames, next.wait);
-  return { course, struck: rockInTheWay(ship, course, next, after, rocks) };
+  return { course, struck: rocksInTheWay(ship, course, next, after, rocks) };
 }
 
-/** The rock that ends the ride `ship` is on within `frames` frames if its pilot never steers. */
-export function railBlowAhead(
+/**
+ * The rocks that strike `ship` within `frames` frames of the ride it is on if its pilot never steers,
+ * soonest first: each it shoulders aside, and the one that ends the ride.
+ */
+export function railBlowsAhead(
   ship: Ship,
   rail: ContourLockState,
   frames: number,
   rocks: RockMotion
-): RailBlow | null {
+): RailBlow[] {
   return rideThrough(ship, rail, ship, 0, frames, rocks).struck;
 }
 
@@ -127,9 +130,10 @@ export function rideAhead(
   rocks: RockMotion
 ): RideEnd | null {
   const { course, struck } = rideThrough(ship, rail, pose, after, LOOK_AHEAD_FRAMES, rocks);
+  const end = struck.find(({ ends }) => ends);
   const runsOut = course.runsOut ? (course.ticks.at(-1) ?? 0) : Number.POSITIVE_INFINITY;
-  let frames = struck?.tick ?? runsOut;
-  let blocker: RideEnd['blocker'] = struck?.roid ?? null;
+  let frames = end?.tick ?? runsOut;
+  let blocker: RideEnd['blocker'] = end?.roid ?? null;
   const { hulls, ago } = rocks.crew();
   for (const crew of hulls) {
     const theirs = crew.immune ? null : crew.contourLock;

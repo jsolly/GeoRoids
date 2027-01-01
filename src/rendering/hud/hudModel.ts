@@ -83,7 +83,7 @@ export interface HudCrewMember {
   downed: boolean;
   /** Out of the world until they respawn: no hull, no rescue and nowhere to fly to. */
   dead: boolean;
-  /** Their ship was just destroyed: how long until they are back in the fight, else null. */
+  /** Their ship was just destroyed: how long until they fly again, else null. */
   loss: CrewReturn | null;
   /** Dropped off the server a moment ago; the roster holds their row while they may be back. */
   gone: boolean;
@@ -349,7 +349,7 @@ function readMarkers(
   const markers: HudMarker[] = [];
   for (const member of crew) {
     const player = players.find((candidate) => candidate.id === member.id);
-    // Until a destroyed partner is back in the fight, the place they fell is their one mark.
+    // Until a destroyed partner flies again, the place they fell is their one mark.
     if (member.you || member.dead || member.loss !== null || !player) {
       continue;
     }
@@ -443,6 +443,12 @@ export function compassPoint(bearing: number) {
   return COMPASS[((step % 8) + 8) % 8] ?? 'east';
 }
 
+function rangeAndPoint(from: Position, to: Position): string {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  return `${formatRange(Math.hypot(dx, dy))} ${compassPoint(Math.atan2(dy, dx))}`;
+}
+
 /**
  * The HUD's crew roster and world event as words, for the screen-reader readout beside the canvas:
  * each partner nearest first with their callsign color, hull, range and compass point, and the
@@ -462,14 +468,11 @@ export function readCrewReadout(
     }
     const color = crewCallsigns.nameOf(member.id);
     const worn = color === null ? '' : `${color}, `;
+    const fell = crewLosses.placeOf(member.id);
+    const where = fell === undefined ? '' : rangeAndPoint(local.ship.position, fell);
     if (member.loss !== null) {
-      // Where they fell is what the crew can act on; their new ship is not in the fight yet.
-      const fell = crewLosses.placeOf(member.id) ?? local.ship.position;
-      const dx = fell.x - local.ship.position.x;
-      const dy = fell.y - local.ship.position.y;
-      crewmates.push(
-        `${member.name}, ${worn}destroyed ${formatRange(Math.hypot(dx, dy))} ${compassPoint(Math.atan2(dy, dx))}, back in ${member.loss.seconds}s`
-      );
+      // Where they fell is what the crew can act on: they have no ship yet.
+      crewmates.push(`${member.name}, ${worn}destroyed ${where}, back in ${member.loss.seconds}s`);
       continue;
     }
     const state = member.dead
@@ -478,8 +481,10 @@ export function readCrewReadout(
         ? 'needs rescue'
         : `hull ${member.percent}%`;
     const busy = member.work === null || member.downed ? '' : `, ${CREW_WORK_WORDS[member.work]}`;
+    // They are back before a voice has said they were gone, so it is told as long as the place is marked.
+    const lost = where !== '' ? `, just destroyed ${where}` : '';
     crewmates.push(
-      `${member.name}, ${worn}${state}${busy}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
+      `${member.name}, ${worn}${state}${busy}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}${lost}`
     );
   }
   return {

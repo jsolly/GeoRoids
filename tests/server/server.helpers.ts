@@ -2045,7 +2045,7 @@ export class PredictingClient {
    * the hull's velocity on the last frame played; a frame the server carries the hull, nothing.
    */
   readonly flightStep = { x: 0, y: 0 };
-  /** What this page warns its pilot of, read after each step as each picture reads it (`drawGame`). */
+  /** What this page warns its pilot of, read once a paint, as each picture reads it (`drawGame`). */
   readonly forecast = new BlowForecast();
   /** What the last blow took, as this page tells it. */
   readonly hit = new LocalHit();
@@ -2192,8 +2192,12 @@ export class PredictingClient {
     const { began, takes, steps } = this.paint;
     const worked = this.played - began + 1;
     const done = worked >= takes ? steps : Math.floor((steps * worked) / takes);
+    const owes = this.paint.left;
     for (; this.paint.left > steps - done; this.paint.left--) {
       this.fly(steer(this.ship));
+    }
+    if (owes > 0 && this.paint.left === 0) {
+      this.draw();
     }
     while ((this.outbox[0]?.due ?? Number.POSITIVE_INFINITY) <= this.played) {
       const sent = this.outbox.shift();
@@ -2426,8 +2430,18 @@ export class PredictingClient {
     ship.lasers = this.bolts.drawnFor(undefined);
     this.correction.decay();
     this.sendPose();
-    const now = this.played * GAME_TICK_MS;
-    const pilot = { ship, cargo: this.cargo, score: this.score, serverSpawnProtectionTimer: 0 };
+  }
+
+  /** The millisecond of this page's own clock its newest frame was played at. */
+  paintedAt(): number {
+    return this.played * GAME_TICK_MS;
+  }
+
+  /** The page paints once it has flown every step it owed, and reads its warnings then (`drawGame`). */
+  private draw(): void {
+    const { ship, cargo, score } = this;
+    const now = this.paintedAt();
+    const pilot = { ship, cargo, score, serverSpawnProtectionTimer: 0 };
     this.forecast.observe(pilot, this.rocks, this.meteors(), now);
     this.hit.observe(pilot, now);
   }

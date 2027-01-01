@@ -1,6 +1,7 @@
 /* @vitest-environment node */
 import { expect, it as test } from 'vitest';
 import { GAME } from '../../shared/constants/gameplay';
+import { STOCK_LOADOUT, withModule } from '../../shared/loadout';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import {
   actor,
@@ -100,38 +101,90 @@ for (const { ram, gap, drift, costs } of RAMS) {
   });
 }
 
-test('A rail rider is warned of exactly what the boulder that ends the ride then takes, and never of the rocks the hull shoulders aside or the wave clears', async () => {
-  // A beat of the ride's wave has just gone out on both ends, and none is due for most of a second.
+/** A Hauler built for speed at Town Square: lighter than stock, and faster down a rail. */
+const SPRINTER = withModule(withModule(STOCK_LOADOUT, 'frame-gossamer'), 'engine-torch');
+
+for (const { rider, kit, loadout, light } of [
+  { rider: 'A Scout', kit: 'scout', loadout: STOCK_LOADOUT, light: 13 },
+  { rider: 'A Hauler refitted for speed', kit: 'hauler', loadout: SPRINTER, light: 24 },
+] as const) {
+  test(`${rider} on a rail is warned of exactly what the rock its hull shoulders aside and the boulder that ends the ride then take, and never of a rock the wave clears`, async () => {
+    const { world, client, rail } = await riding(kit, { frames: 1 });
+    client.pilot.send('setLoadout', { loadout });
+    // A beat of the ride's wave has just gone out on both ends, and none is due for most of a second.
+    await flyTogether(world, [client], GAME.FPS + RIDE_SCENE.oneWayFrames + 2, () =>
+      cruise(Math.PI)
+    );
+    expect(client.ship.loadout).toEqual(loadout);
+    const { position } = client.ship;
+    for (const [id, material, size, distance, aside] of [
+      ['shouldered', 'rubble', light, 165, 3],
+      ['cleared', 'rubble', 26, 420, 4],
+      ['boulder', HEAVY.material, HEAVY.size, 900, 4],
+    ] as const) {
+      world.addRock({ id, material, size, at: besideRail(position, rail, distance, aside) });
+    }
+    /** The last figure the page showed for each rock, and what the server took, blow by blow. */
+    const told = new Map<string, number>();
+    const taken: number[] = [];
+    let { health } = actor(latestFrame(client.pilot), client.pilot.id);
+    const ride = (frames: number) =>
+      flyTogether(
+        world,
+        [client],
+        frames,
+        () => cruise(Math.PI),
+        () => {
+          const row = actor(latestFrame(client.pilot), client.pilot.id);
+          if (row.health < health) {
+            taken.push(health - row.health);
+          }
+          ({ health } = row);
+          for (const { id, stakes } of client.forecast.threats()) {
+            told.set(id, stakes.hull);
+          }
+        }
+      );
+    for (let frame = 0; frame < 6 * GAME.FPS && client.ship.contourLock; frame++) {
+      await ride(1);
+    }
+    await ride(2 * RIDE_SCENE.oneWayFrames);
+
+    // The ride shouldered one rock on its way, went by the second and ended on the third.
+    expect(client.ship.contourLock).toBeNull();
+    const [shouldered, ending] = taken;
+    expect(taken.length).toBe(2);
+    expect(shouldered).toBeGreaterThan(0);
+    expect(ending).toBeGreaterThan(shouldered ?? 0);
+    expect([...told]).toEqual([
+      ['shouldered', shouldered],
+      ['boulder', ending],
+    ]);
+  });
+}
+
+test('A rail rider with a boulder close behind a rock their hull shoulders aside is warned of the boulder from the first', async () => {
   const { world, client, rail } = await riding('scout', {
     frames: GAME.FPS + RIDE_SCENE.oneWayFrames + 3,
   });
   const { position } = client.ship;
-  for (const [id, material, size, distance, aside] of [
-    ['shouldered', 'rubble', 13, 165, 3],
-    ['cleared', 'rubble', 34, 420, 4],
-    ['boulder', HEAVY.material, HEAVY.size, 900, 4],
+  for (const [id, material, size, distance] of [
+    ['shouldered', 'rubble', 13, 165],
+    ['boulder', HEAVY.material, HEAVY.size, 330],
   ] as const) {
-    world.addRock({ id, material, size, at: besideRail(position, rail, distance, aside) });
+    world.addRock({ id, material, size, at: besideRail(position, rail, distance, 3) });
   }
-  const warned = new Map<string, { ore: number; hull: number }>();
+  const told: string[] = [];
   const shoulders: number[] = [];
-  let health = 0;
-  for (let frame = 0; frame < 6 * GAME.FPS && client.ship.contourLock; frame++) {
-    health = actor(latestFrame(client.pilot), client.pilot.id).health;
+  for (let frame = 0; frame < 2 * GAME.FPS && client.ship.contourLock; frame++) {
     await flyTogether(world, [client], 1, () => cruise(Math.PI));
     shoulders.push(client.diagnostics.report().localContacts);
-    for (const { id, stakes } of client.forecast.threats()) {
-      warned.set(id, { ore: stakes.ore, hull: Math.round(stakes.hull) });
-    }
+    told.push(...client.forecast.threats().map(({ id }) => id));
   }
-  await flyTogether(world, [client], 2 * RIDE_SCENE.oneWayFrames, () => cruise(Math.PI));
-  const lost = Math.round(health - actor(latestFrame(client.pilot), client.pilot.id).health);
-
-  // The ride shouldered one rock on its way, went by the second and ended on the third.
-  expect(shoulders[GAME.FPS]).toBe(1);
+  // It met the light rock on the way, and rode on into the boulder.
+  expect(shoulders).toContain(1);
   expect(client.ship.contourLock).toBeNull();
-  expect(lost).toBeGreaterThan(0);
-  expect([...warned]).toEqual([['boulder', { ore: 0, hull: lost }]]);
+  expect(new Set(told)).toEqual(new Set(['boulder']));
 });
 
 test('A rail rider who brakes for a boulder too late to stop is told at once of the lighter blow the brake leaves, and takes that one', async () => {
@@ -169,4 +222,47 @@ test('A rail rider who brakes for a boulder too late to stop is told at once of 
   expect(braked.slice(GAME.FPS / 5).every(({ hull }) => hull === lost)).toBe(true);
   // The floor and the HUD agree all the way: the line is red for as long as the blow is told.
   expect(told.every(({ red }) => red)).toBe(true);
+});
+
+test('A pilot whose page paints late and shows the next picture only after the ram reads what the ram took, never that the way is clear', async () => {
+  // A picture every sixth of a second, so the last one before the hit still shows it coming.
+  const PAINT_FRAMES = GAME.FPS / 6;
+  for (const gap of [200, 210, 220, 230]) {
+    const world = await testWorld({
+      seed: 71,
+      scene: {
+        pilots: [{ name: 'Rammer', kit: 'scout', at: FIELD }],
+        rocks: [
+          {
+            id: 'boulder',
+            material: 'metal',
+            size: BOULDER,
+            at: { x: FIELD.x + TOUCHING + gap, y: FIELD.y },
+          },
+        ],
+        joinProtection: false,
+      },
+    });
+    const pilot = world.pilot('Rammer');
+    const client = new PredictingClient(pilot, await pilot.frame(), ONE_WAY_FRAMES);
+    client.labour(PAINT_FRAMES);
+    const coming: (number | undefined)[] = [];
+    const after: { state: string | undefined; hull: number | undefined; marked: number }[] = [];
+    // Until they have rammed it and the next few pictures have been painted.
+    for (let paint = 0; paint < 40 && after.length < 3; paint++) {
+      await flyTogether(world, [client], PAINT_FRAMES, () => thrustX(1));
+      const price = client.forecast.price(client.paintedAt());
+      if (client.diagnostics.report().localContacts === 0) {
+        coming.push(price?.stakes.hull);
+      } else {
+        const marked = client.forecast.threats().length;
+        after.push({ state: price?.state, hull: price?.stakes.hull, marked });
+      }
+    }
+    const took = 100 - actor(latestFrame(pilot), pilot.id).health;
+    expect(took, `${gap}`).toBeGreaterThan(0);
+    expect(coming.at(-1), `${gap}`).toBe(took);
+    const landed = { state: 'landed', hull: took, marked: 0 };
+    expect(after, `${gap}`).toEqual([landed, landed, landed]);
+  }
 });

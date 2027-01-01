@@ -14,7 +14,7 @@ import {
   resetControlSources,
   setActionStateListener,
 } from './controlSources';
-import { clickWithAnyFinger } from './controlTaps';
+import { clickWithAnyFinger, scrollWithAnyFinger } from './controlTaps';
 import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
 import { takeControls } from './movementLock';
@@ -475,6 +475,7 @@ export function initializeTouchControls(input: TouchInputHost): void {
   scope = new AbortController();
   const signal = scope.signal;
   clickWithAnyFinger(signal);
+  scrollWithAnyFinger(signal);
   document.addEventListener('pointerdown', down, { capture: true, passive: false, signal });
   document.addEventListener('pointermove', move, { passive: false, signal });
   document.addEventListener('pointerup', up, { signal });

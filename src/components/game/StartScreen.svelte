@@ -33,6 +33,7 @@
     onselectship,
     onpreference,
     onhangar,
+    notice,
     children,
   }: {
     view: GameMenuView;
@@ -51,6 +52,8 @@
     onselectship: (kit: ShipKitId) => void;
     onpreference: (kind: GamePreference, enabled: boolean) => void;
     onhangar: () => void;
+    /** What the connection says, set at the head of the stage, clear of the logo. */
+    notice: Snippet | null;
     children?: Snippet;
   } = $props();
 
@@ -165,6 +168,8 @@
       <span class="partner-ship">{partnerKit}</span>
       <span class="partner-note">{crewFlying ? flying : "Your partner's seat"}</span>
     </p>
+
+    {@render notice?.()}
 
     {#if leaving && view.preferences.motion}
       <p class="launch-line">Launching…</p>

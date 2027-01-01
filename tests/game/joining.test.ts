@@ -225,11 +225,15 @@ test.for(['desktop', 'phone'] as const)(
       // A keyboard types straight over the name; a phone's stays down until the pilot taps the name.
       expect(await typing()).toBe(device === 'desktop');
       if (device === 'desktop') {
-        await page.keyboard.type('Vega');
+        await page.keyboard.type('LYRA');
         // The field asks once: the pilot moves on to the ships and stays there.
         await page.locator('label[for="ship-hauler"]').click();
         await page.locator('#ship-hauler[aria-checked="true"]').waitFor();
         expect(await typing()).toBe(false);
+        // Refused again, it asks again.
+        await join.click();
+        await page.waitForFunction(() => document.activeElement?.id === 'playerNameInput');
+        await page.keyboard.type('Vega');
       } else {
         await pilotName.fill('Vega');
       }
@@ -243,6 +247,34 @@ test.for(['desktop', 'phone'] as const)(
     } finally {
       await context.close();
       await partner.wire.close();
+    }
+  }
+);
+
+test.for(['phone', 'phone on its side'] as const)(
+  'A pilot on a %s whose pilot flies on in another tab reads so on the title, clear of the logo, and can take it back',
+  async (device, { game, browser }) => {
+    const first = await openGame(browser, game, device, 12);
+    try {
+      await new Frames([first.page], game).act(() => joinAs(first.page, 'Ada'));
+      const second = await heldPage(first.context, 13);
+      const errors = collectErrors(second);
+      await second.goto(`${game.origin}/${GAME_QUERY}`);
+      await waitForIslands(second);
+      await joinAs(second, 'Ada');
+
+      const told = first.page.locator('#network-status-banner');
+      await told.waitFor();
+      expect(await told.innerText()).toContain('Your pilot is playing in another tab.');
+      const { pilotName, join } = startScreen(first.page);
+      for (const part of [first.page.locator('#title-brand'), pilotName, join]) {
+        expect(apart(await boxOf(told), await boxOf(part))).toBe(true);
+      }
+      await told.getByRole('button', { name: 'Play here' }).click();
+      await playfield(first.page).waitFor({ state: 'visible' });
+      expect([...first.errors, ...errors]).toEqual([]);
+    } finally {
+      await first.context.close();
     }
   }
 );
@@ -496,16 +528,19 @@ test('A pilot on a small phone, turned sideways or typing with the keyboard open
   }
 });
 
-test('A pilot whose device asks for reduced motion finds Motion off and locked on the title', async ({
+test('A pilot whose device starts or stops asking for reduced motion while the title is open finds Motion off and locked, or back', async ({
   game,
   browser,
 }) => {
   const { context, page, errors } = await openGame(browser, game, 'desktop', 8);
   try {
-    await page.getByRole('switch', { name: 'Motion', checked: true, disabled: false }).waitFor();
+    const free = page.getByRole('switch', { name: 'Motion', checked: true, disabled: false });
+    const held = page.getByRole('switch', { name: 'Motion', checked: false, disabled: true });
+    await free.waitFor();
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.reload();
-    await page.getByRole('switch', { name: 'Motion', checked: false, disabled: true }).waitFor();
+    await held.waitFor();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await free.waitFor();
     expect(errors).toEqual([]);
   } finally {
     await context.close();

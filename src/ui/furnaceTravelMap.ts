@@ -20,12 +20,20 @@ const MIN_WORLD_SPAN = 1000;
 // Keep 64px markers at least 44px wide after the whole map is scaled.
 const MIN_ZOOM = 0.7;
 
+/**
+ * How tall the chart stands: as tall as leaves the rest of its sheet in the window without scrolling.
+ * A phone's sheet reaches higher and its words wrap, so there the chart takes a plain share.
+ */
+export function furnaceMapHeight(window: { readonly width: number; readonly height: number }) {
+  const room = window.width < 640 ? window.height * 0.42 : window.height * 0.85 - 540;
+  return Math.max(Math.min(200, window.height * 0.42), Math.min(340, room));
+}
+
 /** Preserve world bearings and pipe geometry, expanding dense maps to separate targets. */
 export function createFurnaceTravelLayout(
   { source, destinations, pilots = [] }: FurnaceTravelView,
-
   viewportWidth: number,
-  viewportWindowHeight: number
+  viewportHeight: number
 ) {
   const projectBearing = (position: Position) => ({
     x: position.x - source.position.x,
@@ -62,7 +70,6 @@ export function createFurnaceTravelLayout(
       );
     }
   }
-  const viewportHeight = Math.min(viewportWindowHeight * 0.42, 340);
   const fit = Math.max(200, Math.min(viewportHeight, viewportWidth || 320));
   const scale = Math.max((fit - MAP_PADDING * 2) / span, (MARKER_SIZE + MARKER_GAP) / nearest);
   const size = Math.ceil(span * scale + MAP_PADDING * 2);

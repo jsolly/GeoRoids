@@ -169,6 +169,8 @@
    * keyboard has walked to it. The dial lights and says what it opens for just that long.
    */
   let radarLit = $state(false);
+  /** The finger on the radar has just opened the map by holding, and is still down. */
+  let radarHeld = false;
   function leaveRadar(): void {
     cancelRadarPress();
     radarLit = false;
@@ -204,6 +206,7 @@
       return;
     }
     cancelRadarPress();
+    radarHeld = false;
     const id = event.pointerId;
     radarPress = {
       id,
@@ -212,10 +215,18 @@
       timer: setTimeout(() => {
         if (radarPress?.id === id && view.inPlay) {
           radarPress = null;
+          radarHeld = true;
           openMapFromRadar();
         }
       }, RADAR_HOLD_MS),
     };
+  }
+  /** Lifting the finger that opened the map must not click whatever the map has put under it. */
+  function liftFromRadar(event: TouchEvent): void {
+    if (radarHeld && event.cancelable) {
+      event.preventDefault();
+    }
+    radarHeld = false;
   }
   // Leaving play, or unmounting the shell, drops a hold in progress. The derived value changes
   // only when play starts or ends, so ordinary view updates leave a hold alone.
@@ -252,7 +263,9 @@
    * Pilots see a brief reminder that the radar opens the map (a click on desktop, a press and hold
    * on a phone): once per flight, in free flight only (never while they tow, mine, are hurt or are paid), and never again once they have used it.
    */
-  const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 5_000, times: 1 } as const;
+  const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, times: 1 } as const;
+  /** A phone's reminder stands on a small screen, over more of the sky, so it goes sooner. */
+  const RADAR_HINT_SHOW_MS = { desktop: 5_000, phone: 3_000 } as const;
   /** A reminder due while the pilot is busy waits this long and tries again. */
   const RADAR_HINT_DEFER_MS = 3_000;
   /** How often a reminder on screen checks that the pilot is still free to read it. */
@@ -289,7 +302,7 @@
         }
         radarHintVisible = true;
         // Up only while they stay free to read it: a hit, a tow or a rock takes the screen back.
-        const hideAt = performance.now() + RADAR_HINT.showMs;
+        const hideAt = performance.now() + RADAR_HINT_SHOW_MS[touchControls ? 'phone' : 'desktop'];
         const watch = () => {
           if (performance.now() < hideAt && !hudHintsQuiet()) {
             timer = setTimeout(watch, RADAR_HINT_WATCH_MS);
@@ -442,6 +455,25 @@
 
 <UpdateNotice activeGame={view.inPlay || view.joining} />
 
+{#snippet networkNotice()}
+  {#if view.network}<div
+      id="network-status-banner"
+      role="alert"
+      class={['network-banner hud-slab', { 'is-in-play': view.inPlay }]}
+    >
+      <span>{view.network.message}</span>
+      {#if view.network.action === 'play-here'}<Button
+          id="play-here"
+          type="button"
+          size="sm"
+          disabled={startup.kind !== 'ready' || view.joining}
+          onclick={() => join(playerName)}
+        >
+          Play here
+        </Button>{/if}
+    </div>{/if}
+{/snippet}
+
 <div id="safe-area-probe" aria-hidden="true"></div>
 <canvas id="title-stage" bind:this={titleCanvas} aria-hidden="true"></canvas>
 <main id="gameWrapper" bind:this={wrapper}>
@@ -468,6 +500,7 @@
       onselectship={selectShip}
       onpreference={setPreference}
       onhangar={openHangar}
+      notice={view.inPlay ? null : networkNotice}
     >
       {#if view.debug && startup.kind === 'ready'}
         <DebugPanel
@@ -511,6 +544,7 @@
         }}
         onpointermove={moveRadarPress}
         onpointerup={releaseRadar}
+        ontouchend={liftFromRadar}
         onpointercancel={leaveRadar}
         onpointerleave={leaveRadar}
         onfocus={(event) => {
@@ -636,21 +670,7 @@
         />
       </div>{/if}
   {/if}
-  {#if view.network}<div
-      id="network-status-banner"
-      role="alert"
-      class={['network-banner hud-slab', { 'is-in-play': view.inPlay }]}
-    >
-      <span>{view.network.message}</span>
-      {#if view.network.action === 'play-here'}<Button
-          id="play-here"
-          size="sm"
-          disabled={startup.kind !== 'ready' || view.joining}
-          onclick={() => join(playerName)}
-        >
-          Play here
-        </Button>{/if}
-    </div>{/if}
+  {#if view.inPlay}{@render networkNotice()}{/if}
 </main>
 
 <style>
@@ -736,18 +756,17 @@
       transition: none;
     }
   }
+  /* On the title it heads the stage, beside the logo or, on a phone, under it. */
   .network-banner {
-    position: fixed;
-    z-index: 100;
-    top: max(12px, env(safe-area-inset-top));
-    left: 50%;
-    transform: translateX(-50%);
+    z-index: 2;
+    grid-area: stage;
+    place-self: start center;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 4px 12px;
-    max-width: min(32rem, 90vw);
+    max-width: min(32rem, 100%);
     padding: 10px 20px;
     --hud-rim: rgb(251 191 36 / 90%);
     color: #fde68a;
@@ -757,8 +776,12 @@
   }
   /* In flight it stands under the place of the HUD's own passing notices. */
   .network-banner.is-in-play {
+    position: fixed;
+    z-index: 100;
     left: var(--notice-x, 50%);
     top: var(--notice-y, 132px);
     width: max-content;
+    max-width: min(32rem, 90vw);
+    transform: translateX(-50%);
   }
 </style>

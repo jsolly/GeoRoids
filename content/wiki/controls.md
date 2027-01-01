@@ -74,7 +74,7 @@ H, or the Hangar key above Brake, opens the [hangar](/wiki/#hangar) in flight. M
 
 ## Keyboard access and motion
 
-Tab reaches menu controls and the four keys at the bottom left; Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
+Tab reaches menu controls and the four keys at the bottom left; Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps the keys that press it, Enter and Space, and Shift to step back from it; the ship still answers the rest. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
 
 The camera shakes on hits and breaks, pulls back as you speed up, and briefly freezes effects on heavy impacts; turn off **Motion** on the title screen, or set your device to reduce motion, to stop all three, hold the title hangar still, steady prominent loot, keep struck rocks from wobbling (their hit flash stays), keep the contour floor from rippling, and show a deploying hull already assembled. Your device's reduced-motion setting also skips the opening camera dive, steadies travel flames, and replaces Wiki animations with still images. The game still moves in real time, and your ship is always drawn exactly where it flies. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
 

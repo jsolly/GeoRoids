@@ -27,8 +27,8 @@ const QUARTER_SECOND = 15;
  */
 const SEEN_WITHIN_FRAMES = 60;
 
-/** The wait for a new ship and its spawn shield take under four seconds; five are ample. */
-const BACK_WITHIN_FRAMES = 300;
+/** A destroyed pilot has a new ship in under a second: one is ample. */
+const BACK_WITHIN_FRAMES = 60;
 
 /** A second and a half of braking: a pilot holding the brake from cruise is at rest by then. */
 const BRAKE_TO_REST_FRAMES = 90;
@@ -44,7 +44,7 @@ const PUT_DOWN_WITHIN_FRAMES = 240;
  * metres (or kilometres to a tenth) and compass point.
  */
 const CREWMATE =
-  /^(?<name>.+?), (?<color>[a-z ]+), hull (?<hull>\d+)%, (?<amount>[\d.]+) (?<unit>m|km) (?<compass>[a-z-]+)$/u;
+  /^(?<name>.+?), (?<color>[a-z ]+), hull (?<hull>\d+)%, (?<amount>[\d.]+) (?<unit>m|km) (?<compass>[a-z-]+)(?:, just destroyed (?<fell>.+))?$/u;
 
 /** How the HUD words a downed crewmate: a rescue call in place of the hull, still with the way there. */
 const DOWNED_CREWMATE =
@@ -314,7 +314,7 @@ test('A downed pilot reads one distance to the crewmate who could save them, on 
   }
 });
 
-test('A pilot can read from the HUD that a crewmate was just destroyed, where they fell and when they are back, though their new ship already stands elsewhere', async ({
+test('A pilot can read from the HUD that a crewmate was just destroyed and where they fell, and that they fly again as soon as they do', async ({
   game,
   browser,
 }) => {
@@ -343,14 +343,19 @@ test('A pilot can read from the HUD that a crewmate was just destroyed, where th
     );
     const lost = LOST_CREWMATE.exec(await row())?.groups;
     expect(lost).toMatchObject({ name: 'Lyra', amount: '400', unit: 'm', compass: 'south' });
-    expect(Number(lost?.['seconds'])).toBeLessThanOrEqual(4);
+    expect(lost?.['seconds']).toBe('1');
 
     await frames.until(
       async () => CREWMATE.test(await row()),
       "the observer's HUD has the partner back with a whole hull",
       BACK_WITHIN_FRAMES
     );
-    expect(CREWMATE.exec(await row())?.groups).toMatchObject({ name: 'Lyra', hull: '100' });
+    // A voice has had no time to say so yet, so the place is still told.
+    expect(CREWMATE.exec(await row())?.groups).toMatchObject({
+      name: 'Lyra',
+      hull: '100',
+      fell: '400 m south',
+    });
 
     partner.wire.assertHealthy();
     expect(await observer.seen.decodeFailures()).toEqual([]);

@@ -112,7 +112,7 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   rocks the spatial index files near the next stretch of the ride, on one pose a
   second per rider. A new exemption belongs in `waveSpares`, which both ask
   (`tests/server/a-ride-parts-the-belt.test.ts`).
-- Keep the red line's look ahead (`rockInTheWay` in
+- Keep the red line's look ahead (`rocksInTheWay` in
   `src/network/prediction/beltAhead.ts`) on the belt's own laws: rocks drift, take
   the beats to come and knock each other about (`resolveContact`) before they meet
   the rider. A shoved rock often runs into another and comes back; without that

@@ -2,6 +2,15 @@
 
 ## 2027-01-01
 
+- After you click the radar, the Hangar key or any other button in flight, the flight keys work at once. The button used to keep the focus, so the keys did nothing until you clicked the playfield, and Space opened the same screen again. Found playing the game in Firefox's engine.
+- On a phone on its side, lifting the finger that opened the universe map no longer opens the Locations list under it, and a second finger can scroll a long menu while the first steers.
+- A destroyed crewmate's row is red only until they fly again, under a second later. It used to say DESTROYED through their new ship's spawn shield, three seconds more. The mark where they fell still stays that long.
+- On the title, the "another tab" and "disconnected" notices head the stage, so on a phone they no longer cover the logo. The radar reminder leaves a phone after three seconds, not five. The furnace travel chart is shorter in a window under about 1,000 px tall, so its sheet fits.
+- The game follows the device's reduced-motion request as it changes, without a reload.
+- The title's first two sound files are downloaded once on a first visit, not twice. The preview server lets browsers keep `/_vercel/immutable/` files, as production does.
+- On a contour ride, a rock your hull shoulders aside is now warned of like any other, with what it will take. Each could cost any ship, stock or refitted, 12.5 to 25 hull with no warning: the page's look down the rail passed on only the rock that would end the ride.
+- The seven browser scenarios nearest their 60 s limit play on a device that draws 30 pictures a second, half the painting. On a slow CI machine one or another of them used to run out of time.
+- A server scenario now covers a page that paints late and shows its next picture only after a ram: the pilot reads what the ram took, never an all-clear. The test client reads its warnings once a picture, as the game does.
 - The browser scenarios run one file for every two CPUs, so two at once on CI, not four. Four Chromiums drawing on four CPUs slowed single scenarios from half a minute to past their 60 s limit, which failed CI at random.
 - Biome 2.6.12 formats every Markdown file but the Wiki pages (`content/wiki/`), whose YAML front matter its formatter breaks. markdownlint still lints them all.
 - `Browser sanity` has one exercise, the one that also runs daily; its `focus` input, `remote-motion` and `phone-diagnostics` are gone, with the candidate snapshot-decoder check only `remote-motion` used. Hosted runners have no GPU and draw the redrawn scene too slowly for either (2 frames in 90 s), nothing ran them automatically, and `tests/game/` covers two pilots and phone flight. The in-game phone collector (`/?performance=collect`) stays. A page that freezes now fails the run, with a receipt, once it has answered nothing for 90 s; it used to run to the job's 15-minute limit and leave none.

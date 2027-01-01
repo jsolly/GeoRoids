@@ -11,12 +11,12 @@ import {
   velocityAtRocks,
 } from '../../../shared/physics/shipContact';
 import { hullRadiusForKit } from '../../../shared/shipKits';
-import type { ContourLockState, Position, Velocity } from '../../../shared-types';
+import type { Position, Velocity } from '../../../shared-types';
 import type { Roid } from '../../entities/roid/Roid';
 import type { Ship } from '../../entities/ship/Ship';
 import type { FallingMeteor } from '../meteorField';
 import type { RailBlow } from './beltAhead';
-import { railBlowAhead } from './rideAhead';
+import { railBlowsAhead } from './rideAhead';
 import type { RockMotion } from './rockMotion';
 
 /** How far ahead each kind of blow is looked for, in steps: a meteor is told in time to leave its line. */
@@ -40,6 +40,8 @@ export interface BlowAhead {
   readonly damage: number;
   /** Where the hull will be then. */
   readonly meet: Position;
+  /** The hull shoulders it aside on a rail and rides on. */
+  readonly aside: boolean;
 }
 
 type Flight = ReturnType<Ship['flightAhead']>;
@@ -131,36 +133,40 @@ function ramAhead(
     const { damage } = ramOutcome(hull, rock, roid, pose.contourLock !== null, contact);
     // The ram opens a meeting whatever it cost: the server charges for its first touch alone.
     return damage > 0
-      ? { id: roid.id, kind: 'rock', body: roid, steps: step, damage, meet: pose.position }
+      ? {
+          id: roid.id,
+          kind: 'rock',
+          body: roid,
+          steps: step,
+          damage,
+          meet: pose.position,
+          aside: false,
+        }
       : null;
   }
   return null;
 }
 
 /**
- * The blow that ends the ride `ship` is on, before step `rail.steps` of its `flight`: on a rail the
- * one rock that does (`rideAhead`) is all there is to warn of. The rest the ride's own wave clears
- * from the line or the hull shoulders aside.
+ * What `met`, a rock that strikes the hull on the ride it is on, costs it along its `flight` after step
+ * `from`, or null for nothing: a rock the hull shoulders aside costs it less than one that ends the
+ * ride, and a light enough touch costs neither way.
  */
 function railRam(
   ship: Ship,
   flight: Flight,
   from: number,
-  rail: { line: ContourLockState; steps: number },
+  { roid, body, tick, ends }: RailBlow,
   rocks: RockMotion
 ): BlowAhead | null {
-  const blow = railBlowAhead(ship, rail.line, rail.steps, rocks);
-  if (!blow || blow.tick < from) {
-    return null;
-  }
-  const { roid, body, tick } = blow;
   const at = Math.max(0, Math.floor(tick) - STRIDE_STEPS);
   const back = tick - at;
   const position = {
     x: body.position.x - body.velocity.x * back,
     y: body.position.y - body.velocity.y * back,
   };
-  return ramAhead(ship, flight, from, { roid, body: { ...body, position }, at }, rocks);
+  const blow = ramAhead(ship, flight, from, { roid, body: { ...body, position }, at }, rocks);
+  return blow && { ...blow, aside: !ends };
 }
 
 /** When `meteor` will burst on the hull, by the server's own test of the two circles (`WorldHazards`). */
@@ -186,6 +192,7 @@ function burstAhead(
         steps: step,
         damage: METEOR.damage,
         meet: pose.position,
+        aside: false,
       };
     }
   }
@@ -196,7 +203,7 @@ function burstAhead(
  * Every blow that will cost the local hull something if its pilot changes nothing: its own flight is
  * run ahead (`Ship.flightAhead`) against every rock and meteor in reach, by the rules the server will
  * charge it by. Blows it will not feel, a nudge or a rock it is meeting already, are left out, and so
- * is every rock that will not end the ride it is on (`railRam`).
+ * is every rock the wave of the ride it is on will have cleared from the line (`railBlowsAhead`).
  */
 export function blowsAhead(
   ship: Ship,
@@ -223,14 +230,23 @@ export function blowsAhead(
   const line = near[1]?.contourLock ?? null;
   const left = near.findIndex((pose, step) => step > 0 && pose.contourLock === null);
   const steps = !line ? 0 : left < 0 ? LOOK_STEPS.rock : left - 1;
-  const ram = line && railRam(ship, near, from, { line, steps }, rocks);
-  if (ram) {
-    blows.push(ram);
+  const met = (line ? railBlowsAhead(ship, line, steps, rocks) : []).filter(
+    ({ tick }) => tick >= from
+  );
+  for (const strike of met) {
+    const blow = railRam(ship, near, from, strike, rocks);
+    if (blow) {
+      blows.push(blow);
+    }
   }
   for (const { roid, body, ago } of steps < LOOK_STEPS.rock ? rocks.courses() : []) {
     const gap = Math.hypot(body.position.x - x, body.position.y - y) - roid.r - radius;
     const drifts = Math.hypot(body.velocity.x, body.velocity.y) * (LOOK_STEPS.rock + ago);
-    if (gap > travel + drifts || !rockTakesRam(ship, roid)) {
+    if (
+      gap > travel + drifts ||
+      !rockTakesRam(ship, roid) ||
+      met.some((strike) => strike.roid === roid)
+    ) {
       continue;
     }
     const at = -Math.round(ago);

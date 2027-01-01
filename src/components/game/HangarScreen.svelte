@@ -807,7 +807,7 @@
                     </div>
                   {/if}
                   {#if view.tab === 'equipment' && view.inPlay}
-                    {@const toolId = item.id as HaulerUtilityId | ScoutUtilityId}
+                    {const toolId = $derived(item.id as HaulerUtilityId | ScoutUtilityId)}
                     <button
                       type="button"
                       class="action wide"

@@ -7,62 +7,69 @@ import { clientReleaseSha } from './client-release-sha';
 function clientAssets(): Plugin {
   return {
     name: 'client-assets',
-    generateBundle(
-      this: ThisParameterType<Exclude<Plugin['generateBundle'], undefined | { handler: unknown }>>,
-      _options,
-      bundle
-    ) {
-      const chunks = Object.values(bundle).filter((item) => item.type === 'chunk');
-      const roots = chunks.filter((chunk) =>
-        Object.keys(chunk.modules).some((id) => /\/src\/runtime\/gameRuntime\.ts$/u.test(id))
-      );
-      // Astro also builds server-side page renderers. Only the client graph has this module.
-      if (!roots.length) {
-        return;
-      }
-      const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
-      const reachable = new Set<string>();
-      const visit = (name: string): void => {
-        if (reachable.has(name)) {
+    // After Vite's own pass, which deletes the JavaScript placeholder of a chunk that held only
+    // styles: listing one would publish a module that is never written.
+    generateBundle: {
+      order: 'post',
+      handler(
+        this: ThisParameterType<
+          Exclude<Plugin['generateBundle'], undefined | { handler: unknown }>
+        >,
+        _options,
+        bundle
+      ) {
+        const chunks = Object.values(bundle).filter((item) => item.type === 'chunk');
+        const roots = chunks.filter((chunk) =>
+          Object.keys(chunk.modules).some((id) => /\/src\/runtime\/gameRuntime\.ts$/u.test(id))
+        );
+        // Astro also builds server-side page renderers. Only the client graph has this module.
+        if (!roots.length) {
           return;
         }
-        const chunk = byName.get(name);
-        if (chunk == null) {
-          throw new Error(`Missing attributed chunk: ${name}`);
+        const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+        const reachable = new Set<string>();
+        const visit = (name: string): void => {
+          if (reachable.has(name)) {
+            return;
+          }
+          const chunk = byName.get(name);
+          if (chunk == null) {
+            throw new Error(`Missing attributed chunk: ${name}`);
+          }
+          reachable.add(name);
+          for (const dependency of [...chunk.imports, ...chunk.dynamicImports]) {
+            if (byName.has(dependency)) {
+              visit(dependency);
+            }
+          }
+        };
+        for (const root of roots) {
+          visit(root.fileName);
         }
-        reachable.add(name);
-        for (const dependency of [...chunk.imports, ...chunk.dynamicImports]) {
-          if (byName.has(dependency)) {
-            visit(dependency);
+        for (const name of reachable) {
+          if (
+            Object.keys(byName.get(name)?.modules ?? {}).some((id) =>
+              id.includes('/node_modules/echarts/')
+            )
+          ) {
+            throw new Error('Gameplay must not load ECharts');
           }
         }
-      };
-      for (const root of roots) {
-        visit(root.fileName);
-      }
-      for (const name of reachable) {
-        if (
-          Object.keys(byName.get(name)?.modules ?? {}).some((id) =>
-            id.includes('/node_modules/echarts/')
-          )
-        ) {
-          throw new Error('Gameplay must not load ECharts');
-        }
-      }
-      const modules = Object.fromEntries(
-        chunks.map((chunk) => [
-          chunk.fileName,
-          [...chunk.imports, ...chunk.dynamicImports].filter((name) => byName.has(name)),
-        ])
-      );
-      this.emitFile({
-        type: 'asset',
-        fileName: 'client-assets.json',
-        source: JSON.stringify({
-          gameplay: [...reachable].sort((a, b) => a.localeCompare(b)),
-          modules,
-        }),
-      });
+        const modules = Object.fromEntries(
+          chunks.map((chunk) => [
+            chunk.fileName,
+            [...chunk.imports, ...chunk.dynamicImports].filter((name) => byName.has(name)),
+          ])
+        );
+        this.emitFile({
+          type: 'asset',
+          fileName: 'client-assets.json',
+          source: JSON.stringify({
+            gameplay: [...reachable].sort((a, b) => a.localeCompare(b)),
+            modules,
+          }),
+        });
+      },
     },
   };
 }

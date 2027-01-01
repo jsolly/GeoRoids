@@ -129,8 +129,7 @@
 <svelte:window onkeydown={closeSheet} />
 
 <section
-  class="start-screen dark"
-  class:launching={leaving}
+  class={['start-screen dark', { launching: leaving }]}
   data-motion={view.preferences.motion ? 'on' : 'off'}
   aria-labelledby="game-title"
 >
@@ -157,12 +156,12 @@
             </span>
           </span>
         {/if}
-        <span class="cue turn-cue" class:spent={turned}>
+        <span class={['cue turn-cue', { spent: turned }]}>
           <TurnIcon aria-hidden="true" /><span>Drag to turn</span>
         </span>
       </div>
     </div>
-    <p id="title-partner-tag" class="partner-tag" class:live={crewFlying} aria-hidden="true">
+    <p id="title-partner-tag" class={['partner-tag', { live: crewFlying }]} aria-hidden="true">
       <span class="partner-ship">{partnerKit}</span>
       <span class="partner-note">{crewFlying ? flying : "Your partner's seat"}</span>
     </p>
@@ -195,7 +194,7 @@
       >
         <SlidersIcon aria-hidden="true" />
       </Button>
-      <div id="title-settings" class="settings" class:open={settingsOpen}>
+      <div id="title-settings" class={['settings', { open: settingsOpen }]}>
         <p class="settings-title" aria-hidden="true">Settings</p>
         <Preferences preferences={view.preferences} disabled={!ready || leaving} {onpreference} />
         <a href="/wiki/" class="manual-link">
@@ -265,7 +264,7 @@
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
         </span>
       </button>
-      <section class="crew" class:crewed={crewFlying} aria-labelledby="crew-title">
+      <section class={['crew', { crewed: crewFlying }]} aria-labelledby="crew-title">
         <div class="crew-text">
           <h2 id="crew-title" class="crew-count">
             <span class="live-dot" aria-hidden="true"></span>{flying}

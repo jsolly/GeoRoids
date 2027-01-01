@@ -29,7 +29,7 @@
 
 <dl class="stat-bars" aria-label={label}>
   {#each rows as row (row.id)}
-    {@const shown = compare ? row.next : row.current}
+    {const shown = $derived(compare ? row.next : row.current)}
     <div class={['stat', compare && `is-${row.verdict}`]} data-stat={row.id}>
       <dt>
         {row.label}{#if row.note && (!compare || row.verdict === 'same')}<small>

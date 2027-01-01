@@ -499,9 +499,7 @@
       <button
         id="universe-map-toggle"
         type="button"
-        class="radar-map-toggle"
-        class:is-touch={touchControls}
-        class:is-lit={radarLit}
+        class={['radar-map-toggle', { 'is-touch': touchControls, 'is-lit': radarLit }]}
         aria-label={touchControls
           ? 'Open universe map: press and hold the radar'
           : 'Open universe map, M'}
@@ -532,7 +530,7 @@
         {#if radarLit}<span class="radar-map-label hud-slab">Open map</span>{/if}
       </button>
       <!-- The hint draws above the performance collector, so it steps aside for any overlay. -->
-      <p class="radar-map-hint hud-slab" class:is-visible={radarTipShown} aria-hidden="true">
+      <p class={['radar-map-hint hud-slab', { 'is-visible': radarTipShown }]} aria-hidden="true">
         {touchControls
           ? 'Press and hold the radar to open the map'
           : 'Click the radar to open the map'}

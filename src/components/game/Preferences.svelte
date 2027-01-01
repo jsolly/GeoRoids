@@ -33,9 +33,9 @@
   <legend class="sr-only">Settings</legend>
   {#each options as option (option.kind)}
     {#if option.kind !== 'haptics' || preferences.hapticsAvailable}
-      {@const held = option.kind === 'motion' && !preferences.motionAvailable}
-      {@const on = preferences[option.kind] && !held}
-      <div class="key" class:on class:disabled={disabled || held}>
+      {const held = $derived(option.kind === 'motion' && !preferences.motionAvailable)}
+      {const on = $derived(preferences[option.kind] && !held)}
+      <div class={['key', { on, disabled: disabled || held }]}>
         <Switch
           id={`preference-${option.kind}`}
           aria-label={option.label}

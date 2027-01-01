@@ -1,14 +1,18 @@
 import { expect } from 'vitest';
+import { universeMapControls } from '../../scripts/ci-browser-sanity-controls';
 import { type Device, Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
   buildOrderOnMap,
   closeMap,
+  HANGAR_FRAMES,
   joinAs,
   openGame,
   openMap,
   radarTag,
+  reportedHeadings,
   touchRadar,
+  turnedThrough,
 } from './game.helpers';
 
 /** What a new settlement asks its crew for, as the Wiki's reference lists it. */
@@ -16,6 +20,8 @@ const FIRST_ORDER = ['score 0/2k', 'ice 0/40', 'metal 0/60', 'rubble 0/80', 'cry
 
 /** Frames the radar is held to open the map: its 500 ms, and the dialog's own. */
 const RADAR_HOLD_FRAMES = 40;
+/** Frames a turn key is held: long enough for the page to report the turn. */
+const STEER_FRAMES = 6;
 
 test.for([
   { device: 'desktop', how: 'clicking the radar' },
@@ -58,6 +64,52 @@ test('The radar says "Open map" to a pilot on a desktop only while the mouse is 
     // A key pressed after a click is when a browser starts to show where its focus was left.
     await frames.act(() => page.keyboard.press('KeyA'));
     expect(await tag.isVisible()).toBe(false);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('A pilot on a desktop who clicks the radar or the Hangar key and closes what it opened flies on with the keys at once, and one who reached the radar with the keyboard still steers', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'half-desktop', 6);
+  const frames = new Frames([page], game);
+  const { radar, map } = universeMapControls(page);
+  const hangar = page.locator('#hangar-dialog');
+  /** Holding D for a moment turns the ship right. */
+  const steers = async () => {
+    const from = (await reportedHeadings(page)).length - 1;
+    await frames.act(() => page.keyboard.down('KeyD'));
+    await frames.play(STEER_FRAMES);
+    await frames.act(() => page.keyboard.up('KeyD'));
+    expect(turnedThrough((await reportedHeadings(page)).slice(from))).toBeLessThan(0);
+  };
+  try {
+    await frames.act(() => joinAs(page, 'Mapper'));
+    await openMap(page, frames, false);
+    await closeMap(page, frames, false);
+    await steers();
+
+    await frames.act(() => page.locator('#hangar-dock').click());
+    await frames.until(() => hangar.isVisible(), 'the hangar opens', HANGAR_FRAMES);
+    await frames.act(() => page.keyboard.press('Escape'));
+    await frames.until(async () => !(await hangar.isVisible()), 'the hangar closes', HANGAR_FRAMES);
+    await steers();
+    // Space fires; it does not press the key they clicked last.
+    await frames.act(() => page.keyboard.press('Space'));
+    await frames.play(HANGAR_FRAMES);
+    expect(await hangar.isVisible()).toBe(false);
+
+    await frames.act(() => radar.focus());
+    await steers();
+    // On the radar itself Enter presses it, and the keyboard finds its place again after.
+    await frames.act(() => page.keyboard.press('Enter'));
+    await frames.until(() => map.isVisible(), 'the map opens', HANGAR_FRAMES);
+    await frames.act(() => page.keyboard.press('Escape'));
+    await frames.until(async () => !(await map.isVisible()), 'the map closes', HANGAR_FRAMES);
+    expect(await radar.evaluate((button) => button === document.activeElement)).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

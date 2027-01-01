@@ -23,7 +23,7 @@ import {
   disposePlayfieldSelection,
   initializePlayfieldSelection,
 } from '../../input/playfieldSelection';
-import { isShortcut } from '../../input/shortcut';
+import { focusKeeps, isShortcut } from '../../input/shortcut';
 import { selectOwnedToolSlot } from '../../input/toolSwitching';
 import {
   closeGameOverlay,
@@ -76,15 +76,7 @@ export class InputManager {
       'keydown',
       (ev) => {
         noteKeyPressed(ev);
-        if (
-          ev.target instanceof Element &&
-          ev.target.closest(
-            'input, textarea, select, button, summary, a[href], [role=button], [contenteditable]'
-          )
-        ) {
-          return;
-        }
-        if (isShortcut(ev)) {
+        if (isShortcut(ev) || focusKeeps(ev)) {
           return;
         }
         // Shared overlay state gates gameplay synchronously before Svelte mounts
@@ -124,6 +116,22 @@ export class InputManager {
 
         // Always handle keyup events regardless of game state to prevent stuck keys
         keyUp(ev, localPlayer);
+      },
+      { signal }
+    );
+
+    // A button clicked in flight does not take the focus: Space and Shift are still the ship's.
+    document.addEventListener(
+      'mousedown',
+      (ev) => {
+        if (
+          ev.target instanceof Element &&
+          ev.target.closest('button') !== null &&
+          this.gameStateManager.getIsGameRunning() &&
+          getOpenGameOverlay() === null
+        ) {
+          ev.preventDefault();
+        }
       },
       { signal }
     );

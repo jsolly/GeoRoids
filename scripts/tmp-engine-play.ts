@@ -17,7 +17,10 @@ const origin = 'http://127.0.0.1:5173';
 const say = (...parts: unknown[]) => console.debug(`PLAY ${engine} ${device}`, ...parts);
 const browser = await { chromium, firefox, webkit }[engine].launch(
   engine === 'firefox'
-    ? { firefoxUserPrefs: { 'media.autoplay.default': 0, 'webgl.force-enabled': true } }
+    ? {
+        headless: false,
+        firefoxUserPrefs: { 'media.autoplay.default': 0, 'webgl.force-enabled': true },
+      }
     : {}
 );
 const context = await browser.newContext({
@@ -55,7 +58,11 @@ const page = await context.newPage();
 page.setDefaultTimeout(25_000);
 page.on('pageerror', (e) => say('PAGEERROR', e.message, (e.stack ?? '').slice(0, 600)));
 page.on('console', (m) => {
-  if (m.type() === 'error' || m.type() === 'warning')
+  if (
+    m.type() === 'error' ||
+    m.type() === 'warning' ||
+    /transport_closed|resum|NETWORK/.test(m.text())
+  )
     say(`CONSOLE ${m.type()}`, m.text().slice(0, 500));
 });
 page.on('requestfailed', (r) =>
@@ -169,22 +176,24 @@ await step('flight', async () => {
 await step('steer', async () => {
   if (touch) {
     await page.touchscreen.tap(viewport.width * 0.7, viewport.height * 0.3);
-    await page.locator('#gameCanvas').evaluate((c, v) => {
-      const at = (type: string, x: number, y: number) =>
-        c.dispatchEvent(
-          new PointerEvent(type, {
-            pointerId: 9,
-            pointerType: 'touch',
-            clientX: x,
-            clientY: y,
-            bubbles: true,
-            cancelable: true,
-            isPrimary: true,
-          })
-        );
-      at('pointerdown', v.width * 0.5, v.height * 0.25);
-      setTimeout(() => at('pointerup', v.width * 0.5, v.height * 0.25), 2500);
-    }, viewport);
+    for (const type of ['pointerdown', 'pointerup']) {
+      await page.locator('#gameCanvas').evaluate(
+        (c, [kind, x, y]) =>
+          c.dispatchEvent(
+            new PointerEvent(kind, {
+              pointerId: 9,
+              pointerType: 'touch',
+              clientX: x,
+              clientY: y,
+              bubbles: true,
+              cancelable: true,
+              isPrimary: true,
+            })
+          ),
+        [type, viewport.width * 0.5, viewport.height * 0.25]
+      );
+      await delay(2500);
+    }
     await delay(3500);
   } else {
     await page.keyboard.down('KeyD');

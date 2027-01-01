@@ -740,9 +740,41 @@ test('A pilot who plays with Motion off and touches nothing after joining stays 
     expect((await seen()).position).toEqual(joined.position);
 
     // Their first flight key hands them the ship, under a fresh shield, and they fly clear.
+    await pilot.page.evaluate(() => {
+      const w = window as unknown as { __keys: unknown[] };
+      w.__keys = [];
+      for (const type of ['keydown', 'keyup'] as const) {
+        window.addEventListener(
+          type,
+          (ev) =>
+            w.__keys.push([
+              type,
+              ev.code,
+              ev.altKey,
+              ev.shiftKey,
+              (ev.target as Element).id || (ev.target as Element).tagName,
+            ]),
+          true
+        );
+      }
+    });
     await frames.act(() => pilot.page.keyboard.press('KeyD'));
     await frames.play(HALF_SECOND);
     const flying = await seen();
+    for (let more = 0; more < 4; more++) {
+      const report = await pilot.page.evaluate(() => [
+        (window as unknown as { __keys: unknown[] }).__keys,
+        document.hasFocus(),
+        document.activeElement?.outerHTML.slice(0, 120),
+        document.querySelector('[role=dialog]')?.id,
+      ]);
+      console.info(
+        'DIAG',
+        JSON.stringify([report, await seen(), (await reportedHolds(pilot.page)).slice(-3)])
+      );
+      await frames.act(() => pilot.page.keyboard.press('KeyD'));
+      await frames.play(HALF_SECOND);
+    }
     expect(flying.hull).toBe(1);
     expect(flying.position).not.toEqual(parked.position);
     expect((await reportedHolds(pilot.page)).at(-1)).toBe(false);

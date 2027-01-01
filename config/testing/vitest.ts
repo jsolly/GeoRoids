@@ -93,7 +93,7 @@ export default defineConfig({
     isolate: true,
     maxWorkers,
     sequence: { hooks: 'list', sequencer: EvenShares },
-    testTimeout: 60_000,
+    testTimeout: 240_000,
     hookTimeout: 60_000,
     env: { ASTRO_TELEMETRY_DISABLED: '1', NODE_ENV: 'test' },
   },

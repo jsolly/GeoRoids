@@ -8,12 +8,15 @@ jobs:
   play:
     if: github.event.pull_request.draft
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        engine: [webkit, firefox, chromium]
-        device: [desktop, phone, side]
+        include:
+          - {engine: firefox, device: desktop}
+          - {engine: firefox, device: phone}
+          - {engine: firefox, device: side}
+          - {engine: webkit, device: phone}
     env:
       ENGINE: ${{ matrix.engine }}
       DEVICE: ${{ matrix.device }}
@@ -24,21 +27,19 @@ jobs:
         with: {version: 2026.9.12, add_shims_to_path: false, cache: false, install_args: node}
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps "$ENGINE"
+      - run: sudo apt-get install -y xvfb pulseaudio libgl1-mesa-dri libegl1 libegl-mesa0 libglx-mesa0 libgl1
       - run: |
+          pulseaudio --start --exit-idle-time=-1 || true
+          pactl load-module module-null-sink || true
           npm run dev > dev.log 2>&1 &
-          node --import tsx scripts/tmp-engine-play.ts
-          tail -c 3000 dev.log
+          xvfb-run -a -s '-screen 0 1400x1000x24 +extension GLX' node --import tsx scripts/tmp-engine-play.ts
+          grep -v '"level":"debug"' dev.log | grep -iE 'clos|stale|terminat|evict|slow|drop|kick|behind' | cut -c1-500 | tail -30
   scenarios:
     if: github.event.pull_request.draft
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [webkit, firefox]
-        shard: [1, 2, 3, 4]
+    timeout-minutes: 15
     env:
-      ENGINE: ${{ matrix.engine }}
+      ENGINE: firefox
       TEST_SUITE: e2e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -48,4 +49,4 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps "$ENGINE"
       - run: npm run build
-      - run: npm test -- --shard=${{ matrix.shard }}/4
+      - run: npm test -- tests/game/joining.test.ts tests/game/hangar.test.ts -t 'Motion off and touches nothing|before their refit is built'

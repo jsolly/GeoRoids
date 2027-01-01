@@ -69,23 +69,28 @@ async function withinHang<T>(work: Promise<T>, failure: string): Promise<T> {
 }
 
 /**
- * Fails once the page has answered nothing for `PAGE_HANG_MS`, and ends when it closes. Playwright
+ * Never resolves: fails once the page has answered nothing for `PAGE_HANG_MS`, or closes. Playwright
  * puts no time limit on evaluating in a page or on keyboard input, so an exercise waiting on a
  * frozen page would otherwise run until the job is killed, with no receipt.
  */
-async function untilFrozen(page: Page): Promise<void> {
+async function failWhenFrozen(page: Page): Promise<never> {
   while (!page.isClosed()) {
     // Any answer shows a live page, including the refusal a navigation gives.
     const answer = page.evaluate(() => null).catch(() => null);
     await withinHang(answer, `The page froze: no answer in ${PAGE_HANG_MS / 1000} s`);
     await delay(1000);
   }
+  return assert.fail('The page closed before its exercise finished');
 }
 
 /** The game fills its viewport and never scrolls; only a document page needs its full length. */
-async function capture(page: Page, name: string, fullPage = false): Promise<void> {
+async function capture(
+  page: Page,
+  name: string,
+  { fullPage = false, timeout = PAGE_HANG_MS } = {}
+): Promise<void> {
   const filename = `${name}.png`;
-  await page.screenshot({ path: join(artifacts, filename), fullPage });
+  await page.screenshot({ path: join(artifacts, filename), fullPage, timeout });
   screenshots.push(filename);
 }
 
@@ -171,7 +176,7 @@ async function exercise(
     const result = await page.goto(`${origin}/${route}`);
     assert(result?.ok(), `${route} document failed`);
     await page.locator('h1:visible').first().waitFor();
-    await capture(page, `${profile.name}-${route.replace('/', '')}`, true);
+    await capture(page, `${profile.name}-${route.replace('/', '')}`, { fullPage: true });
     completed.push(`${profile.name}: /${route}`);
   }
 }
@@ -217,7 +222,7 @@ try {
       await delay(250);
     }
   } finally {
-    await readiness.close();
+    await withinHang(readiness.close(), 'The readiness page did not close');
   }
 
   for (const profile of [
@@ -233,9 +238,10 @@ try {
     const page = await context.newPage();
     monitor(page, name);
     try {
-      await Promise.race([exercise(page, profile, controls), untilFrozen(page)]);
+      await Promise.race([exercise(page, profile, controls), failWhenFrozen(page)]);
     } catch (error) {
-      await capture(page, `${profile.name}-failure`).catch(() => undefined);
+      // A page that froze gives no picture either, so this waits only briefly.
+      await capture(page, `${profile.name}-failure`, { timeout: 15_000 }).catch(() => undefined);
       throw error;
     } finally {
       await withinHang(context.close(), `${name}: the browser context did not close`).catch(

@@ -154,6 +154,7 @@ jobs:
       # job's time. If a later image drops a library, the launch fails and names it.
       - if: matrix.part.suite == 'e2e'
         run: npm run browser:install
+        timeout-minutes: 3
       # Compiles and links every WebGL2 program the renderer builds, in this lane's Chromium.
       - if: matrix.part.suite == 'e2e'
         run: npm run check:shaders

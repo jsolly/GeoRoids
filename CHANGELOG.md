@@ -2,7 +2,7 @@
 
 ## 2027-01-01
 
-- CI and the hosted browser sanity check download only Chromium, no Ubuntu packages: `browser:install` drops Playwright's `--with-deps`. The runner image already has every library Chromium loads, and the 38 MB of package lists, fonts and library updates came from a mirror that slowed to 68 kB/s and used up a `scenario-tests` job's 10 minutes.
+- CI and the hosted browser sanity check download only Chromium, no Ubuntu packages: `browser:install` drops Playwright's `--with-deps`. The runner image already has every library Chromium loads, and the 38 MB of package lists, fonts and library updates came from a mirror that slowed to 68 kB/s and used up a `scenario-tests` job's 10 minutes. The install step now fails on its own after 3 minutes (it takes about 5 s), and the sanity check no longer downloads the full Chromium it never ran.
 
 ## 2026-12-30
 

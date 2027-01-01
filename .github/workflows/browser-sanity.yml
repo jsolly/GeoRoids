@@ -115,7 +115,8 @@ jobs:
       # No --with-deps: the runner image already has Chromium's libraries (ci.yml says why).
       - name: Install pinned Chromium
         working-directory: verification
-        run: node node_modules/playwright/cli.js install chromium
+        run: node node_modules/playwright/cli.js install --only-shell chromium
+        timeout-minutes: 3
       - name: Run the local browser sanity
         env:
           BROWSER_SANITY_ARTIFACTS: ${{ runner.temp }}/browser-sanity

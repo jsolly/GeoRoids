@@ -44,7 +44,7 @@ const PUT_DOWN_WITHIN_FRAMES = 240;
  * metres (or kilometres to a tenth) and compass point.
  */
 const CREWMATE =
-  /^(?<name>.+?), (?<color>[a-z ]+), hull (?<hull>\d+)%, (?<amount>[\d.]+) (?<unit>m|km) (?<compass>[a-z-]+)$/u;
+  /^(?<name>.+?), (?<color>[a-z ]+), hull (?<hull>\d+)%, (?<amount>[\d.]+) (?<unit>m|km) (?<compass>[a-z-]+)(?:, just destroyed (?<fell>.+))?$/u;
 
 /** How the HUD words a downed crewmate: a rescue call in place of the hull, still with the way there. */
 const DOWNED_CREWMATE =
@@ -350,7 +350,12 @@ test('A pilot can read from the HUD that a crewmate was just destroyed and where
       "the observer's HUD has the partner back with a whole hull",
       BACK_WITHIN_FRAMES
     );
-    expect(CREWMATE.exec(await row())?.groups).toMatchObject({ name: 'Lyra', hull: '100' });
+    // A voice has had no time to say so yet, so the place is still told.
+    expect(CREWMATE.exec(await row())?.groups).toMatchObject({
+      name: 'Lyra',
+      hull: '100',
+      fell: '400 m south',
+    });
 
     partner.wire.assertHealthy();
     expect(await observer.seen.decodeFailures()).toEqual([]);

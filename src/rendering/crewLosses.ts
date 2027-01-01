@@ -76,8 +76,12 @@ class CrewLosses {
   /** The wait for a destroyed crewmate, or null once they fly again. */
   wait(id: string, now: number): CrewReturn | null {
     const loss = this.flying.get(id) === false ? this.losses.get(id) : undefined;
-    const left = loss === undefined ? 0 : loss.at + BACK_MS - now;
-    return left > 0 ? { seconds: Math.ceil(left / 1000), remaining: left / BACK_MS } : null;
+    if (loss === undefined) {
+      return null;
+    }
+    // The frame that shows them back may come late: the wait then stands at its end until it does.
+    const left = Math.max(0, loss.at + BACK_MS - now);
+    return { seconds: Math.max(1, Math.ceil(left / 1000)), remaining: left / BACK_MS };
   }
 
   /** Where a crewmate last fell, while it is marked. */

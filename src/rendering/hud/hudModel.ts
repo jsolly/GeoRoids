@@ -443,6 +443,12 @@ export function compassPoint(bearing: number) {
   return COMPASS[((step % 8) + 8) % 8] ?? 'east';
 }
 
+function rangeAndPoint(from: Position, to: Position): string {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  return `${formatRange(Math.hypot(dx, dy))} ${compassPoint(Math.atan2(dy, dx))}`;
+}
+
 /**
  * The HUD's crew roster and world event as words, for the screen-reader readout beside the canvas:
  * each partner nearest first with their callsign color, hull, range and compass point, and the
@@ -462,14 +468,11 @@ export function readCrewReadout(
     }
     const color = crewCallsigns.nameOf(member.id);
     const worn = color === null ? '' : `${color}, `;
+    const fell = crewLosses.placeOf(member.id);
+    const where = fell === undefined ? '' : rangeAndPoint(local.ship.position, fell);
     if (member.loss !== null) {
       // Where they fell is what the crew can act on: they have no ship yet.
-      const fell = crewLosses.placeOf(member.id) ?? local.ship.position;
-      const dx = fell.x - local.ship.position.x;
-      const dy = fell.y - local.ship.position.y;
-      crewmates.push(
-        `${member.name}, ${worn}destroyed ${formatRange(Math.hypot(dx, dy))} ${compassPoint(Math.atan2(dy, dx))}, back in ${member.loss.seconds}s`
-      );
+      crewmates.push(`${member.name}, ${worn}destroyed ${where}, back in ${member.loss.seconds}s`);
       continue;
     }
     const state = member.dead
@@ -478,8 +481,10 @@ export function readCrewReadout(
         ? 'needs rescue'
         : `hull ${member.percent}%`;
     const busy = member.work === null || member.downed ? '' : `, ${CREW_WORK_WORDS[member.work]}`;
+    // They are back before a voice has said they were gone, so it is told as long as the place is marked.
+    const lost = where !== '' ? `, just destroyed ${where}` : '';
     crewmates.push(
-      `${member.name}, ${worn}${state}${busy}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
+      `${member.name}, ${worn}${state}${busy}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}${lost}`
     );
   }
   return {

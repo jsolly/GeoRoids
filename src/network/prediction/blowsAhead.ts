@@ -40,6 +40,8 @@ export interface BlowAhead {
   readonly damage: number;
   /** Where the hull will be then. */
   readonly meet: Position;
+  /** The hull shoulders it aside on a rail and rides on. */
+  readonly aside: boolean;
 }
 
 type Flight = ReturnType<Ship['flightAhead']>;
@@ -131,7 +133,15 @@ function ramAhead(
     const { damage } = ramOutcome(hull, rock, roid, pose.contourLock !== null, contact);
     // The ram opens a meeting whatever it cost: the server charges for its first touch alone.
     return damage > 0
-      ? { id: roid.id, kind: 'rock', body: roid, steps: step, damage, meet: pose.position }
+      ? {
+          id: roid.id,
+          kind: 'rock',
+          body: roid,
+          steps: step,
+          damage,
+          meet: pose.position,
+          aside: false,
+        }
       : null;
   }
   return null;
@@ -146,19 +156,17 @@ function railRam(
   ship: Ship,
   flight: Flight,
   from: number,
-  { roid, body, tick }: RailBlow,
+  { roid, body, tick, ends }: RailBlow,
   rocks: RockMotion
 ): BlowAhead | null {
-  if (tick < from) {
-    return null;
-  }
   const at = Math.max(0, Math.floor(tick) - STRIDE_STEPS);
   const back = tick - at;
   const position = {
     x: body.position.x - body.velocity.x * back,
     y: body.position.y - body.velocity.y * back,
   };
-  return ramAhead(ship, flight, from, { roid, body: { ...body, position }, at }, rocks);
+  const blow = ramAhead(ship, flight, from, { roid, body: { ...body, position }, at }, rocks);
+  return blow && { ...blow, aside: !ends };
 }
 
 /** When `meteor` will burst on the hull, by the server's own test of the two circles (`WorldHazards`). */
@@ -184,6 +192,7 @@ function burstAhead(
         steps: step,
         damage: METEOR.damage,
         meet: pose.position,
+        aside: false,
       };
     }
   }
@@ -221,7 +230,9 @@ export function blowsAhead(
   const line = near[1]?.contourLock ?? null;
   const left = near.findIndex((pose, step) => step > 0 && pose.contourLock === null);
   const steps = !line ? 0 : left < 0 ? LOOK_STEPS.rock : left - 1;
-  const met = line ? railBlowsAhead(ship, line, steps, rocks) : [];
+  const met = (line ? railBlowsAhead(ship, line, steps, rocks) : []).filter(
+    ({ tick }) => tick >= from
+  );
   for (const strike of met) {
     const blow = railRam(ship, near, from, strike, rocks);
     if (blow) {

@@ -13,41 +13,59 @@ function scrollerAt(target: EventTarget | null): Element | null {
   return null;
 }
 
+interface Drag {
+  box: Element;
+  from: { x: number; y: number };
+  fromTop: number;
+  /** Where this drag last left the box, or null before its first move, which says which way it goes. */
+  top: number | null;
+}
+
 /**
  * A browser may scroll nothing for a finger that lands while another one steers, so a menu opened in
- * flight is scrolled here by the finger on it. One the browser scrolls by itself is left to it.
+ * flight is scrolled here by the finger on it. One the browser scrolls by itself is left to it, as is
+ * a finger that sets off sideways.
  */
 export function scrollWithAnyFinger(signal: AbortSignal): void {
-  const drags = new Map<number, { box: Element; fromY: number; fromTop: number; top: number }>();
+  const drags = new Map<number, Drag>();
   const move = (ev: TouchEvent) => {
-    for (const { identifier, clientY } of ev.changedTouches) {
+    for (const { identifier, clientX, clientY } of ev.changedTouches) {
       const drag = drags.get(identifier);
       if (!drag) {
         continue;
       }
-      if (Math.abs(drag.box.scrollTop - drag.top) > 1) {
+      const sideways =
+        drag.top === null && Math.abs(clientX - drag.from.x) > Math.abs(clientY - drag.from.y);
+      if (sideways || Math.abs(drag.box.scrollTop - (drag.top ?? drag.fromTop)) > 1) {
         drags.delete(identifier);
         continue;
       }
       if (ev.cancelable) {
         ev.preventDefault();
       }
-      drag.box.scrollTop = drag.fromTop + drag.fromY - clientY;
+      drag.box.scrollTop = drag.fromTop + drag.from.y - clientY;
       drag.top = drag.box.scrollTop;
     }
   };
   document.addEventListener(
     'touchstart',
     (ev) => {
-      for (const { identifier, clientY, target } of ev.changedTouches) {
+      // A finger whose menu closed under it lifts unheard, and its number is soon another's.
+      const held = new Set([...ev.touches].map(({ identifier }) => identifier));
+      for (const identifier of drags.keys()) {
+        if (!held.has(identifier)) {
+          drags.delete(identifier);
+        }
+      }
+      for (const { identifier, clientX: x, clientY: y, target } of ev.changedTouches) {
+        drags.delete(identifier);
         const box = scrollerAt(target);
         // Two fingers on the menu itself are the browser's to read.
         const steers = [...ev.touches].some(
           (other) => !(other.target instanceof Node && box?.contains(other.target))
         );
         if (box && steers) {
-          const top = box.scrollTop;
-          drags.set(identifier, { box, fromY: clientY, fromTop: top, top });
+          drags.set(identifier, { box, from: { x, y }, fromTop: box.scrollTop, top: null });
           // Heard only while it scrolls: a listener that may cancel a touch slows every other one.
           document.addEventListener('touchmove', move, { capture: true, passive: false, signal });
         }

@@ -163,6 +163,30 @@ for (const { rider, kit, loadout, light } of [
   });
 }
 
+test('A rail rider with a boulder close behind a rock their hull shoulders aside is warned of the boulder from the first', async () => {
+  const { world, client, rail } = await riding('scout', {
+    frames: GAME.FPS + RIDE_SCENE.oneWayFrames + 3,
+  });
+  const { position } = client.ship;
+  for (const [id, material, size, distance] of [
+    ['shouldered', 'rubble', 13, 165],
+    ['boulder', HEAVY.material, HEAVY.size, 330],
+  ] as const) {
+    world.addRock({ id, material, size, at: besideRail(position, rail, distance, 3) });
+  }
+  const told: string[] = [];
+  const shoulders: number[] = [];
+  for (let frame = 0; frame < 2 * GAME.FPS && client.ship.contourLock; frame++) {
+    await flyTogether(world, [client], 1, () => cruise(Math.PI));
+    shoulders.push(client.diagnostics.report().localContacts);
+    told.push(...client.forecast.threats().map(({ id }) => id));
+  }
+  // It met the light rock on the way, and rode on into the boulder.
+  expect(shoulders).toContain(1);
+  expect(client.ship.contourLock).toBeNull();
+  expect(new Set(told)).toEqual(new Set(['boulder']));
+});
+
 test('A rail rider who brakes for a boulder too late to stop is told at once of the lighter blow the brake leaves, and takes that one', async () => {
   const { world, client, rail } = await riding('scout', {
     frames: GAME.FPS + RIDE_SCENE.oneWayFrames + 3,

@@ -4,9 +4,10 @@
  * and the figure on the pilot panel, the radar's red mark and the tone. So where one shows, all show,
  * and they name the figures the blow then takes (`blowsAhead`, by the server's own rules).
  *
- * One rock is told at a time, the soonest that will cost something. Every meteor on course is told,
- * since each needs its own dodge; the panel speaks for the soonest of all. A forecast stands until the
- * course has been clear for `HOLD_MS`, then clears once, in the crew's teal.
+ * One rock is told at a time, the soonest that will cost something; on a rail, one the hull shoulders
+ * aside waits for the one that ends the ride. Every meteor on course is told, since each needs its own
+ * dodge; the panel speaks for the soonest of all. A forecast stands until the course has been clear for
+ * `HOLD_MS`, then clears once, in the crew's teal.
  */
 import { GAME } from '../../shared/constants/gameplay';
 import { shareBlow } from '../../shared/shipDamage';
@@ -56,6 +57,8 @@ export interface Threat {
 interface Tracked extends Threat {
   /** The blow as last priced, before the hold takes its share. */
   damage: number;
+  /** The hull shoulders it aside and rides on. */
+  aside: boolean;
   /** Milliseconds the course has met the hull without a break, and has not. */
   held: number;
   missing: number;
@@ -124,7 +127,7 @@ export class BlowForecast {
   }
 
   private note(blow: BlowAhead, elapsed: number): void {
-    const { id, kind, body, damage, meet } = blow;
+    const { id, kind, body, damage, meet, aside } = blow;
     const seconds = blow.steps / GAME.FPS;
     let threat = this.known.get(id);
     if (!threat) {
@@ -142,6 +145,7 @@ export class BlowForecast {
         cleared: false,
         loud: false,
         damage,
+        aside,
         held: 0,
         missing: 0,
         disputed: 0,
@@ -152,6 +156,7 @@ export class BlowForecast {
     threat.velocity = body.velocity;
     threat.r = body.r;
     threat.meet = meet;
+    threat.aside = aside;
     threat.seconds = seconds;
     threat.held += elapsed;
     threat.missing = 0;
@@ -183,10 +188,12 @@ export class BlowForecast {
   }
 
   private settle(pilot: Pilot, elapsed: number, now: number): void {
-    const coming = [...this.known.values()].filter(
+    const sure = [...this.known.values()].filter(
       ({ cleared, level, held, seconds }) =>
         !cleared && (level > 0 || held >= CONFIRM_MS || seconds <= IMMINENT_SECONDS)
     );
+    const ends = sure.some(({ kind, aside }) => kind === 'rock' && !aside);
+    const coming = sure.filter(({ aside }) => !(aside && ends));
     const soonest = coming.reduce<Tracked | undefined>(
       (first, threat) => (first !== undefined && first.seconds <= threat.seconds ? first : threat),
       undefined

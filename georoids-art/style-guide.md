@@ -35,15 +35,15 @@ and every collision path uses that same circle: ship and rock rams, rock on
 rock, towed impacts, lasers, tools, pickups and the broad phase. Drawing uses
 it too.
 
-| Body | Hit radius |
-| --- | --- |
-| Scout, Hauler | `hullRadiusForKit(kitId)` (38, 48) |
-| Rock | `asteroid.size` |
-| Shot | `LASER.HIT_RADIUS` (4) |
-| EO satellite, pickup | `pickup.radius` |
-| Spider | `spiderHitRadius(id)` |
-| Belt crawler | `BELT_CRAWLER.HIT_RADIUS` (12) |
-| Roly-poly | `ROLY_POLY.radius` (16) |
+| Body                 | Hit radius                         |
+| -------------------- | ---------------------------------- |
+| Scout, Hauler        | `hullRadiusForKit(kitId)` (38, 48) |
+| Rock                 | `asteroid.size`                    |
+| Shot                 | `LASER.HIT_RADIUS` (4)             |
+| EO satellite, pickup | `pickup.radius`                    |
+| Spider               | `spiderHitRadius(id)`              |
+| Belt crawler         | `BELT_CRAWLER.HIT_RADIUS` (12)     |
+| Roly-poly            | `ROLY_POLY.radius` (16)            |
 
 - **Solid extent.** A body's farthest solid point, rim included, lies between
   0.95 and 1.0 times its hit radius. Glow, bloom, shadows, trails, particles
@@ -109,32 +109,32 @@ the base color of lit faces; shadowed faces fall toward the ambient, and rims
 and emissive parts use the color at full strength. At phone scale a player must
 be able to tell owner, teammate and mineral from color alone.
 
-| Role | Hex | Use |
-| --- | --- | --- |
-| Void | `#000011` | Playfield background |
-| Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
-| Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them |
-| Local pilot | `#5EEAD4` | Your hull, engine, trail, shots and contour lock (teal) |
-| Teammates | `#7DD3FC`, then `#F9A8D4`, `#BEF264`, `#A5B4FC` | A partner's hull paint under its white markings, engine light, trail, shots and every HUD mark: the first partner sky blue, later ones pink, lime and periwinkle, one color per pilot for the session |
-| Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
-| Metal | `#FDE68A` | Metal rocks, shards and ore marks (gold) |
-| Rubble | `#FDBA74` | Rubble rocks, shards and ore marks (orange) |
-| Crystal | `#D8B4FE` | Crystal rocks, shards and ore marks (violet) |
-| Plain rock | `#94A3B8` | A rock with no material |
-| Shots | The shooter's callsign color, core `#FFF7E6` | Crew lasers, emissive; a ricochet that can hurt a ship turns danger red whoever fired it |
-| Furnace flame | `#FDE68A` over `#E8D5A3` | Golden flame tongues, emissive |
-| Furnace ring | `#C4B5FD` | Intake ring around the hearth |
-| Conduits | `#F43F5E` under `#FDE68A`, core `#E8D5A3` | Orange fire conduits from a lit furnace to Town Square |
-| Town Square | `#55647A` on `#111C2B`, channels `#FF6B1A`, dock lamps `#1FEBDB` | Docking station: a bowl of dark plates round the hearth, molten channels and docking arms; the same teal lamps mark a dark lot's kerb |
-| EO satellites | `#C4B5FD` | The six lilac Earth-observation pickups |
-| Tow cable | `#E8D5A3`, tip `#FDE68A` | Hauler tow cable and latch |
-| Roly-poly | `#82C98F` | The sage shell of harmless wildlife, matte and never emissive |
-| Loot | `#E8D5A3` | Shard and salvage pickups |
-| Surge | `#7DD3FC` | Surge rock halo and its released ring |
-| HUD | `#E2E8F0`, muted `#64748B` | HUD text and secondary marks |
-| Danger | `#F43F5E` | Damage, warnings and kill flashes only |
-| Health | `#4ADE80` | Health bar |
-| Title accent | `#A78BFA` | Title and menus, never in play |
+| Role          | Hex                                                              | Use                                                                                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Void          | `#000011`                                                        | Playfield background                                                                                                                                                                                  |
+| Stars         | `#8BA3C7`                                                        | Faint star dust deep under the floor (slight parallax), a few warm                                                                                                                                    |
+| Contour ink   | `#29458A` to `#6BA8CC`                                           | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them                                                                                               |
+| Local pilot   | `#5EEAD4`                                                        | Your hull, engine, trail, shots and contour lock (teal)                                                                                                                                               |
+| Teammates     | `#7DD3FC`, then `#F9A8D4`, `#BEF264`, `#A5B4FC`                  | A partner's hull paint under its white markings, engine light, trail, shots and every HUD mark: the first partner sky blue, later ones pink, lime and periwinkle, one color per pilot for the session |
+| Ice           | `#A5F3FC`                                                        | Ice rocks, shards and ore marks (cyan)                                                                                                                                                                |
+| Metal         | `#FDE68A`                                                        | Metal rocks, shards and ore marks (gold)                                                                                                                                                              |
+| Rubble        | `#FDBA74`                                                        | Rubble rocks, shards and ore marks (orange)                                                                                                                                                           |
+| Crystal       | `#D8B4FE`                                                        | Crystal rocks, shards and ore marks (violet)                                                                                                                                                          |
+| Plain rock    | `#94A3B8`                                                        | A rock with no material                                                                                                                                                                               |
+| Shots         | The shooter's callsign color, core `#FFF7E6`                     | Crew lasers, emissive; a ricochet that can hurt a ship turns danger red whoever fired it                                                                                                              |
+| Furnace flame | `#FDE68A` over `#E8D5A3`                                         | Golden flame tongues, emissive                                                                                                                                                                        |
+| Furnace ring  | `#C4B5FD`                                                        | Intake ring around the hearth                                                                                                                                                                         |
+| Conduits      | `#F43F5E` under `#FDE68A`, core `#E8D5A3`                        | Orange fire conduits from a lit furnace to Town Square                                                                                                                                                |
+| Town Square   | `#55647A` on `#111C2B`, channels `#FF6B1A`, dock lamps `#1FEBDB` | Docking station: a bowl of dark plates round the hearth, molten channels and docking arms; the same teal lamps mark a dark lot's kerb                                                                 |
+| EO satellites | `#C4B5FD`                                                        | The six lilac Earth-observation pickups                                                                                                                                                               |
+| Tow cable     | `#E8D5A3`, tip `#FDE68A`                                         | Hauler tow cable and latch                                                                                                                                                                            |
+| Roly-poly     | `#82C98F`                                                        | The sage shell of harmless wildlife, matte and never emissive                                                                                                                                         |
+| Loot          | `#E8D5A3`                                                        | Shard and salvage pickups                                                                                                                                                                             |
+| Surge         | `#7DD3FC`                                                        | Surge rock halo and its released ring                                                                                                                                                                 |
+| HUD           | `#E2E8F0`, muted `#64748B`                                       | HUD text and secondary marks                                                                                                                                                                          |
+| Danger        | `#F43F5E`                                                        | Damage, warnings and kill flashes only                                                                                                                                                                |
+| Health        | `#4ADE80`                                                        | Health bar                                                                                                                                                                                            |
+| Title accent  | `#A78BFA`                                                        | Title and menus, never in play                                                                                                                                                                        |
 
 A rock's `material` sets its color. The radar tints every rock's dot by the mineral
 it is made of; whether that rock carries ore stays a scan reveal, on the radar (a gem)
@@ -623,8 +623,8 @@ renderers read.
   bars, so wingmen tell apart without hue. It goes with the callsign color.
 - **Labels.** A sound ship (90% hull or more) wears no ring. A hit's ring is one thin line that
   swells with the blow and never hides the hull, which tells the blow itself. A hurt hull's arc is a 2 px line
-that drops to under half strength about a second and a half after the hit, until the hull is
-critical. A partner's
+  that drops to under half strength about a second and a half after the hit, until the hull is
+  critical. A partner's
   name takes the first side of their hull that is clear of their exhaust, their line of fire
   and every other hull, and fades while they fly at your side. The heading chevron is a thin
   teal stroke at under a third of full strength, with no dark outline.
@@ -1140,19 +1140,19 @@ or the Canvas 2D twin rasterizes differs by machine. Check a changed piece in th
 manual browser sanity check ([tests/AGENTS.md](../tests/AGENTS.md)) at desktop
 and phone widths, on the WebGL2 renderer and on the Canvas 2D twin.
 
-| Piece | Lit or line |
-| --- | --- |
-| Mineral Scan view | Lit (the same scene, wider zoom) |
-| Contour floor | Line |
-| Scout and Hauler models | Lit |
-| Rocks by mineral | Lit |
-| Weapons | Lit core, glow |
-| Ship death | Lit debris |
-| Tow cable | Line |
-| Furnace and Town Square | Lit hearth, deck, docking arms, kerbs and conduits |
-| Pickups and EO satellites | Lit |
-| Tools, scan and surge rings | Line, emissive |
-| Creatures | Lit bodies, line legs |
-| Remains | Line |
-| Boundary wall | Line, emissive |
-| HUD and radar | Lit panels, line marks |
+| Piece                       | Lit or line                                        |
+| --------------------------- | -------------------------------------------------- |
+| Mineral Scan view           | Lit (the same scene, wider zoom)                   |
+| Contour floor               | Line                                               |
+| Scout and Hauler models     | Lit                                                |
+| Rocks by mineral            | Lit                                                |
+| Weapons                     | Lit core, glow                                     |
+| Ship death                  | Lit debris                                         |
+| Tow cable                   | Line                                               |
+| Furnace and Town Square     | Lit hearth, deck, docking arms, kerbs and conduits |
+| Pickups and EO satellites   | Lit                                                |
+| Tools, scan and surge rings | Line, emissive                                     |
+| Creatures                   | Lit bodies, line legs                              |
+| Remains                     | Line                                               |
+| Boundary wall               | Line, emissive                                     |
+| HUD and radar               | Lit panels, line marks                             |

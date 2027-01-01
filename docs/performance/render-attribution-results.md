@@ -18,13 +18,13 @@ differ, and the live worlds evolve independently. These are attribution captures
 not a calibrated timing comparison.
 
 | Observation in the profiled run | Headless shell / SwiftShader | Full Chromium / Apple M3 Metal |
-| --- | ---: | ---: |
-| Frame interval p95 | 33.4 ms | 16.7 ms |
-| Intervals above 25 ms | 69.08% | 0.11% |
-| Game render submission p95 | 2.8 ms | 2.7 ms |
-| Game frame CPU p95 | 3.3 ms | 3.2 ms |
-| Input handler-to-render p95 | 5.5 ms | 16.5 ms |
-| Retained trace events | 1,408,174 | 2,048,888 |
+| ------------------------------- | ---------------------------: | -----------------------------: |
+| Frame interval p95              |                      33.4 ms |                        16.7 ms |
+| Intervals above 25 ms           |                       69.08% |                          0.11% |
+| Game render submission p95      |                       2.8 ms |                         2.7 ms |
+| Game frame CPU p95              |                       3.3 ms |                         3.2 ms |
+| Input handler-to-render p95     |                       5.5 ms |                        16.5 ms |
+| Retained trace events           |                    1,408,174 |                      2,048,888 |
 
 The software trace recorded 21.66 seconds inside `LayerTreeHost::DoUpdateLayers`
 over 1,033 updates, about 21 ms per update. Native `SkCanvas::drawPath` events

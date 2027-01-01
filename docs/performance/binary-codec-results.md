@@ -22,12 +22,12 @@ SnapshotDecoder. Values are JSON → exact compact-integer MessagePack.
 The delta-stream rows include a scheduled keyframe every 90 frames; byte savings
 are means for that mixed stream, not pure delta frames.
 
-| History / stream | Pipeline p50 | Pipeline p95 | Mean raw bytes | Mean deflated bytes |
-| --- | ---: | ---: | ---: | ---: |
-| Moving / deltas | 0.772 → 0.829 ms | 1.032 → 1.109 ms | 8,451 → 7,067 | 1,305 → 1,482 |
-| Moving / keyframes | 0.535 → 0.698 ms | 0.670 → 0.892 ms | 32,761 → 31,207 | 2,562 → 2,839 |
-| Churn / deltas | 0.729 → 0.773 ms | 0.910 → 0.957 ms | 8,256 → 6,916 | 1,293 → 1,470 |
-| Churn / keyframes | 0.509 → 0.660 ms | 0.591 → 0.838 ms | 31,093 → 29,579 | 2,463 → 2,734 |
+| History / stream   |     Pipeline p50 |     Pipeline p95 |  Mean raw bytes | Mean deflated bytes |
+| ------------------ | ---------------: | ---------------: | --------------: | ------------------: |
+| Moving / deltas    | 0.772 → 0.829 ms | 1.032 → 1.109 ms |   8,451 → 7,067 |       1,305 → 1,482 |
+| Moving / keyframes | 0.535 → 0.698 ms | 0.670 → 0.892 ms | 32,761 → 31,207 |       2,562 → 2,839 |
+| Churn / deltas     | 0.729 → 0.773 ms | 0.910 → 0.957 ms |   8,256 → 6,916 |       1,293 → 1,470 |
+| Churn / keyframes  | 0.509 → 0.660 ms | 0.591 → 0.838 ms | 31,093 → 29,579 |       2,463 → 2,734 |
 
 Delta pipeline medians increased 6.0–7.4%, with a regression in every round.
 Faster decoding/application did not offset encoding. Keyframe pipeline medians

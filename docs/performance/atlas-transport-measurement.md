@@ -11,11 +11,11 @@ Atlas patch `6747e2d8161289077ea12fb5f909914a09faa7d05770dfae7c6ff54b1c85f134`
 after. Exact canonical-world equality passed all three windows. Its comparison
 artifact SHA-256 is `f06d42ad40f3423f8707be793bc5dbcac266c920faddad057bf08c5a7ed8e4c5`.
 
-| Snapshot payload bytes | Before first frame | After first frame | Before total | After total |
-| --- | ---: | ---: | ---: | ---: |
-| Cold join | 215392 | 117143 | 215392 | 274602 |
-| Unchanged same-socket resync | 215392 | 109377 | 215392 | 109377 |
-| One-tile resync | 215392 | 109582 | 215392 | 109582 |
+| Snapshot payload bytes       | Before first frame | After first frame | Before total | After total |
+| ---------------------------- | -----------------: | ----------------: | -----------: | ----------: |
+| Cold join                    |             215392 |            117143 |       215392 |      274602 |
+| Unchanged same-socket resync |             215392 |            109377 |       215392 |      109377 |
+| One-tile resync              |             215392 |            109582 |       215392 |      109582 |
 
 Cold join used 1 frame before and 21 after: its smaller first frame came with
 higher total traffic. Candidate atlas bytes were zero for unchanged recovery and

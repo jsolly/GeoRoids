@@ -11,14 +11,14 @@ and scripts. Measurements used Node 24.16.0 on macOS 26.6.2 ARM64, one warm-up
 followed by five alternating runs per tool, with no concurrent test or build.
 The table uses ts-prune with the **ts-morph 28.0.0 parser override** now installed.
 
-| Measurement | Knip 6.35.1 | ts-prune 0.10.3 + ts-morph 28.0.0 |
-| --- | ---: | ---: |
-| Median elapsed time | 0.408 s | 2.133 s |
-| Fastest–slowest measured run | 0.394–0.463 s | 2.080–2.268 s |
-| Reported export/type symbols | 71 | 136 |
-| Findings also reported by the other tool | 65 | 65 |
-| Findings unique to this tool | 6 | 71 |
-| Exit status with findings | 1 | 1 |
+| Measurement                              |   Knip 6.35.1 | ts-prune 0.10.3 + ts-morph 28.0.0 |
+| ---------------------------------------- | ------------: | --------------------------------: |
+| Median elapsed time                      |       0.408 s |                           2.133 s |
+| Fastest–slowest measured run             | 0.394–0.463 s |                     2.080–2.268 s |
+| Reported export/type symbols             |            71 |                               136 |
+| Findings also reported by the other tool |            65 |                                65 |
+| Findings unique to this tool             |             6 |                                71 |
+| Exit status with findings                |             1 |                                 1 |
 
 Knip was approximately 5.2 times faster in this run. These timings include command
 startup and configuration loading with warm filesystem caches; they do not measure

@@ -8,11 +8,11 @@ limit and a fully busy server event loop.
 
 ## Decisions
 
-| Question | Decision from this evidence |
-| --- | --- |
-| Cache live entity arrays? | No. `EntityManager.getAllEntities` accounts for 0.055–0.159% of sampled main-isolate wall time and 0.023–0.034% of estimated allocated bytes across all four profiles. A persistent cache would add membership/invalidation and shared-array ownership obligations for a small measured cost. Keep the current accessors. |
+| Question                               | Decision from this evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Cache live entity arrays?              | No. `EntityManager.getAllEntities` accounts for 0.055–0.159% of sampled main-isolate wall time and 0.023–0.034% of estimated allocated bytes across all four profiles. A persistent cache would add membership/invalidation and shared-array ownership obligations for a small measured cost. Keep the current accessors.                                                                                                                                                                  |
 | Reshape per-player snapshot filtering? | No broad rewrite or shared private rows. `nearbyWorldRows` and `nearbyAsteroidRows` each account for less than 0.25% of sampled wall time and less than 0.09% of estimated allocation. Recipient loot queries cost 3.96–5.54% of wall samples, while snapshot capture/copy/diff work is much larger. A targeted query or snapshot-copy experiment is better grounded than changing visibility, privacy or all recipient filters. No such implementation or improvement claim is made here. |
-| Change `MAX_PLAYERS`? | No numeric code change from this experiment. Keep 100 as a provisional hard admission/resource ceiling, with no supported-concurrency promise. Ten synthetic pilots met the existing delivery references; 25 retained valid gameplay but delivered about 15.3 states/s. The evidence supports a local main-loop throughput concern, not a production capacity number or a safe replacement cap. |
+| Change `MAX_PLAYERS`?                  | No numeric code change from this experiment. Keep 100 as a provisional hard admission/resource ceiling, with no supported-concurrency promise. Ten synthetic pilots met the existing delivery references; 25 retained valid gameplay but delivered about 15.3 states/s. The evidence supports a local main-loop throughput concern, not a production capacity number or a safe replacement cap.                                                                                            |
 
 Changing these decisions requires a candidate that preserves ownership, privacy,
 decoded state and gameplay outcomes, followed by the repository's calibrated
@@ -59,14 +59,14 @@ two were unprofiled observations. Persistence was excluded for these six cases.
 Every session retained five live tows throughout measurement, all ten pilots
 completed, and no pilot crossed the existing delivery references.
 
-| Session | Measured seconds | Measured rocks | Original rocks destroyed during measurement | Peak new rocks | Per-pilot states/s |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `natural-p1` | 45.034 | 51–67 | 24 | 13 | 28.98–29.00 |
-| `endurance-p1` | 45.061 | 75 | 0 | 0 | 29.43–29.46 |
-| `natural-p2` | 45.004 | 57–70 | 27 | 21 | 29.02 |
-| `endurance-p2` | 45.065 | 75 | 0 | 0 | 29.41–29.43 |
-| `natural-unprofiled` | 45.061 | 53–69 | 27 | 19 | 29.34–29.37 |
-| `endurance-unprofiled` | 45.005 | 75 | 0 | 0 | 29.87 |
+| Session                | Measured seconds | Measured rocks | Original rocks destroyed during measurement | Peak new rocks | Per-pilot states/s |
+| ---------------------- | ---------------: | -------------: | ------------------------------------------: | -------------: | -----------------: |
+| `natural-p1`           |           45.034 |          51–67 |                                          24 |             13 |        28.98–29.00 |
+| `endurance-p1`         |           45.061 |             75 |                                           0 |              0 |        29.43–29.46 |
+| `natural-p2`           |           45.004 |          57–70 |                                          27 |             21 |              29.02 |
+| `endurance-p2`         |           45.065 |             75 |                                           0 |              0 |        29.41–29.43 |
+| `natural-unprofiled`   |           45.061 |          53–69 |                                          27 |             19 |        29.34–29.37 |
+| `endurance-unprofiled` |           45.005 |             75 |                                           0 |              0 |              29.87 |
 
 The natural runs ended with 53, 56 and 55 loot rows respectively; the endurance
 profile/control runs ended with no loot. Their evolving outcomes differ. These
@@ -82,15 +82,15 @@ profiles. CPU percentages include idle samples in their denominator. Inclusive
 rows overlap and must not be summed. V8 allocation sizes are estimates of
 allocated bytes, including collected objects, not retained heap or a leak test.
 
-| Named method/path | Sampled wall-time share | Estimated allocation share |
-| --- | ---: | ---: |
-| `EntityManager.getAllEntities` | 0.055–0.159% | 0.023–0.034% |
-| `GameEngine.getAllPlayers` | 0.019–0.066% | 0.017–0.021% |
-| `nearbyWorldRows` | 0.160–0.240% | 0.028–0.049% |
-| `nearbyAsteroidRows` | 0.186–0.237% | 0.043–0.088% |
-| `GameEngine.getNearbyLoot` | 3.957–5.537% | 1.223–1.814% |
-| `SnapshotEncoder` | 13.915–19.633% | 14.223–16.280% |
-| `GameStateBroadcaster.broadcastGameState` | 45.190–56.307% | 63.519–66.456% |
+| Named method/path                         | Sampled wall-time share | Estimated allocation share |
+| ----------------------------------------- | ----------------------: | -------------------------: |
+| `EntityManager.getAllEntities`            |            0.055–0.159% |               0.023–0.034% |
+| `GameEngine.getAllPlayers`                |            0.019–0.066% |               0.017–0.021% |
+| `nearbyWorldRows`                         |            0.160–0.240% |               0.028–0.049% |
+| `nearbyAsteroidRows`                      |            0.186–0.237% |               0.043–0.088% |
+| `GameEngine.getNearbyLoot`                |            3.957–5.537% |               1.223–1.814% |
+| `SnapshotEncoder`                         |          13.915–19.633% |             14.223–16.280% |
+| `GameStateBroadcaster.broadcastGameState` |          45.190–56.307% |             63.519–66.456% |
 
 Broadcasting accounts for 66.96–68.97% of non-idle CPU samples. Snapshot field
 enumeration, collection patches, DTO conversion, ownership copying and JSON
@@ -114,12 +114,12 @@ Poisson sampling at an average byte interval. Here the mean returned sample
 weight is 32,951–32,992 bytes, near the requested 32 KiB interval. Sample entries
 are not an exact allocation-object count.
 
-| Profile | Unique heap nodes | Raw sample entries / unique ordinals | Node `selfSize` sum, GB | Sample-weight excess over node sum | Largest per-second heap-used probe, MB |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `natural-p1` | 2114 | 684290 / 684290 | 22.545 | 0.0133% | 143.3 |
-| `endurance-p1` | 1813 | 613680 / 613680 | 20.237 | 0.0314% | 137.2 |
-| `natural-p2` | 2078 | 682818 / 682818 | 22.521 | 0.0296% | 188.4 |
-| `endurance-p2` | 1926 | 605044 / 605044 | 19.945 | 0.0303% | 103.3 |
+| Profile        | Unique heap nodes | Raw sample entries / unique ordinals | Node `selfSize` sum, GB | Sample-weight excess over node sum | Largest per-second heap-used probe, MB |
+| -------------- | ----------------: | -----------------------------------: | ----------------------: | ---------------------------------: | -------------------------------------: |
+| `natural-p1`   |              2114 |                      684290 / 684290 |                  22.545 |                            0.0133% |                                  143.3 |
+| `endurance-p1` |              1813 |                      613680 / 613680 |                  20.237 |                            0.0314% |                                  137.2 |
+| `natural-p2`   |              2078 |                      682818 / 682818 |                  22.521 |                            0.0296% |                                  188.4 |
+| `endurance-p2` |              1926 |                      605044 / 605044 |                  19.945 |                            0.0303% |                                  103.3 |
 
 GB and MB in this table are decimal units. Both collected-object flags were
 enabled, so these estimates describe allocation churn under profiling, not live
@@ -135,16 +135,16 @@ total observed duration divided by total sample count; maxima are the largest
 observed values. The p99 columns show the range of each window's histogram
 bucket upper bound. They are not pooled or exact p99 quantiles.
 
-| Session | Tick mean / max, ms | Window tick p99 bounds, ms | Broadcast mean / max, ms | Window broadcast p99 bounds, ms |
-| --- | ---: | ---: | ---: | ---: |
-| `natural-p1` | 3.518 / 33.390 | 8–16.667 | 11.616 / 117.855 | 33.333–50 |
-| `endurance-p1` | 2.733 / 47.223 | 8–16.667 | 8.301 / 111.571 | 33.333 |
-| `natural-p2` | 3.431 / 66.667 | 8–16.667 | 10.769 / 87.701 | 33.333–50 |
-| `endurance-p2` | 2.664 / 34.504 | 8 | 8.558 / 67.327 | 33.333 |
-| `natural-unprofiled` | 2.814 / 31.497 | 8 | 8.640 / 82.655 | 33.333 |
-| `endurance-unprofiled` | 2.104 / 44.598 | 8 | 7.002 / 44.730 | 33.333 |
-| `capacity-10` | 2.185 / 24.909 | 8 | 7.223 / 99.252 | 33.333 |
-| `capacity-25` | 4.656 / 29.543 | 16.667 | 8.067 / 103.257 | 50–100 |
+| Session                | Tick mean / max, ms | Window tick p99 bounds, ms | Broadcast mean / max, ms | Window broadcast p99 bounds, ms |
+| ---------------------- | ------------------: | -------------------------: | -----------------------: | ------------------------------: |
+| `natural-p1`           |      3.518 / 33.390 |                   8–16.667 |         11.616 / 117.855 |                       33.333–50 |
+| `endurance-p1`         |      2.733 / 47.223 |                   8–16.667 |          8.301 / 111.571 |                          33.333 |
+| `natural-p2`           |      3.431 / 66.667 |                   8–16.667 |          10.769 / 87.701 |                       33.333–50 |
+| `endurance-p2`         |      2.664 / 34.504 |                          8 |           8.558 / 67.327 |                          33.333 |
+| `natural-unprofiled`   |      2.814 / 31.497 |                          8 |           8.640 / 82.655 |                          33.333 |
+| `endurance-unprofiled` |      2.104 / 44.598 |                          8 |           7.002 / 44.730 |                          33.333 |
+| `capacity-10`          |      2.185 / 24.909 |                          8 |           7.223 / 99.252 |                          33.333 |
+| `capacity-25`          |      4.656 / 29.543 |                     16.667 |          8.067 / 103.257 |                          50–100 |
 
 The broadcast histogram includes snapshot and gameplay-event broadcasts, with
 some nested event work. Its mean is not the mean duration of a periodic snapshot
@@ -152,16 +152,16 @@ alone. Tick, broadcast, event-loop and GC timings overlap and cannot be added to
 partition CPU work. Profiled rows also include sampling overhead and evolving
 workloads, so the table makes no causal timing comparison.
 
-| Session | Recorded GC events | Total observed pause, ms | Largest pause, ms | Window GC p99 bounds, ms |
-| --- | ---: | ---: | ---: | ---: |
-| `natural-p1` | 745 | 1589.4 | 36.45 | 8–16.667 |
-| `endurance-p1` | 678 | 1121.7 | 24.80 | 8–16.667 |
-| `natural-p2` | 735 | 1467.2 | 22.29 | 8–16.667 |
-| `endurance-p2` | 686 | 1091.0 | 24.66 | 4–8 |
-| `natural-unprofiled` | 741 | 1349.9 | 25.76 | 4–16.667 |
-| `endurance-unprofiled` | 690 | 1007.1 | 93.08 | 4–16.667 |
-| `capacity-10` | 456 | 671.6 | 16.65 | 8–16.667 |
-| `capacity-25` | 802 | 980.9 | 27.77 | 2–8 |
+| Session                | Recorded GC events | Total observed pause, ms | Largest pause, ms | Window GC p99 bounds, ms |
+| ---------------------- | -----------------: | -----------------------: | ----------------: | -----------------------: |
+| `natural-p1`           |                745 |                   1589.4 |             36.45 |                 8–16.667 |
+| `endurance-p1`         |                678 |                   1121.7 |             24.80 |                 8–16.667 |
+| `natural-p2`           |                735 |                   1467.2 |             22.29 |                 8–16.667 |
+| `endurance-p2`         |                686 |                   1091.0 |             24.66 |                      4–8 |
+| `natural-unprofiled`   |                741 |                   1349.9 |             25.76 |                 4–16.667 |
+| `endurance-unprofiled` |                690 |                   1007.1 |             93.08 |                 4–16.667 |
+| `capacity-10`          |                456 |                    671.6 |             16.65 |                 8–16.667 |
+| `capacity-25`          |                802 |                    980.9 |             27.77 |                      2–8 |
 
 ## Local capacity observation and its cause
 
@@ -170,20 +170,20 @@ seconds and real file-backed worker persistence in each artifact directory.
 Extra pilots occupied the declared grid near the same field. Test mode bypassed
 connection/message admission budgets while retaining the 100-player ceiling.
 
-| Observation | 10 pilots | 25 pilots |
-| --- | ---: | ---: |
-| Measured seconds | 30.066 | 30.042 |
-| Rocks | 75 | 68–70 |
-| Completed pilots / live tows | 10 / 5 | 25 / 5 |
-| Per-pilot states/s | 29.65–29.68 | 15.30–15.33 |
-| Largest decoded gap | 122.7 ms | 142.6 ms |
-| Server process CPU, relative to one core | 63.8% | 107.6% |
-| Driver process CPU, relative to one core | 31.5% | 75.9% |
-| Simulation ticks | 1804 | 1805 |
-| Scheduled simulation callbacks | 1596 | 460 |
-| Accepted snapshots | 8920 | 11500 |
-| Measured server event-loop utilization | 0.561–0.655 | 1.000 |
-| Pending worker batches at boundary | 0 | 0 |
+| Observation                              |   10 pilots |   25 pilots |
+| ---------------------------------------- | ----------: | ----------: |
+| Measured seconds                         |      30.066 |      30.042 |
+| Rocks                                    |          75 |       68–70 |
+| Completed pilots / live tows             |      10 / 5 |      25 / 5 |
+| Per-pilot states/s                       | 29.65–29.68 | 15.30–15.33 |
+| Largest decoded gap                      |    122.7 ms |    142.6 ms |
+| Server process CPU, relative to one core |       63.8% |      107.6% |
+| Driver process CPU, relative to one core |       31.5% |       75.9% |
+| Simulation ticks                         |        1804 |        1805 |
+| Scheduled simulation callbacks           |        1596 |         460 |
+| Accepted snapshots                       |        8920 |       11500 |
+| Measured server event-loop utilization   | 0.561–0.655 |       1.000 |
+| Pending worker batches at boundary       |           0 |           0 |
 
 The 25-pilot result is valid protocol/gameplay completion with a sustained
 state-rate reference overrun on every pilot. It is not an omitted-sequence or

@@ -11,10 +11,10 @@ JSON/JSON relative drift)`. Moving JSON/JSON drift peaked at 2.184% and churn
 drift at 0.815%, so each stream had a 10% cap. All three MessagePack comparisons
 in each stream exceeded it.
 
-| Primary stream | JSON bytes, all 210 correctness frames | MessagePack bytes, all 210 correctness frames | Byte reduction | Maximum JSON/JSON drift | MessagePack slowdowns | Cap |
-| --- | ---: | ---: | ---: | ---: | --- | ---: |
-| Moving, periodic keyframes | 1,752,746 | 1,494,482 | 14.735% | 2.184% | 12.885%, 11.559%, 13.203% | 10% |
-| Moving with churn, periodic keyframes | 1,776,468 | 1,519,587 | 14.460% | 0.815% | 12.215%, 11.848%, 15.346% | 10% |
+| Primary stream                        | JSON bytes, all 210 correctness frames | MessagePack bytes, all 210 correctness frames | Byte reduction | Maximum JSON/JSON drift | MessagePack slowdowns     | Cap |
+| ------------------------------------- | -------------------------------------: | --------------------------------------------: | -------------: | ----------------------: | ------------------------- | --: |
+| Moving, periodic keyframes            |                              1,752,746 |                                     1,494,482 |        14.735% |                  2.184% | 12.885%, 11.559%, 13.203% | 10% |
+| Moving with churn, periodic keyframes |                              1,776,468 |                                     1,519,587 |        14.460% |                  0.815% | 12.215%, 11.848%, 15.346% | 10% |
 
 The screen used the current `SnapshotEncoder.encodeSerialized` and
 `SnapshotDecoder.readMessage` as the JSON control. The candidate used current

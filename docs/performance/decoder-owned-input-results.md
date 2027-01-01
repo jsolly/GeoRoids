@@ -37,10 +37,10 @@ warms 300 messages and measures 600, with three unchanged A/A pairs and three
 alternating A/B pairs per stream. The measured interval includes raw JSON parse,
 validation, reconstruction and retained-baseline copying.
 
-| Stream | Median paired time reduction | Paired range | Largest A/A variation |
-| --- | ---: | ---: | ---: |
-| Representative deltas | 15.38% | 12.14–18.92% | 0.39% |
-| All keyframes | 13.95% | 13.90–14.17% | 3.54% |
+| Stream                | Median paired time reduction | Paired range | Largest A/A variation |
+| --------------------- | ---------------------------: | -----------: | --------------------: |
+| Representative deltas |                       15.38% | 12.14–18.92% |                 0.39% |
+| All keyframes         |                       13.95% | 13.90–14.17% |                 3.54% |
 
 Every candidate pair is faster than its matching control by more than the
 largest A/A variation, and every candidate p95 is lower. These are Node 24.16

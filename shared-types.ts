@@ -865,12 +865,7 @@ export interface CampaignSnapshot {
 }
 /** Explicit JSON values crossing the debug-report boundary. */
 export type DebugJsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | DebugJsonValue[]
-  | { [key: string]: DebugJsonValue };
+  null | boolean | number | string | DebugJsonValue[] | { [key: string]: DebugJsonValue };
 
 export interface DebugDiagnosticSnapshot {
   state: { [key: string]: DebugJsonValue };

@@ -1781,10 +1781,7 @@ function mineralScan(s: Solid): void {
 
 /** The Hauler's tools come off the hull itself (`haulerHero.ts`). */
 export type ItemHeroId =
-  | OrePodId
-  | 'silk-spool'
-  | `tool-${ScoutUtilityId}`
-  | keyof typeof SATELLITES;
+  OrePodId | 'silk-spool' | `tool-${ScoutUtilityId}` | keyof typeof SATELLITES;
 
 const podBuilders = <Kit extends ShipKitId>(kitId: Kit, build: (s: Solid, fill: PodFill) => void) =>
   Object.fromEntries(

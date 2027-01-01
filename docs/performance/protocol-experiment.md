@@ -37,11 +37,11 @@ Evidence below came from one run on 2026-09-09 in the dirty implementation workt
 `v24.16.0` on Darwin arm64. Means are per measured payload; timings are
 descriptive and machine dependent.
 
-| Variant | UTF-8 bytes | gzip bytes | deflate bytes | encode + JSON (ms) | JSON/protocol decode (ms) | gzip (ms) | deflate (ms) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Legacy full JSON | 32,723.01 | 2,555.13 | 2,543.13 | 0.0868 | 0.1768 | 0.1758 | 0.1587 |
-| Snapshot keyframe | 32,776.43 | 2,588.17 | 2,576.17 | 0.2264 | 0.3519 | 0.1671 | 0.1535 |
-| Snapshot delta | 8,166.60 | 1,301.99 | 1,289.99 | 0.4967 | 0.3402 | 0.0547 | 0.0439 |
+| Variant           | UTF-8 bytes | gzip bytes | deflate bytes | encode + JSON (ms) | JSON/protocol decode (ms) | gzip (ms) | deflate (ms) |
+| ----------------- | ----------: | ---------: | ------------: | -----------------: | ------------------------: | --------: | -----------: |
+| Legacy full JSON  |   32,723.01 |   2,555.13 |      2,543.13 |             0.0868 |                    0.1768 |    0.1758 |       0.1587 |
+| Snapshot keyframe |   32,776.43 |   2,588.17 |      2,576.17 |             0.2264 |                    0.3519 |    0.1671 |       0.1535 |
+| Snapshot delta    |    8,166.60 |   1,301.99 |      1,289.99 |             0.4967 |                    0.3402 |    0.0547 |       0.0439 |
 
 The negotiated delta reduced uncompressed payload bytes by 75.04% versus the
 legacy payload in this fixture. Pilot names include Japanese characters, Greek

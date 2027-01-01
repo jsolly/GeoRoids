@@ -9,11 +9,11 @@ The change passed independent deterministic and live review and is integrated. T
 The test uses the actual broadcaster, encoder and decoder with controlled send callbacks and material world updates, additions, removals and order changes. Accepted sequences and reconstructed worlds are identical in both arms.
 
 | Selected stalled recipient | Control | Candidate |
-| --- | ---: | ---: |
-| Accepted snapshots | 3 | 3 |
-| Full snapshots | 2 | 1 |
-| Deltas | 1 | 2 |
-| Application bytes | 63,197 | 34,231 |
+| -------------------------- | ------: | --------: |
+| Accepted snapshots         |       3 |         3 |
+| Full snapshots             |       2 |         1 |
+| Deltas                     |       1 |         2 |
+| Application bytes          |  63,197 |    34,231 |
 
 This selected sequence saves 28,966 bytes (45.8%). The post-stall full snapshot of 31,310 bytes becomes a 2,344-byte delta. Six pending offers cause no additional encoding or sending for the stalled recipient; the independent peer receives nine contiguous states in both arms. This is a delta-favorable sequence, not a projected percentage saving for every session.
 
@@ -23,14 +23,14 @@ Nine scenarios cover explicit resync while pending, synchronous and asynchronous
 
 One unchanged A/A pair and two reversed A/B pairs used 15 seconds of warmup and 30 seconds of measured combat. Each used one Chromium browser and four protocol peers, seed 42, native DPR 3/full rendering, a 390-by-844 touch viewport, CPU slowdown 4 and Apple M3 Metal. The proxy applied 5 Mbps down, 1 Mbps up, 40 ms latency and 20 ms jitter. Both arms used the current decoder and Path2D optimization, exact world coordinates and uncompressed WebSockets.
 
-| Run | Arm | States/s | Full / delta snapshots | Average bytes/state | p95 gap ms |
-| --- | --- | ---: | ---: | ---: | ---: |
-| normal-aa-a | control | 20.66 | 109 / 511 | 29804 | 125.05 |
-| normal-aa-b | control | 24.26 | 66 / 683 | 25345 | 120.93 |
-| normal-ab-a | control | 23.76 | 65 / 737 | 25961 | 124.04 |
-| normal-ab-b | candidate | 26.33 | 9 / 781 | 23411 | 119.35 |
-| normal-ba-b | candidate | 27.56 | 10 / 817 | 22345 | 119.47 |
-| normal-ba-a | control | 22.66 | 79 / 601 | 27179 | 124.25 |
+| Run         | Arm       | States/s | Full / delta snapshots | Average bytes/state | p95 gap ms |
+| ----------- | --------- | -------: | ---------------------: | ------------------: | ---------: |
+| normal-aa-a | control   |    20.66 |              109 / 511 |               29804 |     125.05 |
+| normal-aa-b | control   |    24.26 |               66 / 683 |               25345 |     120.93 |
+| normal-ab-a | control   |    23.76 |               65 / 737 |               25961 |     124.04 |
+| normal-ab-b | candidate |    26.33 |                9 / 781 |               23411 |     119.35 |
+| normal-ba-b | candidate |    27.56 |               10 / 817 |               22345 |     119.47 |
+| normal-ba-a | control   |    22.66 |               79 / 601 |               27179 |     124.25 |
 
 The candidate's full-snapshot share falls to 1.14–1.21%, versus 8.10–17.58% in controls. It receives 26.33–27.56 states/s, above the control range of 20.66–24.26. Control A/A variation is substantial, and live world populations differ, so the exact improvement percentage is not isolated. Freed bandwidth delivers more states; total session bytes need not fall in proportion to the smaller messages.
 

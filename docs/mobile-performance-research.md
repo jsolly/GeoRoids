@@ -76,15 +76,15 @@ Railway health reported a paused world with zero human players and zero active w
 
 The client can animate its local ship while waiting for authoritative snapshots. The server can also produce healthy snapshots while the phone cannot render or apply them promptly. Measure both ends before changing either.
 
-| Observable symptom | Leading hypotheses | Discriminating observation |
-| --- | --- | --- |
-| Local ship, HUD, and background all stutter | Main-thread work, raster cost, thermal pressure | Frame trace with update, render, and browser rendering activity; repeat at lower resolution |
-| Local steering looks immediate but remote objects jump | Snapshot gaps, state application delay, presentation policy | Receive intervals and application timing while local frame cadence stays stable |
-| All pilots hitch at the same moment | Server scheduling, broadcast work, shared connection path | Correlate multiple clients with server lateness and broadcast duration |
-| Smooth initially, degraded after several minutes | Sustained resource demand, memory growth, changing scene | Fixed-scene repeated sessions, cooldown, memory and frame traces |
-| Lag after backgrounding or changing networks | Suspension, reconnect, old queued state | Visibility and transport timeline through return to usable authoritative state |
-| Long wait before Play becomes usable | Asset loading, initialization, connection/join | Separate cold load, terrain initialization, WebSocket open, and first playable frame |
-| Steering stops while firing or after rotation | Pointer cancellation, capture loss, viewport mapping | Pointer lifecycle plus local input state and visual response |
+| Observable symptom                                     | Leading hypotheses                                          | Discriminating observation                                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Local ship, HUD, and background all stutter            | Main-thread work, raster cost, thermal pressure             | Frame trace with update, render, and browser rendering activity; repeat at lower resolution |
+| Local steering looks immediate but remote objects jump | Snapshot gaps, state application delay, presentation policy | Receive intervals and application timing while local frame cadence stays stable             |
+| All pilots hitch at the same moment                    | Server scheduling, broadcast work, shared connection path   | Correlate multiple clients with server lateness and broadcast duration                      |
+| Smooth initially, degraded after several minutes       | Sustained resource demand, memory growth, changing scene    | Fixed-scene repeated sessions, cooldown, memory and frame traces                            |
+| Lag after backgrounding or changing networks           | Suspension, reconnect, old queued state                     | Visibility and transport timeline through return to usable authoritative state              |
+| Long wait before Play becomes usable                   | Asset loading, initialization, connection/join              | Separate cold load, terrain initialization, WebSocket open, and first playable frame        |
+| Steering stops while firing or after rotation          | Pointer cancellation, capture loss, viewport mapping        | Pointer lifecycle plus local input state and visual response                                |
 
 Browser WebSocket does not provide inbound backpressure. A phone can fall behind processing messages even if the server's socket buffer appears acceptable. Application receive and apply timings are therefore necessary alongside server queue measurements.[^7]
 
@@ -96,12 +96,12 @@ Record RTT from an application ping and reply using the same monotonic client cl
 
 For a 390×844 CSS-pixel viewport, the backing-store pixel count is `390 × 844 × effectiveDpr²`. The following figures are arithmetic estimates for one four-byte-per-pixel color buffer. They exclude browser copies, compositor surfaces, caches, and implementation-specific allocations.
 
-| Effective DPR | Backing dimensions | Pixels | Approximate single-buffer MiB | Pixels relative to DPR 3 |
-| --- | --- | ---: | ---: | ---: |
-| 3 | 1170×2532 | 2,962,440 | 11.30 | 100% |
-| 2 | 780×1688 | 1,316,640 | 5.02 | 44.4% |
-| 1.5 | 585×1266 | 740,610 | 2.83 | 25.0% |
-| 1 | 390×844 | 329,160 | 1.26 | 11.1% |
+| Effective DPR | Backing dimensions |    Pixels | Approximate single-buffer MiB | Pixels relative to DPR 3 |
+| ------------- | ------------------ | --------: | ----------------------------: | -----------------------: |
+| 3             | 1170×2532          | 2,962,440 |                         11.30 |                     100% |
+| 2             | 780×1688           | 1,316,640 |                          5.02 |                    44.4% |
+| 1.5           | 585×1266           |   740,610 |                          2.83 |                    25.0% |
+| 1             | 390×844            |   329,160 |                          1.26 |                    11.1% |
 
 Moving from DPR 3 to 2 reduces backing pixels by 55.6%; moving to 1.5 reduces them by 75%. Neither percentage is an FPS prediction. JavaScript traversal, network work, and simulation can remain unchanged. The comparison tests whether pixel-dependent work is a substantial part of the phone's frame cost.
 
@@ -223,16 +223,16 @@ Cover quiet traversal, dense contours, thrust plus continuous fire, asteroid des
 
 These budgets are initial engineering targets for calibration on supported devices. They are not existing product guarantees. Report per-device sessions and their spread; do not pool all frames across different phones into a single percentile.
 
-| Dimension | Initial target or decision rule | Required qualification |
-| --- | --- | --- |
-| 60 Hz foreground presentation | Fewer than 1% intervals above 25 ms; p99 near or below 33.3 ms | Scheduling proxy; correlate with browser frame evidence and visible stutter |
-| 30 Hz optional tier | Fewer than 1% intervals above 50 ms | Assess touch feel explicitly; do not call it equivalent to 60 Hz |
-| Client CPU submission | p95 below 10 ms for a 60 Hz tier | Leaves headroom but does not prove raster/display completion |
-| Input response | Handler-to-render p95 below 33.3 ms, with hundreds of distinct inputs | Excludes hardware-to-handler and display latency |
-| Server deadlines | p99 tick execution below 16.67 ms; no sustained simulation debt | Include broadcast and scheduling interference, not tick duration alone |
-| State delivery | Track actual rate and full gap distribution; no growing state age | Existing load-driver checks of 27 states/s and 250 ms maximum gap are diagnostic defaults |
-| Sustained behavior | No growing memory trend or repeated late-session collapse | Compare early and late matched workload windows |
-| Correctness | No lost controls, divergent state, broken recovery, or missing danger cues | Performance improvement cannot compensate for incorrect gameplay |
+| Dimension                     | Initial target or decision rule                                            | Required qualification                                                                    |
+| ----------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 60 Hz foreground presentation | Fewer than 1% intervals above 25 ms; p99 near or below 33.3 ms             | Scheduling proxy; correlate with browser frame evidence and visible stutter               |
+| 30 Hz optional tier           | Fewer than 1% intervals above 50 ms                                        | Assess touch feel explicitly; do not call it equivalent to 60 Hz                          |
+| Client CPU submission         | p95 below 10 ms for a 60 Hz tier                                           | Leaves headroom but does not prove raster/display completion                              |
+| Input response                | Handler-to-render p95 below 33.3 ms, with hundreds of distinct inputs      | Excludes hardware-to-handler and display latency                                          |
+| Server deadlines              | p99 tick execution below 16.67 ms; no sustained simulation debt            | Include broadcast and scheduling interference, not tick duration alone                    |
+| State delivery                | Track actual rate and full gap distribution; no growing state age          | Existing load-driver checks of 27 states/s and 250 ms maximum gap are diagnostic defaults |
+| Sustained behavior            | No growing memory trend or repeated late-session collapse                  | Compare early and late matched workload windows                                           |
+| Correctness                   | No lost controls, divergent state, broken recovery, or missing danger cues | Performance improvement cannot compensate for incorrect gameplay                          |
 
 For input, repeated changes of direction and separate presses provide samples that a continuously held touch does not. For energy, use matched unplugged runs with fixed display settings and OS tooling where available. Battery percentage is coarse; report session duration and conditions, and avoid converting a short trace into an hours-of-battery-life promise.
 
@@ -240,16 +240,16 @@ Drain bounded metric recorders often enough to avoid silently dropping samples. 
 
 ### Experiment decisions
 
-| Priority | Candidate | Evidence that justifies adoption | Reason to reject or change direction |
-| --- | --- | --- | --- |
-| 1 | Effective DPR 2, then 1.5 | Repeatable tail-frame improvement with readable gameplay | CPU/network dominates or unacceptable loss of sharpness |
-| 2 | Reduced glow | Lower render/raster cost with preserved cues | No measurable benefit or ambiguous projectiles/tow cables |
-| 3 | Contour chunks or reusable paths | Profiled traversal cost drops across terrain scenes | Cache cost, seams, or memory outweigh savings |
-| 4 | Cached label widths and selective HUD updates | Reduced measured text/HUD cost | Stale urgent information or negligible contribution |
-| 5 | 60 Hz presentation cap on high-refresh devices | Better sustained behavior with acceptable input response | Incorrect timing or visible cadence artifacts |
-| Conditional | Lower snapshot cadence or compression | Better freshness/data use under measured constraint | More corrections, CPU pressure, or longer recovery |
-| Conditional | Server hot-path or region adjustment | Correlated server lateness or geographic RTT evidence | Phone rendering remains the limiting stage |
-| Escalation | Worker renderer or room scaling (WebGL2 is adopted by the art canon) | Simpler candidates fail a defined supported-device/load target | Added architecture lacks a demonstrated end-to-end advantage |
+| Priority    | Candidate                                                            | Evidence that justifies adoption                               | Reason to reject or change direction                         |
+| ----------- | -------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------ |
+| 1           | Effective DPR 2, then 1.5                                            | Repeatable tail-frame improvement with readable gameplay       | CPU/network dominates or unacceptable loss of sharpness      |
+| 2           | Reduced glow                                                         | Lower render/raster cost with preserved cues                   | No measurable benefit or ambiguous projectiles/tow cables    |
+| 3           | Contour chunks or reusable paths                                     | Profiled traversal cost drops across terrain scenes            | Cache cost, seams, or memory outweigh savings                |
+| 4           | Cached label widths and selective HUD updates                        | Reduced measured text/HUD cost                                 | Stale urgent information or negligible contribution          |
+| 5           | 60 Hz presentation cap on high-refresh devices                       | Better sustained behavior with acceptable input response       | Incorrect timing or visible cadence artifacts                |
+| Conditional | Lower snapshot cadence or compression                                | Better freshness/data use under measured constraint            | More corrections, CPU pressure, or longer recovery           |
+| Conditional | Server hot-path or region adjustment                                 | Correlated server lateness or geographic RTT evidence          | Phone rendering remains the limiting stage                   |
+| Escalation  | Worker renderer or room scaling (WebGL2 is adopted by the art canon) | Simpler candidates fail a defined supported-device/load target | Added architecture lacks a demonstrated end-to-end advantage |
 
 Do not apply every row. Each conditional candidate has an evidence gate; rejecting an ineffective experiment is a completed decision. Keep raw results and the reason for adoption or rejection with the relevant revision.
 

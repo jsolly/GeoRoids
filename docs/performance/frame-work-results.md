@@ -11,10 +11,10 @@ The only product difference was contour candidate selection. The original render
 scanned every segment; the candidate uses cached spatial cells, then applies the
 same transforms, clipping predicate, draw order and strokes.
 
-| Metric | Before per frame | After per frame |
-| --- | ---: | ---: |
-| Contour endpoint reads | 101,416 | 1,388 |
-| Reduction | | 100,028 reads, 98.63% |
+| Metric                 | Before per frame |       After per frame |
+| ---------------------- | ---------------: | --------------------: |
+| Contour endpoint reads |          101,416 |                 1,388 |
+| Reduction              |                  | 100,028 reads, 98.63% |
 
 All 120 work vectors repeated exactly within each arm. Every other measured work
 metric, including Canvas calls, matched across arms. Initial/final game outcomes
@@ -42,10 +42,10 @@ Raw artifacts are local under `.performance/mobile/`. The comparison is
 dependency hashes. Both arms used harness SHA-256
 `06d5fafee1f7ec0f5dab8bfea93e0a8154233bd0f8cb603b251a046012b91f83`.
 
-| Raw observation | SHA-256 |
-| --- | --- |
-| `work-final-baseline-1.json` | `ce795c903e03e5e2988c915424e7dac8b4414c9f97a7bd788f7b422a9dd74ec2` |
-| `work-final-baseline-2.json` | `4ad79f1a6f9e6b28d9b5a665eb850a706f3a661e7388c8aea0238bf95781550d` |
+| Raw observation               | SHA-256                                                            |
+| ----------------------------- | ------------------------------------------------------------------ |
+| `work-final-baseline-1.json`  | `ce795c903e03e5e2988c915424e7dac8b4414c9f97a7bd788f7b422a9dd74ec2` |
+| `work-final-baseline-2.json`  | `4ad79f1a6f9e6b28d9b5a665eb850a706f3a661e7388c8aea0238bf95781550d` |
 | `work-final-candidate-1.json` | `d0aae20790893615744e53d0dbbf7ad6ed1c2f8bf5dce87098027e8cd56caa0a` |
 | `work-final-candidate-2.json` | `65dc98e90cb6c625f979e284cc693ab5bfc83aec8d0e83a16756b430f8dc7129` |
 

@@ -70,13 +70,13 @@ npm run benchmark:realtime -- --viewport touch-portrait --scenario combat --seed
 
 Use `--render-dpr native|2|1.5|1|0.75` and `--render-glow full|off` for independent fixed comparisons. Do not combine both changes until each has its own matched comparison. Defaults preserve native/full flight rendering. A native-DPR-1.5 device needs cap 1 or 0.75 to reduce flight backing resolution; simplified Scan already has its own DPR 0.75 and backing-size limits. Reports include setup witnesses and actual population observations; a requested constraint alone is not evidence it took effect.
 
-| Lane | Browser CPU slowdown | Device DPR | Network path | Purpose |
-| --- | ---: | ---: | --- | --- |
-| Control | 1× | 3 | Direct local | Matched baseline |
-| CPU constrained | 4× | 3 | Direct local | Input/update/decode contention |
-| Network constrained | 1× | 3 | Existing degraded proxy | Queueing, recovery, state delivery |
-| Combined | 4× | 3 | Existing degraded proxy | Competing frame and receive work |
-| Severe diagnostic | 6× | 3 | Existing degraded proxy | Failure behavior; not an initial FPS gate |
+| Lane                | Browser CPU slowdown | Device DPR | Network path            | Purpose                                   |
+| ------------------- | -------------------: | ---------: | ----------------------- | ----------------------------------------- |
+| Control             |                   1× |          3 | Direct local            | Matched baseline                          |
+| CPU constrained     |                   4× |          3 | Direct local            | Input/update/decode contention            |
+| Network constrained |                   1× |          3 | Existing degraded proxy | Queueing, recovery, state delivery        |
+| Combined            |                   4× |          3 | Existing degraded proxy | Competing frame and receive work          |
+| Severe diagnostic   |                   6× |          3 | Existing degraded proxy | Failure behavior; not an initial FPS gate |
 
 The `fire-hd-10` cohort pins device DPR 1.5 from the [Fire tablet record](fire-tablet-experiments.md) and rejects `--dpr`, so this table's Device DPR column does not describe it; vary only CPU and network there, and treat no slowdown as calibrated against that tablet. `--viewport all` includes it, so the baseline sweep above covers four cohorts rather than three.
 
@@ -115,21 +115,21 @@ Match workload counts and outcomes. Use the existing opt-in server metrics in an
 
 Use one record per device, network condition, and candidate. Store durable summaries and source hashes in `docs/performance/`; keep large traces in the chosen artifact store and link their exact locations and checksums. Do not include resume tokens, credentials, or raw user identifiers.
 
-| Field | Required entry |
-| --- | --- |
-| Session identity | Unique ID, UTC start/end, operator, baseline or candidate |
-| Provenance | Harness/product/client/server revisions; source and dependency hashes |
-| Device | Model, OS, browser, viewport, device/effective DPR, refresh mode |
-| Conditions | Power state, brightness, charging, cooldown procedure, network, geography |
-| Workload | Seed, warmup, measured duration, entity counts, actions and outcome witnesses |
-| Frame data | Sample count, p50/p95/p99 intervals, fraction above selected threshold, failures |
-| Client CPU | Update, render submission, decode and application distributions |
-| Input | Distinct event count, handler-to-render distribution, cancellations and stuck inputs |
-| Network | RTT replies and unanswered probes, message bytes, gaps, reconnects, recovery duration |
-| Server | Tick duration/lateness, debt, broadcast time, GC, event-loop delay, queue outcomes |
-| Sustained behavior | Early/late comparisons, memory trend, visible degradation, battery observations |
-| Completeness | Omitted samples, menu/respawn/hidden time, instrumentation setting and overhead |
-| Decision | Adopt, reject, or inconclusive; evidence and visual/gameplay tradeoffs |
+| Field              | Required entry                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------- |
+| Session identity   | Unique ID, UTC start/end, operator, baseline or candidate                             |
+| Provenance         | Harness/product/client/server revisions; source and dependency hashes                 |
+| Device             | Model, OS, browser, viewport, device/effective DPR, refresh mode                      |
+| Conditions         | Power state, brightness, charging, cooldown procedure, network, geography             |
+| Workload           | Seed, warmup, measured duration, entity counts, actions and outcome witnesses         |
+| Frame data         | Sample count, p50/p95/p99 intervals, fraction above selected threshold, failures      |
+| Client CPU         | Update, render submission, decode and application distributions                       |
+| Input              | Distinct event count, handler-to-render distribution, cancellations and stuck inputs  |
+| Network            | RTT replies and unanswered probes, message bytes, gaps, reconnects, recovery duration |
+| Server             | Tick duration/lateness, debt, broadcast time, GC, event-loop delay, queue outcomes    |
+| Sustained behavior | Early/late comparisons, memory trend, visible degradation, battery observations       |
+| Completeness       | Omitted samples, menu/respawn/hidden time, instrumentation setting and overhead       |
+| Decision           | Adopt, reject, or inconclusive; evidence and visual/gameplay tradeoffs                |
 
 Compute frame-threshold rates using the full declared foreground measurement interval. Report menus, respawns, hidden periods, and reconnects separately rather than silently excluding them. Keep raw per-session data so later reviewers can recompute distributions.
 

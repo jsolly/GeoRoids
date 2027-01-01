@@ -252,16 +252,16 @@ forwarded record, and the browser never retries one it has handed to the
 socket. A successful `WebSocket.send` is a handoff, not a receipt. Records can
 be lost at these points, and each is counted where it can be observed:
 
-| Where the record is lost | Counted by | Counter |
-| --- | --- | --- |
-| Browser queue overflow before any socket takes it | browser, reported on the next socket | `clientReportedLostLocally` |
-| Browser send buffer when the socket closes first (receiver closure, network loss, backpressure retirement) | browser, from the socket's final `bufferedAmount`, reported on the next socket | `clientReportedUnsentAtClose` |
-| In transit, or in the receiver's socket buffer when a socket ends | nobody | none |
-| Receiver per-socket or aggregate quota, which also ends the socket | server | `rateLimited` (`aggregateRateLimited`) |
-| Frames reaching the receiver after it ended their socket | server, as frames: never parsed, so junk counts too | `framesDiscardedAfterClose` |
-| Receiver file queue full | server | `queueFullRecords` |
-| Failed `client.log` append | server | `writeFailedRecords` |
-| Still queued in the browser when it stops or unloads | nobody | none |
+| Where the record is lost                                                                                   | Counted by                                                                     | Counter                                |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------- |
+| Browser queue overflow before any socket takes it                                                          | browser, reported on the next socket                                           | `clientReportedLostLocally`            |
+| Browser send buffer when the socket closes first (receiver closure, network loss, backpressure retirement) | browser, from the socket's final `bufferedAmount`, reported on the next socket | `clientReportedUnsentAtClose`          |
+| In transit, or in the receiver's socket buffer when a socket ends                                          | nobody                                                                         | none                                   |
+| Receiver per-socket or aggregate quota, which also ends the socket                                         | server                                                                         | `rateLimited` (`aggregateRateLimited`) |
+| Frames reaching the receiver after it ended their socket                                                   | server, as frames: never parsed, so junk counts too                            | `framesDiscardedAfterClose`            |
+| Receiver file queue full                                                                                   | server                                                                         | `queueFullRecords`                     |
+| Failed `client.log` append                                                                                 | server                                                                         | `writeFailedRecords`                   |
+| Still queued in the browser when it stops or unloads                                                       | nobody                                                                         | none                                   |
 
 The two browser counts are reported, not verified: they arrive in a
 `Client log records lost before reaching the server` `STATE` error record,

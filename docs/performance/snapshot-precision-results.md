@@ -59,12 +59,12 @@ capture, validation, rounding, diff and serialization. Client time here is JSON
 parse plus snapshot decode/retention; it excludes application to game objects.
 Percent changes below are median paired total changes. Negative is less work.
 
-| Mode / precision | Stream bytes | Server time | Client parse/decode | Combined pipeline |
-| --- | ---: | ---: | ---: | ---: |
-| Deltas / four decimals | -15.94% | -6.24% | -1.47% | -4.74% |
-| Deltas / three decimals | -17.53% | -4.74% | -0.38% | -3.82% |
-| Keyframes / four decimals | -11.26% | -3.54% | -1.46% | -2.20% |
-| Keyframes / three decimals | -12.19% | -2.62% | -1.56% | -2.06% |
+| Mode / precision           | Stream bytes | Server time | Client parse/decode | Combined pipeline |
+| -------------------------- | -----------: | ----------: | ------------------: | ----------------: |
+| Deltas / four decimals     |      -15.94% |      -6.24% |              -1.47% |            -4.74% |
+| Deltas / three decimals    |      -17.53% |      -4.74% |              -0.38% |            -3.82% |
+| Keyframes / four decimals  |      -11.26% |      -3.54% |              -1.46% |            -2.20% |
+| Keyframes / three decimals |      -12.19% |      -2.62% |              -1.56% |            -2.06% |
 
 Mixed-stream messages average 28,479 bytes exact, 23,938 with four decimals,
 and 23,487 with three. Byte savings are deterministic for this captured stream.
@@ -107,9 +107,9 @@ The 5 Mbps lane has one unchanged A/A pair and two alternating A/B pairs.
 The clean lane has the same pair count after a targeted follow-up.
 
 | 5 Mbps pair | Exact updates/s | Four-decimal updates/s |
-| --- | ---: | ---: |
-| A/B | 21.07 | 30.46 |
-| B/A | 23.16 | 30.20 |
+| ----------- | --------------: | ---------------------: |
+| A/B         |           21.07 |                  30.46 |
+| B/A         |           23.16 |                  30.20 |
 
 All twelve runs passed their workload and cleanup checks. Initial fixtures and
 source/harness identities were verified, but live populations and recoveries

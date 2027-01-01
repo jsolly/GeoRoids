@@ -25,11 +25,11 @@ Three A/A controls and three alternating A/B comparisons retain every per-frame
 sample. The smooth-motion results exceed the largest corresponding A/A absolute
 difference:
 
-| Viewport | Baseline median total ms | Candidate median total ms | Median paired reduction | Reused queries |
-| --- | ---: | ---: | ---: | ---: |
-| Portrait, 390×844 | 50.93 | 2.45 | 95.24% | 97.44% |
-| Landscape, 844×390 | 56.87 | 2.65 | 95.34% | 97.46% |
-| Desktop, 1280×900 | 151.44 | 5.79 | 96.02% | 97.49% |
+| Viewport           | Baseline median total ms | Candidate median total ms | Median paired reduction | Reused queries |
+| ------------------ | -----------------------: | ------------------------: | ----------------------: | -------------: |
+| Portrait, 390×844  |                    50.93 |                      2.45 |                  95.24% |         97.44% |
+| Landscape, 844×390 |                    56.87 |                      2.65 |                  95.34% |         97.46% |
+| Desktop, 1280×900  |                   151.44 |                      5.79 |                  96.02% |         97.49% |
 
 Totals cover all 1,800 measured frames. Stationary queries improved by
 97.88–99.54%. Teleporting each frame produced no reuse and added 0.07–2.50% query

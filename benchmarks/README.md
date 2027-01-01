@@ -65,12 +65,12 @@ command fails and its whole group is still killed.
 
 ## What each runner measures
 
-| Runner | Workload and primary observation |
-| --- | --- |
-| `client` | A compiled diagnostic scene in Chromium at the selected viewport. Timing and observation use fresh contexts. |
-| `server` | Direct `GameEngine` ticks with two real loopback player peers. |
-| `codec` | Seeded snapshot fixtures across shared and staggered recipient baselines, with 1, 2, 5, 10, and 25 recipients. |
-| `transport` | Two real loopback clients against an owned child server for the default two-second window. |
+| Runner        | Workload and primary observation                                                                                        |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `client`      | A compiled diagnostic scene in Chromium at the selected viewport. Timing and observation use fresh contexts.            |
+| `server`      | Direct `GameEngine` ticks with two real loopback player peers.                                                          |
+| `codec`       | Seeded snapshot fixtures across shared and staggered recipient baselines, with 1, 2, 5, 10, and 25 recipients.          |
+| `transport`   | Two real loopback clients against an owned child server for the default two-second window.                              |
 | `wire-ledger` | A seeded real engine and broadcaster with two owned real loopback clients, 60 warmup and 240 measured simulation ticks. |
 
 The client timing context uses native `requestAnimationFrame` timestamps and
@@ -134,11 +134,11 @@ The default `--scene stationary` retains the original Hauler scene and its
 30 warmup / 120 measured frames. Three additional presets lock their kit,
 participants, activation timing and frame counts:
 
-| Scene | Warmup / measured frames | Actual fixture action |
-| --- | --- | --- |
-| `scan-transition` | 30 / 240 | A Scout activates Mineral Scan once before the first measured update; normal updates expire it and return the camera to flight scale. |
-| `scan-wide` | 60 / 45 | A Scout activates once before warmup; the measured window stays wide and ends with 15 active frames remaining. |
-| `spider-field` | 30 / 120 | A Hauler renders ten fixed non-crawler spiders supplied through the public server-snapshot field boundary. |
+| Scene             | Warmup / measured frames | Actual fixture action                                                                                                                 |
+| ----------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `scan-transition` | 30 / 240                 | A Scout activates Mineral Scan once before the first measured update; normal updates expire it and return the camera to flight scale. |
+| `scan-wide`       | 60 / 45                  | A Scout activates once before warmup; the measured window stays wide and ends with 15 active frames remaining.                        |
+| `spider-field`    | 30 / 120                 | A Hauler renders ten fixed non-crawler spiders supplied through the public server-snapshot field boundary.                            |
 
 Run from `/Users/johnsolly/code/GeoRoids` or a clean linked GeoRoids worktree:
 

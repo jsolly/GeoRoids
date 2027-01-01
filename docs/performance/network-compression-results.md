@@ -53,18 +53,18 @@ the corrected driver and passed its workload, snapshot, motion, projectile and
 cleanup checks with empty browser error/warning lists. Each requested 30 seconds
 of warmup and 90 seconds of measurement.
 
-| Observation | Uncompressed | Compressed |
-| --- | ---: | ---: |
-| Measured browser state delivery | 27.87 Hz | 29.79 Hz |
-| Snapshot arrival gap p95 | 117.4 ms | 60.9 ms |
-| Snapshot arrival gap p99 | 140.2 ms | 78.2 ms |
-| Largest snapshot arrival gap, including recovery | 4,176.8 ms | 125.9 ms |
-| Peer recovery durations | 2,048–4,008 ms | 183–249 ms |
-| Total observed proxy download bytes | 370,635,101 | 111,023,736 |
-| Client render submission p95 | 2.4 ms | 2.7 ms |
-| Client frame CPU p95 | 2.9 ms | 3.2 ms |
-| Input handler-to-render p95 | 3.7 ms | 4.0 ms |
-| Frame intervals above 25 ms | 46.49% | 51.22% |
+| Observation                                      |   Uncompressed |  Compressed |
+| ------------------------------------------------ | -------------: | ----------: |
+| Measured browser state delivery                  |       27.87 Hz |    29.79 Hz |
+| Snapshot arrival gap p95                         |       117.4 ms |     60.9 ms |
+| Snapshot arrival gap p99                         |       140.2 ms |     78.2 ms |
+| Largest snapshot arrival gap, including recovery |     4,176.8 ms |    125.9 ms |
+| Peer recovery durations                          | 2,048–4,008 ms |  183–249 ms |
+| Total observed proxy download bytes              |    370,635,101 | 111,023,736 |
+| Client render submission p95                     |         2.4 ms |      2.7 ms |
+| Client frame CPU p95                             |         2.9 ms |      3.2 ms |
+| Input handler-to-render p95                      |         3.7 ms |      4.0 ms |
+| Frame intervals above 25 ms                      |         46.49% |      51.22% |
 
 The roughly 70% lower proxy byte total includes warmup, measured gameplay,
 events, logs and probes. It is not a snapshot-only compression ratio. The worlds

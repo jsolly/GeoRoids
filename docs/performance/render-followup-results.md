@@ -23,11 +23,11 @@ pairs per viewport. Each arm used 180 warmup draws and 480 samples amplified
 over eight painter calls. Chromium 153 used Apple M3 Metal, DPR 3, and no CPU
 throttling. The clock measured synchronous Canvas submission, not GPU completion.
 
-| Viewport | Matched warm change | Mean saving per draw | Largest A/A drift |
-| --- | ---: | ---: | ---: |
-| Portrait | 6.4–9.5% faster | 0.00055 ms | 1.44% |
-| Landscape | 3.0–8.2% faster | 0.00036 ms | 1.13% |
-| Desktop | 11.0–22.0% slower | -0.00296 ms | 6.43% |
+| Viewport  | Matched warm change | Mean saving per draw | Largest A/A drift |
+| --------- | ------------------: | -------------------: | ----------------: |
+| Portrait  |     6.4–9.5% faster |           0.00055 ms |             1.44% |
+| Landscape |     3.0–8.2% faster |           0.00036 ms |             1.13% |
+| Desktop   |   11.0–22.0% slower |          -0.00296 ms |             6.43% |
 
 The candidate failed the predeclared all-viewport gate. Both touch viewports
 failed the 300-draw cold-cost break-even limit; portrait also missed the scale
@@ -78,11 +78,11 @@ of 64 direct leaderboard draws. Native text-call counting ran outside the clock.
 The fixed gate required a mean saving of at least 0.02 ms per draw beyond the
 largest A/A difference, plus at least half the text measurements, in every view.
 
-| Viewport | Mean saving per draw | Largest A/A difference | Warm native measurements |
-| --- | ---: | ---: | ---: |
-| Portrait | -0.00405 ms | 0.00466 ms | 29 → 0 |
-| Landscape | -0.00415 ms | 0.00126 ms | 23 → 0 |
-| Desktop | -0.00230 ms | 0.00263 ms | 34 → 0 |
+| Viewport  | Mean saving per draw | Largest A/A difference | Warm native measurements |
+| --------- | -------------------: | ---------------------: | -----------------------: |
+| Portrait  |          -0.00405 ms |             0.00466 ms |                   29 → 0 |
+| Landscape |          -0.00415 ms |             0.00126 ms |                   23 → 0 |
+| Desktop   |          -0.00230 ms |             0.00263 ms |                   34 → 0 |
 
 The complete result is **reject**. Removing native calls did not reduce the
 complete draw cost. Every touch pair was slower; desktop had one faster pair

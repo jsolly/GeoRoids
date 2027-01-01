@@ -8,10 +8,10 @@ concern is rare enough to reach its own rocks directly.
 One frame in sixty costs more, on the cadence AGENTS.md sanctions for work
 leaving the loop. Two blocks land on it together:
 
-| Block | Belt copies | Where |
-| --- | --- | --- |
-| `AsteroidField.advanceRegions` | 3 | one in `RegionalAsteroidField.update`, two in `sleepDistantSectors` |
-| `WorldCheckpointer.checkpoint` | 4 | two in `RegionalAsteroidField.checkpoint`, two in `sleepDistantSectors` |
+| Block                          | Belt copies | Where                                                                   |
+| ------------------------------ | ----------- | ----------------------------------------------------------------------- |
+| `AsteroidField.advanceRegions` | 3           | one in `RegionalAsteroidField.update`, two in `sleepDistantSectors`     |
+| `WorldCheckpointer.checkpoint` | 4           | two in `RegionalAsteroidField.checkpoint`, two in `sleepDistantSectors` |
 
 `AsteroidField.ensure` remains the immediate entry point for joins and
 resumes; periodic frames call the field owner directly. Only an arrival
@@ -110,20 +110,20 @@ Recorded before the guard was retired: measured by deleting each line on its
 own and running the guard, rather than reasoned about. Do not restate this as a count; a count is what drifted twice
 before. Each row is the case whose failure you will see.
 
-| Maintenance point | Rejected by |
-| --- | --- |
-| `addAsteroid` boost add | a rock admitted mid-burn |
-| `addAsteroid` crawler add | a belt crawler on its native slot |
-| `updateAsteroid` → `noteBoost` | a boost set through the manager |
-| `updateAsteroid` crawler add | a combat frame reaches a crawler host |
-| `removeAsteroid` `boosted.delete` | a delivered rock stops costing |
-| `removeAsteroid` `crawlerHosts.delete` | a belt four times larger |
-| `updateMotion` boost backstop | a boost written straight onto a tracked row |
-| `updateMotion` crawler backstop | crawler rows written straight onto a tracked row |
-| `ShipAbilityManager.use`'s `noteBoost` | an owner dies; a belt four times larger |
-| `hostsToVisit`'s body union | a migrant keeps crawling (crawler suite) |
-| weakening: boost add made unconditional | a belt four times larger |
-| weakening: `hostsBeltCrawlers` always true | a belt four times larger |
+| Maintenance point                          | Rejected by                                      |
+| ------------------------------------------ | ------------------------------------------------ |
+| `addAsteroid` boost add                    | a rock admitted mid-burn                         |
+| `addAsteroid` crawler add                  | a belt crawler on its native slot                |
+| `updateAsteroid` → `noteBoost`             | a boost set through the manager                  |
+| `updateAsteroid` crawler add               | a combat frame reaches a crawler host            |
+| `removeAsteroid` `boosted.delete`          | a delivered rock stops costing                   |
+| `removeAsteroid` `crawlerHosts.delete`     | a belt four times larger                         |
+| `updateMotion` boost backstop              | a boost written straight onto a tracked row      |
+| `updateMotion` crawler backstop            | crawler rows written straight onto a tracked row |
+| `ShipAbilityManager.use`'s `noteBoost`     | an owner dies; a belt four times larger          |
+| `hostsToVisit`'s body union                | a migrant keeps crawling (crawler suite)         |
+| weakening: boost add made unconditional    | a belt four times larger                         |
+| weakening: `hostsBeltCrawlers` always true | a belt four times larger                         |
 
 The last two matter because they are how a set grows without any line being
 deleted. They are caught because the instrumentation counts the ids each
@@ -133,15 +133,15 @@ that makes these sets cheaper than the walk.
 
 ### What the guard does not reject
 
-| Point | Why |
-| --- | --- |
-| `boostedAsteroids`' prune | masked by `removeAsteroid`'s delete; the pair is rejected, neither half alone |
-| `crawlerHostAsteroids`' prune | masked the same way by `removeAsteroid`'s crawler delete |
-| `noteBoost`'s `else` delete | the superset tolerates the stale id until the next read prunes it |
-| `clearAsteroids`' two clears | reached only by the benchmark arrangement (`prepareDiagnosticWorld`), never from a frame |
+| Point                         | Why                                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------------------- |
+| `boostedAsteroids`' prune     | masked by `removeAsteroid`'s delete; the pair is rejected, neither half alone            |
+| `crawlerHostAsteroids`' prune | masked the same way by `removeAsteroid`'s crawler delete                                 |
+| `noteBoost`'s `else` delete   | the superset tolerates the stale id until the next read prunes it                        |
+| `clearAsteroids`' two clears  | reached only by the benchmark arrangement (`prepareDiagnosticWorld`), never from a frame |
 
 These are superset-shrinking hygiene: dropping one cannot lose a game action,
-because the invariant is that only a *missing* entry is a defect. What they
+because the invariant is that only a _missing_ entry is a defect. What they
 protect is the bound, and the masking is why a pair test rather than a line
 test is what pinned it.
 
@@ -199,7 +199,7 @@ Two designs were tried first and rejected.
 
 **Collecting boosted rocks during the existing motion pass** looked free,
 since that pass already calls `tickAsteroidBoost` on every rock. It fails on
-both consumers rather than one. `tickAbilities` runs *before* `updateMotion`
+both consumers rather than one. `tickAbilities` runs _before_ `updateMotion`
 in `advanceOneFrameInternal`, so it would read a one-frame-stale list, and the
 since-removed test-only `advanceCombatFrame` skipped `updateMotion` entirely to
 drive death and respawn without moving the belt. `FurnaceDeliveryManager.advance` runs after the motion pass

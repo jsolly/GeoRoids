@@ -101,14 +101,14 @@ starting a session because other work can consume that balance.
 
 The authenticated inventory contained 106 Android entries, including:
 
-| Device | Android | Remote access | Availability at inspection |
-| --- | --- | --- | --- |
-| Samsung A51 | 13 | Enabled | Highly available |
-| Samsung A51 | 10 | Enabled | Highly available |
-| Samsung Galaxy A13 5G | 11 | Enabled | Highly available |
-| Google Pixel 4a | 11 | Enabled | Highly available |
-| Google Pixel 3a XL | 11 or 12 | Enabled | Highly available |
-| Google Pixel 3a | 10 | Enabled | Highly available |
+| Device                | Android  | Remote access | Availability at inspection |
+| --------------------- | -------- | ------------- | -------------------------- |
+| Samsung A51           | 13       | Enabled       | Highly available           |
+| Samsung A51           | 10       | Enabled       | Highly available           |
+| Samsung Galaxy A13 5G | 11       | Enabled       | Highly available           |
+| Google Pixel 4a       | 11       | Enabled       | Highly available           |
+| Google Pixel 3a XL    | 11 or 12 | Enabled       | Highly available           |
+| Google Pixel 3a       | 10       | Enabled       | Highly available           |
 
 Recommended fallback identity: Samsung A51, Android 13,
 `arn:aws:devicefarm:us-west-2::device:FE809921D72C48798B9F7DEFF547F79C`.

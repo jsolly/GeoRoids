@@ -676,12 +676,12 @@ revision [`54d8c18`](https://github.com/jsolly/GeoRoids/blob/54d8c18d4ce25b3ea6a
 It is historical evidence, not output from the current runner. Node 24, 900
 ticks, forced GC between warmed runs, and the complete fixture used at that time:
 
-| Measurement | Legacy full JSON | Complete full JSON | Negotiated v1 |
-| --- | ---: | ---: | ---: |
-| Bytes per tick | 31,450 | 32,057 | 8,046 |
-| Encode + parse/decode ms per tick | 0.165 | 0.167 | 0.917 |
-| Sampled heap growth bytes | 33,269,120 | 33,278,120 | 33,051,200 |
-| Retained heap after GC bytes | -21,024 | 35,304 | 203,384 |
+| Measurement                       | Legacy full JSON | Complete full JSON | Negotiated v1 |
+| --------------------------------- | ---------------: | -----------------: | ------------: |
+| Bytes per tick                    |           31,450 |             32,057 |         8,046 |
+| Encode + parse/decode ms per tick |            0.165 |              0.167 |         0.917 |
+| Sampled heap growth bytes         |       33,269,120 |         33,278,120 |    33,051,200 |
+| Retained heap after GC bytes      |          -21,024 |             35,304 |       203,384 |
 
 That archived run measured 74.4% fewer bytes than its legacy fixture and 74.9%
 fewer than its semantically complete full-JSON fixture. It also measured 0.752 ms
@@ -716,12 +716,12 @@ The timed work includes capture, encoding, final envelope serialization, and byt
 counting. Decoder equality checks ran outside the timed region.
 
 | Recipients | Previous ms/broadcast | Shared ms/broadcast |
-| --- | ---: | ---: |
-| 1 | 0.525 | 0.526 |
-| 2 | 0.769 | 0.488 |
-| 5 | 1.598 | 0.543 |
-| 10 | 3.053 | 0.656 |
-| 25 | 7.361 | 1.014 |
+| ---------- | --------------------: | ------------------: |
+| 1          |                 0.525 |               0.526 |
+| 2          |                 0.769 |               0.488 |
+| 5          |                 1.598 |               0.543 |
+| 10         |                 3.053 |               0.656 |
+| 25         |                 7.361 |               1.014 |
 
 Wire bytes were identical at every recipient count. One-recipient timing was
 within run-to-run variation; the archived ten-recipient sample measured about 79%

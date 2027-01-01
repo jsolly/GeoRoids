@@ -9,14 +9,14 @@
 
 Distinct at 32–64 px. Cut Sentinel-2 + Suomi NPP (collapse with Landsat 7).
 
-| # | Bird | Play-scale tell |
-| --- | --- | --- |
-| 1 | **Landsat 7** | Fat cylinder + one 4-panel paddle |
-| 2 | **Terra** | School-bus body + flexible sail |
-| 3 | **Aqua** | Long array + **1.6 m spinning dish** (must read) |
-| 4 | **GOES-16** | Five-panel black wing + long mag boom + Earth-eye |
-| 5 | **ENVISAT** | Truck + huge solar wall + **long SAR plank** |
-| 6 | **WorldView-3** | Tall telescope tower + dual modest arrays |
+| #   | Bird            | Play-scale tell                                   |
+| --- | --------------- | ------------------------------------------------- |
+| 1   | **Landsat 7**   | Fat cylinder + one 4-panel paddle                 |
+| 2   | **Terra**       | School-bus body + flexible sail                   |
+| 3   | **Aqua**        | Long array + **1.6 m spinning dish** (must read)  |
+| 4   | **GOES-16**     | Five-panel black wing + long mag boom + Earth-eye |
+| 5   | **ENVISAT**     | Truck + huge solar wall + **long SAR plank**      |
+| 6   | **WorldView-3** | Tall telescope tower + dual modest arrays         |
 
 Optional later (if we need more birds): Sentinel-2 (tiny cube+3-panel), Suomi NPP (fat nadir cluster) — only if color/scale cheat keeps them readable.
 

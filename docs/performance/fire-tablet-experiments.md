@@ -65,11 +65,11 @@ A later three-arm comparison used the same preview build, native DPR 1.5, glow
 off, an 800 by 1094 CSS viewport and 1200 by 1641 flight backing canvas. All arms
 used automatic simplified Scan:
 
-| Arm | Recorded seconds | Flight FPS | Flight p95 / p99 interval, ms | Scan FPS |
-| --- | ---: | ---: | ---: | ---: |
-| A: Canvas | 40.65 | 59.58 | 16.8 / 16.9 | 40.24 |
-| B: direct GPU with GPU terrain | 44.21 | 28.41 | 50.0 / 66.7 | 38.22 |
-| C: GPU background and stars, Canvas terrain | 51.70 | 59.62 | 16.8 / 17.2 | 40.21 |
+| Arm                                         | Recorded seconds | Flight FPS | Flight p95 / p99 interval, ms | Scan FPS |
+| ------------------------------------------- | ---------------: | ---------: | ----------------------------: | -------: |
+| A: Canvas                                   |            40.65 |      59.58 |                   16.8 / 16.9 |    40.24 |
+| B: direct GPU with GPU terrain              |            44.21 |      28.41 |                   50.0 / 66.7 |    38.22 |
+| C: GPU background and stars, Canvas terrain |            51.70 |      59.62 |                   16.8 / 17.2 |    40.21 |
 
 Keeping terrain on Canvas recovered flight cadence but did not demonstrate an
 improvement over Canvas. The GPU arms used Canvas intentionally during simplified

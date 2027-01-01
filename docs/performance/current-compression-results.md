@@ -12,10 +12,10 @@ The valid comparisons below include actual gameplay WebSocket transport bytes
 and total server process CPU, including zlib workers. CPU is expressed as a
 fraction of one core over finalized measurement windows.
 
-| Setting / valid clean pair | Download reduction | Server CPU, control → candidate | Relative CPU increase | A/A CPU variation | Decision |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Level 6 / A/B | 65.72% | 8.51% → 13.14% | 54.45% | 1.22% | Fails 10% CPU limit |
-| Level 1 / B/A | 66.10% | 9.00% → 11.11% | 23.39% | 5.20% | Fails 10% CPU limit |
+| Setting / valid clean pair | Download reduction | Server CPU, control → candidate | Relative CPU increase | A/A CPU variation | Decision            |
+| -------------------------- | -----------------: | ------------------------------: | --------------------: | ----------------: | ------------------- |
+| Level 6 / A/B              |             65.72% |                  8.51% → 13.14% |                54.45% |             1.22% | Fails 10% CPU limit |
+| Level 1 / B/A              |             66.10% |                  9.00% → 11.11% |                23.39% |             5.20% | Fails 10% CPU limit |
 
 Level 1 was the single-parameter follow-up to level 6's measured CPU overhead.
 All other settings, current P4 precision, pending-send handling, decoder,

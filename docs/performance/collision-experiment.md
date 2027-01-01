@@ -18,16 +18,16 @@ alternate baseline/candidate order. These are medians of batch means in
 milliseconds per world, not server tick percentiles. Shared-host scheduling and
 lack of A/A calibration limit conclusions about small timing differences.
 
-| Pilots | Scene span | Existing loops ms | Grid ms | Grid / existing |
-| --- | --- | --- | --- | --- |
-| 3 | 2000 | 0.000419 | 0.029403 | 70.2× |
-| 12 | 2000 | 0.001146 | 0.036278 | 31.7× |
-| 27 | 2000 | 0.002614 | 0.058357 | 22.3× |
-| 52 | 2000 | 0.006446 | 0.083110 | 12.9× |
-| 3 | 200 | 0.000068 | 0.023193 | 342.5× |
-| 12 | 200 | 0.000377 | 0.056357 | 149.6× |
-| 27 | 200 | 0.002154 | 0.150289 | 69.8× |
-| 52 | 200 | 0.008601 | 0.309918 | 36.0× |
+| Pilots | Scene span | Existing loops ms | Grid ms  | Grid / existing |
+| ------ | ---------- | ----------------- | -------- | --------------- |
+| 3      | 2000       | 0.000419          | 0.029403 | 70.2×           |
+| 12     | 2000       | 0.001146          | 0.036278 | 31.7×           |
+| 27     | 2000       | 0.002614          | 0.058357 | 22.3×           |
+| 52     | 2000       | 0.006446          | 0.083110 | 12.9×           |
+| 3      | 200        | 0.000068          | 0.023193 | 342.5×          |
+| 12     | 200        | 0.000377          | 0.056357 | 149.6×          |
+| 27     | 200        | 0.002154          | 0.150289 | 69.8×           |
+| 52     | 200        | 0.008601          | 0.309918 | 36.0×           |
 
 Index construction, string cell keys, candidate deduplication and priority sorting
 are included. Swept projectiles are unchanged and excluded. The experiment adds

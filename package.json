@@ -18,7 +18,7 @@
     "build": "astro sync --config config/app/astro.ts && node scripts/typescript-cli.mjs -p config/typescript/build.json && astro build --config config/app/astro.ts && node scripts/check-built-client.ts && node scripts/build-vercel-output.mjs",
     "start": "astro dev --config config/app/astro.ts --ignore-lock",
     "preview": "astro preview --config config/app/astro.ts --ignore-lock",
-    "browser:install": "playwright install --with-deps --only-shell chromium",
+    "browser:install": "playwright install --only-shell chromium",
     "test": "vitest run --config config/testing/vitest.ts",
     "test:server": "TEST_SUITE=server vitest run --config config/testing/vitest.ts",
     "check:ts": "astro sync --config config/app/astro.ts && node scripts/typescript-cli.mjs --noEmit && node scripts/typescript-cli.mjs -p config/typescript/asset-tools-check.json --noEmit",

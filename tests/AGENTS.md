@@ -220,6 +220,7 @@ passes or fails the same way on every run and every machine:
 
 ```sh
 npm run build && npm run browser:install   # once per change: the built client and Chromium
+# A bare Linux machine also needs Chromium's system libraries: docs/agent-operations.md, Playwright browsers.
 npm test                                   # every scenario, both suites
 npm run test:server                        # the socket scenarios alone, no build needed
 npm test -- tests/game/joining.test.ts     # one area

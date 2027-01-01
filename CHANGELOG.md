@@ -1,5 +1,9 @@
 # Changelog
 
+## 2027-01-01
+
+- CI and the hosted browser sanity check download only Chromium, no Ubuntu packages: `browser:install` drops Playwright's `--with-deps`. The runner image already has every library Chromium loads, and the 38 MB of package lists, fonts and library updates came from a mirror that slowed to 68 kB/s and used up a `scenario-tests` job's 10 minutes. The install step now fails on its own after 3 minutes (it takes about 5 s), and the sanity check no longer downloads the full Chromium it never ran.
+
 ## 2026-12-30
 
 - The game is redrawn and re-tuned from end to end (#1088). The contour floor is terraced and lit, and its glowing lines can be ridden with Contour Lock. Scout and Hauler, rocks, the green roly-poly, HUD, title and Hangar are rebuilt in WebGL2, with a Canvas 2D twin that shares the shading model. The title launches the chosen ship into play, the Hangar refits a live ship in 3D, and sound effects, ship loops and score are new. The client predicts its own ship against protocol v4's ticks. A pilot whose join is refused reads why and what to do.

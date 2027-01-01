@@ -20,9 +20,9 @@ Vitest runs through `config/testing/vitest.ts`, selected by `TEST_SUITE` (an unk
 first, and `npm run test:server` needs neither. In a Claude Code cloud session, `.cursor/install-app.sh`
 installs the pinned Chromium instead and exports `PLAYWRIGHT_BROWSERS_PATH` (its printed line, or
 the session environment the SessionStart hook writes). When the download host refuses, the image's
-older `/opt/pw-browsers` build stands in under the pinned revision's name; CI runs the pinned one. Each runs at most four files at once, never more
-than the CPUs the machine gives it, because each file runs its own game server (and, for `e2e`,
-Chromium). The server holds one world per process, so each file runs in its own forked worker.
+older `/opt/pw-browsers` build stands in under the pinned revision's name; CI runs the pinned one. Each runs at most four files at once: one for each
+CPU the machine gives it, or for `e2e` one for every two, because each file runs its own game server
+and, for `e2e`, a Chromium that draws on the CPU. The server holds one world per process, so each file runs in its own forked worker.
 
 - Folders by area: `game/` (joining, flying, the hangar, the universe map, two pilots together), `wiki/`
   (the field manual) and `server/` (rules over real sockets and engine logic). Each test file

@@ -82,8 +82,10 @@
           </span>
         {/each}
         {#each layout.sites as site (site.id)}
-          {@const current = site.id === view.source.id}
-          {@const label = current ? `${site.name} — You are here` : `Travel to ${site.name}`}
+          {const current = $derived(site.id === view.source.id)}
+          {const label = $derived(
+            current ? `${site.name} — You are here` : `Travel to ${site.name}`
+          )}
           <Button
             variant="outline"
             class="hud-key furnace-travel-marker"

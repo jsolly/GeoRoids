@@ -4,6 +4,7 @@
 
 - CI and the hosted browser sanity check download only Chromium, no Ubuntu packages: `browser:install` drops Playwright's `--with-deps`. The runner image already has every library Chromium loads, and the 38 MB of package lists, fonts and library updates came from a mirror that slowed to 68 kB/s and used up a `scenario-tests` job's 10 minutes. The install step now fails on its own after 3 minutes (it takes about 5 s), and the sanity check no longer downloads the full Chromium it never ran.
 - Dependencies clear the open Dependabot alerts that have a fixed release: ws 8.23.4, the js-yaml override at 4.3.3, and an npm override that lifts domutils from 3.2.2 to 4.1.2 (via astro, svgo and css-select). The built client is byte-identical. Pillow's GHSA-rr9w-vmjp-9cg9 stays open: no release fixes it yet.
+- The client builds and passes its checks on this month's npm updates (#1121: Svelte 5.63, Vite 8.4.6, Astro 7.5.3) as well as on the current versions. Components use `class={[...]}` and `{const x = $derived(...)}` in place of the `class:` and `{@const}` forms Svelte now deprecates, and `client-assets.json` is written after Vite drops the placeholders of style-only chunks, which it used to list as modules.
 
 ## 2026-12-30
 

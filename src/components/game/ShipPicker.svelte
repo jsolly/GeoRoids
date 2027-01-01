@@ -44,9 +44,7 @@
     {#each ships as ship (ship.id)}
       <label
         for={`ship-${ship.id}`}
-        class="ship-card"
-        class:selected={selectedKit === ship.id}
-        class:disabled
+        class={['ship-card', { selected: selectedKit === ship.id, disabled }]}
       >
         <span class="bracket" aria-hidden="true"></span>
         <span class="portrait" aria-hidden="true">

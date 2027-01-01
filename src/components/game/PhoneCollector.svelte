@@ -111,8 +111,10 @@
 <aside
   bind:this={panel}
   aria-label="Performance collection"
-  class:in-play={inPlay}
-  class="phone-collector rounded-lg border border-border bg-background p-3 text-sm text-foreground shadow-lg"
+  class={[
+    'phone-collector rounded-lg border border-border bg-background p-3 text-sm text-foreground shadow-lg',
+    { 'in-play': inPlay },
+  ]}
 >
   <span bind:this={statusNode} role="status" aria-live="polite" aria-atomic="true" tabindex="-1">
     {downloadError || view.status}

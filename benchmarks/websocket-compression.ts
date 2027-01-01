@@ -2,9 +2,7 @@ import assert from 'node:assert/strict';
 import type { WebSocket } from 'ws';
 
 export type BenchmarkCompressionMode =
-  | 'none'
-  | 'deflate-level1-no-context'
-  | 'deflate-level1-no-context-8k';
+  'none' | 'deflate-level1-no-context' | 'deflate-level1-no-context-8k';
 
 export function isBenchmarkCompressionMode(value: unknown): value is BenchmarkCompressionMode {
   return (

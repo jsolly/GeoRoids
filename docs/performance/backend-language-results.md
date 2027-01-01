@@ -48,12 +48,12 @@ native order. Each batch includes a second unchanged original-Node control.
 Unexpected errors in valid cases fail the run. Every arm consumes the same
 result fields; their final scalar sums match.
 
-| Implementation | Median kernel time for 63,000 cases |
-| --- | ---: |
-| Original Node | 2095.21 ms |
-| Unchanged Node control | 2089.03 ms |
-| Direct C++ port of original algorithm | 1438.80 ms |
-| Optimized Node with cache and bounds | 310.80 ms |
+| Implementation                        | Median kernel time for 63,000 cases |
+| ------------------------------------- | ----------------------------------: |
+| Original Node                         |                          2095.21 ms |
+| Unchanged Node control                |                          2089.03 ms |
+| Direct C++ port of original algorithm |                          1438.80 ms |
+| Optimized Node with cache and bounds  |                           310.80 ms |
 
 The median paired native reduction versus original Node is 31.42%; the optimized
 Node reduction is 85.22%. The largest A/A difference is 21.05 ms, much smaller
@@ -86,14 +86,14 @@ as the original-Node control. Five batches rotate implementation order, with
 Every batch validates both A/A sums exactly and checks cross-language sums within
 `1e-6` absolute or `1e-15` relative tolerance. All checks pass.
 
-| Implementation | Median kernel time for 63,000 cases |
-| --- | ---: |
-| Original Node | 2104.55 ms |
-| Original Node control | 2094.90 ms |
-| Optimized Node | 304.72 ms |
-| Optimized Node control | 317.28 ms |
-| Direct original C++ | 1453.79 ms |
-| Cached C++ with hash membership | 213.98 ms |
+| Implementation                  | Median kernel time for 63,000 cases |
+| ------------------------------- | ----------------------------------: |
+| Original Node                   |                          2104.55 ms |
+| Original Node control           |                          2094.90 ms |
+| Optimized Node                  |                           304.72 ms |
+| Optimized Node control          |                           317.28 ms |
+| Direct original C++             |                          1453.79 ms |
+| Cached C++ with hash membership |                           213.98 ms |
 
 The median paired reduction versus optimized Node is 29.98%. Every pair saves
 29.56–33.64%. The largest optimized-Node A/A difference is 16.46 ms, below the
@@ -124,11 +124,11 @@ Five alternating batches each contain an adjacent Node A/A control and the
 native binding. Each arm warms 30 iterations and measures 500 iterations of
 116 valid nearest cases, or 58,000 measured calls.
 
-| Implementation | Median time for 58,000 calls |
-| --- | ---: |
-| Current optimized Node | 325.07 ms |
-| Unchanged Node control | 324.45 ms |
-| Native binding, including conversion | 3987.13 ms |
+| Implementation                       | Median time for 58,000 calls |
+| ------------------------------------ | ---------------------------: |
+| Current optimized Node               |                    325.07 ms |
+| Unchanged Node control               |                    324.45 ms |
+| Native binding, including conversion |                   3987.13 ms |
 
 The median paired native/Node ratio is 12.61. Every pair is 11.07–12.99 times
 slower. One Node control takes 538.95 ms versus its paired 325.07 ms. That

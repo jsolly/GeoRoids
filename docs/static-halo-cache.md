@@ -21,10 +21,10 @@ clipped halo, at most one backing pixel of footprint movement, and total excess
 luminance within 5%. The final shadow-only court prototype met those limits;
 an earlier whole-court bitmap failed the luminance limit and was discarded.
 
-| Isolated warm painter | DPR 1 | DPR 1.5 | DPR 2 |
-| --- | --- | --- | --- |
+| Isolated warm painter     | DPR 1             | DPR 1.5           | DPR 2             |
+| ------------------------- | ----------------- | ----------------- | ----------------- |
 | Furnace, vector to cached | 5.724 to 4.090 ms | 6.094 to 4.438 ms | 6.485 to 4.826 ms |
-| Court, vector to cached | 2.105 to 0.859 ms | 2.916 to 1.176 ms | 3.531 to 1.445 ms |
+| Court, vector to cached   | 2.105 to 0.859 ms | 2.916 to 1.176 ms | 3.531 to 1.445 ms |
 
 These diagnostic timings force raster completion with readback and include its
 overhead. They are local painter comparisons, not game frame times or Fire

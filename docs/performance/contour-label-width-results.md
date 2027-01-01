@@ -16,11 +16,11 @@ Canvas 3.2.3 on Node 24.16.0. Seed-42 terrain and an orbiting camera are identic
 between arms. Each run has 300 warmup frames and 1,800 measured frames. Three
 A/A controls and three alternating A/B pairs cover each viewport.
 
-| Viewport | Baseline total | Candidate total | Median paired reduction | Saving per frame | Measurement calls A / B |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 390×844 portrait | 418.96 ms | 303.58 ms | 27.54% | 0.064 ms | 11,300 / 1 |
-| 844×390 landscape | 422.59 ms | 310.36 ms | 26.56% | 0.062 ms | 11,453 / 2 |
-| 1280×900 desktop | 1547.21 ms | 1135.70 ms | 26.26% | 0.225 ms | 42,012 / 4 |
+| Viewport          | Baseline total | Candidate total | Median paired reduction | Saving per frame | Measurement calls A / B |
+| ----------------- | -------------: | --------------: | ----------------------: | ---------------: | ----------------------: |
+| 390×844 portrait  |      418.96 ms |       303.58 ms |                  27.54% |         0.064 ms |              11,300 / 1 |
+| 844×390 landscape |      422.59 ms |       310.36 ms |                  26.56% |         0.062 ms |              11,453 / 2 |
+| 1280×900 desktop  |     1547.21 ms |      1135.70 ms |                  26.26% |         0.225 ms |              42,012 / 4 |
 
 Totals are medians. A/A absolute differences reached 64.63, 58.77 and 69.94 ms
 respectively, below the paired savings. Every pair produced the same final

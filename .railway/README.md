@@ -6,10 +6,10 @@ change service configuration, and nothing applies it. The preview workflow
 removes `.railway/` before uploading code and must never receive this
 production definition or any production Railway token.
 
-| Resource | Exact ID |
-| --- | --- |
-| Project | `08a7b6ee-af66-4c58-a21e-700d5468ee14` |
-| Production environment | `94d3de2f-4bb0-4051-8975-a30190c2fffa` |
+| Resource                    | Exact ID                               |
+| --------------------------- | -------------------------------------- |
+| Project                     | `08a7b6ee-af66-4c58-a21e-700d5468ee14` |
+| Production environment      | `94d3de2f-4bb0-4051-8975-a30190c2fffa` |
 | Server service (`Georoids`) | `4e2cb2a2-c1e2-41a8-a970-3f60659c2524` |
 
 ## Railpack version

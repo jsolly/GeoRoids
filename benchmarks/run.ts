@@ -30,8 +30,7 @@ import { errorRecord, sampleOptions, writeJson } from './sample';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const GIT_COMMIT_SHA_PATTERN = /^[0-9a-f]{40}$/u;
 type Command =
-  | { mode: 'measure'; revision: string }
-  | { mode: 'compare'; baseline: string; candidate: string };
+  { mode: 'measure'; revision: string } | { mode: 'compare'; baseline: string; candidate: string };
 
 const HARNESS_PATHS = ['benchmarks'];
 const GENERATED = new Set(['.git', 'node_modules', 'logs', 'dist', 'coverage', '.cache', '.vite']);

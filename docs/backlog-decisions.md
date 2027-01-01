@@ -71,16 +71,16 @@ are not the merge input. PRs #809–812 and #814 retain interface, gameplay,
 client-policy and campaign changes for human testing. PR #801 retains the new
 Railway preview capability and its live setup acceptance.
 
-| Maintenance item | Result and retained contract |
-| --- | --- |
-| Fixture phenomena | Seed unmanaged fields once through `AsteroidField.ensure`; keep regional seeding and make its helper private. |
-| Complete snapshots | Require the four always-emitted world fields in types and decoder; reject missing fields and delta clears, preserving immutable cached spider data. |
-| Spider boundaries | Require the four existing callbacks; isolated tests supply explicit resolvers without adding production resource scans. |
-| Build identity | Derive the short label, diagnostic logs and performance receipts from the validated full identity; retain complete provenance and archive tokens. |
-| Feedback cues | Centralize ten tuples in `AUDIO` with identical paths, counts and volumes. |
-| Health | Own the production builder in `server/health.ts`; derive status once and count players only in `world.players`, retaining 503 on persistence failure. |
-| Unused Svelte files | Prove the existing Knip graph rejects an orphan and a comment-only reference while accepting a live Astro import. |
-| Dead helpers | Remove `isReleaseId` and `RegionalAsteroidField.hasVisited`; preserve the parser and the visited-sector set used by persistence tests. |
+| Maintenance item    | Result and retained contract                                                                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fixture phenomena   | Seed unmanaged fields once through `AsteroidField.ensure`; keep regional seeding and make its helper private.                                         |
+| Complete snapshots  | Require the four always-emitted world fields in types and decoder; reject missing fields and delta clears, preserving immutable cached spider data.   |
+| Spider boundaries   | Require the four existing callbacks; isolated tests supply explicit resolvers without adding production resource scans.                               |
+| Build identity      | Derive the short label, diagnostic logs and performance receipts from the validated full identity; retain complete provenance and archive tokens.     |
+| Feedback cues       | Centralize ten tuples in `AUDIO` with identical paths, counts and volumes.                                                                            |
+| Health              | Own the production builder in `server/health.ts`; derive status once and count players only in `world.players`, retaining 503 on persistence failure. |
+| Unused Svelte files | Prove the existing Knip graph rejects an orphan and a comment-only reference while accepting a live Astro import.                                     |
+| Dead helpers        | Remove `isReleaseId` and `RegionalAsteroidField.hasVisited`; preserve the parser and the visited-sector set used by persistence tests.                |
 
 W3 moves transport stories to the server integration runner, consolidates input
 proof in unit tests, and removes duplicate or vacuous assertions. The two

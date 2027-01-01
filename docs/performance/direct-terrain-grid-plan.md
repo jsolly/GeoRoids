@@ -33,7 +33,7 @@ Keep that flow, its synchronous API, patch ownership and marching-squares order.
 Add one grid operation beside point sampling in `heightfield.ts`:
 
 ```ts
-createHeightGrid(field, gridSize, bounds)
+createHeightGrid(field, gridSize, bounds);
 // returns { heights: Float64Array, minH: number, maxH: number }
 ```
 

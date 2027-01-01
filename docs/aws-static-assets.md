@@ -11,16 +11,16 @@ those code releases do not establish asset migration or cutover.
 
 At main `1982ff0d4bfcc85dcfd913b512e570829dea6c63` the media inventory is:
 
-| Scope | Files | Bytes | Treatment |
-| --- | ---: | ---: | --- |
-| Public music, Ogg and MP3 | 8 | 24,732,520 | Manifest candidates |
-| Public generated M4A sound effects | 24 | 148,178 | Manifest candidates |
-| Public Wiki GIFs and PNG posters | 20 | 7,178,094 | Manifest candidates |
-| Published Wiki upload | 1 | 27,903 | Manifest candidate |
-| Public favicon | 1 | 15,406 | Manifest candidate |
-| Art, reviews and provenance | 31 | 1,039,961 | Tracked authoring sources |
-| Wiki generator fonts | 2 | 825,388 | Tracked build inputs |
-| Total | 87 | 33,967,450 | 54 candidates, 32,102,101 bytes |
+| Scope                              | Files |      Bytes | Treatment                       |
+| ---------------------------------- | ----: | ---------: | ------------------------------- |
+| Public music, Ogg and MP3          |     8 | 24,732,520 | Manifest candidates             |
+| Public generated M4A sound effects |    24 |    148,178 | Manifest candidates             |
+| Public Wiki GIFs and PNG posters   |    20 |  7,178,094 | Manifest candidates             |
+| Published Wiki upload              |     1 |     27,903 | Manifest candidate              |
+| Public favicon                     |     1 |     15,406 | Manifest candidate              |
+| Art, reviews and provenance        |    31 |  1,039,961 | Tracked authoring sources       |
+| Wiki generator fonts               |     2 |    825,388 | Tracked build inputs            |
+| Total                              |    87 | 33,967,450 | 54 candidates, 32,102,101 bytes |
 
 The audio overhaul later replaced the Ogg/MP3 music beds and M4A effects with
 generated MP3 files under `public/audio/sfx/` and `public/audio/music/`

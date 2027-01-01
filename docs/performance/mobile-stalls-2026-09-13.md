@@ -15,10 +15,10 @@ SHA-256 checksums. Both used client/server release `3bca766`, native DPR 3, and
 recorded no hidden-tab time. The earlier incompatible-deployment incident is
 separate from these captures; deployment lag does not explain these recordings.
 
-| Capture | Gameplay time | Frame gaps over 1 second | Longest gap | Frame CPU p95 |
-| --- | --- | --- | --- | --- |
-| `494e60de-c31b-41a7-b66e-8d2aa31d0282` | 101.911 s | 6 | 5.227 s | 2 ms |
-| `Second-recording.json`, glow off | 81.810 s | 11 | 5.234 s | 3 ms |
+| Capture                                | Gameplay time | Frame gaps over 1 second | Longest gap | Frame CPU p95 |
+| -------------------------------------- | ------------- | ------------------------ | ----------- | ------------- |
+| `494e60de-c31b-41a7-b66e-8d2aa31d0282` | 101.911 s     | 6                        | 5.227 s     | 2 ms          |
+| `Second-recording.json`, glow off      | 81.810 s      | 11                       | 5.234 s     | 3 ms          |
 
 These are aggregate raw gameplay samples, excluding menu and respawn phases.
 Both collectors report delayed collection; the samples establish stalls but

@@ -29,15 +29,15 @@ pinned-revision benchmark framework and direct controls. The work stays in
 `/Users/johnsolly/.codex/worktrees/georoids-performance` on
 `perf/measurement-and-runtime`.
 
-| Phase | Implemented or investigated | Remaining acceptance work |
-| --- | --- | --- |
-| 1. Baseline | Shared measurement schema; pinned diagnostic harness on main; real client and server timing; release and environment metadata. | Physical device inventory, representative cohorts, repeated A/A noise and instrumentation-on/off calibration. |
-| 2. Behavioral CI | Required `CI / ci` aggregates parallel static checks and serialized gameplay/touch/reconnect sanity checks. Full unit/integration/performance checks are mandatory locally; V8 coverage is manual; weekly/manual full integration remains a backstop. | See [CI and local review](../ci-and-local-review.md) for the current gate and timing evidence. No coverage percentage threshold is claimed. |
-| 3. Realtime | Owned production-build client and real `ws` load entry points; raw intervals, state delivery, joins and failures; clean/normal/degraded FIFO impairment profiles. | Real mobile network/browser suspension and deployed generator runs; sustained acceptance at staircase boundaries. |
-| 4. Client | Coalesced resize notifications; unchanged backing dimensions preserve canvas pixels; hidden pages release input and reset presentation debt on return; opt-in update/render/decode/apply observations. | Phone CPU/allocation/raster profiles before contour/HUD caching, pools or quality changes. No evidence currently justifies worker rendering or WebGL. |
-| 5. Server | Monotonic scheduling; one-second maximum simulation debt with discarded time reported; outbound pressure audit and bounded diagnostics; differential grid experiment. | Deployed tick-deadline/GC/queue distributions, tick-local allocation profiles and capacity soak. Grid candidate rejected in [the experiment](collision-experiment.md). |
-| 6. Protocol | Existing enhanced keyframe/delta path retained; Unicode byte accounting and an isolated compression experiment. | End-to-end cadence/interpolation/correction and real WebSocket compression under load. Binary and interest management remain unjustified without these results. |
-| 7. Operations | Opt-in 15-second aggregate exports, release-correlated health metrics, read-only Railway inventory. | Dashboard/cohorts, measured region suitability and admission reserve, physical-device and deployed-load soaks, two-player deployment verification. |
+| Phase            | Implemented or investigated                                                                                                                                                                                                                           | Remaining acceptance work                                                                                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Baseline      | Shared measurement schema; pinned diagnostic harness on main; real client and server timing; release and environment metadata.                                                                                                                        | Physical device inventory, representative cohorts, repeated A/A noise and instrumentation-on/off calibration.                                                          |
+| 2. Behavioral CI | Required `CI / ci` aggregates parallel static checks and serialized gameplay/touch/reconnect sanity checks. Full unit/integration/performance checks are mandatory locally; V8 coverage is manual; weekly/manual full integration remains a backstop. | See [CI and local review](../ci-and-local-review.md) for the current gate and timing evidence. No coverage percentage threshold is claimed.                            |
+| 3. Realtime      | Owned production-build client and real `ws` load entry points; raw intervals, state delivery, joins and failures; clean/normal/degraded FIFO impairment profiles.                                                                                     | Real mobile network/browser suspension and deployed generator runs; sustained acceptance at staircase boundaries.                                                      |
+| 4. Client        | Coalesced resize notifications; unchanged backing dimensions preserve canvas pixels; hidden pages release input and reset presentation debt on return; opt-in update/render/decode/apply observations.                                                | Phone CPU/allocation/raster profiles before contour/HUD caching, pools or quality changes. No evidence currently justifies worker rendering or WebGL.                  |
+| 5. Server        | Monotonic scheduling; one-second maximum simulation debt with discarded time reported; outbound pressure audit and bounded diagnostics; differential grid experiment.                                                                                 | Deployed tick-deadline/GC/queue distributions, tick-local allocation profiles and capacity soak. Grid candidate rejected in [the experiment](collision-experiment.md). |
+| 6. Protocol      | Existing enhanced keyframe/delta path retained; Unicode byte accounting and an isolated compression experiment.                                                                                                                                       | End-to-end cadence/interpolation/correction and real WebSocket compression under load. Binary and interest management remain unjustified without these results.        |
+| 7. Operations    | Opt-in 15-second aggregate exports, release-correlated health metrics, read-only Railway inventory.                                                                                                                                                   | Dashboard/cohorts, measured region suitability and admission reserve, physical-device and deployed-load soaks, two-player deployment verification.                     |
 
 ## Runtime behavior
 
@@ -140,11 +140,11 @@ completion, cleanup completed, and every browser error/warning list was empty.
 These are Apple M3 desktop-hosted contexts, including emulated touch; they are not
 the strategy's five-minute physical-phone acceptance runs.
 
-| Viewport | Measured play + respawn frames | Play CPU p95 / p99 | Natural game-over rejoins, including warmup |
-| --- | --- | --- | --- |
-| Desktop 1280×900 | 9,750 | 2.1 / 2.3 ms | 5 |
-| Touch portrait 390×844 | 9,755 | 1.8 / 2.0 ms | 6 |
-| Touch landscape 844×390 | 9,695 | 2.0 / 2.3 ms | 6 |
+| Viewport                | Measured play + respawn frames | Play CPU p95 / p99 | Natural game-over rejoins, including warmup |
+| ----------------------- | ------------------------------ | ------------------ | ------------------------------------------- |
+| Desktop 1280×900        | 9,750                          | 2.1 / 2.3 ms       | 5                                           |
+| Touch portrait 390×844  | 9,755                          | 1.8 / 2.0 ms       | 6                                           |
+| Touch landscape 844×390 | 9,695                          | 2.0 / 2.3 ms       | 6                                           |
 
 Play frame intervals had p95 16.7 ms and p99 16.8 ms in each case. Those phase
 samples exclude the menu/rejoin pauses, whose full durations remain in the report;

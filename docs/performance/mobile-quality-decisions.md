@@ -45,10 +45,10 @@ The following URL parameters are accepted only with `performance=1` or
 `performance=collect`. They select a fixed setting for that diagnostic session;
 they are not persistent player preferences or automatic adaptation.
 
-| Parameter | Values | Effect |
-| --- | --- | --- |
-| `renderDpr` | `native`, `2`, `1.5`, `1`, `0.75` | Hold flight at this resolution, with no automatic step down; never upscale a lower-DPR screen |
-| `scanDetail` | `auto`, `full`, `simple` | Use device policy or force Scan detail for that visit |
+| Parameter    | Values                            | Effect                                                                                        |
+| ------------ | --------------------------------- | --------------------------------------------------------------------------------------------- |
+| `renderDpr`  | `native`, `2`, `1.5`, `1`, `0.75` | Hold flight at this resolution, with no automatic step down; never upscale a lower-DPR screen |
+| `scanDetail` | `auto`, `full`, `simple`          | Use device policy or force Scan detail for that visit                                         |
 
 For example, `/?performance=collect&renderDpr=2` compares DPR 2. Add
 `worldRenderer=canvas2d` (accepted in any visit) to compare the Canvas 2D twin
@@ -61,13 +61,13 @@ diagnostic candidate. Simplified Scan keeps its separate DPR and backing-size
 limits, so a flight cap of 1 does not reduce it further. See the
 [Fire tablet record](fire-tablet-experiments.md).
 
-| Candidate | Visible tradeoff | Status and removal comparison |
-| --- | --- | --- |
-| DPR cap 2 | Softer thin lines and text on higher-density screens | Experiment only; compare native resolution |
-| DPR cap 1.5 | Greater softness, particularly distant projectiles and text | Experiment only; compare DPR 2 and native |
-| Flight DPR cap 1 | Softer canvas text and thin lines on DPR-1.5 tablets | Experiment only; compare native flight at the same glow |
-| Flight DPR cap 0.75 | Noticeable softness below CSS-pixel resolution | Experiment only; compare cap 1 and inspect distant hazards |
-| Glow off | Less luminous hulls, projectiles, scan pulses, effects and map marks | Default on low-end devices ([Low-end flight glow](#low-end-flight-glow)); elsewhere experiment only, compare full glow at the same DPR |
+| Candidate           | Visible tradeoff                                                     | Status and removal comparison                                                                                                          |
+| ------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| DPR cap 2           | Softer thin lines and text on higher-density screens                 | Experiment only; compare native resolution                                                                                             |
+| DPR cap 1.5         | Greater softness, particularly distant projectiles and text          | Experiment only; compare DPR 2 and native                                                                                              |
+| Flight DPR cap 1    | Softer canvas text and thin lines on DPR-1.5 tablets                 | Experiment only; compare native flight at the same glow                                                                                |
+| Flight DPR cap 0.75 | Noticeable softness below CSS-pixel resolution                       | Experiment only; compare cap 1 and inspect distant hazards                                                                             |
+| Glow off            | Less luminous hulls, projectiles, scan pulses, effects and map marks | Default on low-end devices ([Low-end flight glow](#low-end-flight-glow)); elsewhere experiment only, compare full glow at the same DPR |
 
 No measured performance improvement is claimed by the presence of these controls.
 The numerical target is sustained 60 Hz presentation on supported physical devices,

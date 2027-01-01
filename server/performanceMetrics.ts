@@ -80,11 +80,7 @@ interface PerformanceHistogramSummary {
 }
 type OutboundKind = 'snapshot' | 'event' | 'control';
 export type OutboundOutcome =
-  | 'accepted'
-  | 'failed'
-  | 'pressure-skipped'
-  | 'pressure-closed'
-  | 'not-open';
+  'accepted' | 'failed' | 'pressure-skipped' | 'pressure-closed' | 'not-open';
 interface OutboundKindCounters {
   attempted: number;
   accepted: number;

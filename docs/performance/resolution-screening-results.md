@@ -12,14 +12,14 @@ dimensions were checked. Each session has 15 seconds warmup and 30 measured
 seconds, with no tracing or CPU profiler. The order is one unchanged A/A pair,
 then two alternating A/B pairs.
 
-| Session | Render DPR | Frames over 25 ms | Frame interval p99 | Render submission p95 | Input to render p95 |
-| --- | --- | ---: | ---: | ---: | ---: |
-| A/A first | Native | 0% | 16.8 ms | 2.4 ms | 17.1 ms |
-| A/A second | Native | 0% | 16.8 ms | 2.2 ms | 17.1 ms |
-| A/B first control | Native | 0% | 16.8 ms | 2.4 ms | 16.4 ms |
-| A/B first candidate | 2 | 0% | 16.8 ms | 2.4 ms | 16.5 ms |
-| A/B second candidate | 2 | 0.056% | 16.8 ms | 2.4 ms | 16.7 ms |
-| A/B second control | Native | 0% | 16.8 ms | 2.4 ms | 16.4 ms |
+| Session              | Render DPR | Frames over 25 ms | Frame interval p99 | Render submission p95 | Input to render p95 |
+| -------------------- | ---------- | ----------------: | -----------------: | --------------------: | ------------------: |
+| A/A first            | Native     |                0% |            16.8 ms |                2.4 ms |             17.1 ms |
+| A/A second           | Native     |                0% |            16.8 ms |                2.2 ms |             17.1 ms |
+| A/B first control    | Native     |                0% |            16.8 ms |                2.4 ms |             16.4 ms |
+| A/B first candidate  | 2          |                0% |            16.8 ms |                2.4 ms |             16.5 ms |
+| A/B second candidate | 2          |            0.056% |            16.8 ms |                2.4 ms |             16.7 ms |
+| A/B second control   | Native     |                0% |            16.8 ms |                2.4 ms |             16.4 ms |
 
 All six sessions passed gameplay and cleanup checks with no browser warnings
 or errors. The browser observed 757–881 acknowledged motion states and 46–64

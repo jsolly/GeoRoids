@@ -5,12 +5,7 @@
  * canonical hardware outline.
  */
 export type SatelliteTypeId =
-  | 'landsat-7'
-  | 'terra'
-  | 'aqua'
-  | 'goes-16'
-  | 'envisat'
-  | 'worldview-3';
+  'landsat-7' | 'terra' | 'aqua' | 'goes-16' | 'envisat' | 'worldview-3';
 
 const EO_SATELLITE_HULL_COLOR = '#C4B5FD';
 

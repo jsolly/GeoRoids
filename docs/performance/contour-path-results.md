@@ -26,11 +26,11 @@ completion, a browser frame, or FPS. A cold sample includes fresh native
 
 Pooled warm results show repeated savings against the corresponding A/A drift:
 
-| Viewport | Baseline warm ms/call | Candidate warm ms/call | Saving ms/call | Candidate gain | Maximum A/A drift |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Touch portrait | 0.024658 | 0.012576 | 0.012081 | 49.00% | 2.03% |
-| Touch landscape | 0.023877 | 0.011777 | 0.012100 | 50.68% | 2.18% |
-| Desktop | 0.072089 | 0.026046 | 0.046043 | 63.87% | 2.31% |
+| Viewport        | Baseline warm ms/call | Candidate warm ms/call | Saving ms/call | Candidate gain | Maximum A/A drift |
+| --------------- | --------------------: | ---------------------: | -------------: | -------------: | ----------------: |
+| Touch portrait  |              0.024658 |               0.012576 |       0.012081 |         49.00% |             2.03% |
+| Touch landscape |              0.023877 |               0.011777 |       0.012100 |         50.68% |             2.18% |
+| Desktop         |              0.072089 |               0.026046 |       0.046043 |         63.87% |             2.31% |
 
 Across the three alternating pairs, warm gains were 46.21–52.28% in portrait,
 49.51–51.29% in landscape, and 62.17–64.95% on desktop. Including cold samples,
@@ -39,11 +39,11 @@ the pooled means were 0.025741 to 0.014519 ms/call in portrait, 0.024907 to
 
 Cold rebuilds add a small absolute cost to the candidate arm:
 
-| Viewport | Baseline cold ms/call | Candidate cold ms/call | Candidate cost |
-| --- | ---: | ---: | ---: |
-| Touch portrait | 0.065278 | 0.085417 | +0.020139 ms (+30.85%) |
-| Touch landscape | 0.062500 | 0.084722 | +0.022222 ms (+35.56%) |
-| Desktop | 0.144444 | 0.150000 | +0.005556 ms (+3.85%) |
+| Viewport        | Baseline cold ms/call | Candidate cold ms/call |         Candidate cost |
+| --------------- | --------------------: | ---------------------: | ---------------------: |
+| Touch portrait  |              0.065278 |               0.085417 | +0.020139 ms (+30.85%) |
+| Touch landscape |              0.062500 |               0.084722 | +0.022222 ms (+35.56%) |
+| Desktop         |              0.144444 |               0.150000 |  +0.005556 ms (+3.85%) |
 
 Each arm run has 48 cold frames, with 12 per cold category. The pooled A/B
 values use 144 cold frames per arm across three pairs. Each candidate run built
@@ -84,11 +84,11 @@ desktop emulation run and provides no physical-phone FPS claim.
 
 The pair deltas were:
 
-| Pair | Frame CPU mean | Render mean | Frame CPU p95 | Render p95 |
-| --- | ---: | ---: | ---: | ---: |
-| A/A, baseline then baseline | +4.36% | +5.36% | -3.57% | -4.17% |
-| A/B, baseline then candidate | -0.31% | -1.81% | +3.70% | +9.09% |
-| A/B, candidate then baseline | -3.11% | -2.90% | -10.71% | -12.50% |
+| Pair                         | Frame CPU mean | Render mean | Frame CPU p95 | Render p95 |
+| ---------------------------- | -------------: | ----------: | ------------: | ---------: |
+| A/A, baseline then baseline  |         +4.36% |      +5.36% |        -3.57% |     -4.17% |
+| A/B, baseline then candidate |         -0.31% |      -1.81% |        +3.70% |     +9.09% |
+| A/B, candidate then baseline |         -3.11% |      -2.90% |       -10.71% |    -12.50% |
 
 The A/A row compares the second baseline with the first. Negative A/B values mean
 the candidate used less time. All six interval means were approximately 16.666 ms,

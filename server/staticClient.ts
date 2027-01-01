@@ -49,9 +49,7 @@ function reject(res: ServerResponse, status: 400 | 404 | 405): void {
 }
 
 type CacheControl =
-  | 'no-store'
-  | 'public, max-age=31536000, immutable'
-  | 'public, max-age=0, must-revalidate';
+  'no-store' | 'public, max-age=31536000, immutable' | 'public, max-age=0, must-revalidate';
 
 function cacheControl(pathname: string): CacheControl {
   if (UNCACHED_PATHS.has(pathname)) {

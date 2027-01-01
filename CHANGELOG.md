@@ -2,6 +2,8 @@
 
 ## 2027-01-01
 
+- The browser scenarios run one file for every two CPUs, so two at once on CI, not four. Four Chromiums drawing on four CPUs slowed single scenarios from half a minute to past their 60 s limit, which failed CI at random.
+- Biome 2.6.12 formats every Markdown file but the Wiki pages (`content/wiki/`), whose YAML front matter its formatter breaks. markdownlint still lints them all.
 - `Browser sanity` has one exercise, the one that also runs daily; its `focus` input, `remote-motion` and `phone-diagnostics` are gone, with the candidate snapshot-decoder check only `remote-motion` used. Hosted runners have no GPU and draw the redrawn scene too slowly for either (2 frames in 90 s), nothing ran them automatically, and `tests/game/` covers two pilots and phone flight. The in-game phone collector (`/?performance=collect`) stays. A page that freezes now fails the run, with a receipt, once it has answered nothing for 90 s; it used to run to the job's 15-minute limit and leave none.
 - Remove the unused `POST /test/reset-world` development route and everything only it reached: `GameEngine.resetForTesting` and `resetGameState`, `WorldPause.holdForReset`, the world writer's `reset` request and the `reset()` of each world owner. A fresh local world is another `GEOROIDS_WORLD_PATH` or `:memory:`; a changed `WORLD.generation` still erases a saved world at startup, and `prepareDiagnosticWorld` still arranges the benchmark world.
 - `npm ci` builds `canvas` again, so `npm run wiki:media` works after setup: `allowScripts` still named 3.2.3 when #1124 moved it to 3.2.5, and npm skipped its install script.

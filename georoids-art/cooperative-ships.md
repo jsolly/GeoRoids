@@ -15,9 +15,9 @@ is `SHIP.SIZE` (76 world units) across and the Hauler 96, about 1.25 times that;
 draw, collision and latch, and the lit hull's farthest point sits on it
 ([one shape per body](style-guide.md#one-shape-per-body)).
 
-| Kit | Hull | Role |
-| --- | --- | --- |
-| Scout | Delta-wing scout with a forward dish | Nimble exploration and radar mineral scan |
+| Kit    | Hull                                 | Role                                          |
+| ------ | ------------------------------------ | --------------------------------------------- |
+| Scout  | Delta-wing scout with a forward dish | Nimble exploration and radar mineral scan     |
 | Hauler | U-shaped cargo yoke with twin towers | Tow cargo to furnaces; stronger mining lasers |
 
 All players share one crew. Ownership colors identify the

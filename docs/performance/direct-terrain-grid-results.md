@@ -58,11 +58,11 @@ Qualified workloads support roughly 14–16% less complete-job CPU. The original
 not reproduced. The whole-cohort ratios below are descriptive: unqualified
 cases prevent interpreting them as a precise, universal speedup.
 
-| Collection | Warmups/calls | Normal qualified | Scan qualified | Normal ratio | Scan ratio |
-| --- | --- | --- | --- | --- | --- |
-| Initial, contended | 10/12 | 3/18 | 0/3 | 1.177× | 1.307× |
-| Long arms, contended | 20/100 | 7/18 | 2/3 | 1.152× | 1.156× |
-| Final driver | 10/12 | 10/18 | 1/3 | 1.182× | 1.186× |
+| Collection           | Warmups/calls | Normal qualified | Scan qualified | Normal ratio | Scan ratio |
+| -------------------- | ------------- | ---------------- | -------------- | ------------ | ---------- |
+| Initial, contended   | 10/12         | 3/18             | 0/3            | 1.177×       | 1.307×     |
+| Long arms, contended | 20/100        | 7/18             | 2/3            | 1.152×       | 1.156×     |
+| Final driver         | 10/12         | 10/18            | 1/3            | 1.182×       | 1.186×     |
 
 These measurements describe synchronous patch CPU work on this desktop.
 They do not establish game FPS, physical-phone performance, battery savings,
@@ -75,29 +75,29 @@ All values below use complete extraction plus a new spatial index. Savings are
 fractional baseline-to-candidate differences per pair. A case qualifies only
 when its worst candidate pair beats its largest absolute A/A control drift.
 
-| Case | Worst saving | Maximum control drift | Qualified |
-| --- | --- | --- | --- |
-| spawn-42 | 11.99% | 4.07% | Yes |
-| crossing-42 | 14.33% | 6.70% | Yes |
-| wide-scan-42 | -3.47% | 7.75% | No |
-| rim-42 | 13.33% | 18.73% | No |
-| landmark-42-5 | 6.89% | 8.54% | No |
-| landmark-42-0 | 6.20% | 15.70% | No |
-| diagonal-rim-42 | 7.84% | 8.70% | No |
-| spawn-8306717 | 7.46% | 17.36% | No |
-| crossing-8306717 | 6.84% | 11.05% | No |
-| wide-scan-8306717 | 3.01% | 10.29% | No |
-| rim-8306717 | 13.76% | 12.82% | Yes |
-| landmark-8306717-0 | 8.48% | 14.58% | No |
-| landmark-8306717-4 | 8.79% | 12.67% | No |
-| diagonal-rim-8306717 | 13.19% | 2.52% | Yes |
-| spawn-123456789 | 13.78% | 3.34% | Yes |
-| crossing-123456789 | 15.21% | 5.17% | Yes |
-| wide-scan-123456789 | 13.32% | 6.16% | Yes |
-| rim-123456789 | 16.53% | 1.92% | Yes |
-| landmark-123456789-4 | 12.64% | 2.21% | Yes |
-| landmark-123456789-3 | 14.42% | 1.73% | Yes |
-| diagonal-rim-123456789 | 15.24% | 5.30% | Yes |
+| Case                   | Worst saving | Maximum control drift | Qualified |
+| ---------------------- | ------------ | --------------------- | --------- |
+| spawn-42               | 11.99%       | 4.07%                 | Yes       |
+| crossing-42            | 14.33%       | 6.70%                 | Yes       |
+| wide-scan-42           | -3.47%       | 7.75%                 | No        |
+| rim-42                 | 13.33%       | 18.73%                | No        |
+| landmark-42-5          | 6.89%        | 8.54%                 | No        |
+| landmark-42-0          | 6.20%        | 15.70%                | No        |
+| diagonal-rim-42        | 7.84%        | 8.70%                 | No        |
+| spawn-8306717          | 7.46%        | 17.36%                | No        |
+| crossing-8306717       | 6.84%        | 11.05%                | No        |
+| wide-scan-8306717      | 3.01%        | 10.29%                | No        |
+| rim-8306717            | 13.76%       | 12.82%                | Yes       |
+| landmark-8306717-0     | 8.48%        | 14.58%                | No        |
+| landmark-8306717-4     | 8.79%        | 12.67%                | No        |
+| diagonal-rim-8306717   | 13.19%       | 2.52%                 | Yes       |
+| spawn-123456789        | 13.78%       | 3.34%                 | Yes       |
+| crossing-123456789     | 15.21%       | 5.17%                 | Yes       |
+| wide-scan-123456789    | 13.32%       | 6.16%                 | Yes       |
+| rim-123456789          | 16.53%       | 1.92%                 | Yes       |
+| landmark-123456789-4   | 12.64%       | 2.21%                 | Yes       |
+| landmark-123456789-3   | 14.42%       | 1.73%                 | Yes       |
+| diagonal-rim-123456789 | 15.24%       | 5.30%                 | Yes       |
 
 Every successful collection matched all 21 exact cases, retained all raw calls,
 verified source identity after cleanup and closed its owned resources. The

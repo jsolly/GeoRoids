@@ -17,18 +17,18 @@ Phase savings below come from different controlled workloads. They cannot be
 added together or translated directly into a whole-game FPS improvement.
 Each linked report retains its workload, comparison, correctness and limitations.
 
-| Change | Evidence and tradeoff |
-| --- | --- |
-| [Slower pace](mobile-pace-results.md) | Shared spatial speeds scale by 0.75; inverse lifetimes preserve reach. Wiki articles and demonstrations reflect the change. |
-| [Asteroid collision work](asteroid-collision-work-results.md) | Fixed-tick server CPU fell 68.9% with identical evolving outcomes after geometry caching and swept-bound rejection. |
-| [Contour query cache](contour-query-cache-results.md) | Isolated lookup CPU fell 95.2–96.0%, preserving candidate order and pixels. |
-| [Native contour paths](contour-path-results.md) | Warm path work fell roughly 49–64%; cold construction costs more. Chromium/WebKit lifecycle correctness passed. Whole-game runs stayed near 60 Hz. |
-| [Contour label widths](contour-label-width-results.md) | Exact native pixels, about 0.06 ms less work per touch frame in the isolated comparison. |
-| [Snapshot field validation](snapshot-validation-results.md) | Validation CPU fell 50.1%; complete parse/decode work fell 24.2%, with identical accepted/rejected worlds. |
-| [Decoder ownership](decoder-owned-input-results.md) | Removes duplicate validation and retains a detached baseline; representative delta parse/decode/retention CPU fell 14.0%. |
-| [Snapshot JSON reuse](snapshot-json-reuse-results.md) | Ten-recipient encode/serialize work fell 41.0% with shared baselines and 26.8% with staggered baselines; exact wire bytes match. |
-| [Selected world precision](snapshot-precision-results.md) | Four-decimal world kinematics cut mixed-stream bytes by 15.9%. Every player field remains exact; authoritative state is never rounded. |
-| [Pending snapshot handling](pending-snapshot-results.md) | Successful pending sends no longer force unnecessary full snapshots. Selected stalled-sequence bytes fell 45.8%; noisy live candidates delivered 26–28 versus 23–24 states/s. |
+| Change                                                        | Evidence and tradeoff                                                                                                                                                         |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Slower pace](mobile-pace-results.md)                         | Shared spatial speeds scale by 0.75; inverse lifetimes preserve reach. Wiki articles and demonstrations reflect the change.                                                   |
+| [Asteroid collision work](asteroid-collision-work-results.md) | Fixed-tick server CPU fell 68.9% with identical evolving outcomes after geometry caching and swept-bound rejection.                                                           |
+| [Contour query cache](contour-query-cache-results.md)         | Isolated lookup CPU fell 95.2–96.0%, preserving candidate order and pixels.                                                                                                   |
+| [Native contour paths](contour-path-results.md)               | Warm path work fell roughly 49–64%; cold construction costs more. Chromium/WebKit lifecycle correctness passed. Whole-game runs stayed near 60 Hz.                            |
+| [Contour label widths](contour-label-width-results.md)        | Exact native pixels, about 0.06 ms less work per touch frame in the isolated comparison.                                                                                      |
+| [Snapshot field validation](snapshot-validation-results.md)   | Validation CPU fell 50.1%; complete parse/decode work fell 24.2%, with identical accepted/rejected worlds.                                                                    |
+| [Decoder ownership](decoder-owned-input-results.md)           | Removes duplicate validation and retains a detached baseline; representative delta parse/decode/retention CPU fell 14.0%.                                                     |
+| [Snapshot JSON reuse](snapshot-json-reuse-results.md)         | Ten-recipient encode/serialize work fell 41.0% with shared baselines and 26.8% with staggered baselines; exact wire bytes match.                                              |
+| [Selected world precision](snapshot-precision-results.md)     | Four-decimal world kinematics cut mixed-stream bytes by 15.9%. Every player field remains exact; authoritative state is never rounded.                                        |
+| [Pending snapshot handling](pending-snapshot-results.md)      | Successful pending sends no longer force unnecessary full snapshots. Selected stalled-sequence bytes fell 45.8%; noisy live candidates delivered 26–28 versus 23–24 states/s. |
 
 The precision decision explicitly accepts a bandwidth/CPU tradeoff. Its
 16,800-message browser replay completed with correct state, but failed the
@@ -39,14 +39,14 @@ M3 Metal behavior from the earlier software-browser environment.
 
 ## Alternatives tested
 
-| Candidate | Decision |
-| --- | --- |
-| [C++ backend kernel](backend-language-results.md) | Isolated kernel about 30% faster, but ordinary per-query native conversion and result construction made the complete operation 12.6 times Node's time. Keep Node. |
-| [Immutable decoder](decoder-owned-input-results.md) | About 29% slower in the tested configuration; keep the owned-input decoder. |
-| [Extra renderer caches](render-followup-results.md) | Reject contour-label spatial indexing, viewport media-query caching and leaderboard-width caching: desktop regressions or savings below the fixed 0.02 ms floor. |
-| [DPR 2 default](resolution-screening-results.md) | Six accelerated M3 sessions showed no FPS benefit; both settings stayed near 60 Hz. Keep native/full pending phone evidence. |
-| [WebSocket compression](current-compression-results.md) | Level 6 and level 1 cut clean paired download bytes by about 66%, but increased server CPU by 54% and 23%, failing the fixed limit. Keep compression disabled. |
-| [MessagePack](current-binary-codec-results.md) | Current-source raw bytes are 14–15% lower, but all six primary CPU pairs regressed 11.6–15.3%, beyond the fixed 10% limit. Keep JSON. |
+| Candidate                                               | Decision                                                                                                                                                          |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [C++ backend kernel](backend-language-results.md)       | Isolated kernel about 30% faster, but ordinary per-query native conversion and result construction made the complete operation 12.6 times Node's time. Keep Node. |
+| [Immutable decoder](decoder-owned-input-results.md)     | About 29% slower in the tested configuration; keep the owned-input decoder.                                                                                       |
+| [Extra renderer caches](render-followup-results.md)     | Reject contour-label spatial indexing, viewport media-query caching and leaderboard-width caching: desktop regressions or savings below the fixed 0.02 ms floor.  |
+| [DPR 2 default](resolution-screening-results.md)        | Six accelerated M3 sessions showed no FPS benefit; both settings stayed near 60 Hz. Keep native/full pending phone evidence.                                      |
+| [WebSocket compression](current-compression-results.md) | Level 6 and level 1 cut clean paired download bytes by about 66%, but increased server CPU by 54% and 23%, failing the fixed limit. Keep compression disabled.    |
+| [MessagePack](current-binary-codec-results.md)          | Current-source raw bytes are 14–15% lower, but all six primary CPU pairs regressed 11.6–15.3%, beyond the fixed 10% limit. Keep JSON.                             |
 
 Compression's 1 Mbps screen and 5/25-pilot ten-minute adoption soaks were not
 run after both settings failed the mandatory clean CPU gate. Failed, incomplete

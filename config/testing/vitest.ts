@@ -9,33 +9,36 @@ const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 interface SuiteConfig {
   readonly include: string[];
-  /** The most files the suite runs at once on a machine with CPUs to spare. */
-  readonly maxWorkers: number;
+  /** The CPUs one file keeps busy. */
+  readonly cpusPerFile: number;
 }
 
 /**
  * Each `TEST_SUITE` the scripts in package.json select; with none set, `npm test` runs them all.
  * `e2e` (after `npm run build`) drives the built client, served by the real game server, through
  * Chromium. `server` connects pilots to a real game server over its WebSocket and needs no build.
- * Every file runs its own game server, so a worker beyond the machine's CPUs only slows every file
- * down: `selectSuite` caps each suite at the CPUs it may use.
+ * Every file runs its own game server, and a browser file also a Chromium that draws on the CPU, so
+ * files beyond the machine's CPUs only slow each other down: four browser files on CI's four CPUs
+ * took single scenarios past their 60 s limit.
  */
 const SUITES = {
-  e2e: { include: ['tests/game/**/*.test.ts', 'tests/wiki/**/*.test.ts'], maxWorkers: 4 },
-  server: { include: ['tests/server/**/*.test.ts'], maxWorkers: 4 },
+  e2e: { include: ['tests/game/**/*.test.ts', 'tests/wiki/**/*.test.ts'], cpusPerFile: 2 },
+  server: { include: ['tests/server/**/*.test.ts'], cpusPerFile: 1 },
 } satisfies Record<string, SuiteConfig>;
 
 type Suite = keyof typeof SUITES;
 
+const MOST_FILES_AT_ONCE = 4;
+
 const isSuite = (name: string): name is Suite => Object.hasOwn(SUITES, name);
 
-function selectSuite(cpus: number): SuiteConfig {
+function selectSuite(): SuiteConfig {
   const name = process.env['TEST_SUITE'];
   if (name === undefined) {
     const suites = Object.values(SUITES);
     return {
       include: suites.flatMap((entry) => entry.include),
-      maxWorkers: Math.min(Math.max(...suites.map((entry) => entry.maxWorkers)), cpus),
+      cpusPerFile: Math.max(...suites.map((entry) => entry.cpusPerFile)),
     };
   }
   if (!isSuite(name)) {
@@ -43,11 +46,14 @@ function selectSuite(cpus: number): SuiteConfig {
       `Unknown TEST_SUITE "${name}"; expected one of ${Object.keys(SUITES).join(', ')}.`
     );
   }
-  const suite = SUITES[name];
-  return { ...suite, maxWorkers: Math.min(suite.maxWorkers, cpus) };
+  return SUITES[name];
 }
 
-const { include, maxWorkers } = selectSuite(availableParallelism());
+const { include, cpusPerFile } = selectSuite();
+const maxWorkers = Math.max(
+  1,
+  Math.min(MOST_FILES_AT_ONCE, Math.floor(availableParallelism() / cpusPerFile))
+);
 
 /**
  * Deals the files out to `--shard` machines so each has about as much to play. Vitest splits them

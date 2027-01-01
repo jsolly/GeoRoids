@@ -18,10 +18,10 @@ states, repeated with fresh decoders. Each observation warms 540 frames and
 measures 1,800 frames. Three unchanged A/A pairs and three alternating A/B pairs
 run sequentially on the local Apple silicon Mac.
 
-| Phase | Original median total | Candidate median total | Median paired reduction | Largest A/A difference |
-| --- | ---: | ---: | ---: | ---: |
-| Validate 1,800 worlds | 129.92 ms | 65.20 ms | 50.06% | 0.46 ms |
-| Parse and decode 1,800 frames | 530.28 ms | 401.02 ms | 24.17% | 8.23 ms |
+| Phase                         | Original median total | Candidate median total | Median paired reduction | Largest A/A difference |
+| ----------------------------- | --------------------: | ---------------------: | ----------------------: | ---------------------: |
+| Validate 1,800 worlds         |             129.92 ms |               65.20 ms |                  50.06% |                0.46 ms |
+| Parse and decode 1,800 frames |             530.28 ms |              401.02 ms |                  24.17% |                8.23 ms |
 
 The parse/decode arm uses the real decoder, with keyframes, deltas, retained
 baselines and JSON parsing inside the timed region. Encoding and fixture

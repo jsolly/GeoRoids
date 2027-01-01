@@ -24,15 +24,15 @@ encode and serialization work for all recipients. Encoder construction, world
 capture, socket scheduling and network drain are outside that timed region.
 
 | Baselines | Recipients | Original ms/tick | Candidate ms/tick | Reduction | Largest A/A drift |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Shared | 1 | 0.3038 | 0.2893 | 4.75% | 2.72% |
-| Shared | 5 | 0.3999 | 0.2965 | 25.85% | 2.75% |
-| Shared | 10 | 0.5159 | 0.3042 | 41.03% | 1.99% |
-| Shared | 25 | 0.8678 | 0.3284 | 62.16% | 1.13% |
-| Staggered | 1 | 0.2395 | 0.2275 | 5.03% | 0.76% |
-| Staggered | 5 | 0.5706 | 0.4815 | 15.63% | 3.33% |
-| Staggered | 10 | 0.6642 | 0.4864 | 26.77% | 2.84% |
-| Staggered | 25 | 0.9486 | 0.5098 | 46.26% | 31.41% |
+| --------- | ---------: | ---------------: | ----------------: | --------: | ----------------: |
+| Shared    |          1 |           0.3038 |            0.2893 |     4.75% |             2.72% |
+| Shared    |          5 |           0.3999 |            0.2965 |    25.85% |             2.75% |
+| Shared    |         10 |           0.5159 |            0.3042 |    41.03% |             1.99% |
+| Shared    |         25 |           0.8678 |            0.3284 |    62.16% |             1.13% |
+| Staggered |          1 |           0.2395 |            0.2275 |     5.03% |             0.76% |
+| Staggered |          5 |           0.5706 |            0.4815 |    15.63% |             3.33% |
+| Staggered |         10 |           0.6642 |            0.4864 |    26.77% |             2.84% |
+| Staggered |         25 |           0.9486 |            0.5098 |    46.26% |            31.41% |
 
 The single-recipient benefit is small. The 25-recipient staggered control includes
 a large cold outlier; its three measured A/B batches consistently improved by

@@ -178,13 +178,13 @@ reconnect, a server restart and a world reset each keep different state.
 Pick the evidence that matches the change. A build, a unit test or one
 screenshot alone does not prove a gameplay change.
 
-| Change | Show |
-| --- | --- |
-| Movement or combat | Steer, fire, collide, take damage, die, respawn and keep playing; the server outcome matches the client display |
-| Input or HUD | Current bindings, focus/blur and resize at the affected desktop and touch widths |
-| Multiplayer or snapshots | Two independent clients see each other's actions and the same authoritative result; disconnect and rejoin leave no duplicate entities |
-| Saved world or pilot state | An isolated database: change state, disconnect, restart, return and read it back |
-| Rendering or performance | The changed scene and camera states on both world backends, console and network errors, matched-workload measurements |
+| Change                     | Show                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Movement or combat         | Steer, fire, collide, take damage, die, respawn and keep playing; the server outcome matches the client display                       |
+| Input or HUD               | Current bindings, focus/blur and resize at the affected desktop and touch widths                                                      |
+| Multiplayer or snapshots   | Two independent clients see each other's actions and the same authoritative result; disconnect and rejoin leave no duplicate entities |
+| Saved world or pilot state | An isolated database: change state, disconnect, restart, return and read it back                                                      |
+| Rendering or performance   | The changed scene and camera states on both world backends, console and network errors, matched-workload measurements                 |
 
 Two mocked players are not two connected browsers. For a multiplayer check
 without a local browser, use CI's `scenario-tests` lane: `tests/game/multiplayer.test.ts`

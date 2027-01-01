@@ -15,13 +15,13 @@ The retained production-client reports use Chromium 153.0.8010.12 on an Apple M3
 and seeded combat. Chromium reports software Canvas and SwiftShader. These are
 rendering stress tests, not an iPhone GPU model.
 
-| Diagnostic setting | Measured seconds | Frames above 25 ms | Render submission p95 | Input-to-render p95 |
-| --- | ---: | ---: | ---: | ---: |
-| Native DPR, full glow | 90 | 48.88% | 2.5 ms | 4.3 ms |
-| DPR 2, full glow | 90 | 1.23% | 2.1 ms | 8.1 ms |
-| Native DPR, glow off | 90 | 24.26% | 2.6 ms | 4.1 ms |
-| DPR 2, full glow | 330 | 5.04% | 2.2 ms | 6.7 ms |
-| Native DPR, full glow | 330 | 37.32% | 2.2 ms | 3.4 ms |
+| Diagnostic setting    | Measured seconds | Frames above 25 ms | Render submission p95 | Input-to-render p95 |
+| --------------------- | ---------------: | -----------------: | --------------------: | ------------------: |
+| Native DPR, full glow |               90 |             48.88% |                2.5 ms |              4.3 ms |
+| DPR 2, full glow      |               90 |              1.23% |                2.1 ms |              8.1 ms |
+| Native DPR, glow off  |               90 |             24.26% |                2.6 ms |              4.1 ms |
+| DPR 2, full glow      |              330 |              5.04% |                2.2 ms |              6.7 ms |
+| Native DPR, full glow |              330 |             37.32% |                2.2 ms |              3.4 ms |
 
 All five reports passed their recording/correctness checks and reported no browser
 warnings or errors. These exploratory runs are not calibrated A/A and A/B pairs.

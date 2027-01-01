@@ -33,10 +33,10 @@ accepted measured shots. Humans do not send movement commands in this fixture.
 The immediate transport sink excludes socket scheduling and network drain;
 these results do not establish server capacity or phone FPS.
 
-| Metric | Original median total | Candidate median total | Result |
-| --- | ---: | ---: | --- |
-| 600 simulated ticks | 1727.71 ms | 539.72 ms | 68.86% median paired CPU reduction |
-| 300 periodic broadcasts | 345.26 ms | 341.16 ms | No reliable improvement claimed |
+| Metric                  | Original median total | Candidate median total | Result                             |
+| ----------------------- | --------------------: | ---------------------: | ---------------------------------- |
+| 600 simulated ticks     |            1727.71 ms |              539.72 ms | 68.86% median paired CPU reduction |
+| 300 periodic broadcasts |             345.26 ms |              341.16 ms | No reliable improvement claimed    |
 
 The tick saving exceeds the largest A/A absolute difference of 18.47 ms.
 Broadcast changes are noisy, including a slower candidate pair, and are not

@@ -792,8 +792,8 @@ the join. Railway and Vercel deploy independently, so a cached older client
 that predates `resumeRefused` ignores it and waits out its 10 s join timeout;
 that window is accepted, with no capability flag, because the protocol has no
 opt-outs. Leaving preserves
-progress; resetting the test world forgets it, and the same key then makes a new
-pilot. The browser stores its guest key locally; see
+progress; a world started over (a changed `WORLD.generation`, or another
+`GEOROIDS_WORLD_PATH`) forgets it, and the same key then makes a new pilot. The browser stores its guest key locally; see
 [pilot identity](../persistent-world.md#pilot-identity). Unsupported joins are rejected before a pilot is created.
 
 A join the server refuses for any reason but a resume's is answered

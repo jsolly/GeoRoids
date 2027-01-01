@@ -936,36 +936,6 @@ export class GameEngine {
     };
   }
 
-  /**
-   * Clear the persistent world explicitly for integration/E2E isolation.
-   * Ordinary disconnects pause and preserve the world.
-   */
-  public resetForTesting(): void {
-    const closeErrors: Error[] = [];
-    for (const entity of this.entityManager.getAllEntities()) {
-      if (entity.ws) {
-        if (entity.ws.readyState === entity.ws.CLOSED) {
-          continue;
-        }
-        try {
-          entity.ws.close(1000, 'Test world reset');
-        } catch (error) {
-          closeErrors.push(
-            new Error(`Failed to close socket for player ${entity.id}`, { cause: error })
-          );
-        }
-      }
-    }
-    if (closeErrors.length > 0) {
-      throw new AggregateError(closeErrors, 'Test world reset could not close every player socket');
-    }
-    this.persistence?.reset();
-    this.resetGameState();
-    this.loopHealth.reset();
-    this.pause.holdForReset();
-    this.rngService.reset();
-  }
-
   /** State and earned rewards persist; missed sounds/notifications do not. */
   private clearPendingFeedback(): void {
     this.laserCombat.clearLootBlasts();
@@ -1008,32 +978,6 @@ export class GameEngine {
     this.asteroidField.createFixtures(scenario === 'combat' ? 80 : ROID.INITIAL_ROID_COUNT);
     this.asteroidField.seedFixtures();
     this.ensureSatellitePickups();
-  }
-
-  private resetGameState(): void {
-    this.cooperative.reset();
-    this.hives.reset();
-    this.hazards.reset();
-    this.supplyRestoration.reset();
-    this.regionalField.reset();
-    this.pilotLedger.reset();
-    this.checkpointer.reset();
-    this.asteroidField.restoreRegionalMode();
-    this.clearWorldObjects();
-    this.exploration.open();
-    this.mapAssets.reset();
-    this.clearTown();
-    this.playerMotion.reset();
-    this.pilotSessions.reset();
-    this.bots.reset();
-    this.chargedWeapons.clear();
-    this.entityManager.clearAll();
-
-    // Keep gameTime monotonic for the process lifetime. Zeroing it when the
-    // last player leaves makes /health.world.gameTime look frozen on prod
-    // between sessions; localhost stays connected so the tick appears fine.
-
-    logger.debug('🧹 Game state reset - all entities and asteroids cleared');
   }
 
   // Entity operations

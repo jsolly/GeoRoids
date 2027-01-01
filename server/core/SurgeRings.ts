@@ -91,7 +91,7 @@ export class SurgeRings {
     return drained;
   }
 
-  /** The shared world paused or reset: no ring resumes later. */
+  /** The shared world paused or was cleared: no ring resumes later. */
   clear(): void {
     this.rings = [];
     this.ignitions = [];

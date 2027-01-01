@@ -3,7 +3,7 @@ import type { WorldCheckpoint } from './worldPersistence';
 
 /** In-memory campaign owner. Checkpoints visit dirty identities, never saved-world history. */
 export class CooperativeCampaign {
-  private enabled: boolean;
+  private readonly enabled: boolean;
   get activated(): boolean {
     return this.enabled;
   }
@@ -99,14 +99,6 @@ export class CooperativeCampaign {
 
   all(): readonly CooperativeRecord[] {
     return [...this.records.values()];
-  }
-
-  reset(): void {
-    this.enabled = false;
-    this.records.clear();
-    this.dirty.clear();
-    this.removed.clear();
-    this.heldDowned.clear();
   }
 
   saved(): void {

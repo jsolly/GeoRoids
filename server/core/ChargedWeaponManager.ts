@@ -19,8 +19,8 @@ interface ChargedWeaponInputs<Shot extends ChargedProjectile> {
 
 /** Owns transient charge state; every release still passes ordinary shot admission. */
 export class ChargedWeaponManager<Shot extends ChargedProjectile> {
-  private charges = new WeakMap<GameEntity, number>();
-  private cooldowns = new WeakMap<GameEntity, number>();
+  private readonly charges = new WeakMap<GameEntity, number>();
+  private readonly cooldowns = new WeakMap<GameEntity, number>();
 
   constructor(private readonly inputs: ChargedWeaponInputs<Shot>) {}
 
@@ -103,10 +103,5 @@ export class ChargedWeaponManager<Shot extends ChargedProjectile> {
 
   cancel(pilot: GameEntity): void {
     this.charges.delete(pilot);
-  }
-
-  clear(): void {
-    this.charges = new WeakMap();
-    this.cooldowns = new WeakMap();
   }
 }

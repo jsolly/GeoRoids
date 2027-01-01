@@ -227,7 +227,20 @@ export class WorldStore {
     if (generation === WORLD.generation) {
       return;
     }
-    this.reset();
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      // Only the schema marker is read: the records belong to the world being erased.
+      if (hasCooperativeSchema(this.db)) {
+        this.db.exec('DELETE FROM cooperative_records; UPDATE cooperative_schema SET activated=0;');
+      }
+      this.db.exec(
+        'DELETE FROM sectors; DELETE FROM pilots; DELETE FROM world; DELETE FROM economy;'
+      );
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.rollback();
+      throw error;
+    }
     this.discarded = { generation };
   }
 
@@ -328,7 +341,7 @@ export class WorldStore {
   /**
    * Every saved sector. The rows parsed while opening are handed over once
    * and the store drops its copy, so the world lives in memory exactly once.
-   * After that, or after any `checkpoint` or `reset`, the database is read
+   * After that, or after any `checkpoint`, the database is read
    * again, so an in-process restart always sees what is on disk.
    */
   loadSectors(): Map<string, AsteroidData[]> {
@@ -439,28 +452,6 @@ export class WorldStore {
     }
     // Rows parsed at open time no longer describe the database.
     this.openedSectors = undefined;
-  }
-
-  reset(): void {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      // Only the schema marker is read: the records belong to the world being erased.
-      if (hasCooperativeSchema(this.db)) {
-        this.db.exec('DELETE FROM cooperative_records; UPDATE cooperative_schema SET activated=0;');
-      }
-      this.db.exec(
-        'DELETE FROM sectors; DELETE FROM pilots; DELETE FROM world; DELETE FROM economy;'
-      );
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.rollback();
-      throw error;
-    }
-    this.persistedAsteroidSectors.clear();
-    this.persistedSectorRocks.clear();
-    this.openedSectors = undefined;
-    this.pilotJson.clear();
-    this.worldJson = undefined;
   }
 
   /**

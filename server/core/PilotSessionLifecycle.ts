@@ -189,12 +189,6 @@ export class PilotSessionLifecycle {
     }
   }
 
-  /** A world reset forgets every holder with the pilots. */
-  reset(): void {
-    this.holders.clear();
-    this.lapsing.clear();
-  }
-
   /**
    * The pilots that departed unsaved less than `PILOT_HOLDER_MEMORY_MS` ago,
    * whose keys still resume them. Only the shutdown flush reads this, off

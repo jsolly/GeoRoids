@@ -142,7 +142,7 @@ export class SatellitePickupField {
     return events;
   }
 
-  /** Missed collection notifications do not survive a pause or world reset. */
+  /** Missed collection notifications do not survive a pause. */
   clearPendingFeedback(): void {
     this.pendingCollections = [];
   }

@@ -91,8 +91,4 @@ export class AsteroidField {
   forgetFixtureDecoration(): void {
     this.decoratedFieldId = undefined;
   }
-
-  restoreRegionalMode(): void {
-    this.fieldMode = 'regional';
-  }
 }

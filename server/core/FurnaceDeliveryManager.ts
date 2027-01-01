@@ -181,7 +181,7 @@ export class FurnaceDeliveryManager {
     this.pendingDeliveries.length = 0;
   }
 
-  /** Forget every cable and sling, as a world reset does. */
+  /** Forget every cable and sling, as the benchmark arrangement does. */
   reset(): void {
     this.towed.clear();
     this.towing.clear();

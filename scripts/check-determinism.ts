@@ -155,7 +155,7 @@ const ALLOWED: readonly Allowance[] = [
   },
   {
     file: 'server/world/WorkerWorldPersistence.ts',
-    within: 'WorkerWorldPersistence.send.postedAt',
+    within: 'WorkerWorldPersistence.send',
     source: 'performance.now',
     uses: 1,
     reason: 'the stall watchdog: when a batch was handed to the writer',
@@ -453,7 +453,7 @@ const ALLOWED_IMPORTS: readonly ImportAllowance[] = [
   { module: 'server/statusPage.ts', names: ['renderStatusPage'], reason: 'the /status route' },
   {
     module: 'server/testHttpHandlers.ts',
-    names: ['acceptTestPost', 'areTestHttpEndpointsEnabled', 'handleTestResetWorld'],
+    names: ['acceptTestPost', 'areTestHttpEndpointsEnabled'],
     reason: 'test-server HTTP routes',
   },
 ];

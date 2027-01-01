@@ -41,9 +41,8 @@ export type WorldVolumeDiagnostics =
 
 export interface WorldPersistenceDiagnostics {
   mode: 'inline' | 'worker';
-  /** Requests handed over (batches and resets) that have not been applied yet. */
+  /** Batches handed over that have not been applied yet. */
   pendingBatches: number;
-  /** Batches committed; resets are not counted. */
   committedBatches: number;
   /** Wall time of the last commit as measured where it ran. */
   lastCommitMs?: number;
@@ -66,8 +65,6 @@ export interface WorldPersistenceDiagnostics {
 export interface WorldPersistence {
   load(): LoadedWorld;
   persist(batch: WorldCheckpoint): void;
-  /** Erase the saved world. Ordered after any batch handed over before it. */
-  reset(): void;
   onFailure(handler: (error: Error) => void): void;
   /** Resolves once every batch handed over so far has been committed or failed. */
   whenIdle(): Promise<void>;

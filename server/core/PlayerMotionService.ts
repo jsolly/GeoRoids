@@ -1383,12 +1383,4 @@ export class PlayerMotionService {
     const state = this.sessions.get(actorId)?.actor.playerMotion;
     return state ? { ...state } : undefined;
   }
-
-  public reset(): void {
-    for (const session of this.sessions.values()) {
-      this.removeSession(session);
-    }
-    this.sweptEarly.length = 0;
-    this.blockedSpans = [];
-  }
 }

@@ -103,13 +103,6 @@ export class WorldHazards {
     this.swarm.clear();
     this.meteors = [];
   }
-  reset(): void {
-    this.clearActors();
-    this.window = null;
-    this.nextSpawnAt = 0;
-    this.lastNow = 0;
-    this.sequence = 0;
-  }
   snapshot() {
     return this.meteors.map((m) => ({
       id: m.id,

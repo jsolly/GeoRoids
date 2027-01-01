@@ -28,7 +28,7 @@ test('An operator can run maintenance, which refuses gameplay and commands, crea
     { method: 'GET', path: '/status' },
     { method: 'POST', path: '/health' },
     { method: 'POST', path: '/debug' },
-    { method: 'POST', path: '/test/reset-world' },
+    { method: 'POST', path: '/test-server-log' },
     { method: 'POST', path: '/activate' },
   ]) {
     const response = await fetch(`${origin}${path}`, {

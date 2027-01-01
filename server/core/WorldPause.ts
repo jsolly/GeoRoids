@@ -157,16 +157,6 @@ export class WorldPause {
     this.pause();
   }
 
-  /**
-   * World reset: paused without the steps, because the reset already cleared
-   * what they spill. The reset world starts over, so no pause failure carries.
-   */
-  holdForReset(): void {
-    this.state = true;
-    this.requested = false;
-    this.failure = undefined;
-  }
-
   private pause(): void {
     this.pausing = true;
     try {

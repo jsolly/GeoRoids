@@ -49,18 +49,6 @@ export class InlineWorldPersistence implements WorldPersistence {
     this.stats.recordCommit(performance.now() - started);
   }
 
-  reset(): void {
-    if (this.failure) {
-      throw this.failure;
-    }
-    try {
-      this.store.reset();
-    } catch (error) {
-      this.fail(error instanceof Error ? error : new Error('World reset failed', { cause: error }));
-      throw error;
-    }
-  }
-
   onFailure(handler: (error: Error) => void): void {
     this.failureHandler = handler;
     if (this.failure) {

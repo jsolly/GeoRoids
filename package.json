@@ -124,7 +124,7 @@
     "katex": "0.18.2"
   },
   "allowScripts": {
-    "canvas@3.2.3": true,
+    "canvas@3.2.5": true,
     "esbuild@0.27.0": true,
     "esbuild@0.28.1": true,
     "fsevents@2.3.3": true,

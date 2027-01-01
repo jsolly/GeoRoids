@@ -132,12 +132,6 @@ export class WorldCheckpointer {
     this.inputs.regional.requestFullFlush();
   }
 
-  /** World reset: the store was wiped, so the next checkpoint rebuilds every row. */
-  reset(): void {
-    this.lastFlushedWorldRow = undefined;
-    this.lastSavedEconomy = undefined;
-  }
-
   /**
    * Hand everything that changed since the last flush to persistence as one
    * batch. The batch leaves this thread without waiting on the disk; the
